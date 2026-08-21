@@ -1,0 +1,61 @@
+import { z } from 'zod';
+
+export const UserRoleEnum = {
+  DRIVER: 'DRIVER',
+  FLEET_MANAGER: 'FLEET_MANAGER',
+  STATION_ADMIN: 'STATION_ADMIN',
+  SUPPORT_STAFF: 'SUPPORT_STAFF',
+} as const;
+
+export type UserRole = (typeof UserRoleEnum)[keyof typeof UserRoleEnum];
+export const userRoleSchema = z.nativeEnum(UserRoleEnum);
+
+export const ConnectorTypeEnum = {
+  CCS2: 'CCS2',
+  TYPE2: 'TYPE2',
+  CHADEMO: 'CHADEMO',
+  AC_TYPE1: 'AC_TYPE1',
+  GB_T: 'GB_T',
+} as const;
+
+export type ConnectorType = (typeof ConnectorTypeEnum)[keyof typeof ConnectorTypeEnum];
+export const connectorTypeSchema = z.nativeEnum(ConnectorTypeEnum);
+
+export const StationStatusEnum = {
+  ACTIVE: 'ACTIVE',
+  UNDER_MAINTENANCE: 'UNDER_MAINTENANCE',
+  OFFLINE: 'OFFLINE',
+} as const;
+
+export type StationStatus = (typeof StationStatusEnum)[keyof typeof StationStatusEnum];
+export const stationStatusSchema = z.nativeEnum(StationStatusEnum);
+
+export const SessionStatusEnum = {
+  BOOKED: 'BOOKED',
+  ACTIVE: 'ACTIVE',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type SessionStatus = (typeof SessionStatusEnum)[keyof typeof SessionStatusEnum];
+export const sessionStatusSchema = z.nativeEnum(SessionStatusEnum);
+
+export const SosIssueTypeEnum = {
+  BATTERY_DEPLETED: 'BATTERY_DEPLETED',
+  CHARGER_UNREACHABLE: 'CHARGER_UNREACHABLE',
+  BREAKDOWN: 'BREAKDOWN',
+  OTHER: 'OTHER',
+} as const;
+
+export type SosIssueType = (typeof SosIssueTypeEnum)[keyof typeof SosIssueTypeEnum];
+export const sosIssueTypeSchema = z.nativeEnum(SosIssueTypeEnum);
+
+export const SosStatusEnum = {
+  OPEN: 'OPEN',
+  ASSIGNED: 'ASSIGNED',
+  EN_ROUTE: 'EN_ROUTE',
+  RESOLVED: 'RESOLVED',
+} as const;
+
+export type SosStatus = (typeof SosStatusEnum)[keyof typeof SosStatusEnum];
+export const sosStatusSchema = z.nativeEnum(SosStatusEnum);

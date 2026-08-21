@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: safarai_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: safarai_db
+      POSTGRES_USER: safarai_user
+      POSTGRES_PASSWORD: safarai_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - safarai_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U safarai_user -d safarai_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: safarai_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - safarai_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  safarai_pgdata:
+  safarai_redisdata:

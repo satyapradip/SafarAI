@@ -1,0 +1,244 @@
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+enum UserRole {
+  DRIVER
+  FLEET_MANAGER
+  STATION_ADMIN
+  SUPPORT_STAFF
+}
+
+enum ConnectorType {
+  CCS2
+  TYPE2
+  CHADEMO
+  AC_TYPE1
+  GB_T
+}
+
+enum StationStatus {
+  ACTIVE
+  UNDER_MAINTENANCE
+  OFFLINE
+}
+
+enum SessionStatus {
+  BOOKED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum SosIssueType {
+  BATTERY_DEPLETED
+  CHARGER_UNREACHABLE
+  BREAKDOWN
+  OTHER
+}
+
+enum SosStatus {
+  OPEN
+  ASSIGNED
+  EN_ROUTE
+  RESOLVED
+}
+
+model Fleet {
+  id           String    @id @default(uuid()) @db.Uuid
+  name         String    @db.VarChar(100)
+  contactEmail String    @map("contact_email") @db.VarChar(255)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  users        User[]
+  vehicles     Vehicle[]
+
+  @@map("fleets")
+}
+
+model User {
+  id                   String            @id @default(uuid()) @db.Uuid
+  fleetId              String?           @map("fleet_id") @db.Uuid
+  fleet                Fleet?            @relation(fields: [fleetId], references: [id], onDelete: SetNull)
+  name                 String            @db.VarChar(100)
+  email                String            @unique @db.VarChar(255)
+  passwordHash         String            @map("password_hash") @db.VarChar(255)
+  role                 UserRole          @default(DRIVER)
+  phoneNumber          String?           @map("phone_number") @db.VarChar(30)
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt            DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  vehicles             Vehicle[]
+  chargingSessions     ChargingSession[]
+  trips                Trip[]
+  stationReviews       StationReview[]
+  driverSosRequests    SosRequest[]      @relation("DriverSos")
+  assignedSosRequests  SosRequest[]      @relation("AssignedStaffSos")
+  administeredStations ChargingStation[] @relation("AdminStation")
+
+  @@index([fleetId])
+  @@index([email])
+  @@map("users")
+}
+
+model Vehicle {
+  id                   String             @id @default(uuid()) @db.Uuid
+  userId               String             @map("user_id") @db.Uuid
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fleetId              String?            @map("fleet_id") @db.Uuid
+  fleet                Fleet?             @relation(fields: [fleetId], references: [id], onDelete: SetNull)
+  make                 String             @db.VarChar(50)
+  model                String             @db.VarChar(50)
+  year                 Int
+  batteryCapacityKwh   Decimal            @map("battery_capacity_kwh") @db.Decimal(6, 2)
+  usableCapacityKwh    Decimal            @default(0.0) @map("usable_capacity_kwh") @db.Decimal(6, 2)
+  currentSocPercent    Decimal            @default(80.0) @map("current_soc_percent") @db.Decimal(5, 2)
+  preferredConnector   ConnectorType      @default(CCS2) @map("preferred_connector")
+  baseConsumptionKwhKm Decimal            @default(0.150) @map("base_consumption_kwh_km") @db.Decimal(5, 3)
+  odometerKm           Decimal            @default(0.0) @map("odometer_km") @db.Decimal(10, 2)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt            DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  chargingSessions     ChargingSession[]
+  trips                Trip[]
+  batteryHealthLogs    BatteryHealthLog[]
+  sosRequests          SosRequest[]
+
+  @@index([userId])
+  @@index([fleetId])
+  @@map("vehicles")
+}
+
+model ChargingStation {
+  id             String            @id @default(uuid()) @db.Uuid
+  adminUserId    String?           @map("admin_user_id") @db.Uuid
+  adminUser      User?             @relation("AdminStation", fields: [adminUserId], references: [id], onDelete: SetNull)
+  name           String            @db.VarChar(150)
+  networkName    String            @map("network_name") @db.VarChar(100)
+  address        String            @db.Text
+  latitude       Decimal           @db.Decimal(9, 6)
+  longitude      Decimal           @db.Decimal(9, 6)
+  connectorTypes ConnectorType[]   @map("connector_types")
+  maxPowerKw     Decimal           @map("max_power_kw") @db.Decimal(6, 2)
+  tariffPerKwh   Decimal           @map("tariff_per_kwh") @db.Decimal(6, 2)
+  totalSlots     Int               @map("total_slots")
+  availableSlots Int               @map("available_slots")
+  status         StationStatus     @default(ACTIVE)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  sessions       ChargingSession[]
+  reviews        StationReview[]
+
+  @@index([adminUserId])
+  @@index([status])
+  @@map("charging_stations")
+}
+
+model ChargingSession {
+  id                 String          @id @default(uuid()) @db.Uuid
+  stationId          String          @map("station_id") @db.Uuid
+  station            ChargingStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  userId             String          @map("user_id") @db.Uuid
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicleId          String          @map("vehicle_id") @db.Uuid
+  vehicle            Vehicle         @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  slotStartTime      DateTime        @map("slot_start_time") @db.Timestamptz()
+  slotEndTime        DateTime        @map("slot_end_time") @db.Timestamptz()
+  energyDeliveredKwh Decimal?        @map("energy_delivered_kwh") @db.Decimal(6, 2)
+  totalCost          Decimal?        @map("total_cost") @db.Decimal(8, 2)
+  status             SessionStatus   @default(BOOKED)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@index([stationId, slotStartTime, slotEndTime])
+  @@index([userId])
+  @@index([vehicleId])
+  @@map("charging_sessions")
+}
+
+model Trip {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @map("user_id") @db.Uuid
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicleId          String   @map("vehicle_id") @db.Uuid
+  vehicle            Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  startLocationName  String   @map("start_location_name") @db.VarChar(200)
+  endLocationName    String   @map("end_location_name") @db.VarChar(200)
+  startLatitude      Decimal  @map("start_latitude") @db.Decimal(9, 6)
+  startLongitude     Decimal  @map("start_longitude") @db.Decimal(9, 6)
+  endLatitude        Decimal  @map("end_latitude") @db.Decimal(9, 6)
+  endLongitude       Decimal  @map("end_longitude") @db.Decimal(9, 6)
+  distanceKm         Decimal  @map("distance_km") @db.Decimal(8, 2)
+  durationMinutes    Int      @map("duration_minutes")
+  energyUsedKwh      Decimal  @map("energy_used_kwh") @db.Decimal(6, 2)
+  avgSpeedKmh        Decimal  @map("avg_speed_kmh") @db.Decimal(5, 2)
+  costIncurred       Decimal  @map("cost_incurred") @db.Decimal(8, 2)
+  iceCostBaseline    Decimal  @map("ice_cost_baseline") @db.Decimal(8, 2)
+  co2SavedKg         Decimal  @map("co2_saved_kg") @db.Decimal(8, 2)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([userId, createdAt])
+  @@index([vehicleId])
+  @@map("trips")
+}
+
+model BatteryHealthLog {
+  id                  String   @id @default(uuid()) @db.Uuid
+  vehicleId           String   @map("vehicle_id") @db.Uuid
+  vehicle             Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  sohPercent          Decimal  @map("soh_percent") @db.Decimal(5, 2)
+  fastChargeCount     Int      @default(0) @map("fast_charge_count")
+  totalChargeCycles   Int      @default(0) @map("total_charge_cycles")
+  avgTemperatureC     Decimal  @map("avg_temperature_c") @db.Decimal(4, 1)
+  highTempExposureHrs Decimal  @default(0.0) @map("high_temp_exposure_hrs") @db.Decimal(6, 1)
+  recordedAt          DateTime @default(now()) @map("recorded_at") @db.Timestamptz()
+
+  @@index([vehicleId, recordedAt])
+  @@map("battery_health_logs")
+}
+
+model StationReview {
+  id            String          @id @default(uuid()) @db.Uuid
+  stationId     String          @map("station_id") @db.Uuid
+  station       ChargingStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  userId        String          @map("user_id") @db.Uuid
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating        Int
+  comment       String          @db.Text
+  faultReported Boolean         @default(false) @map("fault_reported")
+  faultDetails  String?         @map("fault_details") @db.Text
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([stationId])
+  @@index([userId])
+  @@map("station_reviews")
+}
+
+model SosRequest {
+  id                     String       @id @default(uuid()) @db.Uuid
+  userId                 String       @map("user_id") @db.Uuid
+  user                   User         @relation("DriverSos", fields: [userId], references: [id], onDelete: Cascade)
+  vehicleId              String       @map("vehicle_id") @db.Uuid
+  vehicle                Vehicle      @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  assignedSupportStaffId String?      @map("assigned_support_staff_id") @db.Uuid
+  assignedSupportStaff   User?        @relation("AssignedStaffSos", fields: [assignedSupportStaffId], references: [id], onDelete: SetNull)
+  latitude               Decimal      @db.Decimal(9, 6)
+  longitude              Decimal      @db.Decimal(9, 6)
+  locationAddress        String       @map("location_address") @db.Text
+  issueType              SosIssueType @map("issue_type")
+  notes                  String?      @db.Text
+  status                 SosStatus    @default(OPEN)
+  resolutionNotes        String?      @map("resolution_notes") @db.Text
+  createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt              DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@index([userId])
+  @@index([status])
+  @@index([assignedSupportStaffId])
+  @@map("sos_requests")
+}

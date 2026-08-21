@@ -1,0 +1,26 @@
+{
+  "name": "safarai-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SafarAI — Unified EV Journey Intelligence Platform Monorepo",
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "clean": "turbo run clean && rimraf node_modules",
+    "db:generate": "pnpm --filter @safarai/backend db:generate",
+    "db:push": "pnpm --filter @safarai/backend db:push",
+    "seed": "pnpm --filter @safarai/backend seed"
+  },
+  "devDependencies": {
+    "rimraf": "^5.0.5",
+    "turbo": "^2.0.0",
+    "typescript": "^5.4.5"
+  },
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
