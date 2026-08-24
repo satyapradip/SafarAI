@@ -77,3 +77,20 @@ export interface RoutePlanResponse {
     hvacAuxiliaryEnergyKwh: number;
   };
 }
+
+export interface VehicleDto {
+  id: string;
+  userId?: string;
+  fleetId?: string | null;
+  make: string;
+  model: string;
+  year: number;
+  batteryCapacityKwh: number;
+  usableCapacityKwh: number;
+  currentSocPercent: number;
+  preferredConnector: ConnectorType | string;
+  baseConsumptionKwhKm: number;
+  odometerKm: number;
+  createdAt?: string;
+  updatedAt?: string;
+}

@@ -10,6 +10,32 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        sky: {
+          50: '#f0f9ff',
+          100: '#e0f2fe',
+          200: '#bae6fd',
+          300: '#7dd3fc',
+          400: '#38bdf8',
+          500: '#0ea5e9',
+          600: '#0284c7',
+          700: '#0369a1',
+          800: '#075985',
+          900: '#0c4a6e',
+          950: '#082f49',
+        },
+        azure: {
+          50: '#f0f7ff',
+          100: '#e0effe',
+          200: '#b9dffe',
+          300: '#7cc2fd',
+          400: '#36a2fa',
+          500: '#0a84ff',
+          600: '#0066cc',
+          700: '#0052a3',
+          800: '#004485',
+          900: '#043b6e',
+          950: '#022549',
+        },
         brand: {
           50: '#ecfdf5',
           100: '#d1fae5',
@@ -31,6 +57,7 @@ const config: Config = {
           rose: '#ff0844',
         },
         dark: {
+          950: '#040711',
           900: '#090d16',
           800: '#0f172a',
           700: '#1e293b',
@@ -39,15 +66,40 @@ const config: Config = {
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Outfit', 'Inter', 'system-ui', 'sans-serif'],
+        script: ['Caveat', 'cursive', 'sans-serif'],
+      },
+      boxShadow: {
+        'soft-float': '0 20px 40px -15px rgba(0, 102, 204, 0.14)',
+        'soft-glow': '0 0 30px rgba(10, 132, 255, 0.28)',
+        'embossed-icon': 'inset 0 2px 4px rgba(255, 255, 255, 0.8), 0 8px 20px -4px rgba(0, 102, 204, 0.16)',
+        'glass-bezel': '0 0 0 1px rgba(255, 255, 255, 0.7), 0 12px 32px rgba(0, 50, 120, 0.08)',
+        'glass-bezel-dark': '0 0 0 1px rgba(255, 255, 255, 0.1), 0 12px 32px rgba(0, 0, 0, 0.35)',
+      },
+      borderRadius: {
+        'pill': '9999px',
+        '2xl': '1rem',
+        '3xl': '1.5rem',
+        '4xl': '2rem',
       },
       animation: {
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
         'glow': 'glow 2s ease-in-out infinite alternate',
+        'float-slow': 'float 6s ease-in-out infinite',
+        'shimmer': 'shimmer 2.5s linear infinite',
       },
       keyframes: {
         glow: {
           '0%': { boxShadow: '0 0 5px rgba(16, 185, 129, 0.2)' },
           '100%': { boxShadow: '0 0 20px rgba(16, 185, 129, 0.6)' },
+        },
+        float: {
+          '0%, 100%': { transform: 'translateY(0px) rotate(0deg)' },
+          '50%': { transform: 'translateY(-10px) rotate(1.5deg)' },
+        },
+        shimmer: {
+          '0%': { backgroundPosition: '-200% 0' },
+          '100%': { backgroundPosition: '200% 0' },
         },
       },
     },
