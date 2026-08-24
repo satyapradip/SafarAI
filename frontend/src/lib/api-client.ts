@@ -60,18 +60,26 @@ export async function apiClient<T>(
     credentials: 'include', // Includes httpOnly cookies for refresh token rotation
   };
 
-  let response = await fetch(url, config);
+  let response: Response;
+  try {
+    response = await fetch(url, config);
+  } catch (networkErr: any) {
+    throw new ApiError('NETWORK_ERROR', 0, networkErr?.message || 'Network connection failed. Please check your internet.');
+  }
 
   // Handle 401 Unauthorized with Single-Flight Refresh Queue
   if (response.status === 401 && !endpoint.includes('/auth/login') && !endpoint.includes('/auth/refresh')) {
     if (isRefreshing) {
-      // Join the queue
-      const retryToken = await new Promise<string>((resolve, reject) => {
-        failedQueue.push({ resolve, reject });
-      });
+      try {
+        const retryToken = await new Promise<string>((resolve, reject) => {
+          failedQueue.push({ resolve, reject });
+        });
 
-      headers.set('Authorization', `Bearer ${retryToken}`);
-      response = await fetch(url, { ...config, headers });
+        headers.set('Authorization', `Bearer ${retryToken}`);
+        response = await fetch(url, { ...config, headers });
+      } catch (queueErr) {
+        throw new ApiError('UNAUTHORIZED', 401, 'Please sign in to access this resource');
+      }
     } else {
       isRefreshing = true;
 
@@ -83,7 +91,7 @@ export async function apiClient<T>(
         });
 
         if (!refreshRes.ok) {
-          throw new Error('Refresh token expired or revoked');
+          throw new Error('Refresh token expired');
         }
 
         const refreshData: ApiResponse<{ accessToken: string }> = await refreshRes.json();
@@ -98,25 +106,32 @@ export async function apiClient<T>(
       } catch (refreshErr) {
         processQueue(refreshErr, null);
         setAccessToken(null);
-        if (typeof window !== 'undefined') {
-          window.location.href = '/login?expired=true';
-        }
-        throw new ApiError('SESSION_EXPIRED', 401, 'Your session has expired. Please sign in again.');
+        throw new ApiError('SESSION_EXPIRED', 401, 'Session expired. Please sign in again.');
       } finally {
         isRefreshing = false;
       }
     }
   }
 
-  const data = await response.json();
+  // Robust response parsing
+  const rawText = await response.text();
+  let data: any;
+  try {
+    data = rawText ? JSON.parse(rawText) : {};
+  } catch {
+    if (!response.ok) {
+      throw new ApiError('SERVER_ERROR', response.status, `Server error ${response.status}: ${rawText.slice(0, 100)}`);
+    }
+    return rawText as unknown as T;
+  }
 
   if (!response.ok || data.success === false) {
     const errData = data as ApiErrorResponse;
     throw new ApiError(
-      errData.error?.code || 'API_ERROR',
+      errData?.error?.code || `HTTP_${response.status}`,
       response.status,
-      errData.error?.message || 'An error occurred during API request',
-      errData.error?.details
+      errData?.error?.message || `Request failed with status ${response.status}`,
+      errData?.error?.details
     );
   }
 
