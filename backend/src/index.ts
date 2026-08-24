@@ -11,7 +11,8 @@ const server = http.createServer(app);
 socketService.init(server);
 
 server.listen(config.PORT, () => {
-  logger.info(`⚡ SafarAI Backend REST & WebSocket Service listening on port ${config.PORT}`);
+  logger.info(`⚡ SafarAI Backend API server running on port ${config.PORT} [${config.NODE_ENV}]`);
+  logger.info(`🔌 Database connected to: ${config.DATABASE_URL.replace(/:[^:@]+@/, ':****@')}`);
   logger.info(`🌐 Environment: ${config.NODE_ENV}`);
   logger.info(`📡 Health Check available at: http://localhost:${config.PORT}/api/v1/health`);
 });
