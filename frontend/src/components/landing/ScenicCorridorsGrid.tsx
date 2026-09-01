@@ -43,16 +43,16 @@ export function ScenicCorridorsGrid() {
       tag: '🌲 Mountain Elevation Mode',
     },
     {
-      title: 'San Francisco to Lake Tahoe Run',
-      location: 'Sierra Nevada Highway 50',
-      specs: '320 km • Cold Weather Mode',
-      regen: '❄️ Sub-Zero HVAC Model',
-      price: '$24.50',
+      title: 'Chandigarh to Manali Himalayan Trail',
+      location: 'NH 3 Mountain Pass Express',
+      specs: '310 km • Elevation Mode',
+      regen: '🏔️ High-Altitude Sub-Zero Model',
+      price: '₹980',
       unit: 'Est. Energy Cost',
       rating: '4.9',
       image:
         'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=800&q=80',
-      tag: '🏔️ Alpine Snow Corridor',
+      tag: '❄️ Himalayan Snow Corridor',
     },
   ];
 

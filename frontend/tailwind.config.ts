@@ -70,11 +70,15 @@ const config: Config = {
         script: ['Caveat', 'cursive', 'sans-serif'],
       },
       boxShadow: {
-        'soft-float': '0 20px 40px -15px rgba(0, 102, 204, 0.14)',
+        'soft-float': '0 20px 40px -15px rgba(0, 50, 120, 0.09)',
         'soft-glow': '0 0 30px rgba(10, 132, 255, 0.28)',
+        'emerald-glow': '0 0 30px rgba(16, 185, 129, 0.25)',
+        'cyan-glow': '0 0 30px rgba(6, 182, 212, 0.25)',
         'embossed-icon': 'inset 0 2px 4px rgba(255, 255, 255, 0.8), 0 8px 20px -4px rgba(0, 102, 204, 0.16)',
-        'glass-bezel': '0 0 0 1px rgba(255, 255, 255, 0.7), 0 12px 32px rgba(0, 50, 120, 0.08)',
-        'glass-bezel-dark': '0 0 0 1px rgba(255, 255, 255, 0.1), 0 12px 32px rgba(0, 0, 0, 0.35)',
+        'glass-bezel': '0 0 0 1px rgba(255, 255, 255, 0.8), 0 12px 32px rgba(0, 50, 120, 0.08)',
+        'glass-bezel-dark': '0 0 0 1px rgba(255, 255, 255, 0.12), 0 20px 40px rgba(0, 0, 0, 0.45)',
+        'antigravity-lift': '0 25px 50px -12px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(226, 232, 240, 0.8)',
+        'antigravity-card': '0 20px 40px -15px rgba(0, 0, 0, 0.07), 0 1px 3px rgba(0, 0, 0, 0.05)',
       },
       borderRadius: {
         'pill': '9999px',
@@ -86,6 +90,7 @@ const config: Config = {
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
         'glow': 'glow 2s ease-in-out infinite alternate',
         'float-slow': 'float 6s ease-in-out infinite',
+        'float-reverse': 'float-reverse 7s ease-in-out infinite',
         'shimmer': 'shimmer 2.5s linear infinite',
       },
       keyframes: {
@@ -94,8 +99,12 @@ const config: Config = {
           '100%': { boxShadow: '0 0 20px rgba(16, 185, 129, 0.6)' },
         },
         float: {
-          '0%, 100%': { transform: 'translateY(0px) rotate(0deg)' },
-          '50%': { transform: 'translateY(-10px) rotate(1.5deg)' },
+          '0%, 100%': { transform: 'translateY(0px)' },
+          '50%': { transform: 'translateY(-8px)' },
+        },
+        'float-reverse': {
+          '0%, 100%': { transform: 'translateY(0px)' },
+          '50%': { transform: 'translateY(8px)' },
         },
         shimmer: {
           '0%': { backgroundPosition: '-200% 0' },

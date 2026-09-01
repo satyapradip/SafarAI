@@ -61,22 +61,22 @@ export function FeaturePillars() {
         {features.map((feat, idx) => (
           <div
             key={idx}
-            className="group relative rounded-3xl bg-white p-6 shadow-[0_10px_30px_-8px_rgba(0,50,120,0.08)] border border-slate-100 hover:border-azure-500/30 hover:translate-y-[-4px] hover:shadow-[0_20px_40px_-10px_rgba(0,102,204,0.15)] transition-all duration-300 flex flex-col justify-between"
+            className="antigravity-card group relative rounded-3xl bg-white p-6 shadow-soft-float border border-slate-200/90 hover:border-azure-500/50 flex flex-col justify-between"
           >
             {/* Top Row: 3D Embossed Icon + Badge */}
             <div className="flex items-start justify-between gap-3">
               {feat.icon}
-              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[10px] font-extrabold tracking-wide uppercase group-hover:bg-azure-50 group-hover:text-azure-600 transition-colors">
+              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[10px] font-black tracking-wide uppercase group-hover:bg-azure-50 group-hover:text-azure-600 transition-colors border border-slate-200/60">
                 {feat.badge}
               </span>
             </div>
 
-            {/* Title & Description */}
+            {/* Title & Description with High Contrast */}
             <div className="mt-5">
-              <h4 className="text-base font-extrabold text-slate-900 leading-snug group-hover:text-azure-600 transition-colors">
+              <h4 className="text-base font-black text-slate-900 leading-snug group-hover:text-azure-600 transition-colors font-display">
                 {feat.title}
               </h4>
-              <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+              <p className="text-xs text-slate-600 mt-2 leading-relaxed font-medium">
                 {feat.desc}
               </p>
             </div>

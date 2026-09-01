@@ -205,18 +205,18 @@ export default function RoutePlannerPage() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Header with Antigravity Glassmorphism and High Contrast */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-soft-float">
         <div>
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-2xl bg-azure-50 text-azure-600 border border-azure-200/60 shadow-xs">
               <Navigation className="w-5 h-5" />
             </div>
-            <h1 className="text-2xl font-black text-slate-100 tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 font-display tracking-tight">
               Route & Range Intelligence Planner
             </h1>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1.5 max-w-2xl">
             Deterministic physics simulation: aerodynamic drag, temperature efficiency loss, elevation gradients, and corridor fast-chargers.
           </p>
         </div>
@@ -225,35 +225,35 @@ export default function RoutePlannerPage() {
           <button
             onClick={() => triggerCalculation()}
             disabled={planMutation.isPending}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all active:scale-95 disabled:opacity-50"
+            className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-azure-600 to-sky-600 hover:from-azure-700 hover:to-sky-700 text-white font-black text-xs shadow-lg shadow-azure-600/25 transition-all active:scale-95 disabled:opacity-50"
           >
-            <RotateCcw className={`w-3.5 h-3.5 ${planMutation.isPending ? 'animate-spin' : ''}`} />
+            <RotateCcw className={`w-4 h-4 ${planMutation.isPending ? 'animate-spin' : ''}`} />
             {planMutation.isPending ? 'Simulating Physics...' : 'Recalculate Journey'}
           </button>
         </div>
       </div>
 
       {/* Preset Route Selectors */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {PRESET_ROUTES.map((preset) => {
           const isSelected = selectedPresetId === preset.id;
           return (
             <button
               key={preset.id}
               onClick={() => handleSelectPreset(preset)}
-              className={`p-3.5 rounded-xl border text-left transition-all ${
+              className={`antigravity-card p-4 rounded-2xl border text-left transition-all ${
                 isSelected
-                  ? 'bg-emerald-500/10 border-emerald-500/50 shadow-[0_0_20px_rgba(16,185,129,0.15)]'
-                  : 'bg-slate-900/60 border-slate-800 hover:border-slate-700 hover:bg-slate-900/80'
+                  ? 'bg-azure-50/95 border-azure-500 shadow-md shadow-azure-500/10 ring-2 ring-azure-500/30'
+                  : 'bg-white border-slate-200/90 shadow-sm hover:border-slate-300 hover:bg-slate-50/80'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-200">{preset.name}</span>
+                <span className={`text-xs font-black ${isSelected ? 'text-azure-950' : 'text-slate-900'}`}>{preset.name}</span>
                 {isSelected && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-azure-600 animate-pulse"></span>
                 )}
               </div>
-              <p className="text-[11px] text-slate-400 mt-1">{preset.desc}</p>
+              <p className={`text-[11px] font-medium mt-1.5 ${isSelected ? 'text-azure-800' : 'text-slate-600'}`}>{preset.desc}</p>
             </button>
           );
         })}

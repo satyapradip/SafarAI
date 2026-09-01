@@ -10,7 +10,7 @@ export function TierPricingMatrix() {
     {
       name: 'Driver Starter',
       subtitle: 'Free essential tools for everyday EV commuters',
-      price: '$0',
+      price: '₹0',
       unit: 'Free Forever',
       isPopular: false,
       icon: <Zap className="w-5 h-5 text-azure-600" />,
@@ -27,7 +27,7 @@ export function TierPricingMatrix() {
     {
       name: 'Driver Pro',
       subtitle: 'Advanced intelligence for frequent EV tourers',
-      price: '$9.99',
+      price: '₹499',
       unit: 'Per Month (Billed Yearly)',
       isPopular: true,
       popularLabel: 'Most Popular Choice',
@@ -46,7 +46,7 @@ export function TierPricingMatrix() {
     {
       name: 'Commercial Fleet',
       subtitle: 'Operational control for logistics & cab fleets',
-      price: '$49',
+      price: '₹2,499',
       unit: 'Per Vehicle / Month',
       isPopular: false,
       icon: <Building2 className="w-5 h-5 text-blue-600" />,
@@ -64,8 +64,8 @@ export function TierPricingMatrix() {
     {
       name: 'Enterprise CPO',
       subtitle: 'Infrastructure control for Charge Point Operators',
-      price: '$199',
-      unit: 'Per Station / Month',
+      price: '₹9,999',
+      unit: 'Per Station Hub / Month',
       isPopular: false,
       icon: <Shield className="w-5 h-5 text-indigo-600" />,
       features: [
@@ -95,11 +95,11 @@ export function TierPricingMatrix() {
 
         {/* Section Header */}
         <div className="mb-12 text-left relative z-10">
-          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/20 text-white text-[11px] font-extrabold uppercase tracking-wider mb-2 backdrop-blur-md">
+          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/20 text-white text-[11px] font-black uppercase tracking-wider mb-2 backdrop-blur-md">
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
             <span>Platform Tiers & Subscriptions</span>
           </div>
-          <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white uppercase font-display">
+          <h2 className="text-2xl sm:text-4xl font-black tracking-tight text-white uppercase font-display">
             SafarAI Subscriptions
           </h2>
           <div className="w-20 h-1.5 bg-white/50 rounded-full mt-2" />
@@ -110,16 +110,16 @@ export function TierPricingMatrix() {
           {tiers.map((tier, idx) => (
             <div
               key={idx}
-              className={`relative rounded-3xl bg-white p-6 sm:p-7 shadow-xl flex flex-col justify-between transition-all duration-300 ${
+              className={`antigravity-card relative rounded-3xl bg-white p-6 sm:p-7 shadow-xl flex flex-col justify-between transition-all duration-300 ${
                 tier.isPopular
-                  ? 'ring-4 ring-white/60 lg:-translate-y-3 shadow-2xl'
+                  ? 'ring-4 ring-white/80 lg:-translate-y-3 shadow-2xl pt-8'
                   : 'hover:translate-y-[-4px]'
               }`}
             >
               {/* Integrated Top Ribbon for Popular Plan */}
               {tier.isPopular && (
-                <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-gradient-to-r from-azure-600 to-sky-600 text-white text-[11px] font-extrabold uppercase tracking-wider shadow-lg border border-white/60 flex items-center space-x-1.5">
-                  <Sparkles className="w-3 h-3 text-amber-300" />
+                <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-gradient-to-r from-azure-600 to-sky-600 text-white text-[11px] font-black uppercase tracking-wider shadow-lg border border-white/80 flex items-center space-x-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                   <span>{tier.popularLabel}</span>
                 </div>
               )}
@@ -127,16 +127,16 @@ export function TierPricingMatrix() {
               <div>
                 {/* Header & Icon */}
                 <div className="text-center pb-5 border-b border-slate-100 pt-2">
-                  <div className="w-10 h-10 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center mx-auto mb-3 shadow-sm">
+                  <div className="w-11 h-11 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center mx-auto mb-3 shadow-xs">
                     {tier.icon}
                   </div>
-                  <h3 className="text-lg font-extrabold text-slate-900">{tier.name}</h3>
-                  <p className="text-[11px] text-slate-400 mt-1 font-medium leading-tight">{tier.subtitle}</p>
+                  <h3 className="text-lg font-black text-slate-900 font-display">{tier.name}</h3>
+                  <p className="text-xs text-slate-600 mt-1 font-medium leading-tight">{tier.subtitle}</p>
 
                   {/* Price */}
                   <div className="mt-4">
-                    <div className="text-3xl font-extrabold text-azure-600 leading-none">{tier.price}</div>
-                    <div className="text-[10px] text-slate-400 uppercase font-bold mt-1 tracking-wide">
+                    <div className="text-3xl font-black text-azure-600 font-display leading-none">{tier.price}</div>
+                    <div className="text-[10px] text-slate-500 uppercase font-black mt-1.5 tracking-wide">
                       {tier.unit}
                     </div>
                   </div>
@@ -145,7 +145,7 @@ export function TierPricingMatrix() {
                 {/* Features Checklist */}
                 <ul className="mt-6 space-y-3.5">
                   {tier.features.map((feat, fIdx) => (
-                    <li key={fIdx} className="flex items-start space-x-2.5 text-xs text-slate-600 font-medium">
+                    <li key={fIdx} className="flex items-start space-x-2.5 text-xs text-slate-700 font-semibold">
                       <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
                       <span className="leading-snug">{feat}</span>
                     </li>
@@ -158,7 +158,7 @@ export function TierPricingMatrix() {
                 <Link href="/register" className="block w-full">
                   <Button
                     variant={tier.isPopular ? 'sky' : 'outline'}
-                    className={`w-full h-12 rounded-2xl text-xs font-extrabold transition-all transform hover:scale-[1.02] active:scale-[0.98] ${
+                    className={`w-full h-12 rounded-2xl text-xs font-black transition-all transform hover:scale-[1.02] active:scale-[0.98] ${
                       tier.isPopular
                         ? 'bg-gradient-to-r from-azure-600 to-sky-600 hover:from-azure-700 hover:to-sky-700 text-white shadow-lg shadow-azure-600/30'
                         : 'bg-slate-900 text-white hover:bg-azure-600 border-0 shadow-md'

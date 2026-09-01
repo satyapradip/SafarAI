@@ -124,7 +124,7 @@ export function FloatingTravelConsole() {
             {/* Origin Field */}
             <div className="lg:col-span-3 px-3 py-2 flex items-center justify-between">
               <div className="flex-1">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
                   From (Origin)
                 </span>
                 <input

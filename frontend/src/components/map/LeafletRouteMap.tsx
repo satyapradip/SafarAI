@@ -4,7 +4,7 @@ import React, { useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { ChargingStopRecommendation } from '@safarai/types';
-import { MapPin, Flag } from 'lucide-react';
+import { MapPin, Flag, Zap } from 'lucide-react';
 
 interface LeafletRouteMapProps {
   origin?: { latitude: number; longitude: number; name?: string };
@@ -14,7 +14,7 @@ interface LeafletRouteMapProps {
   arrivalSocPercent?: number;
 }
 
-// Auto fit map bounds hook
+// Auto fit map bounds hook + Container size invalidation
 function MapBoundsAdjuster({
   coordinates,
   origin,
@@ -27,6 +27,15 @@ function MapBoundsAdjuster({
   const map = useMap();
 
   useEffect(() => {
+    // Invalidate map size on initial render and whenever coordinates change
+    const timer1 = setTimeout(() => {
+      map.invalidateSize();
+    }, 150);
+
+    const timer2 = setTimeout(() => {
+      map.invalidateSize();
+    }, 400);
+
     if (coordinates && coordinates.length > 1) {
       const bounds = L.latLngBounds(coordinates.map(([lon, lat]) => [lat, lon]));
       map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
@@ -39,6 +48,11 @@ function MapBoundsAdjuster({
     } else if (origin) {
       map.setView([origin.latitude, origin.longitude], 12);
     }
+
+    return () => {
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+    };
   }, [map, coordinates, origin, destination]);
 
   return null;
@@ -48,7 +62,7 @@ function MapBoundsAdjuster({
 const createOriginIcon = () =>
   L.divIcon({
     className: 'custom-map-icon',
-    html: `<div style="background-color: #10b981; color: white; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 15px rgba(16,185,129,0.7); border: 2px solid #ffffff;">
+    html: `<div style="background-color: #10b981; color: white; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 15px rgba(16,185,129,0.7); border: 2.5px solid #ffffff;">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
     </div>`,
     iconSize: [34, 34],
@@ -59,7 +73,7 @@ const createOriginIcon = () =>
 const createDestinationIcon = () =>
   L.divIcon({
     className: 'custom-map-icon',
-    html: `<div style="background-color: #06b6d4; color: white; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 15px rgba(6,182,212,0.7); border: 2px solid #ffffff;">
+    html: `<div style="background-color: #0ea5e9; color: white; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 15px rgba(14,165,233,0.7); border: 2.5px solid #ffffff;">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
     </div>`,
     iconSize: [34, 34],
@@ -70,7 +84,7 @@ const createDestinationIcon = () =>
 const createChargerIcon = (powerKw: number) =>
   L.divIcon({
     className: 'custom-map-icon',
-    html: `<div style="background-color: #f59e0b; color: #000000; width: 38px; height: 38px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 0 20px rgba(245,158,11,0.8); border: 2px solid #ffffff; font-weight: 800; font-size: 9px; line-height: 1;">
+    html: `<div style="background-color: #f59e0b; color: #0f172a; width: 38px; height: 38px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 0 20px rgba(245,158,11,0.8); border: 2.5px solid #ffffff; font-weight: 900; font-size: 9px; line-height: 1;">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
       <span>${powerKw}k</span>
     </div>`,
@@ -105,17 +119,18 @@ export default function LeafletRouteMap({
     : [19.076, 72.8777]; // Default Mumbai Center
 
   return (
-    <div className="w-full h-full min-h-[450px] relative rounded-2xl overflow-hidden border border-slate-800 shadow-2xl">
+    <div className="w-full h-full min-h-[460px] relative rounded-3xl overflow-hidden border border-slate-700/80 shadow-2xl bg-slate-950">
       <MapContainer
         center={defaultCenter}
         zoom={11}
         scrollWheelZoom={true}
         className="w-full h-full"
+        style={{ minHeight: '460px', width: '100%', height: '100%' }}
       >
-        {/* Dark Matter CartoDB Basemap for high-contrast futuristic EV aesthetic */}
+        {/* OpenStreetMap Basemap — 100% Reliable & Watermark Free */}
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           maxZoom={19}
         />
 
@@ -131,12 +146,12 @@ export default function LeafletRouteMap({
             position={[origin.latitude, origin.longitude]}
             icon={createOriginIcon()}
           >
-            <Popup className="dark-popup">
+            <Popup className="antigravity-popup">
               <div className="p-2 text-slate-900">
                 <div className="font-bold text-xs text-emerald-600 flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5" /> Start Location
                 </div>
-                <div className="text-xs font-medium text-slate-800 mt-1">
+                <div className="text-xs font-semibold text-slate-800 mt-1">
                   {origin.name || `${origin.latitude.toFixed(4)}, ${origin.longitude.toFixed(4)}`}
                 </div>
               </div>
@@ -150,12 +165,12 @@ export default function LeafletRouteMap({
             position={[destination.latitude, destination.longitude]}
             icon={createDestinationIcon()}
           >
-            <Popup className="dark-popup">
+            <Popup className="antigravity-popup">
               <div className="p-2 text-slate-900">
-                <div className="font-bold text-xs text-cyan-600 flex items-center gap-1">
+                <div className="font-bold text-xs text-azure-600 flex items-center gap-1">
                   <Flag className="w-3.5 h-3.5" /> Destination
                 </div>
-                <div className="text-xs font-medium text-slate-800 mt-1">
+                <div className="text-xs font-semibold text-slate-800 mt-1">
                   {destination.name || `${destination.latitude.toFixed(4)}, ${destination.longitude.toFixed(4)}`}
                 </div>
               </div>
@@ -171,8 +186,8 @@ export default function LeafletRouteMap({
               positions={polylinePositions}
               pathOptions={{
                 color: polylineColor,
-                weight: 8,
-                opacity: 0.25,
+                weight: 9,
+                opacity: 0.35,
                 lineCap: 'round',
                 lineJoin: 'round',
               }}
@@ -182,8 +197,8 @@ export default function LeafletRouteMap({
               positions={polylinePositions}
               pathOptions={{
                 color: polylineColor,
-                weight: 4,
-                opacity: 0.95,
+                weight: 4.5,
+                opacity: 1,
                 lineCap: 'round',
                 lineJoin: 'round',
               }}
@@ -198,33 +213,33 @@ export default function LeafletRouteMap({
             position={[stop.latitude, stop.longitude]}
             icon={createChargerIcon(stop.chargerPowerKw)}
           >
-            <Popup className="dark-popup">
-              <div className="p-2 text-slate-900 min-w-[200px]">
+            <Popup className="antigravity-popup">
+              <div className="p-2 text-slate-900 min-w-[210px]">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded">
+                  <span className="text-[10px] uppercase font-black tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
                     Charging Stop
                   </span>
-                  <span className="text-xs font-bold text-slate-700">{stop.chargerPowerKw} kW</span>
+                  <span className="text-xs font-black text-slate-800">{stop.chargerPowerKw} kW</span>
                 </div>
-                <div className="font-bold text-xs text-slate-900 mt-1.5">{stop.stationName}</div>
-                <div className="text-[11px] text-slate-600">{stop.networkName} • {stop.connectorType}</div>
+                <div className="font-black text-xs text-slate-900 mt-1.5">{stop.stationName}</div>
+                <div className="text-[11px] font-medium text-slate-600">{stop.networkName} • {stop.connectorType}</div>
                 
-                <div className="mt-2 pt-2 border-t border-slate-200 grid grid-cols-2 gap-1 text-[11px]">
+                <div className="mt-2 pt-2 border-t border-slate-200 grid grid-cols-2 gap-1.5 text-[11px]">
                   <div>
                     <span className="text-slate-500">Arrival SOC:</span>{' '}
-                    <strong className="text-rose-600">{stop.arrivalSocPercent}%</strong>
+                    <strong className="text-rose-600 font-bold">{stop.arrivalSocPercent}%</strong>
                   </div>
                   <div>
                     <span className="text-slate-500">Target SOC:</span>{' '}
-                    <strong className="text-emerald-600">{stop.targetSocPercent}%</strong>
+                    <strong className="text-emerald-600 font-bold">{stop.targetSocPercent}%</strong>
                   </div>
                   <div>
                     <span className="text-slate-500">Duration:</span>{' '}
-                    <strong className="text-slate-800">~{stop.estimatedChargeMinutes} min</strong>
+                    <strong className="text-slate-900 font-bold">~{stop.estimatedChargeMinutes} min</strong>
                   </div>
                   <div>
                     <span className="text-slate-500">Est. Cost:</span>{' '}
-                    <strong className="text-slate-800">₹{stop.estimatedCost}</strong>
+                    <strong className="text-slate-900 font-bold">₹{stop.estimatedCost}</strong>
                   </div>
                 </div>
               </div>
@@ -233,16 +248,16 @@ export default function LeafletRouteMap({
         ))}
       </MapContainer>
 
-      {/* Floating Map Legend */}
-      <div className="absolute bottom-4 left-4 z-[1000] bg-slate-950/80 backdrop-blur-md border border-slate-800 px-3 py-2 rounded-xl text-[11px] text-slate-300 space-y-1 shadow-lg pointer-events-none">
-        <div className="font-semibold text-slate-200 text-[10px] uppercase tracking-wider">Route Indicator</div>
+      {/* Floating Map Legend HUD with Antigravity Glassmorphism */}
+      <div className="absolute bottom-4 left-4 z-[1000] bg-slate-950/85 backdrop-blur-xl border border-slate-700/80 px-3.5 py-2.5 rounded-2xl text-[11px] text-slate-200 space-y-1.5 shadow-2xl pointer-events-none">
+        <div className="font-black text-slate-100 text-[10px] uppercase tracking-wider">Route Indicator</div>
         <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> Start Waypoint
-          <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 ml-2"></span> Destination
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.8)]"></span> Start Waypoint
+          <span className="w-2.5 h-2.5 rounded-full bg-sky-400 ml-2 shadow-[0_0_8px_rgba(56,189,248,0.8)]"></span> Destination
         </div>
         {chargingStops.length > 0 && (
-          <div className="flex items-center gap-2 text-amber-400">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Recommended Fast Charger
+          <div className="flex items-center gap-2 text-amber-300 font-medium">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]"></span> Recommended Fast Charger
           </div>
         )}
       </div>

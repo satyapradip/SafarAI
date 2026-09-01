@@ -15,7 +15,7 @@ interface StationLocatorMapProps {
   zoom?: number;
 }
 
-// Helper to pan map when selected station changes
+// Helper to pan map when selected station changes + container size invalidation
 function MapRecenter({
   center,
   zoom,
@@ -28,6 +28,14 @@ function MapRecenter({
   const map = useMap();
 
   useEffect(() => {
+    const timer1 = setTimeout(() => {
+      map.invalidateSize();
+    }, 150);
+
+    const timer2 = setTimeout(() => {
+      map.invalidateSize();
+    }, 400);
+
     if (selectedStation) {
       map.flyTo([selectedStation.latitude, selectedStation.longitude], 14, {
         duration: 1.2,
@@ -35,6 +43,11 @@ function MapRecenter({
     } else if (center) {
       map.setView(center, zoom);
     }
+
+    return () => {
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+    };
   }, [selectedStation, center, zoom, map]);
 
   return null;
@@ -62,21 +75,21 @@ function createStationMarkerIcon(station: ChargingStationDto, isSelected: boolea
   const iconHtml = `
     <div style="
       position: relative;
-      width: ${isSelected ? '44px' : '36px'};
-      height: ${isSelected ? '44px' : '36px'};
+      width: ${isSelected ? '46px' : '36px'};
+      height: ${isSelected ? '46px' : '36px'};
       border-radius: 50%;
       background: ${bgColor};
       border: 3px solid #ffffff;
-      box-shadow: 0 0 0 4px ${ringColor}, 0 8px 16px rgba(0,0,0,0.25);
+      box-shadow: 0 0 0 4px ${ringColor}, 0 10px 20px rgba(0,0,0,0.25);
       display: flex;
       align-items: center;
       justify-content: center;
       color: #ffffff;
-      font-weight: 800;
+      font-weight: 900;
       font-size: ${isSelected ? '13px' : '11px'};
       cursor: pointer;
       transform: translate(-50%, -50%);
-      transition: all 0.3s ease;
+      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
     ">
       <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
         <span style="font-size: ${isSelected ? '12px' : '10px'}">⚡</span>
@@ -88,8 +101,8 @@ function createStationMarkerIcon(station: ChargingStationDto, isSelected: boolea
   return L.divIcon({
     html: iconHtml,
     className: 'custom-station-pin',
-    iconSize: [isSelected ? 44 : 36, isSelected ? 44 : 36],
-    iconAnchor: [isSelected ? 22 : 18, isSelected ? 22 : 18],
+    iconSize: [isSelected ? 46 : 36, isSelected ? 46 : 36],
+    iconAnchor: [isSelected ? 23 : 18, isSelected ? 23 : 18],
   });
 }
 
@@ -106,17 +119,18 @@ export function StationLocatorMap({
   );
 
   return (
-    <div className="w-full h-full min-h-[450px] rounded-3xl overflow-hidden shadow-soft-float border border-slate-200/80 relative">
+    <div className="w-full h-full min-h-[460px] rounded-3xl overflow-hidden shadow-soft-float border border-slate-200/90 relative bg-slate-100">
       <MapContainer
         center={center}
         zoom={zoom}
         scrollWheelZoom={true}
         className="w-full h-full z-10"
-        style={{ minHeight: '100%' }}
+        style={{ minHeight: '460px', width: '100%', height: '100%' }}
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          maxZoom={19}
         />
 
         <MapRecenter center={center} zoom={zoom} selectedStation={selectedStation} />
@@ -136,18 +150,18 @@ export function StationLocatorMap({
             >
               <Popup className="custom-station-popup">
                 <div className="p-1 max-w-[240px]">
-                  <div className="text-[10px] font-bold text-azure-600 uppercase tracking-wider">
+                  <div className="text-[10px] font-black text-azure-600 uppercase tracking-wider">
                     {st.networkName}
                   </div>
-                  <h4 className="text-sm font-extrabold text-slate-900 mt-0.5 leading-snug">
+                  <h4 className="text-sm font-black text-slate-900 mt-0.5 leading-snug">
                     {st.name}
                   </h4>
-                  <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">
+                  <p className="text-[11px] font-medium text-slate-600 mt-1 line-clamp-2">
                     {st.address}
                   </p>
 
                   <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-100 text-xs">
-                    <span className="font-extrabold text-slate-900">⚡ {st.maxPowerKw} kW</span>
+                    <span className="font-black text-slate-900">⚡ {st.maxPowerKw} kW</span>
                     <span className="font-bold text-emerald-600">
                       {st.availableSlots} / {st.totalSlots} Free
                     </span>
@@ -156,7 +170,7 @@ export function StationLocatorMap({
                   <div className="mt-3">
                     <Link
                       href={`/stations/${st.id}/book`}
-                      className="block w-full py-2 rounded-xl bg-azure-600 hover:bg-azure-700 text-white font-extrabold text-center text-xs shadow-sm"
+                      className="block w-full py-2.5 rounded-xl bg-gradient-to-r from-azure-600 to-sky-600 hover:from-azure-700 hover:to-sky-700 text-white font-black text-center text-xs shadow-md shadow-azure-600/20 active:scale-95 transition-all"
                     >
                       Lock 30-Min Slot →
                     </Link>
