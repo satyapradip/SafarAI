@@ -2,55 +2,46 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Send, Sparkles, Zap } from 'lucide-react';
+import { Send, Sparkles, Zap, Navigation, ArrowUpRight, ShieldCheck, BatteryCharging } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
+/**
+ * SafarAI Hero Horizon Component
+ * Features Neo-Brutalist Glassmorphic Travel Showcase with high-contrast typography,
+ * real-time EV telemetry cards, and multi-layer spatial depth.
+ */
 export function HeroHorizon() {
   return (
-    <div className="relative pt-8 pb-28 lg:pb-36 overflow-hidden">
-      {/* Multi-layered Atmospheric Cloud Formations & Radial Sunburst */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-gradient-to-b from-white/15 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
-      <div className="absolute -top-20 right-10 w-[500px] h-[500px] bg-cyan-300/20 rounded-full blur-3xl pointer-events-none -z-10" />
-      <div className="absolute bottom-10 left-10 w-96 h-96 bg-blue-400/20 rounded-full blur-3xl pointer-events-none -z-10" />
+    <div className="relative pt-6 pb-24 lg:pb-32 overflow-hidden">
+      {/* Background Radial Glow & Atmosphere */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1100px] h-[550px] bg-gradient-to-b from-white/20 via-sky-300/10 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="absolute -top-24 right-10 w-[550px] h-[550px] bg-cyan-400/20 rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="absolute bottom-10 left-10 w-96 h-96 bg-amber-200/15 rounded-full blur-3xl pointer-events-none -z-10" />
 
       {/* Subtle Atmospheric Cloud Shapes */}
-      <div className="absolute bottom-0 inset-x-0 h-40 opacity-30 pointer-events-none select-none">
-        <svg viewBox="0 0 1440 200" fill="none" className="w-full h-full preserve-3d">
+      <div className="absolute bottom-0 inset-x-0 h-32 opacity-25 pointer-events-none select-none">
+        <svg viewBox="0 0 1440 200" fill="none" className="w-full h-full">
           <path
             d="M 0,160 C 200,120 350,180 500,140 C 650,100 800,160 1000,130 C 1200,100 1350,150 1440,140 L 1440,200 L 0,200 Z"
-            fill="url(#cloudGrad1)"
+            fill="#ffffff"
           />
-          <path
-            d="M 0,175 C 250,150 450,190 700,160 C 950,130 1150,180 1440,165 L 1440,200 L 0,200 Z"
-            fill="url(#cloudGrad2)"
-          />
-          <defs>
-            <linearGradient id="cloudGrad1" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.4" />
-              <stop offset="100%" stopColor="#ffffff" stopOpacity="0.9" />
-            </linearGradient>
-            <linearGradient id="cloudGrad2" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.6" />
-              <stop offset="100%" stopColor="#ffffff" stopOpacity="1" />
-            </linearGradient>
-          </defs>
         </svg>
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-8 relative z-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
           {/* Left Hero Content */}
           <div className="lg:col-span-7 space-y-6 text-left">
-            {/* Top Pill Badge with Shimmer */}
-            <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-white/20 backdrop-blur-xl border border-white/40 text-white text-xs font-semibold shadow-sm">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
-              <span>SafarAI EV Journey Intelligence 2.0</span>
+            {/* Top Pill Badge with Neo-Brutalist Border */}
+            <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-white text-slate-900 border-2 border-slate-900 text-xs font-black shadow-neo-sm">
+              <Sparkles className="w-3.5 h-3.5 text-amber-500 animate-pulse" />
+              <span>SafarAI 2.0 • Intelligent EV Journey Platform</span>
             </div>
 
-            {/* Main Headline */}
-            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white uppercase leading-[1.05] font-display drop-shadow-[0_4px_12px_rgba(0,30,80,0.25)]">
+            {/* Main Headline with High-Contrast Typography */}
+            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight text-white uppercase leading-[1.02] font-display drop-shadow-[0_4px_16px_rgba(0,30,80,0.30)]">
               DRIVE BEYOND <br />
-              <span className="text-sky-100">ALL BOUNDARIES</span>
+              <span className="text-amber-200 drop-shadow-md">ALL BOUNDARIES</span>
             </h1>
 
             {/* Script Subheader */}
@@ -59,126 +50,133 @@ export function HeroHorizon() {
             </p>
 
             {/* Subtext description */}
-            <p className="text-sm sm:text-base text-sky-100/95 max-w-xl font-normal leading-relaxed">
-              Deterministic physics-based energy routing, 30-minute guaranteed fast charging bay reservations,
-              predictive battery health diagnostics, and 24/7 roadside emergency recovery.
+            <p className="text-sm sm:text-base text-sky-50 max-w-xl font-medium leading-relaxed drop-shadow-xs">
+              Deterministic physics-based energy routing, 30-minute guaranteed fast charging slot reservations,
+              predictive battery health diagnostics, and 24/7 roadside emergency recovery across India.
             </p>
 
-            {/* CTA Buttons */}
-            <div className="pt-3 flex flex-wrap items-center gap-4">
+            {/* Tactile Neo-Brutalist Action Buttons */}
+            <div className="pt-2 flex flex-wrap items-center gap-3.5 sm:gap-4">
               <Link href="/routes/planner">
                 <Button
+                  variant="neo-emerald"
                   size="pill"
-                  className="bg-white text-azure-600 hover:bg-sky-50 shadow-[0_12px_28px_rgba(0,30,90,0.25)] hover:shadow-[0_16px_36px_rgba(0,30,90,0.35)] px-8 py-6 text-sm font-bold gap-2 group transition-all transform hover:scale-[1.02] active:scale-[0.98]"
+                  className="px-7 py-6 text-sm font-black gap-2 shadow-neo group transition-all transform"
                 >
                   <span>Plan Smart Energy Route</span>
-                  <Send className="w-4 h-4 text-azure-600 group-hover:translate-x-1 group-hover:-translate-y-0.5 transition-transform" />
+                  <Send className="w-4 h-4 text-slate-950 group-hover:translate-x-1 group-hover:-translate-y-0.5 transition-transform" />
                 </Button>
               </Link>
+
               <Link href="/stations">
                 <Button
-                  variant="outline-pill"
+                  variant="neo-outline"
                   size="pill"
-                  className="px-6 py-6 text-sm font-semibold gap-2 border-white/50 bg-white/10 hover:bg-white/20 backdrop-blur-xl shadow-sm"
+                  className="px-6 py-6 text-sm font-black gap-2 shadow-neo hover:bg-beige-50"
                 >
-                  <Zap className="w-4 h-4 text-emerald-300" />
-                  <span>Find 12,000+ Fast Chargers</span>
+                  <Zap className="w-4 h-4 text-amber-500" />
+                  <span>Explore 14,200+ Fast Chargers</span>
                 </Button>
               </Link>
             </div>
+
+            {/* Key Trust Signals */}
+            <div className="pt-2 flex flex-wrap items-center gap-6 text-xs font-bold text-sky-100">
+              <div className="flex items-center space-x-1.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-300" />
+                <span>99.8% Charger Uptime SLA</span>
+              </div>
+              <div className="flex items-center space-x-1.5">
+                <BatteryCharging className="w-4 h-4 text-amber-300" />
+                <span>8-Year Warranty SOH Engine</span>
+              </div>
+            </div>
           </div>
 
-          {/* Right Hero: 3D Origami Vector Plane & Polyhedral Landmarks */}
+          {/* Right Hero: Layered EV Travel Showcase & Live Telemetry Glass Cards */}
           <div className="lg:col-span-5 relative flex items-center justify-center">
-            {/* SVG Flight Loop Path with animated dash */}
-            <svg
-              className="absolute -top-14 -left-14 w-[120%] h-[120%] pointer-events-none opacity-70"
-              viewBox="0 0 400 300"
-              fill="none"
-            >
-              <path
-                d="M 40,230 C 110,290 290,250 250,135 C 215,45 110,80 145,185 C 180,250 330,190 385,75"
-                stroke="url(#flightGrad)"
-                strokeWidth="2.5"
-                strokeDasharray="6 6"
-                strokeLinecap="round"
-              />
-              <defs>
-                <linearGradient id="flightGrad" x1="0" y1="1" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.3" />
-                  <stop offset="50%" stopColor="#ffffff" stopOpacity="0.9" />
-                  <stop offset="100%" stopColor="#bae6fd" stopOpacity="1" />
-                </linearGradient>
-              </defs>
-            </svg>
+            {/* Ambient Shadow Layer */}
+            <div className="relative w-full max-w-[460px] perspective-1000">
+              {/* Primary Travel Card with Real EV Journey Imagery */}
+              <div className="relative rounded-3xl bg-white p-3 border-2 border-slate-900 shadow-neo-lg overflow-hidden group">
+                {/* Visual Travel Banner with EV Highway Photography */}
+                <div className="relative h-64 sm:h-72 w-full rounded-2xl overflow-hidden bg-slate-900">
+                  {/* High Quality EV Scenic Roadtrip Imagery via Unsplash Web Asset */}
+                  <img
+                    src="https://images.unsplash.com/photo-1593941707882-a5bba14938c7?auto=format&fit=crop&w=900&q=80"
+                    alt="Scenic EV Highway Coastal Route"
+                    className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
+                    loading="eager"
+                  />
 
-            {/* 3D Paper Plane Canvas with Ambient Occlusion */}
-            <div className="relative w-full max-w-[440px] aspect-square flex items-center justify-center animate-float-slow">
-              {/* Soaring 3D Origami Paper Plane with Gradient Lighting */}
-              <div className="relative z-20 w-60 h-60 sm:w-72 sm:h-72 drop-shadow-[0_30px_45px_rgba(0,35,95,0.40)]">
-                <svg viewBox="0 0 200 200" className="w-full h-full">
-                  <defs>
-                    <linearGradient id="planeTopWing" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#ffffff" />
-                      <stop offset="100%" stopColor="#f1f5f9" />
-                    </linearGradient>
-                    <linearGradient id="planeBottomWing" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#f8fafc" />
-                      <stop offset="100%" stopColor="#cbd5e1" />
-                    </linearGradient>
-                    <linearGradient id="planeCenterCrease" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#e2e8f0" />
-                      <stop offset="100%" stopColor="#94a3b8" />
-                    </linearGradient>
-                    <linearGradient id="planeKeelFold" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#94a3b8" />
-                      <stop offset="100%" stopColor="#64748b" />
-                    </linearGradient>
-                  </defs>
+                  {/* Gradient Overlay */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
 
-                  {/* Top wing facet (light source top-left) */}
-                  <polygon points="18,75 185,15 105,120" fill="url(#planeTopWing)" />
-                  {/* Bottom wing facet */}
-                  <polygon points="105,120 185,15 125,185" fill="url(#planeBottomWing)" />
-                  {/* Center crease shadow facet */}
-                  <polygon points="18,75 105,120 72,142" fill="url(#planeCenterCrease)" />
-                  {/* Inner keel fold */}
-                  <polygon points="72,142 105,120 125,185" fill="url(#planeKeelFold)" />
-                </svg>
+                  {/* Live Status Chip on Image */}
+                  <div className="absolute top-3 left-3 flex items-center space-x-2 px-3 py-1 rounded-full bg-white/90 backdrop-blur-md border border-slate-900/10 text-slate-950 text-[10px] font-black shadow-sm">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                    <span>MUMBAI → GOA EXPRESSWAY</span>
+                  </div>
+
+                  <div className="absolute top-3 right-3 px-2.5 py-1 rounded-xl bg-slate-900/80 backdrop-blur-md border border-white/20 text-white text-[10px] font-bold">
+                    587 km
+                  </div>
+
+                  {/* Bottom HUD inside Image */}
+                  <div className="absolute bottom-3 inset-x-3 p-3 rounded-xl bg-slate-900/85 backdrop-blur-md border border-white/15 text-white flex items-center justify-between">
+                    <div>
+                      <div className="text-[10px] text-sky-200 font-bold uppercase">Estimated Arrival SOC</div>
+                      <div className="text-base font-black text-white font-display">42% • 2 Fast Stops</div>
+                    </div>
+                    <Link
+                      href="/routes/planner"
+                      className="px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black flex items-center space-x-1 shadow-sm transition"
+                    >
+                      <span>Simulate</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                </div>
+
+                {/* Lower Card Bar: Live Fast Charging Telemetry */}
+                <div className="mt-3 px-2 py-1 flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 font-black">
+                      <Zap className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-black text-slate-900">Tata Power EZ • Lonavala</div>
+                      <div className="text-[10px] text-slate-500 font-bold">Slot Locked: Bay #04</div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-xs font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                      120 kW CCS2
+                    </span>
+                  </div>
+                </div>
               </div>
 
-              {/* Low-Poly Geometric Origami Landscape at Base */}
-              <div className="absolute bottom-2 inset-x-0 h-40 z-10 flex items-end justify-between px-3 opacity-90 pointer-events-none">
-                {/* Origami Tower 1 */}
-                <svg viewBox="0 0 60 130" className="w-16 h-32 drop-shadow-md">
-                  <polygon points="30,5 20,45 40,45" fill="#ffffff" />
-                  <polygon points="20,45 10,95 30,95" fill="#e2e8f0" />
-                  <polygon points="30,95 50,95 40,45" fill="#cbd5e1" />
-                  <polygon points="10,95 0,130 30,130" fill="#f8fafc" />
-                  <polygon points="30,130 60,130 50,95" fill="#e2e8f0" />
-                </svg>
+              {/* Floating Spatial Badge: Top Right */}
+              <div className="absolute -top-4 -right-4 sm:-right-6 bg-white p-3 rounded-2xl border-2 border-slate-900 shadow-neo antigravity-float-slow hidden sm:flex items-center space-x-2.5 z-20">
+                <div className="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-200">
+                  <Navigation className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-black text-slate-900">+18% Downhill Regen</div>
+                  <div className="text-[10px] text-slate-500 font-bold">Khandala Ghats Physics</div>
+                </div>
+              </div>
 
-                {/* Origami Hypercharge Tower with Solar Cap */}
-                <svg viewBox="0 0 45 150" className="w-12 h-36 drop-shadow-md">
-                  <polygon points="22,0 12,30 32,30" fill="#ffffff" />
-                  <polygon points="12,30 12,150 22,150" fill="#f1f5f9" />
-                  <polygon points="22,30 32,30 32,150 22,150" fill="#cbd5e1" />
-                  <circle cx="22" cy="45" r="4.5" fill="#00f2fe" />
-                </svg>
-
-                {/* Origami Electric Arc Sail */}
-                <svg viewBox="0 0 65 160" className="w-18 h-40 drop-shadow-md">
-                  <path d="M 10,160 Q 15,35 48,10 L 48,160 Z" fill="#ffffff" />
-                  <path d="M 26,160 Q 30,65 48,38 L 48,160 Z" fill="#cbd5e1" />
-                  <line x1="10" y1="160" x2="48" y2="10" stroke="#94a3b8" strokeWidth="1.5" />
-                </svg>
-
-                {/* Mountain Elevation Peaks with Downhill Gradient */}
-                <svg viewBox="0 0 90 90" className="w-24 h-24 drop-shadow-md">
-                  <polygon points="45,10 10,90 75,90" fill="#ffffff" />
-                  <polygon points="45,10 75,90 65,90" fill="#cbd5e1" />
-                  <polygon points="70,40 55,90 90,90" fill="#f1f5f9" />
-                </svg>
+              {/* Floating Spatial Badge: Bottom Left */}
+              <div className="absolute -bottom-5 -left-4 sm:-left-6 bg-slate-900 text-white p-3 rounded-2xl border-2 border-slate-900 shadow-neo antigravity-float-reverse hidden sm:flex items-center space-x-2.5 z-20">
+                <div className="p-2 rounded-xl bg-emerald-400 text-slate-950 font-black">
+                  <Zap className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-black text-white">Guaranteed Bay Lock</div>
+                  <div className="text-[10px] text-slate-300 font-bold">30-Min Hold Security</div>
+                </div>
               </div>
             </div>
           </div>

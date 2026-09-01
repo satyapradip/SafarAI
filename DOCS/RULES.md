@@ -241,3 +241,22 @@ The agent MUST pause execution, document open questions in `DOCS/MEMORY.md`, and
 2. **Architectural Deviation:** Any proposal to change the locked tech stack (e.g., swapping Prisma for Drizzle, adding Python, introducing client-side storage for JWT access tokens).
 3. **New Dependencies:** Introducing any third-party npm package not already specified in `DOCS/ARCHITECTURE.md`.
 4. **Breaking Changes:** Modifying previously approved database schemas, API response contracts, or permission boundaries.
+
+---
+
+## 9. Web Performance, Neo-Brutalism + Glassmorphism & Code Quality Standard
+
+### 9.1 Fast Loading & Optimization Rules
+* **SSR-Safe Lazy Loading:** Geospatial maps (`leaflet`) and data charts (`recharts`) must use `next/dynamic` with `ssr: false` and lightweight skeletons to prevent hydration mismatches and minimize initial bundle size.
+* **Hardware-Accelerated Micro-Animations:** Animations must leverage GPU compositing (`will-change: transform`, `transform: translate3d(...)`, `opacity`). Expensive continuous layout recalculations are prohibited.
+* **Fast Time-to-Interactive:** Optimize asset delivery and avoid blocking dependencies so all main pages load under 1.2s.
+
+### 9.2 Neo-Brutalist Glassmorphism & Beige Aesthetic
+* **Warm Beige & Sand Palette:** Base canvas uses curated warm beige (`#fbfbfa`, `#f5f4ed`, `#eeeae1`) paired with obsidian charcoal (`#18181b`) and vivid electric accents (`#0a84ff`, `#10b981`).
+* **Tactile Neo-Brutalist Geometry:** Crisp defined borders (`border-2 border-slate-900/10` or `border-slate-900`), hard offset shadow depth (`shadow-neo`), and tactile click-press physics (`active:translate-x-[2px] active:translate-y-[2px] active:shadow-none`).
+* **Frosted Glass Depth:** Translucent spatial overlays (`backdrop-blur-xl bg-white/80` or `bg-slate-900/80`) with inner specular highlights.
+* **100% WCAG AA Contrast:** Dark readable text on light/beige cards; high-contrast luminous text on dark panels. Zero washed-out text.
+* **Universal Back Navigation:** Sub-pages and auth routes (`/login`, `/register`, etc.) must include an intuitive **"← Back to SafarAI"** navigation button.
+
+### 9.3 Code Commenting & Maintainability
+* Every component, hook, and controller must include clear architectural header docstrings and inline commentary explaining state lifecycles and mathematical formulas.

@@ -69,10 +69,10 @@ export function FloatingTravelConsole() {
       <div className="flex items-center space-x-2 pl-2 overflow-x-auto scrollbar-none">
         <button
           onClick={() => setActiveTab('routes')}
-          className={`flex items-center space-x-2 px-6 py-4 rounded-t-2xl text-xs sm:text-sm font-bold transition-all shrink-0 ${
+          className={`flex items-center space-x-2 px-6 py-3.5 rounded-t-2xl text-xs sm:text-sm font-black transition-all shrink-0 border-t-2 border-x-2 ${
             activeTab === 'routes'
-              ? 'bg-white text-azure-600 shadow-[0_-6px_20px_rgba(0,50,120,0.08)] relative z-10'
-              : 'bg-white/70 hover:bg-white/90 text-slate-700 backdrop-blur-md'
+              ? 'bg-white text-slate-900 border-slate-900 relative z-10 shadow-neo-sm'
+              : 'bg-white/70 hover:bg-white text-slate-700 border-transparent backdrop-blur-md'
           }`}
         >
           <Navigation className="w-4 h-4 text-azure-600" />
@@ -81,22 +81,22 @@ export function FloatingTravelConsole() {
 
         <button
           onClick={() => setActiveTab('chargers')}
-          className={`flex items-center space-x-2 px-6 py-4 rounded-t-2xl text-xs sm:text-sm font-bold transition-all shrink-0 ${
+          className={`flex items-center space-x-2 px-6 py-3.5 rounded-t-2xl text-xs sm:text-sm font-black transition-all shrink-0 border-t-2 border-x-2 ${
             activeTab === 'chargers'
-              ? 'bg-white text-azure-600 shadow-[0_-6px_20px_rgba(0,50,120,0.08)] relative z-10'
-              : 'bg-white/70 hover:bg-white/90 text-slate-700 backdrop-blur-md'
+              ? 'bg-white text-slate-900 border-slate-900 relative z-10 shadow-neo-sm'
+              : 'bg-white/70 hover:bg-white text-slate-700 border-transparent backdrop-blur-md'
           }`}
         >
-          <Zap className="w-4 h-4 text-emerald-500" />
+          <Zap className="w-4 h-4 text-emerald-600" />
           <span>Fast Chargers</span>
         </button>
 
         <button
           onClick={() => setActiveTab('battery')}
-          className={`hidden sm:flex items-center space-x-2 px-6 py-4 rounded-t-2xl text-xs sm:text-sm font-bold transition-all shrink-0 ${
+          className={`hidden sm:flex items-center space-x-2 px-6 py-3.5 rounded-t-2xl text-xs sm:text-sm font-black transition-all shrink-0 border-t-2 border-x-2 ${
             activeTab === 'battery'
-              ? 'bg-white text-azure-600 shadow-[0_-6px_20px_rgba(0,50,120,0.08)] relative z-10'
-              : 'bg-white/70 hover:bg-white/90 text-slate-700 backdrop-blur-md'
+              ? 'bg-white text-slate-900 border-slate-900 relative z-10 shadow-neo-sm'
+              : 'bg-white/70 hover:bg-white text-slate-700 border-transparent backdrop-blur-md'
           }`}
         >
           <BatteryCharging className="w-4 h-4 text-amber-500" />
@@ -105,19 +105,19 @@ export function FloatingTravelConsole() {
 
         <button
           onClick={() => setActiveTab('sos')}
-          className={`hidden md:flex items-center space-x-2 px-6 py-4 rounded-t-2xl text-xs sm:text-sm font-bold transition-all shrink-0 ${
+          className={`hidden md:flex items-center space-x-2 px-6 py-3.5 rounded-t-2xl text-xs sm:text-sm font-black transition-all shrink-0 border-t-2 border-x-2 ${
             activeTab === 'sos'
-              ? 'bg-white text-azure-600 shadow-[0_-6px_20px_rgba(0,50,120,0.08)] relative z-10'
-              : 'bg-white/70 hover:bg-white/90 text-slate-700 backdrop-blur-md'
+              ? 'bg-white text-rose-700 border-slate-900 relative z-10 shadow-neo-sm'
+              : 'bg-white/70 hover:bg-white text-slate-700 border-transparent backdrop-blur-md'
           }`}
         >
-          <LifeBuoy className="w-4 h-4 text-rose-500" />
+          <LifeBuoy className="w-4 h-4 text-rose-600" />
           <span>Emergency SOS</span>
         </button>
       </div>
 
       {/* Main Segmented Connected Bar Container */}
-      <div className="bg-white rounded-3xl rounded-tl-none p-3 sm:p-4 shadow-[0_20px_45px_-12px_rgba(0,50,130,0.16)] border border-white/90 relative z-20">
+      <div className="bg-white rounded-3xl rounded-tl-none p-3.5 sm:p-5 shadow-neo-lg border-2 border-slate-900 relative z-20">
         {/* TAB 1: Route & Range Planner */}
         {activeTab === 'routes' && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3 items-center divide-y lg:divide-y-0 lg:divide-x divide-slate-100">

@@ -10,6 +10,36 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        beige: {
+          50: '#fdfcf7',
+          100: '#f7f5ed',
+          200: '#eee9dc',
+          300: '#ded7c4',
+          400: '#c8bfa7',
+          500: '#b8ab90',
+          600: '#9b8d71',
+          700: '#7e7156',
+          800: '#645944',
+          900: '#4e4536',
+          950: '#2b251c',
+        },
+        sand: {
+          50: '#faf8f5',
+          100: '#f4f0e8',
+          200: '#ebe3d3',
+          300: '#ddd0b8',
+          400: '#cbb698',
+          500: '#b89d78',
+          600: '#a38462',
+          700: '#84684e',
+          800: '#6c5542',
+          900: '#584637',
+        },
+        charcoal: {
+          800: '#27272a',
+          900: '#18181b',
+          950: '#09090b',
+        },
         sky: {
           50: '#f0f9ff',
           100: '#e0f2fe',
@@ -70,6 +100,14 @@ const config: Config = {
         script: ['Caveat', 'cursive', 'sans-serif'],
       },
       boxShadow: {
+        'neo': '3px 3px 0px 0px rgba(15, 23, 42, 0.95)',
+        'neo-sm': '2px 2px 0px 0px rgba(15, 23, 42, 0.95)',
+        'neo-lg': '5px 5px 0px 0px rgba(15, 23, 42, 0.95)',
+        'neo-azure': '3px 3px 0px 0px #0284c7',
+        'neo-emerald': '3px 3px 0px 0px #059669',
+        'neo-amber': '3px 3px 0px 0px #d97706',
+        'neo-beige': '4px 4px 0px 0px #ded7c4',
+        'neo-white': '3px 3px 0px 0px #ffffff',
         'soft-float': '0 20px 40px -15px rgba(0, 50, 120, 0.09)',
         'soft-glow': '0 0 30px rgba(10, 132, 255, 0.28)',
         'emerald-glow': '0 0 30px rgba(16, 185, 129, 0.25)',

@@ -110,15 +110,15 @@ export function TierPricingMatrix() {
           {tiers.map((tier, idx) => (
             <div
               key={idx}
-              className={`antigravity-card relative rounded-3xl bg-white p-6 sm:p-7 shadow-xl flex flex-col justify-between transition-all duration-300 ${
+              className={`relative rounded-3xl bg-white p-6 sm:p-7 border-2 border-slate-900 shadow-neo-sm hover:shadow-neo flex flex-col justify-between transition-all duration-200 ${
                 tier.isPopular
-                  ? 'ring-4 ring-white/80 lg:-translate-y-3 shadow-2xl pt-8'
-                  : 'hover:translate-y-[-4px]'
+                  ? 'lg:-translate-y-3 shadow-neo-lg pt-9'
+                  : 'hover:-translate-y-1'
               }`}
             >
               {/* Integrated Top Ribbon for Popular Plan */}
               {tier.isPopular && (
-                <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-gradient-to-r from-azure-600 to-sky-600 text-white text-[11px] font-black uppercase tracking-wider shadow-lg border border-white/80 flex items-center space-x-1.5">
+                <div className="absolute -top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-slate-900 text-white text-[10px] font-black uppercase tracking-wider shadow-neo-sm border-2 border-slate-900 flex items-center space-x-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                   <span>{tier.popularLabel}</span>
                 </div>
@@ -126,8 +126,8 @@ export function TierPricingMatrix() {
 
               <div>
                 {/* Header & Icon */}
-                <div className="text-center pb-5 border-b border-slate-100 pt-2">
-                  <div className="w-11 h-11 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center mx-auto mb-3 shadow-xs">
+                <div className="text-center pb-5 border-b border-slate-100 pt-1">
+                  <div className="w-12 h-12 rounded-2xl bg-beige-50 border-2 border-slate-900 shadow-neo-sm flex items-center justify-center mx-auto mb-3">
                     {tier.icon}
                   </div>
                   <h3 className="text-lg font-black text-slate-900 font-display">{tier.name}</h3>
@@ -135,7 +135,7 @@ export function TierPricingMatrix() {
 
                   {/* Price */}
                   <div className="mt-4">
-                    <div className="text-3xl font-black text-azure-600 font-display leading-none">{tier.price}</div>
+                    <div className="text-3xl font-black text-slate-900 font-display leading-none">{tier.price}</div>
                     <div className="text-[10px] text-slate-500 uppercase font-black mt-1.5 tracking-wide">
                       {tier.unit}
                     </div>
@@ -143,10 +143,10 @@ export function TierPricingMatrix() {
                 </div>
 
                 {/* Features Checklist */}
-                <ul className="mt-6 space-y-3.5">
+                <ul className="mt-6 space-y-3">
                   {tier.features.map((feat, fIdx) => (
-                    <li key={fIdx} className="flex items-start space-x-2.5 text-xs text-slate-700 font-semibold">
-                      <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                    <li key={fIdx} className="flex items-start space-x-2.5 text-xs text-slate-700 font-bold">
+                      <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                       <span className="leading-snug">{feat}</span>
                     </li>
                   ))}
@@ -154,15 +154,11 @@ export function TierPricingMatrix() {
               </div>
 
               {/* Action Button with Clean High-Contrast Styling */}
-              <div className="mt-8 pt-4">
+              <div className="mt-8 pt-4 border-t border-slate-100">
                 <Link href="/register" className="block w-full">
                   <Button
-                    variant={tier.isPopular ? 'sky' : 'outline'}
-                    className={`w-full h-12 rounded-2xl text-xs font-black transition-all transform hover:scale-[1.02] active:scale-[0.98] ${
-                      tier.isPopular
-                        ? 'bg-gradient-to-r from-azure-600 to-sky-600 hover:from-azure-700 hover:to-sky-700 text-white shadow-lg shadow-azure-600/30'
-                        : 'bg-slate-900 text-white hover:bg-azure-600 border-0 shadow-md'
-                    }`}
+                    variant={tier.isPopular ? 'neo-emerald' : 'neo-outline'}
+                    className="w-full py-5 text-xs font-black shadow-neo-sm"
                   >
                     {tier.btnText}
                   </Button>
