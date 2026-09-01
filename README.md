@@ -63,14 +63,15 @@ $$\Delta E = \left( F_{\text{drag}} + F_{\text{rolling}} + m g \sin\theta \right
 
 ```mermaid
 flowchart TB
-    subgraph Client Layer ["Client Tier (Next.js 14 App Router)"]
-        UI_Landing["Landing Horizon & Console"]
-        UI_Planner["Topographic Route Planner"]
-        UI_Stations["Station Locator & Booking Grid"]
-        UI_Battery["Battery SOH Diagnostic HUD"]
-        UI_Fleet["Fleet Operations Matrix"]
+    subgraph Client Layer ["Client Tier (Next.js Latest App Router)"]
+        Landing["Landing Horizon & Pricing Matrix"]
+        RouterUI["Physics Route & Range Planner"]
+        StationUI["PostGIS Station Map & Slot Locks"]
+        BatteryUI["SOH Degradation & AI Coach"]
+        FleetUI["Fleet Matrix & Live Map Portal"]
+        AdminUI["CPO Station Management Desk"]
+        SOSUI["Support Emergency SOS Dispatch"]
     end
-
     subgraph Gateway ["API Gateway & Middleware"]
         Auth_MW["JWT & Refresh Token Rotation"]
         RBAC_MW["Role-Based Access Control (4 Roles)"]
@@ -110,10 +111,13 @@ flowchart TB
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend Framework** | [Next.js 14](https://nextjs.org/) (App Router, React 18, Server/Client Components) |
-| **Styling & Design System** | [Tailwind CSS 3.4](https://tailwindcss.com/), Shadcn/UI primitives, Aero-Origami Glassmorphic Theme |
-| **Mapping & Geospatial** | [Leaflet](https://leafletjs.com/), React-Leaflet, OpenStreetMap, Custom SVG Markers |
-| **Data Visualizations** | [Recharts](https://recharts.org/) (Elevation Profiles, SOH Degradation Graphs, Telemetry) |
+| **Frontend Framework** | [Next.js (Latest App Router)](https://nextjs.org/) (React, Server/Client Components) |
+| **State & Data Fetching** | [TanStack React Query v5](https://tanstack.com/query/latest) (Cache invalidation, optimistic updates) |
+| **Styling & UI Tokens** | [Tailwind CSS v3.4](https://tailwindcss.com/) + Antigravity Glassmorphism Design System |
+| **Interactive Maps** | [Leaflet](https://leafletjs.com/) + [React-Leaflet](https://react-leaflet.js.org/) (OpenStreetMap basemaps) |
+| **Charts & Forecasts** | [Recharts](https://recharts.org/) (Elevation gradients, 8-year SOH warranty regression) |
+| **Real-Time Client** | [Socket.io Client](https://socket.io/) (Live bay occupancy & SOS dispatch queues) |
+| **Iconography** | [Lucide React](https://lucide.dev/) (Aero-origami themed stroke glyphs) |
 | **Backend Framework** | [Node.js](https://nodejs.org/), [Express.js 4](https://expressjs.com/), [TypeScript 5.4](https://www.typescriptlang.org/) |
 | **Database & GIS** | [PostgreSQL 16](https://www.postgresql.org/) with **PostGIS** extension (`geography(Point, 4326)`) |
 | **ORM & Migrations** | [Prisma ORM](https://www.prisma.io/) with parameterized `$queryRaw` spatial extensions |

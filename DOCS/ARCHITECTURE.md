@@ -21,7 +21,7 @@ SafarAI is architected as a high-performance **pnpm workspace monorepo** managed
 │   ├── PAGES.md
 │   └── MEMORY.md
 │
-├── frontend/                   # Next.js 14+ (App Router), React, Tailwind CSS, Leaflet
+├── frontend/                   # Next.js Latest (App Router), React, Tailwind CSS, Leaflet
 │   ├── src/
 │   │   ├── app/                # App Router pages and route groups ((auth), (dashboard))
 │   │   ├── components/         # UI design system, map loaders, widgets
@@ -86,7 +86,7 @@ SafarAI is architected as a high-performance **pnpm workspace monorepo** managed
 
 ```mermaid
 flowchart TD
-    subgraph Client Layer ["Frontend Client (Next.js 14+ App Router)"]
+    subgraph Client Layer ["Frontend Client (Next.js Latest App Router)"]
         UI["React Server / Client Components"]
         APIClient["API Client + Auto-Refresh Promise Queue"]
         MapWrapper["Dynamic Leaflet Map (SSR-Safe Dynamic Import)"]

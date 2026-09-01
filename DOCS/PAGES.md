@@ -2,8 +2,8 @@
 
 **Document Version:** 2.0.0  
 **Status:** Approved for Implementation Baseline  
-**Governing Standard:** Aero-Origami Glassmorphism & Shadcn/UI Component Architecture  
-**Application:** `/frontend` (Next.js 14+ App Router)  
+**Governing Standard:** Antigravity Glassmorphism & Modern UI Component Architecture  
+**Application:** `/frontend` (Next.js Latest App Router)  
 **Location:** `/DOCS/PAGES.md`  
 
 ---

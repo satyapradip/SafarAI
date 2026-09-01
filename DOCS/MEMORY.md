@@ -17,7 +17,7 @@
 * **[2026-08-21] DEC-006 (Authentication & Token Security):** Implemented dual-token architecture: 15-minute in-memory JWT access token containing role claims and 7-day httpOnly Secure SameSite=Strict refresh token rotated with Redis denylist invalidation.
 * **[2026-08-21] DEC-007 (Real-time Layer):** Implemented Socket.io server in Express API to push live charger occupancy changes and emergency SOS updates, triggering TanStack Query cache invalidations on the client.
 * **[2026-08-21] DEC-008 (Async Jobs):** Implemented BullMQ on Redis for periodic SOH trend recomputation and 5-minute SOS escalation timers.
-* **[2026-08-21] DEC-009 (Frontend Architecture):** Next.js 14+ App Router in `/frontend`, Tailwind CSS, Leaflet for OpenStreetMap rendering, and TanStack Query for server state management.
+* **[2026-08-21] DEC-009 (Frontend Architecture):** Next.js Latest App Router in `/frontend`, Tailwind CSS, Leaflet for OpenStreetMap rendering, and TanStack Query for server state management.
 * **[2026-08-21] DEC-010 (Folder Structure Realignment):** Grouped all governing documents into `/DOCS` and organized application roots directly as `/frontend` (Next.js) and `/backend` (Express API) per user direction.
 * **[2026-08-21] DEC-011 (Dual-Coordinate PostGIS Pattern):** Stored explicit `latitude` / `longitude` float columns synchronized via trigger to `location geography(Point, 4326)` to eliminate Prisma WKB binary parsing issues while preserving native PostGIS GiST index performance.
 * **[2026-08-21] DEC-012 (3-Tier Resilient Routing Provider):** Created fallback pipeline (Redis $\rightarrow$ OSRM/Open-Elevation $\rightarrow$ Topographic Synthesizer) to prevent 500 errors during API rate limits and enable 100% offline development/demos.
@@ -29,6 +29,7 @@
 * **[2026-08-24] DEC-018 (Design System & UI Architecture):** Adopted the Aero-Origami & Neo-Glassmorphic Travel Intelligence visual identity, centered on Shadcn/UI primitives, floating segmented travel consoles, 3D embossed feature cards, and sky-gradient horizons documented in `/DOCS/DESIGN.md` and `/DOCS/PAGES.md`.
 * **[2026-08-24] DEC-019 (Charging Station Locator & Atomic Slot Reservation Engine):** Implemented PostGIS spatial radius calculations, multi-criteria connector/power filtering, 30-minute interval visual availability grid, atomic transactional booking prevention of double reservations, Socket.io real-time occupancy broadcast, and CPO Station Admin fleet management console.
 * **[2026-08-24] DEC-020 (Predictive Battery Health & SOH Degradation Analytics):** Implemented deterministic electrochemical battery aging models (cycle aging, DC fast-charging stress, thermal exposure, calendar dwell), Recharts 8-year warranty degradation forecast (vs 70% threshold), personalized AI preservation coaching, interactive DCFC lifestyle simulator, and Fleet Manager multi-vehicle SOH ranking matrix.
+* **[2026-09-01] DEC-021 (Next.js Latest & Antigravity Design System):** Upgraded Next.js to latest App Router release across the project and integrated the Antigravity UI & Motion Design Expert system with spatial depth, weightless floating cards, and OpenStreetMap watermark-free tile layers.
 
 
 ---
