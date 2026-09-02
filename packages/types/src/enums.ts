@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const UserRoleEnum = {
+  TRAVELER: 'TRAVELER',
   DRIVER: 'DRIVER',
   FLEET_MANAGER: 'FLEET_MANAGER',
   STATION_ADMIN: 'STATION_ADMIN',
