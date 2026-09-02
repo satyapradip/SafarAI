@@ -10,11 +10,17 @@ interface AuthContextType {
   login: (email: string, password?: string) => Promise<void>;
   logout: () => Promise<void>;
   switchDemoRole: (role: UserRole) => Promise<void>;
+  loginAsDemoTraveler: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const DEMO_CREDENTIALS: Record<UserRole, { email: string; name: string; description: string }> = {
+  TRAVELER: {
+    email: 'traveler@safarai.io',
+    name: 'Aarav Mehta (Explorer)',
+    description: 'Everyday Road-tripper & Vacationer',
+  },
   DRIVER: {
     email: 'driver@safarai.io',
     name: 'Rohan Sharma (Driver)',
@@ -109,8 +115,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await login(cred.email, 'Password123!');
   };
 
+  const loginAsDemoTraveler = async () => {
+    await login('traveler@safarai.io', 'Password123!');
+  };
+
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, switchDemoRole }}>
+    <AuthContext.Provider value={{ user, isLoading, login, logout, switchDemoRole, loginAsDemoTraveler }}>
       {children}
     </AuthContext.Provider>
   );

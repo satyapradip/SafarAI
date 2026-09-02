@@ -4,22 +4,21 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/providers/AuthProvider';
-import { DemoAccountSwitcher } from '@/components/shared/DemoAccountSwitcher';
-import { Zap, Lock, Mail, ArrowRight, AlertCircle, ArrowLeft, Eye, EyeOff, ShieldCheck, Sparkles } from 'lucide-react';
+import { Zap, Lock, Mail, ArrowRight, AlertCircle, ArrowLeft, Eye, EyeOff, Sparkles, Compass, ShieldCheck, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 /**
- * SafarAI User Login & Demo Access Portal
+ * SafarAI Consumer Traveler Login Portal
  * 
  * Features:
- * - Neo-Brutalist & Glassmorphic Split-Screen layout with warm beige background
- * - Universal "← Back to SafarAI" navigation header
- * - 1-Click interactive Demo Persona switchboard for all 4 roles
- * - Secure dual-token credential submission with live password reveal toggle
+ * - Neo-Brutalist & Glassmorphic Split-Screen layout with warm beige canvas
+ * - Multi-device responsive design (Mobile 360-430px, Tablet 768px, Desktop 1280px+)
+ * - 1-Click Instant Demo Explorer Access (zero role confusion)
+ * - Secure credential authentication with real-time feedback
  */
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, loginAsDemoTraveler } = useAuth();
   
   // Form State
   const [email, setEmail] = useState('');
@@ -27,8 +26,27 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDemoSubmitting, setIsDemoSubmitting] = useState(false);
 
-  // Authentication Submission Handler
+  // 1-Click Demo Traveler Login Handler
+  const handleDemoExplorerLogin = async () => {
+    setError(null);
+    setIsDemoSubmitting(true);
+    try {
+      await loginAsDemoTraveler();
+      router.push('/dashboard');
+    } catch (err: unknown) {
+      if (err instanceof Error) {
+        setError(err.message);
+      } else {
+        setError('Failed to log in with demo account. Please try again.');
+      }
+    } finally {
+      setIsDemoSubmitting(false);
+    }
+  };
+
+  // Standard Credential Submission Handler
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -41,7 +59,7 @@ export default function LoginPage() {
       if (err instanceof Error) {
         setError(err.message);
       } else {
-        setError('Failed to sign in. Please verify your email and password credentials.');
+        setError('Invalid email or password. Please verify your credentials.');
       }
     } finally {
       setIsSubmitting(false);
@@ -49,104 +67,131 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#faf8f5] flex flex-col justify-between p-4 sm:p-6 lg:p-10 relative overflow-hidden">
+    <div className="min-h-screen bg-[#faf8f5] flex flex-col justify-between p-4 sm:p-6 lg:p-10 relative overflow-x-hidden">
       {/* Background Decorative Ambient Blobs */}
-      <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-sky-200/30 rounded-full blur-3xl pointer-events-none -z-10" />
-      <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-amber-200/20 rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="absolute top-0 right-0 w-72 sm:w-[500px] h-72 sm:h-[500px] bg-sky-200/30 rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="absolute bottom-0 left-0 w-72 sm:w-[500px] h-72 sm:h-[500px] bg-amber-200/20 rounded-full blur-3xl pointer-events-none -z-10" />
 
       {/* Top Header: Back to SafarAI Button + Brand */}
-      <div className="max-w-6xl w-full mx-auto flex items-center justify-between z-10">
+      <div className="max-w-6xl w-full mx-auto flex items-center justify-between z-10 mb-4">
         <Link
           href="/"
-          className="btn-neo-press inline-flex items-center space-x-2 px-4 py-2 rounded-2xl bg-white text-slate-900 border-2 border-slate-900 text-xs font-black shadow-neo-sm hover:bg-beige-50 transition"
+          className="btn-neo-press inline-flex items-center space-x-2 px-3.5 sm:px-4 py-2 rounded-2xl bg-white text-slate-900 border-2 border-slate-900 text-xs font-black shadow-neo-sm hover:bg-beige-50 transition min-h-[40px]"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to SafarAI</span>
+          <span>Back to Home</span>
         </Link>
 
         <Link href="/" className="flex items-center space-x-2">
           <div className="w-8 h-8 rounded-xl bg-slate-900 flex items-center justify-center text-white border-2 border-slate-900 shadow-neo-sm">
             <Zap className="w-4 h-4 fill-amber-300 text-amber-300" />
           </div>
-          <span className="text-lg font-black tracking-tight text-slate-900 font-display hidden sm:inline">
+          <span className="text-lg font-black tracking-tight text-slate-900 font-display">
             Safar<span className="text-azure-600">AI</span>
           </span>
         </Link>
       </div>
 
-      {/* Main Dual-Column Content Grid */}
-      <div className="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center my-auto py-6 z-10">
-        {/* Left Column: Visual Brand Travel Card (Hidden on Mobile, Visible on LG) */}
+      {/* Main Content Grid: Responsive Split on Desktop, Single Column on Mobile */}
+      <div className="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-center my-auto py-2 sm:py-6 z-10">
+        {/* Left Column: Visual Brand Showcase (Hidden on Mobile, Visible on Desktop/Tablet LG) */}
         <div className="hidden lg:block lg:col-span-5 space-y-6">
           <div className="relative rounded-3xl bg-white p-3 border-2 border-slate-900 shadow-neo-lg overflow-hidden">
-            {/* Travel Photography Showcase */}
             <div className="relative h-80 w-full rounded-2xl overflow-hidden bg-slate-900">
               <img
                 src="https://images.unsplash.com/photo-1593941707882-a5bba14938c7?auto=format&fit=crop&w=800&q=80"
-                alt="Electric Vehicle Mountain Corridor"
+                alt="Intelligent Travel Highway Corridor"
                 className="w-full h-full object-cover object-center"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/25 to-transparent" />
               
-              <div className="absolute top-3 left-3 px-3 py-1 rounded-full bg-white/95 backdrop-blur-md border border-slate-900/10 text-slate-950 text-[10px] font-black shadow-xs">
-                ⚡ UNIFIED TELEMETRY
+              <div className="absolute top-3 left-3 px-3 py-1 rounded-full bg-white/95 backdrop-blur-md border border-slate-900/10 text-slate-950 text-[10px] font-black shadow-xs flex items-center space-x-1.5">
+                <Sparkles className="w-3 h-3 text-amber-500" />
+                <span>AI TRAVEL CO-PILOT</span>
               </div>
 
               <div className="absolute bottom-4 inset-x-4 text-white">
                 <div className="text-base font-black font-display leading-tight">
-                  Seamless National EV Network
+                  Next-Gen Road Trip Intelligence
                 </div>
                 <p className="text-xs text-slate-300 mt-1 font-medium">
-                  Physics range prediction, 30-min guaranteed slot bookings, and battery life diagnostics.
+                  Physics range estimation, curated highway food, weather-adaptive multi-day itineraries, and safety radars.
                 </p>
               </div>
             </div>
 
-            {/* Quick Metrics Strip */}
+            {/* Metrics Strip */}
             <div className="grid grid-cols-3 gap-2 mt-3 pt-2 border-t border-slate-100 text-center">
               <div className="p-2 rounded-xl bg-beige-50 border border-beige-200">
+                <div className="text-xs font-black text-slate-900">Dual Mode</div>
+                <div className="text-[9px] text-slate-500 font-bold uppercase">EV + Scenic</div>
+              </div>
+              <div className="p-2 rounded-xl bg-beige-50 border border-beige-200">
+                <div className="text-xs font-black text-slate-900">Weather-AI</div>
+                <div className="text-[9px] text-slate-500 font-bold uppercase">Dynamic Swap</div>
+              </div>
+              <div className="p-2 rounded-xl bg-beige-50 border border-beige-200">
                 <div className="text-xs font-black text-slate-900">14,200+</div>
-                <div className="text-[9px] text-slate-500 font-bold uppercase">Fast Bays</div>
-              </div>
-              <div className="p-2 rounded-xl bg-beige-50 border border-beige-200">
-                <div className="text-xs font-black text-slate-900">99.8%</div>
-                <div className="text-[9px] text-slate-500 font-bold uppercase">Uptime</div>
-              </div>
-              <div className="p-2 rounded-xl bg-beige-50 border border-beige-200">
-                <div className="text-xs font-black text-slate-900">8-Year</div>
-                <div className="text-[9px] text-slate-500 font-bold uppercase">SOH Model</div>
+                <div className="text-[9px] text-slate-500 font-bold uppercase">Fast Chargers</div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Right Column: Authentication Card & 1-Click Role Switchboard */}
-        <div className="lg:col-span-7 space-y-6">
-          <div className="rounded-3xl bg-white/95 backdrop-blur-xl p-6 sm:p-8 border-2 border-slate-900 shadow-neo-lg space-y-6">
+        {/* Right Column: Consumer Traveler Authentication Card */}
+        <div className="w-full lg:col-span-7 space-y-6">
+          <div className="rounded-3xl bg-white/95 backdrop-blur-xl p-5 sm:p-8 border-2 border-slate-900 shadow-neo-lg space-y-5">
             {/* Header Title */}
             <div>
               <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-azure-50 text-azure-700 text-[10px] font-black uppercase tracking-wider mb-2 border border-azure-200">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>Single Sign-On & Demo Access</span>
+                <Compass className="w-3.5 h-3.5 text-azure-600" />
+                <span>Traveler Portal & Co-Pilot</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 font-display">
-                Sign In to Your Workspace
+                Welcome Back, Explorer
               </h1>
               <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1">
-                Access your driver telemetry, charging station controls, or fleet operations console.
+                Access your planned road-trips, custom itineraries, and active travel co-pilot.
               </p>
             </div>
 
-            {/* 1-Click Quick Demo Account Switcher */}
-            <div className="p-4 rounded-2xl bg-slate-900 text-white border-2 border-slate-900 shadow-neo-sm">
-              <div className="text-[10px] uppercase font-black tracking-wider text-slate-400 mb-2.5 flex items-center justify-between">
-                <span>⚡ Quick 1-Click Demo Personas</span>
-                <span className="text-emerald-400 font-bold">Instant Login</span>
+            {/* 1-Click Instant Demo Explorer Card */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 text-white border-2 border-slate-900 shadow-neo-sm relative overflow-hidden group">
+              <div className="absolute -top-12 -right-12 w-32 h-32 bg-azure-500/20 rounded-full blur-2xl pointer-events-none" />
+              <div className="flex items-center justify-between mb-3 relative z-10">
+                <span className="text-[10px] uppercase font-black tracking-wider text-slate-400 flex items-center space-x-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Instant Demo Access</span>
+                </span>
+                <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-800/80 px-2 py-0.5 rounded-full">
+                  1-Click Entry
+                </span>
               </div>
-              <DemoAccountSwitcher />
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 relative z-10">
+                <div className="space-y-0.5">
+                  <div className="text-sm font-black text-slate-100 flex items-center space-x-2">
+                    <span>Aarav Mehta (Demo Explorer)</span>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Preloaded with Mumbai → Goa route, Nexon EV Max garage & active itineraries.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isDemoSubmitting || isSubmitting}
+                  onClick={handleDemoExplorerLogin}
+                  className="btn-neo-press shrink-0 px-4 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-black border-2 border-emerald-400 hover:bg-emerald-400 flex items-center justify-center space-x-1.5 transition min-h-[44px]"
+                >
+                  <span>{isDemoSubmitting ? 'Entering SafarAI...' : '⚡ Explore as Demo Traveler'}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
-            <div className="relative flex items-center justify-center">
+            <div className="relative flex items-center justify-center my-2">
               <div className="border-t-2 border-slate-200 w-full" />
               <span className="bg-white px-3 text-[10px] font-black uppercase tracking-wider text-slate-400 absolute">
                 Or Sign In with Credentials
@@ -173,8 +218,8 @@ export default function LoginPage() {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="driver@safarai.io"
-                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl text-xs font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-azure-600 focus:bg-white transition-all"
+                    placeholder="traveler@safarai.io"
+                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl text-xs font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-azure-600 focus:bg-white transition-all min-h-[48px]"
                   />
                 </div>
               </div>
@@ -196,12 +241,13 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••••••"
-                    className="w-full pl-10 pr-11 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl text-xs font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-azure-600 focus:bg-white transition-all"
+                    className="w-full pl-10 pr-11 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl text-xs font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-azure-600 focus:bg-white transition-all min-h-[48px]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-3.5 text-slate-400 hover:text-slate-700"
+                    className="absolute right-3.5 top-3.5 text-slate-400 hover:text-slate-700 p-1"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -211,32 +257,28 @@ export default function LoginPage() {
               <Button
                 type="submit"
                 variant="neo-azure"
-                disabled={isSubmitting}
-                className="w-full py-6 text-sm font-black flex items-center justify-center space-x-2"
+                disabled={isSubmitting || isDemoSubmitting}
+                className="w-full py-6 text-sm font-black flex items-center justify-center space-x-2 min-h-[52px]"
               >
                 <span>{isSubmitting ? 'Authenticating...' : 'Sign In to SafarAI'}</span>
                 <ArrowRight className="w-4 h-4" />
               </Button>
             </form>
 
-            {/* Footer Registration Link */}
-            <div className="pt-2 text-center text-xs font-bold text-slate-600">
-              New to SafarAI?{' '}
-              <Link href="/register" className="text-azure-600 hover:text-azure-800 font-black underline underline-offset-2">
-                Create an Account & Garage
+            {/* Footer Navigation */}
+            <div className="pt-2 text-center text-xs font-bold text-slate-500">
+              <span>New to SafarAI? </span>
+              <Link href="/register" className="text-azure-600 hover:underline font-black">
+                Create a Traveler Account
               </Link>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Subtle Copyright Strip */}
-      <div className="max-w-6xl w-full mx-auto flex items-center justify-between text-[11px] font-bold text-slate-400 pt-4 border-t border-slate-200/80 z-10">
-        <span>© {new Date().getFullYear()} SafarAI Technologies Inc. All rights reserved.</span>
-        <div className="flex items-center space-x-4">
-          <Link href="/" className="hover:text-slate-700">Terms of Service</Link>
-          <Link href="/" className="hover:text-slate-700">Privacy Policy</Link>
-        </div>
+      {/* Bottom Footer Note */}
+      <div className="max-w-6xl w-full mx-auto text-center text-[11px] font-bold text-slate-400 z-10 mt-4">
+        <span>© 2026 SafarAI Technologies. Intelligent Journey & Co-Pilot Platform.</span>
       </div>
     </div>
   );
