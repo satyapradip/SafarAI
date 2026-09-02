@@ -1,176 +1,288 @@
-# SafarAI — Phased Delivery Roadmap
+# SafarAI — Phased Delivery Roadmap & Sub-Chunk Execution Plan
 
-**Document Version:** 1.0.0  
-**Status:** Approved for Implementation Baseline  
-**Execution Strategy:** Full Scope (4 Roles, 5 Modules) — Strict Incremental Build Order  
+**Document Version:** 2.0.0 (Ultra-Granular Zero-Complexity Strategy)  
+**Status:** Approved Implementation Roadmap  
+**Execution Strategy:** Consumer-First Dual-Engine Build Order (Smallest Atomic Sub-Phases)  
 **Location:** `/DOCS/PHASES.md`  
 
 ---
 
-## 1. Phase Dependency Graph
+## 1. Master Phase Dependency Map
 
 ```mermaid
 flowchart TD
-    P0["Phase 0: Foundation & Infrastructure\n(Monorepo, Types, DB/PostGIS, Auth/RBAC, Seeders)"]
+    P0["Phase 0: Infrastructure & Core Engine Baseline (Complete)"]
     
-    P1["Phase 1: Route & Range Planning\n(OSRM, Elevation, RangePredictor, Leaflet UI)"]
-    P2["Phase 2: Charging Station Locator & Booking\n(PostGIS GiST, OCM, Slot Booking, Live Sockets)"]
-    P3["Phase 3: Battery Health & Diagnostics\n(SohEstimator, Telemetry Logs, Charts)"]
-    P4["Phase 4: Trip Analytics & Carbon Savings\n(Trip Logger, ICE Benchmarks, CO2 Offsets)"]
-    P5["Phase 5: Community & Support (SOS)\n(Reviews, Faults, Real-time SOS Queue, Escalation)"]
-    
-    P6["Phase 6: Fleet Management Portal\n(Fleet Multi-Vehicle Map, Aggregated ESG Analytics)"]
-    P7["Phase 7: Hardening, E2E & Production Polish\n(Security Audit, A11y, Performance, Playwright E2E)"]
+    subgraph Phase1 ["Phase 1: Consumer Auth & Onboarding Clean-up"]
+        P1A["1A: Clean Consumer Auth Backend (Single TRAVELER Identity)"]
+        P1B["1B: Sleek Glassmorphic Consumer Login & 1-Click Demo Explorer"]
+        P1A --> P1B
+    end
 
-    P0 --> P1
-    P0 --> P2
-    P0 --> P3
-    P1 --> P4
-    P2 --> P5
-    P3 --> P6
-    P4 --> P6
-    P5 --> P6
-    P6 --> P7
+    subgraph Phase2 ["Phase 2: Universal Dual-Mode Trip Intent Wizard"]
+        P2A["2A: Common Trip Setup Wizard UI (Origin, Dates, Group, Budget, Food)"]
+        P2B["2B: Mode-Specific Parameter Selectors (EV Specs vs Petrol/Scenic)"]
+        P2A --> P2B
+    end
+
+    subgraph Phase3 ["Phase 3: Dual Intelligence Domain Services"]
+        P3A["3A: EV Physics Engine & Corridor Charging Optimizer"]
+        P3B["3B: Tourism, Food & Stays Discovery Service"]
+        P3C["3C: Women Safety & Local Scam Radar"]
+        P3A --> P3B --> P3C
+    end
+
+    subgraph Phase4 ["Phase 4: Unified AI Planning & Itinerary Engine"]
+        P4A["4A: AI Prompt Orchestration & Weather-Aware Dynamic Reordering"]
+        P4B["4B: Interactive Multi-Day Itinerary UI with Leaflet Route HUD"]
+        P4A --> P4B
+    end
+
+    subgraph Phase5 ["Phase 5: Shared Live-Trip Companion (Co-Pilot HUD)"]
+        P5A["5A: Live Navigation & Real-time Telemetry HUD"]
+        P5B["5B: Multilingual AI Travel Assistant & 1-Tap SOS Dispatch"]
+        P5C["5C: Smart Expense Tracker & Bill Splitter"]
+        P5A --> P5B --> P5C
+    end
+
+    subgraph Phase6 ["Phase 6: Post-Trip Memory & Carbon Analytics"]
+        P6A["6A: Carbon Offset & Cost Savings Benchmark"]
+        P6B["6B: Interactive Photo Memory Journal & Feedback Loop"]
+        P6A --> P6B
+    end
+
+    P0 --> P1A
+    P1B --> P2A
+    P2B --> P3A
+    P3C --> P4A
+    P4B --> P5A
+    P5C --> P6A
 ```
 
 ---
 
-## 2. Granular Phase Specifications
-
-### Phase 0: Foundation, Monorepo Scaffolding, Database & Auth Skeleton
-* **Primary Goals:**
-  * Initialize Turborepo pnpm monorepo (`/frontend`, `/backend`, `/packages/types`, `/packages/config`, `/DOCS`).
-  * Configure strict TypeScript, ESLint, Tailwind CSS, and base dependencies across all workspaces.
-  * Setup PostgreSQL with PostGIS extension and initialize Prisma ORM schema with GiST indices.
-  * Implement Argon2id password hashing, dual JWT/cookie authentication, Redis denylist, and RBAC middleware.
-  * Create deterministic database seed scripts providing 4 demo accounts (Driver, Fleet Manager, Station Admin, Support Staff), sample vehicles, stations, and trips.
-* **FR-IDs Satisfied:** `FR-AUTH-01`, `FR-AUTH-02`, `FR-AUTH-03`, `FR-AUTH-04`, `FR-AUTH-05`, `FR-AUTH-06`.
-* **Entry Criteria:** Clean workspace, approved governing documents in `/DOCS`.
-* **Exit / Acceptance Criteria:**
-  * `turbo run build` compiles all packages with zero errors.
-  * Automated seed script runs cleanly on PostgreSQL + PostGIS.
-  * Login, token refresh, logout (with Redis denylist revocation), and RBAC route protection verified via API integration tests.
-  * Seed accounts can log into the Next.js web interface and be redirected to role-appropriate layout shells.
-* **Dependencies:** None (initial foundation).
+## 2. Granular Sub-Phase Specifications
 
 ---
 
-### Phase 1: Route & Range Planning Module (End-to-End Driver Experience)
-* **Primary Goals:**
-  * Build OSRM route geometry and Open-Elevation profile client wrappers in `/backend`.
-  * Implement the pure TypeScript deterministic `RangePredictor` domain engine with full mathematical formulas (kinetic drag, uphill gravity loss, downhill regen, HVAC load).
-  * Integrate PostGIS corridor station search (`ST_DWithin` on route polyline) to recommend charging stops when projected destination SOC < 15%.
-  * Build the interactive Driver Route Planner in `/frontend` with Leaflet map, elevation profile chart, SOC step degradation curve, and charging waypoint cards.
-* **FR-IDs Satisfied:** `FR-ROUTE-01`, `FR-ROUTE-02`, `FR-ROUTE-03`, `FR-ROUTE-04`, `FR-ROUTE-05`, `FR-ROUTE-06`, `FR-ROUTE-07`.
-* **Entry Criteria:** Phase 0 complete; demo vehicles and stations seeded.
-* **Exit / Acceptance Criteria:**
-  * `RangePredictor` unit tests pass with 100% code coverage across all boundary conditions.
-  * Entering origin/destination in UI returns route geometry, step-by-step SOC degradation, and automatically inserted charging stops when destination is out of range.
-  * UI displays interactive elevation graph synchronized with route distance.
-* **Dependencies:** Phase 0.
+### Phase 1: Consumer Auth & Onboarding Clean-Up
+
+#### Sub-Phase 1A: Clean Consumer Auth Backend & Schema Migration
+* **Objective:** Streamline the authentication service and database to treat every incoming consumer as a `TRAVELER` by default. Strip B2B role requirements from registration and token generation.
+* **What You Will Achieve After Completion:**
+  * Clean, lightning-fast registration and login APIs without needing role selection.
+  * Standard JWT payload containing `{ id, email, name, role: 'TRAVELER' }`.
+* **Exact Deliverables:**
+  * `packages/types/src/auth/index.ts` (Cleaned `registerRequestSchema` and `UserDto`).
+  * `backend/src/services/auth.service.ts` (Default role assignment, zero fleet dependency).
+  * `backend/src/controllers/auth.controller.ts` (Cookie-safe refresh tokens).
+* **Multiple Verification Methods:**
+  * **Test 1 (Automated):** Run `pnpm --filter @safarai/backend test auth` verifying 201 Created without providing role.
+  * **Test 2 (API Curl):** `curl -X POST http://localhost:4000/api/v1/auth/register -H "Content-Type: application/json" -d '{"name":"Explorer","email":"traveler@safarai.io","password":"Password123"}'` returns `{ success: true, data: { user: { role: "TRAVELER" } } }`.
+  * **Test 3 (Token Validation):** Decode JWT access token and verify zero undefined claims.
+  * **Test 4 (Zero-Error Check):** Verify TypeScript compiler outputs 0 warnings.
+
+#### Sub-Phase 1B: Sleek Glassmorphic Consumer Login & 1-Click Demo Explorer
+* **Objective:** Remove the 4-role switcher (`DRIVER`, `FLEET_MANAGER`, `STATION_ADMIN`, `SUPPORT_STAFF`) from the login and register pages. Provide a stunning consumer login card with a "1-Click Demo Explorer" button.
+* **What You Will Achieve After Completion:**
+  * A welcoming, modern consumer login screen that looks like a high-end travel product.
+  * Instant 1-click access for anyone testing the platform.
+* **Exact Deliverables:**
+  * `frontend/src/app/(auth)/login/page.tsx` (Redesigned with glassmorphic cards and demo explorer button).
+  * `frontend/src/app/(auth)/register/page.tsx` (Traveler onboarding form).
+  * `frontend/src/providers/AuthProvider.tsx` (Updated demo credentials for instant traveler access).
+* **Multiple Verification Methods:**
+  * **Test 1 (Visual Check):** Visit `http://localhost:3000/login`; verify role buttons are replaced by clean traveler branding.
+  * **Test 2 (1-Click Action):** Click "⚡ Explore as Demo Traveler"; verify instant login and smooth redirect to `/dashboard`.
+  * **Test 3 (Mobile Responsiveness):** Test on simulated iPhone 14 screen (390px width); verify zero horizontal scroll.
+  * **Test 4 (Console Errors):** Open browser DevTools; ensure zero React hydration or key warnings.
 
 ---
 
-### Phase 2: Charging Station Locator & Slot Reservation (Driver + Station Admin)
-* **Primary Goals:**
-  * Implement PostGIS spatial radius searches (`ST_DWithin`, `ST_Distance`) with GiST index support in `/backend`.
-  * Support multi-criteria filtering (connector types: CCS2, Type 2, CHAdeMO; power kW; tariff; availability).
-  * Implement atomic 30-minute charging slot reservation endpoint with database transactions preventing double-booking.
-  * Setup Socket.io real-time broadcast of live occupancy changes to connected clients.
-  * Build Station Admin portal allowing CPOs to manage station profiles, connector capacity, and operational status.
-* **FR-IDs Satisfied:** `FR-STATION-01`, `FR-STATION-02`, `FR-STATION-03`, `FR-STATION-04`, `FR-STATION-05`, `FR-STATION-06`, `FR-STATION-07`.
-* **Entry Criteria:** Phase 0 complete.
-* **Exit / Acceptance Criteria:**
-  * Spatial station search responds in `< 50ms` for 50km radius.
-  * Driver can book a slot; concurrent booking attempts for the same slot atomicity tested.
-  * Station Admin status toggle (e.g. Active -> Maintenance) immediately updates Driver map via Socket.io push.
-* **Dependencies:** Phase 0.
+### Phase 2: Universal Dual-Mode Trip Intent Wizard
+
+#### Sub-Phase 2A: Common Trip Setup Wizard UI (Origin, Dates, Group, Budget, Food)
+* **Objective:** Replace fragmented landing page inputs with a guided 5-step travel intent wizard capturing the core trip foundation.
+* **What You Will Achieve After Completion:**
+  * An intuitive, beautiful step-by-step wizard where travelers enter:
+    1. Origin & Destination with instant geocoding autocomplete.
+    2. Travel Dates & Duration (Single-day or multi-day trip calendar).
+    3. Group Dynamics (Solo, Couple, Family, Friends).
+    4. Budget Bracket (Backpacker, Balanced, Luxury).
+    5. Dietary & Travel Vibe (Pure Veg, Local Cuisine, Nature, Heritage).
+* **Exact Deliverables:**
+  * `frontend/src/components/wizard/CommonTripSetup.tsx` (Interactive step-by-step form).
+  * `packages/types/src/trip/index.ts` (Zod schemas for `TripIntentRequest`).
+  * `frontend/src/app/trips/plan/page.tsx` (Wizard page shell).
+* **Multiple Verification Methods:**
+  * **Test 1 (Automated):** Zod schema validation tests with valid/invalid budgets and dates.
+  * **Test 2 (UI Interaction):** Step through Steps 1 to 5; verify smooth animated transitions between steps.
+  * **Test 3 (State Persistence):** Refresh page mid-wizard; verify state is preserved in local storage.
+  * **Test 4 (Accessibility):** Verify all input elements have keyboard focus rings and `aria-labels`.
+
+#### Sub-Phase 2B: Mode-Specific Parameter Selectors (EV Specs vs Petrol/Scenic)
+* **Objective:** Add the prominent Mode Switcher (`⚡ Electric Odyssey` vs `🚗 Scenic Explorer`) and render mode-specific parameters.
+* **What You Will Achieve After Completion:**
+  * If EV is selected: Shows vehicle picker (Nexon EV, ZS EV, Ioniq 5), Starting SOC slider (0–100%), and AC comfort toggle.
+  * If Petrol/Tourist is selected: Shows vehicle fuel type, preferred pace, and scenic corridor toggles (coastal vs expressways).
+* **Exact Deliverables:**
+  * `frontend/src/components/wizard/EVParamSelector.tsx` (Battery & car specs).
+  * `frontend/src/components/wizard/TouristParamSelector.tsx` (Scenic & pace specs).
+  * `frontend/src/components/wizard/ModeSelectorCard.tsx` (High-contrast visual toggle).
+* **Multiple Verification Methods:**
+  * **Test 1 (State Switching):** Toggle between EV and Petrol; verify correct parameter cards animate into view.
+  * **Test 2 (Boundary Validation):** Attempt to set SOC to 105% or -5%; verify slider clamps within 0–100%.
+  * **Test 3 (Mobile Touch):** Test slider drag interaction on mobile touch screen simulation.
+  * **Test 4 (Payload Generation):** Inspect generated JSON payload; verify it matches `TripPlanRequestDto`.
 
 ---
 
-### Phase 3: Battery Health & Diagnostics Module (Driver Focus)
-* **Primary Goals:**
-  * Implement the deterministic `SohEstimator` domain engine calculating SOH degradation from cycle count, DC fast charging frequency, and ambient temperature exposure.
-  * Create `BatteryHealthLog` time-series ingestion and querying APIs.
-  * Build actionable recommendation engine outputting plain-language battery longevity tips.
-  * Implement BullMQ background job for periodic SOH trend recomputation.
-  * Build interactive Battery Health Dashboard in `/frontend` with SOH gauge, degradation trendline charts, and diagnostic tip cards.
-* **FR-IDs Satisfied:** `FR-BATTERY-01`, `FR-BATTERY-02`, `FR-BATTERY-03`, `FR-BATTERY-04`, `FR-BATTERY-05`.
-* **Entry Criteria:** Phase 0 complete.
-* **Exit / Acceptance Criteria:**
-  * `SohEstimator` unit tests pass with 100% coverage verifying thermal and fast-charge penalty math.
-  * Dashboard displays historical SOH curves vs. ideal baseline degradation.
-  * BullMQ worker recomputes health logs reliably.
-* **Dependencies:** Phase 0.
+### Phase 3: Dual Intelligence Domain Services
+
+#### Sub-Phase 3A: EV Physics Engine & Corridor Charging Optimizer
+* **Objective:** Wire the deterministic `RangePredictor` physics engine to calculate energy consumption along the route and insert required charging stops when SOC falls below 15%.
+* **What You Will Achieve After Completion:**
+  * Accurate, physics-backed SOC degradation profile considering elevation (e.g. Khandala/Bhor Ghats climb) and highway aerodynamic drag.
+  * Automated charging stop recommendations with connector compatibility and slot availability.
+* **Exact Deliverables:**
+  * `backend/src/domain/prediction/range-predictor.ts` (Preserved and verified math).
+  * `backend/src/services/route.service.ts` (Integrated corridor station insertion).
+  * `backend/src/controllers/route.controller.ts` (Route planning endpoint).
+* **Multiple Verification Methods:**
+  * **Test 1 (Unit Test):** Run `pnpm --filter @safarai/backend test range-predictor` (100% pass across drag, elevation, HVAC).
+  * **Test 2 (Corridor Stop API):** Query a 300km route with 40 kWh battery; verify at least 1 fast-charge stop is automatically inserted.
+  * **Test 3 (Elevation Stress Test):** Simulate 800m elevation climb; verify energy consumption increases proportionally.
+  * **Test 4 (Latency Check):** Verify route + energy calculation completes in `< 350ms`.
+
+#### Sub-Phase 3B: Tourism, Food & Stays Discovery Service
+* **Objective:** Implement the recommendation service for authentic local highway food (Dhabas, specialty eateries), verified hotels, and scenic viewpoints along the route.
+* **What You Will Achieve After Completion:**
+  * Curated lists of hygienic food stops, authentic cuisine highlights, and partner hotels synchronized with travel times.
+* **Exact Deliverables:**
+  * `backend/src/services/places.service.ts` (POI filtering by travel corridor).
+  * `backend/src/db/seed-places.ts` (Seed data with curated dining, stays, and scenic viewpoints).
+  * `packages/types/src/tourism/index.ts` (Place DTOs and filters).
+* **Multiple Verification Methods:**
+  * **Test 1 (API Test):** `GET /api/v1/places/corridor?originLat=19.07&originLng=72.87&destLat=18.52&destLng=73.85&category=FOOD` returns curated restaurants.
+  * **Test 2 (Dietary Filter):** Query with `dietary=VEG_ONLY`; verify non-veg restaurants are strictly excluded.
+  * **Test 3 (Rating Filter):** Verify all returned places have a rating $\ge 4.0$.
+  * **Test 4 (Empty Fallback):** Query an unseeded rural corridor; verify fallback to nearest verified highway rest stop.
+
+#### Sub-Phase 3C: Women Safety & Local Scam Radar
+* **Objective:** Build the Safety & Scam advisory engine providing safety corridor scores, verified safe-haven stops, and real-time tourist scam warnings.
+* **What You Will Achieve After Completion:**
+  * Peace of mind for women and solo travelers with visual safety indicators and actionable scam alerts (e.g. taxi tout warnings, unmetered auto cautions).
+* **Exact Deliverables:**
+  * `backend/src/services/safety.service.ts` (Safety score calculator and scam alert lookup).
+  * `backend/src/routes/safety.routes.ts` (Safety endpoints).
+  * `frontend/src/components/safety/SafetyRadarBadge.tsx` (Visual warning badge with advice).
+* **Multiple Verification Methods:**
+  * **Test 1 (API Test):** `GET /api/v1/safety/advisories?routeId=mumbai-goa` returns scam alerts for known tourist traps.
+  * **Test 2 (Safety Rating Calculation):** Verify safety rating factors in lighting, patrol frequency, and distance to nearest police station.
+  * **Test 3 (UI Rendering):** Render `SafetyRadarBadge` in storybook or demo page; verify distinct colors for INFO, WARNING, and DANGER.
+  * **Test 4 (Zero-Error Check):** Ensure null or undefined safety scores safely default to "Rating Pending" with no crashes.
 
 ---
 
-### Phase 4: Trip Analytics & Carbon Offset Module (Driver Focus)
-* **Primary Goals:**
-  * Implement trip logging service recording route distance, energy consumed (kWh), trip cost, and CO2 offset.
-  * Implement formula comparing EV running costs and emissions against configurable ICE benchmarks (petrol/diesel).
-  * Build comprehensive Trip Analytics Dashboard in `/frontend` with weekly/monthly charts, cost-per-km metrics, cumulative trees-saved equivalent, and CSV data export.
-* **FR-IDs Satisfied:** `FR-TRIP-01`, `FR-TRIP-02`, `FR-TRIP-03`, `FR-TRIP-04`, `FR-TRIP-05`.
-* **Entry Criteria:** Phase 1 complete (requires trip/route calculation data model).
-* **Exit / Acceptance Criteria:**
-  * Trip logging automatically calculates accurate ICE baseline cost and CO2 savings.
-  * Analytics dashboard renders responsive charts with time-range filtering (7D, 30D, 1Y, All-time).
-  * CSV export downloads correctly formatted trip expense reports.
-* **Dependencies:** Phase 0, Phase 1.
+### Phase 4: Unified AI Planning & Multi-Day Itinerary Engine
+
+#### Sub-Phase 4A: AI Prompt Orchestration & Weather-Aware Dynamic Reordering
+* **Objective:** Create the Unified AI Planning Engine that takes route geometry, charging stops, curated places, weather forecasts, and synthesizes a day-by-day itinerary.
+* **What You Will Achieve After Completion:**
+  * AI-generated personalized multi-day trip schedules that automatically swap outdoor visits with indoor activities if rain is forecasted.
+* **Exact Deliverables:**
+  * `backend/src/services/ai-planning.service.ts` (LLM prompt synthesis and JSON parser).
+  * `backend/src/services/weather.service.ts` (OpenWeather 5-day forecast client with caching).
+* **Multiple Verification Methods:**
+  * **Test 1 (Weather Swap Unit Test):** Provide outdoor trek with 85% rain chance in afternoon; verify AI swaps it to morning or recommends indoor museum.
+  * **Test 2 (JSON Schema Adherence):** Validate 50 consecutive LLM outputs against `ItineraryResponseSchema` with 0 schema violations.
+  * **Test 3 (Fallback Mode):** Disconnect internet/mock LLM timeout; verify rule-based fallback itinerary generates without failure.
+  * **Test 4 (Response Time):** Ensure total itinerary generation returns in `< 2.5s`.
+
+#### Sub-Phase 4B: Interactive Multi-Day Itinerary UI with Leaflet Route HUD
+* **Objective:** Build the traveler-facing multi-day itinerary page with day tabs, collapsible time blocks, interactive map markers, and elevation profile synchronization.
+* **What You Will Achieve After Completion:**
+  * A world-class visual itinerary where travelers can explore Day 1, Day 2, see stops on the map, view charging stops, and drag to customize.
+* **Exact Deliverables:**
+  * `frontend/src/app/trips/[id]/page.tsx` (Multi-day itinerary view).
+  * `frontend/src/components/itinerary/DayTimeline.tsx` (Animated time-slot cards).
+  * `frontend/src/components/itinerary/ItineraryItemCard.tsx` (Card showing photo, price, weather, and scam notes).
+* **Multiple Verification Methods:**
+  * **Test 1 (Day Tab Switching):** Click "Day 2"; verify map pan/zooms to Day 2 stops.
+  * **Test 2 (Marker Click Sync):** Click a restaurant card; verify corresponding map pin bounces and opens tooltip.
+  * **Test 3 (SSR Safety):** Hard-refresh the page; verify zero Leaflet SSR hydration errors.
+  * **Test 4 (Lighthouse Performance):** Run Google Lighthouse audit; verify Performance $\ge 90$ and CLS $< 0.05$.
 
 ---
 
-### Phase 5: Community, Reviews & Emergency SOS (Driver + Support Staff)
-* **Primary Goals:**
-  * Implement 1–5 star station review submission and faulty-charger reporting system.
-  * Build real-time Emergency SOS dispatch workflow with GPS coordinate capture, vehicle model, and issue categorisation.
-  * Create Support Staff dedicated real-time SOS incident dashboard with instant audio-visual alerts over Socket.io.
-  * Implement SOS ticket lifecycle (`open` -> `assigned` -> `en_route` -> `resolved`) and resolution logging.
-  * Configure BullMQ escalation timers for unassigned SOS requests exceeding 5 minutes.
-* **FR-IDs Satisfied:** `FR-COMMUNITY-01`, `FR-COMMUNITY-02`, `FR-COMMUNITY-03`, `FR-COMMUNITY-04`, `FR-COMMUNITY-05`, `FR-COMMUNITY-06`.
-* **Entry Criteria:** Phase 0 and Phase 2 complete.
-* **Exit / Acceptance Criteria:**
-  * Submitting an SOS request as a Driver instantly appears in the Support Staff queue without browser refresh.
-  * Support Staff claiming and resolving tickets updates driver's UI in real-time.
-  * BullMQ escalation worker triggers notification if ticket is unassigned after 5 minutes.
-* **Dependencies:** Phase 0, Phase 2.
+### Phase 5: Shared Live-Trip Companion (Co-Pilot HUD)
+
+#### Sub-Phase 5A: Live Navigation & Real-Time Telemetry HUD
+* **Objective:** Implement the active in-trip dashboard displaying live turn-by-turn guidance, remaining distance, speed, and real-time SOC curve.
+* **What You Will Achieve After Completion:**
+  * An in-car HUD feel that guides travelers smoothly throughout their journey.
+* **Exact Deliverables:**
+  * `frontend/src/app/trips/[id]/live/page.tsx` (Live HUD screen).
+  * `frontend/src/components/copilot/TelemetryGauge.tsx` (Animated speed & SOC radial meters).
+* **Multiple Verification Methods:**
+  * **Test 1 (Simulation Mode):** Run simulated GPS track; verify vehicle marker moves smoothly along polyline.
+  * **Test 2 (Low Battery Warning):** Force SOC $< 15\%$; verify HUD flashes amber warning and auto-highlights nearest charger.
+  * **Test 3 (Dark Mode / High Contrast):** Test night-driving high-contrast UI mode.
+  * **Test 4 (Reconnection Test):** Kill network connection and reconnect; verify Socket.io reconnects with zero state loss.
+
+#### Sub-Phase 5B: Multilingual AI Travel Assistant & 1-Tap SOS Dispatch
+* **Objective:** Implement conversational AI chat/voice assistance for on-the-road questions, paired with an emergency SOS button broadcasting live coordinates.
+* **What You Will Achieve After Completion:**
+  * Traveler can ask *"Where is the nearest clean toilet?"* or trigger instant SOS during a breakdown or medical emergency.
+* **Exact Deliverables:**
+  * `frontend/src/components/copilot/AIAssistantDrawer.tsx` (Chat and voice UI).
+  * `frontend/src/components/copilot/QuickSOSButton.tsx` (Hold-to-trigger SOS button).
+  * `backend/src/routes/sos.routes.ts` (Emergency broadcast endpoint).
+* **Multiple Verification Methods:**
+  * **Test 1 (Voice/Chat Query):** Send chat prompt *"Find vegetarian food in 10 km"*; verify accurate nearby suggestions.
+  * **Test 2 (SOS Trigger):** Press and hold SOS button for 3 seconds; verify incident is created with exact GPS coordinates.
+  * **Test 3 (Accidental Click Prevention):** Tap SOS button briefly; verify it cancels without triggering false alarms.
+  * **Test 4 (Audio Ping):** Verify high-urgency audio notification triggers upon SOS activation.
+
+#### Sub-Phase 5C: Smart Expense Tracker & Bill Splitter
+* **Objective:** Build an integrated trip wallet to log charging costs, fuel bills, restaurant receipts, and split costs among travelers.
+* **What You Will Achieve After Completion:**
+  * Real-time visibility into total trip spend with 1-tap bill splitting among travel companions.
+* **Exact Deliverables:**
+  * `frontend/src/components/copilot/TripExpenseTracker.tsx` (Expense list & category breakdown).
+  * `backend/src/services/expense.service.ts` (Expense CRUD and split math).
+* **Multiple Verification Methods:**
+  * **Test 1 (Math Accuracy):** Add 3 expenses for 4 travelers; verify per-person balance calculates with zero cent/paise rounding error.
+  * **Test 2 (Category Totals):** Verify charging/fuel vs food vs stay expense breakdown chart updates instantly.
+  * **Test 3 (Receipt Attachment):** Upload sample image; verify thumbnail preview renders cleanly.
+  * **Test 4 (Offline Persistence):** Log expense without internet; verify it syncs automatically when back online.
 
 ---
 
-### Phase 6: Fleet Management Portal (Fleet Manager Role)
-* **Primary Goals:**
-  * Build Fleet Manager overview dashboard aggregating fleet-wide metrics (total vehicles, active routes, average SOC, charging vehicles).
-  * Implement multi-vehicle live map view with color-coded battery status markers.
-  * Build Fleet Aggregate Analytics view for corporate ESG reporting (total kWh consumed, cumulative CO2 avoided, charging expenses).
-  * Implement fleet vehicle detail view displaying individual vehicle SOH health history, assigned driver logs, and charging schedules.
-* **FR-IDs Satisfied:** `FR-FLEET-01`, `FR-FLEET-02`, `FR-FLEET-03`, `FR-FLEET-04`.
-* **Entry Criteria:** Phases 1, 2, 3, 4, 5 complete.
-* **Exit / Acceptance Criteria:**
-  * Fleet Manager cannot see vehicles outside their assigned `fleet_id`.
-  * Live map shows all fleet vehicles with real-time SOC badges.
-  * Aggregate ESG report matches sum of individual vehicle trip logs.
-* **Dependencies:** Phases 0, 1, 2, 3, 4, 5.
+### Phase 6: Post-Trip Memory, Journal & Carbon Analytics
 
----
+#### Sub-Phase 6A: Carbon Offset & Cost Savings Benchmark
+* **Objective:** Calculate verified financial savings and emissions avoided compared to conventional petrol/diesel baselines.
+* **What You Will Achieve After Completion:**
+  * Inspiring ESG impact stats (e.g. *"You saved ₹4,200 and 68 kg of CO2 — equivalent to planting 3 trees"*).
+* **Exact Deliverables:**
+  * `backend/src/services/trip.service.ts` (Trip completion & carbon benchmarking logic).
+  * `frontend/src/components/summary/CarbonBenchmarkCard.tsx` (Animated visual impact badge).
+* **Multiple Verification Methods:**
+  * **Test 1 (Calculation Verification):** Compare calculated CO2 savings against government emissions factors; verify mathematical rigor.
+  * **Test 2 (Fuel Cost Baseline):** Verify petrol baseline dynamically uses current local fuel prices.
+  * **Test 3 (Visual Presentation):** Check animated counter increments smoothly upon page load.
+  * **Test 4 (Export Report):** Click "Export PDF / CSV"; verify generated document is cleanly formatted.
 
-### Phase 7: System Hardening, Security, E2E Testing & Deployment Polish
-* **Primary Goals:**
-  * Execute comprehensive security review (OWASP Top 10, JWT rotation, rate limiting, SQL injection defense in raw PostGIS queries).
-  * Conduct accessibility audit (WCAG 2.1 AA compliance, keyboard navigation, contrast ratios).
-  * Implement Playwright End-to-End smoke test suite covering core workflows for all 4 roles.
-  * Optimize bundle size, lazy-load heavy components (Leaflet maps, Recharts), and verify sub-2s initial load times.
-  * Finalize deployment configurations (Vercel, Render/Railway, Docker Compose).
-* **FR-IDs Satisfied:** All NFRs (`NFR-SEC-01` to `NFR-SEC-04`, `NFR-PERF-01` to `NFR-PERF-04`, `NFR-ACC-01`, `NFR-PRIV-01`).
-* **Entry Criteria:** Phases 0 through 6 fully completed.
-* **Exit / Acceptance Criteria:**
-  * All Playwright E2E tests pass in headless CI pipeline.
-  * Production builds compile with zero warnings or errors.
-  * Final Walkthrough document and deployment guide verified.
-* **Dependencies:** Phases 0 through 6.
-
----
-
-## 3. Strict Execution Protocol
-1. Implementation MUST proceed strictly phase by phase.
-2. A phase cannot be marked complete until all exit criteria are verified.
-3. `/DOCS/MEMORY.md` must be updated at the start and end of every phase.
+#### Sub-Phase 6B: Interactive Photo Memory Journal & Feedback Loop
+* **Objective:** Generate a shareable travel story reel with pinned photos on the route map and capture ratings for visited charging stations and eateries.
+* **What You Will Achieve After Completion:**
+  * A beautiful post-trip memory journal that users can share on Instagram or save as a keepsake, while training SafarAI's recommendation engine.
+* **Exact Deliverables:**
+  * `frontend/src/app/trips/[id]/journal/page.tsx` (Trip memory story page).
+  * `frontend/src/components/journal/TripShareCard.tsx` (Social share card generator).
+* **Multiple Verification Methods:**
+  * **Test 1 (Share Preview):** Verify OpenGraph meta tags generate correct preview image and title.
+  * **Test 2 (Review Submission):** Submit 5-star rating for a visited charging hub; verify database stores review and updates station average.
+  * **Test 3 (Mobile Download):** Tap "Save Story Card"; verify canvas exports high-resolution image.
+  * **Test 4 (Zero-Error Check):** Verify all image assets handle broken URLs with elegant fallback avatars.

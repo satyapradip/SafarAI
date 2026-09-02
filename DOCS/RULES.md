@@ -1,17 +1,19 @@
-# SafarAI — Engineering Rules & Conventions
+# SafarAI — Engineering Rules & Quality Standards
 
-**Document Version:** 1.0.0  
-**Status:** Approved for Implementation Baseline  
-**Governing Standard:** Production-Grade Full-Stack TypeScript Guidelines  
+**Document Version:** 2.0.0 (Strict Full-Stack Quality & Zero-Error Protocol)  
+**Status:** Approved Engineering Baseline  
+**Governing Standard:** Production-Grade Modular TypeScript, Next.js Latest & Node.js  
 **Location:** `/DOCS/RULES.md`  
 
 ---
 
-## 1. TypeScript & Language Standards
+## 1. Universal Monorepo Standards (Shared Across All Packages)
 
-### 1.1 Strict Mode & Type Safety
-* **Zero JavaScript:** Every file in `/frontend`, `/backend`, and `/packages` must be `.ts` or `.tsx`. No `.js` or `.jsx` files are permitted.
-* **Compiler Configuration:** All `tsconfig.json` files must extend `@safarai/config/tsconfig` with:
+### 1.1 100% Strict TypeScript — Zero Untyped Code
+* **No JavaScript:** Every source file in `/frontend`, `/backend`, and `/packages` must be strictly `.ts` or `.tsx`.
+* **Zero `any` Allowance:** Explicit `any` is prohibited. Use `unknown` with type guards, generics, or Zod schemas.
+* **No Unchecked Non-Null Assertions:** `foo!` is banned unless paired with an inline mathematical proof comment (`// Safety: bounded by array length check above`).
+* **Strict tsconfig:** All workspaces extend `@safarai/config/tsconfig` with:
   ```json
   {
     "compilerOptions": {
@@ -26,237 +28,211 @@
     }
   }
   ```
-* **No `any` Policy:** Explicit `any` is strictly prohibited. Use `unknown` with runtime type narrowing, generics, or dedicated Zod schemas.
-* **Non-Null Assertions (`!`):** Unchecked non-null assertions (`foo!`) are banned unless accompanied by an explicit inline comment explaining mathematical or architectural safety (e.g., `// Safety: index checked by loop bounds above`).
 
-### 1.2 Naming Conventions
-* **Types & Interfaces:** PascalCase prefixed with descriptive intent (`UserDto`, `RoutePlanRequest`, `ChargingStationEntity`). Do NOT use Hungarian notation prefixes (`IUser`).
-* **Enums & Constants:** UPPER_SNAKE_CASE (`MAX_FAST_CHARGE_KW`, `SAFETY_SOC_MARGIN_PERCENT`).
-* **Zod Schemas:** camelCase suffixed with `Schema` (`loginRequestSchema`, `createStationSchema`). Inferred types use `z.infer<typeof ...>` and export as PascalCase (`LoginRequest`).
-* **Files & Directories:**
-  * Backend & Packages: `kebab-case.ts` (e.g., `range-predictor.ts`, `auth.controller.ts`).
-  * Frontend Components: `PascalCase.tsx` (e.g., `StationCard.tsx`, `RouteElevationChart.tsx`).
-  * Frontend Utilities/Hooks: `camelCase.ts` (e.g., `useStations.ts`, `formatters.ts`).
+### 1.2 Clean Code & Commenting Philosophy
+* **Short, Concise Comments:** Do not write paragraphs explaining what obvious code does. Write 1-line intention-revealing comments explaining *why* a specific business rule, formula, or safety margin exists:
+  ```typescript
+  // Apply 12% Arrhenius thermal resistance penalty for ambient temperatures > 38°C
+  const thermalMultiplier = ambientTempC > 38 ? 1.12 : 1.0;
+  ```
+* **Single Responsibility Principle (SRP):** Functions must not exceed 40 lines. Split orchestration from pure calculation.
 
----
-
-## 2. Git & Version Control Conventions
-
-### 2.1 Branch Naming
-* Feature branches: `feat/<phase-or-fr-id>-<short-description>` (e.g. `feat/p1-range-predictor`, `feat/p2-slot-booking`)
-* Fix branches: `fix/<issue-description>` (e.g. `fix/elevation-profile-clamping`)
-* Chore/Refactor branches: `chore/<description>` (e.g. `chore/monorepo-turbo-setup`)
-
-### 2.2 Conventional Commits
-All commit messages must adhere to the Conventional Commits specification:
-```
-<type>(<scope>): <short description in present imperative tense>
-
-[optional body explaining motivation and architectural context]
-[optional footer referencing FR-IDs or PRD items]
-```
-
-* **Types:** `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`.
-* **Scopes:** `backend`, `frontend`, `types`, `prediction`, `auth`, `routing`, `stations`, `battery`, `sos`, `fleet`, `db`.
-* **Examples:**
-  * `feat(prediction): implement kinetic drag and regenerative braking in RangePredictor`
-  * `feat(stations): add PostGIS ST_DWithin query with GiST index support`
-  * `fix(auth): invalidate previous refresh token JTI on rotation`
+### 1.3 Conventional Commits
+All commits must follow the Conventional Commits specification:
+`feat(<scope>): <short description in present imperative tense>`
+* Scopes: `frontend`, `backend`, `types`, `wizard`, `copilot`, `physics`, `tourism`, `safety`, `db`.
 
 ---
 
-## 3. Backend Architecture Conventions (`/backend`)
+## 2. Frontend Engineering Rules (`/frontend`)
 
-### 3.1 Layered Architecture Pattern
-The Express backend strictly enforces a 3-tier Layered Architecture:
+### 2.1 Next.js Latest (15+/16 Canary Ready) App Router Conventions
+* **Server Components by Default:** Keep components as React Server Components (RSC) unless they require client interactivity, browser APIs, or React state hooks.
+* **Client Islands:** Mark interactive widgets with `'use client'` at the very top. Keep client islands small and focused at the leaves of the component tree.
+* **SSR-Safe Dynamic Encapsulation for Heavy Maps:**
+  Leaflet and browser-dependent mapping libraries must **NEVER** be rendered directly during SSR:
+  ```typescript
+  // Correct Dynamic Import Pattern
+  export const DynamicRouteMap = dynamic(
+    () => import('./RouteMapInner').then((mod) => mod.RouteMapInner),
+    {
+      ssr: false,
+      loading: () => <MapLoadingSkeleton />,
+    }
+  );
+  ```
+  Violation of this rule causes hydration mismatch crashes and is strictly blocked.
+
+### 2.2 Modern Aesthetic Standards: Glassmorphism & Neo-Brutalism
+* **Curated Color Tokens:** Always use defined Tailwind palette tokens (`sky-*`, `azure-*`, `energy-emerald`, `energy-amber`, `energy-crimson`, `slate-*`). Avoid generic raw browser colors.
+* **Glassmorphic Panels:** Use semi-transparent frosted backgrounds with multi-layer blur:
+  `bg-white/85 backdrop-blur-xl border border-white/60 shadow-soft-float dark:bg-slate-900/80`
+* **Tactile Neo-Brutalist Accents:** Interactive buttons and key cards feature crisp high-contrast outlines and tactile press-depth:
+  `border-2 border-slate-900 shadow-neo-sm hover:shadow-neo active:translate-x-0.5 active:translate-y-0.5 transition-all`
+* **Fluid Micro-Animations:** Use subtle GSAP / CSS spring transitions (`duration-200 ease-out`) on hover, focus, and state shifts. Never leave interactive elements static.
+
+### 2.3 Bulletproof Client-Side Validation
+* **React Hook Form + Zod Resolver:** Every form must be bound to a Zod schema imported from `@safarai/types`.
+* **Instant Inline Feedback:** Validate inputs on blur/change and display contextual error messages immediately below the input. Never let a user submit a form only to discover field errors.
+* **Disabled Pending States:** Action buttons must show a spinner and disabled state during in-flight network mutations to prevent double-submissions.
+
+### 2.4 Performance & Asset Optimization
+* **Sub-Second LCP (< 1.2s):** Use Next.js `<Image>` with priority loading for hero banners. All static images must be WebP/AVIF.
+* **Zero Layout Shift (CLS < 0.05):** Always supply explicit `width` and `height` or aspect-ratio wrappers for dynamic content and map containers.
+
+### 2.5 Multi-Device Responsive Engineering Rules (Mobile, Tablet, Desktop/PC)
+* **Mobile-First CSS Architecture:** Every component must be designed and styled mobile-first by default (`w-full`, single column), then progressively enhanced using Tailwind's responsive prefixes (`sm:`, `md:`, `lg:`, `xl:`).
+* **Viewport Target Matrix:**
+  * **Mobile Phones (`< 640px`):** Target 360px–430px (iPhone 14/15, Samsung Galaxy). Features single-column flows, thumb-friendly sticky bottom navigation (`<MobileBottomNav />`), swipeable bottom sheets for filters, and minimum 44px $\times$ 44px tap targets.
+  * **Tablets (`640px - 1024px`):** Target 768px–1024px (iPad, Android tablets). Features 2-column adaptive grids, collapsible slide-out drawers, and touch-optimized controls.
+  * **Desktop & Laptops (`> 1024px`):** Target 1280px–1920px+. Features rich split-screen layouts (e.g. left multi-day itinerary timeline + right sticky Leaflet map HUD), expanded navigation header, and hover micro-animations.
+* **Zero Horizontal Scroll Leak:**
+  * Root layout enforces `overflow-x-hidden`.
+  * No fixed pixel widths (`w-[600px]` is banned unless wrapped in max-w/responsive classes; use `w-full max-w-xl mx-auto`).
+  * Data tables and wide telemetry views must collapse into vertical card decks or use smooth horizontal momentum scrolling (`overflow-x-auto scrollbar-none`).
+* **Fluid Typography & Ergonomic Spacing:**
+  * Headings use fluid scale: `text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black`.
+  * Padding & Margins scale adaptively: `px-4 sm:px-6 lg:px-8 py-6 md:py-12`.
+* **Adaptive Map Canvas Layout:**
+  * **Mobile:** Map height clamped to `h-[40vh]` or toggled via a floating "Map / List" pill switcher so travelers never get trapped in touch-scroll traps.
+  * **Desktop:** Sticky split-screen `h-[calc(100vh-5rem)]` with synchronized pin focus and card scrolling.
+
+---
+
+## 3. Backend Engineering Rules (`/backend`)
+
+### 3.1 Strict 3-Tier Layered Architecture
 ```
-[Route Definition]
+[Route Definition]       ── Validates HTTP schemas via Zod middleware
        │
        ▼
-[Controller Layer]       ─── Validates Request Body via Zod (@safarai/types)
-       │                 ─── Extracts user context from req.user
-       ▼
-[Service / Domain Layer] ─── Executes business rules & calls RangePredictor/SohEstimator
-       │                 ─── Emits Socket.io real-time events / BullMQ jobs
-       ▼
-[Repository / ORM Layer] ─── Executes Prisma CRUD & PostGIS Raw SQL queries
+[Controller Layer]       ── Translates req/res, extracts user context, returns ApiResponse<T>
        │
        ▼
-[PostgreSQL Database]
+[Service Layer]          ── Pure business logic, orchestrates domain engines & repositories
+       │
+       ▼
+[Domain Engine]          ── Pure deterministic math (RangePredictor, SohEstimator)
+       │
+       ▼
+[Repository Layer]       ── Prisma ORM & raw PostGIS GiST queries
+```
+* **No Database Calls in Controllers:** Controllers must never import Prisma directly.
+* **No HTTP Objects in Services:** Services must not accept or touch Express `Request` or `Response` objects.
+
+### 3.2 Dual-Coordinate PostGIS Pattern (Preserved & Enforced)
+To avoid Prisma Well-Known Binary (WKB) bugs while maintaining sub-50ms geographic searches:
+1. Always store explicit `latitude` and `longitude` (`DECIMAL(9,6)`).
+2. The PostgreSQL `sync_location_point()` trigger automatically synchronizes the PostGIS `location geography(Point, 4326)` column.
+3. Spatial radius searches must use parameterized raw queries:
+   ```typescript
+   await prisma.$queryRaw<StationRecord[]>`
+     SELECT id, name, latitude, longitude,
+            ST_Distance(location, ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography) AS distance_meters
+     FROM charging_stations
+     WHERE ST_DWithin(location, ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography, ${radiusMeters})
+     ORDER BY distance_meters ASC
+     LIMIT ${limit};
+   `;
+   ```
+
+### 3.3 Deterministic Math & Transparent Physics
+* All EV range equations and battery degradation calculations must reside in `backend/src/domain/prediction/`.
+* No black-box magic numbers. Every physical constant (air density $\rho = 1.225$, gravity $g = 9.81$, drivetrain efficiency $\eta = 0.90$) must be exported as a named constant with units documented.
+
+### 3.4 Concurrency & Atomic Slot Reservations
+* Charging slot bookings and trip creations must execute within PostgreSQL transactions with `REPEATABLE READ` isolation level to mathematically eliminate double-booking race conditions.
+
+### 3.5 Centralized Error Handling
+* Services must throw specialized `AppError` subclasses:
+  * `ValidationError` (422)
+  * `UnauthorizedError` (401)
+  * `ForbiddenError` (403)
+  * `NotFoundError` (404)
+  * `ConflictError` (409)
+* Uncaught errors are intercepted by `error.middleware.ts`, logged with Pino structured metadata, and returned as a clean `ApiResponse<null>` envelope. Never leak raw stack traces in production.
+
+---
+
+## 4. Zero-Error Validation Matrix
+
+To ensure zero frontend or backend runtime crashes:
+
+| Layer | Validation Mechanism | Failure Action | Guaranteed Outcome |
+| :--- | :--- | :--- | :--- |
+| **API Contract** | Shared Zod schemas in `@safarai/types` | Compilation error if types mismatch | Synchronized contracts between client and server |
+| **Client Form Input** | React Hook Form + Zod resolver | Inline field error + disabled button | Malformed payloads never reach the network |
+| **Server Ingress** | `validateRequest()` Express middleware | HTTP 422 with exact field pointer | Invalid data rejected before entering services |
+| **Database Boundary** | Prisma schema checks + PostgreSQL constraints | Transaction rollback with 409/400 | Database integrity never corrupted |
+| **Dynamic Imports** | `next/dynamic` with `ssr: false` | Fallback skeleton rendered | Zero SSR hydration crashes on window/document |
+
+---
+
+## 5. Multi-Method Verification Protocols
+
+Before marking any sub-phase or pull request complete, the following four verification protocols must pass:
+
+```mermaid
+flowchart LR
+    V1["1. Automated Tests\n(Vitest / Jest)\nUnit & Math Coverage"] --> V2["2. API Contract Check\n(Curl / Postman)\nSchema & Headers"]
+    V2 --> V3["3. Browser Smoke Test\n(Responsive UI)\nZero Console Errors"]
+    V3 --> V4["4. Boundary Stress Test\n(Null, Min/Max, Latency)\nResiliency Confirmed"]
 ```
 
-* **Controllers:** Only translate HTTP requests to service calls and return standard `ApiResponse<T>` envelopes. No business logic or database queries inside controllers.
-* **Services:** Pure business logic. Must not know about `req` or `res` Express objects.
-* **Repositories:** Data access layer. Manages Prisma Client and PostGIS parameterized `$queryRaw` statements.
-
-### 3.2 Error Handling & Custom Exceptions
-All errors must throw specialized `AppError` subclasses. Never use raw `res.status(500).json(...)` inside services:
-
-```typescript
-export class AppError extends Error {
-  constructor(
-    public readonly code: string,
-    public readonly statusCode: number,
-    message: string,
-    public readonly details?: unknown
-  ) {
-    super(message);
-    Object.setPrototypeOf(this, new.target.prototype);
-  }
-}
-
-export class NotFoundError extends AppError {
-  constructor(resource: string, id?: string) {
-    super('NOT_FOUND', 404, id ? `${resource} with id ${id} not found` : `${resource} not found`);
-  }
-}
-
-export class UnauthorizedError extends AppError {
-  constructor(message = 'Authentication required') {
-    super('UNAUTHORIZED', 401, message);
-  }
-}
-
-export class ForbiddenError extends AppError {
-  constructor(message = 'You do not have permission to perform this action') {
-    super('FORBIDDEN', 403, message);
-  }
-}
-
-export class ValidationError extends AppError {
-  constructor(details: unknown) {
-    super('VALIDATION_ERROR', 400, 'Invalid request parameters', details);
-  }
-}
-```
-
-* Centralized `errorHandler` middleware catches all unhandled exceptions, logs them with `pino`, and formats standard `ApiErrorResponse` JSON without leaking stack traces in production.
-
-### 3.3 Logging Standard (`pino`)
-* Use structured JSON logging via `pino` with child context loggers (`logger.child({ module: 'RangePredictor', userId })`).
-* Log levels:
-  * `error`: Caught exceptions, external API failures, database connection errors.
-  * `warn`: Rate limit hits, token replay attempts, unassigned SOS timeouts.
-  * `info`: Server startup, job completions, booking transactions, user registrations.
-  * `debug`: Route calculation intermediate values, spatial query bounding boxes.
+1. **Protocol 1 — Automated Unit & Integration Tests:**
+   * Run `pnpm test` across all workspaces. Prediction calculations must have 100% mathematical coverage.
+2. **Protocol 2 — API Contract & Header Verification:**
+   * Verify HTTP response envelopes, status codes, and `Set-Cookie` httpOnly headers via scripted curl commands.
+3. **Protocol 3 — Browser UI & Responsive Smoke Test:**
+   * Verify component rendering on Desktop (1440px), Tablet (768px), and Mobile (390px). Confirm zero warnings in browser console.
+4. **Protocol 4 — Edge Case & Stress Testing:**
+   * Test zero-state boundaries (e.g. 0% SOC, empty corridor search, offline network disconnection). Ensure graceful recovery.
 
 ---
 
-## 4. Frontend Architecture Conventions (`/frontend`)
+## 6. Authentication, Cryptography & Security Engineering Rules
 
-### 4.1 Next.js App Router & Component Hierarchy
-* **App Router Layout:** Grouped routes with clean layout nesting:
-  * `(auth)/login`, `(auth)/register`
-  * `(dashboard)/routes/planner`
-  * `(dashboard)/stations`
-  * `(dashboard)/battery`
-  * `(dashboard)/trips`
-  * `(dashboard)/community`
-  * `(dashboard)/fleet`
-  * `(dashboard)/support`
-* **Server vs. Client Components:**
-  * Default to **React Server Components (RSC)** for initial data rendering, SEO headers, and static layouts.
-  * Use `'use client'` explicitly for interactive widgets, Leaflet map viewports, form handling, and TanStack Query / Socket.io listeners.
+### 6.1 Password Hashing & Secret Management (OWASP Hardened Standard)
+* **Zero Plain-Text Storage:** Plain-text passwords must NEVER be saved to the database, logged to console, or retained in persistent memory.
+* **Argon2id Memory-Hard Algorithm:** All passwords must be hashed using `argon2id` with the following parameters:
+  * `type: argon2.argon2id` (defends against both side-channel cache attacks and GPU cracking).
+  * `memoryCost: 65536` (64 MB of RAM required per hash computation, making ASIC/GPU brute-force attacks infeasible).
+  * `timeCost: 3` (3 hashing iterations).
+  * `parallelism: 1` (1 compute thread).
+* **Constant-Time Verification:** Passwords must be verified via `argon2.verify()`, eliminating timing attack vulnerabilities.
+* **Transient Memory Hygiene:** Raw passwords must be released to garbage collection immediately after hash generation.
 
-### 4.2 State Management & Data Fetching
-* **Server State:** **TanStack Query (React Query v5)** is mandatory for all server data fetching, mutations, optimistic updates, and cache invalidation.
-* **Client / UI State:** React Context or Zustand for pure client-side state (e.g., active map filters, selected route draft, in-memory access token).
-* **Form Handling:** `react-hook-form` paired with `@hookform/resolvers/zod` using shared schemas from `@safarai/types`.
+### 6.2 Dual-Token Session Architecture & Defense in Depth
+* **Access Tokens (In-Memory Only):**
+  * 15-minute expiration (`JWT_ACCESS_EXPIRES_IN=15m`).
+  * Stored strictly in-memory in client state (`currentAccessToken`).
+  * **Strictly banned from `localStorage` and `sessionStorage`** to ensure total immunity against Cross-Site Scripting (XSS) credential exfiltration.
+* **Refresh Tokens (httpOnly Secure Cookies):**
+  * 7-day expiration (`JWT_REFRESH_EXPIRES_IN=7d`).
+  * Transmitted exclusively via `httpOnly`, `Secure` (in production), `SameSite=Strict` cookies restricted to path `/api/v1/auth`.
+  * Inaccessible to browser JavaScript via `document.cookie`.
+* **Single-Use Rotation & Redis Revocation Denylist:**
+  * Every refresh cycle issues a new cryptographic `jti` (JWT ID) and rotates both tokens.
+  * The consumed `jti` is stored in Redis with a TTL equal to the refresh token lifetime.
+  * If a revoked `jti` is submitted, it indicates token theft: the entire session family is immediately invalidated in Redis.
+* **Single-Flight Refresh Queue:**
+  * Frontend API client must enqueue concurrent 401 requests into a single promise queue (`processQueue`) to prevent duplicate refresh race conditions.
 
-### 4.3 RBAC UI Gating Strategy
-* **Server-Side Gate:** Middleware checks JWT cookies on navigation; unauthorized access redirects to `/login` or `/unauthorized`.
-* **Client-Side Gate:**
-  * If a user role is not permitted to see an entire section (e.g. Driver attempting to see `/fleet`), the page immediately redirects.
-  * If a user role can view a page in read-only mode (e.g. Fleet Manager viewing Route Planner), mutation controls are **disabled with an explanatory tooltip**, not hidden, preserving workflow visibility.
+### 6.3 Sensitive Data Logging Sanitization
+* **Pino Redaction Filter:** All structured loggers must redact sensitive keys:
+  ```typescript
+  redact: ['req.headers.authorization', 'req.headers.cookie', 'req.body.password', 'passwordHash', 'token']
+  ```
+* **Production Error Masking:** Stack traces and internal database messages must never be leaked to client responses. Return clean, descriptive validation summaries.
 
-### 4.4 Design System & Aesthetic Standard
-* **Tailwind CSS:** Modern dark/light theme tokens with smooth transitions.
-* **Component Library Convention:** Custom accessible components built with Radix UI primitives and Tailwind CSS.
-* **Visual Polish:** Glassmorphism accents, smooth gradients for SOC bars, high-contrast accessible map pins, and fluid micro-animations on telemetry updates.
+### 6.4 Transport & Injection Defenses
+* **Parameterized SQL Only:** Direct SQL string interpolation is strictly banned. All spatial and relational queries must use Prisma prepared statements or parameterized `$queryRaw` tagged templates (`ST_MakePoint(${lng}, ${lat})`).
+* **HTTP Security Headers (Helmet):** The API must enforce:
+  * `X-Content-Type-Options: nosniff`
+  * `X-Frame-Options: SAMEORIGIN` (prevents clickjacking)
+  * `Strict-Transport-Security` (HSTS: 180 days)
+  * `Content-Security-Policy` (CSP)
+* **CORS Guard:** Cross-Origin Resource Sharing is strictly locked to trusted domains (e.g. `http://localhost:3000` or production domain) with `credentials: true`.
 
----
-
-## 5. Database & Migration Conventions
-
-### 5.1 Schema & Table Naming
-* Table names: **Plural, snake_case** (`users`, `vehicles`, `charging_stations`, `trips`, `sos_requests`).
-* Column names: **snake_case** (`battery_capacity_kwh`, `current_soc_percent`, `created_at`).
-* Foreign Keys: `<singular_table_name>_id` (`user_id`, `station_id`, `vehicle_id`).
-* Timestamps: Every entity must include `created_at TIMESTAMPTZ DEFAULT NOW()` and `updated_at TIMESTAMPTZ DEFAULT NOW()`.
-
-### 5.2 Migration Workflow
-* Never edit production schema directly. All database changes must be executed via Prisma migrate: `pnpm --filter backend prisma migrate dev --name <descriptive_name>`.
-* Raw SQL migrations for PostGIS extensions or GiST indices must reside in explicit Prisma migration folders.
-
-### 5.3 Deterministic Demo Seeding Strategy
-Database seeders (`pnpm --filter backend seed`) must create a complete, self-contained test environment with realistic geo-coordinates:
-1. **Demo Users for all 4 Roles:**
-   * Driver: `driver@safarai.io` / `Password123!`
-   * Fleet Manager: `fleet@safarai.io` / `Password123!`
-   * Station Admin: `admin@safarai.io` / `Password123!`
-   * Support Staff: `support@safarai.io` / `Password123!`
-2. **Demo Vehicles:** 3+ vehicle models (Tata Nexon EV 40.5kWh, Tesla Model 3 60kWh, Hyundai Ioniq 5 72.6kWh) with realistic battery logs.
-3. **Demo Stations:** 20+ realistic charging stations across an urban corridor with diverse connector types (CCS2, Type 2, CHAdeMO) and varied tariffs.
-4. **Historical Data:** Seeded past trips, battery degradation logs spanning 12 months, station reviews, and active SOS incident tickets.
-
----
-
-## 6. Testing Strategy & Coverage Requirements
-
-### 6.1 Layer-by-Layer Testing Rules
-1. **Domain Prediction Engine (`backend/src/domain/prediction/`):**
-   * **100% Unit Test Coverage (Vitest):** Every mathematical edge case must have automated tests (zero battery, 100% battery, sub-zero temperatures, steep uphill climb, downhill maximum regeneration, high fast-charge degradation curves).
-2. **API Controllers & Services:**
-   * Integration tests with Supertest against test PostgreSQL/PostGIS and Redis instances.
-   * Tests for RBAC access denials (e.g. verifying Driver gets `403 Forbidden` on `/api/v1/fleet/overview`).
-3. **Frontend End-to-End Smoke Tests (Playwright):**
-   * Core flow for each of the 4 roles:
-     * Driver: Login -> Plan Route -> Search Chargers -> Book Slot -> Trigger SOS.
-     * Fleet Manager: Login -> View Fleet SOC Map -> Audit ESG Report.
-     * Station Admin: Login -> Update Station Tariff -> Toggle Charger Status.
-     * Support Staff: Login -> Receive Live SOS -> Assign & Resolve Ticket.
-
----
-
-## 7. Definition of Done (DoD) Checklist
-
-A feature, module, or phase is considered **DONE** only when ALL of the following criteria are satisfied:
-- [ ] Code is 100% TypeScript with zero compiler errors under `strict: true`.
-- [ ] No explicit `any` types and no unchecked non-null assertions without safety comments.
-- [ ] Request and response contracts use Zod schemas in `packages/types`.
-- [ ] Express endpoints enforce RBAC middleware and DB query scoping.
-- [ ] All PostGIS spatial queries utilize indexed `geography(Point, 4326)` columns.
-- [ ] Real-time updates emit Socket.io events and trigger TanStack Query cache invalidations.
-- [ ] Unit tests pass with required coverage (100% on prediction math).
-- [ ] Seed data scripts succeed cleanly on a fresh database.
-- [ ] UI is fully responsive, accessible, and free of console errors.
-- [ ] `DOCS/MEMORY.md` is updated with all architectural decisions and current phase progress.
-
----
-
-## 8. "When to Stop and Ask the Human" Rule
-
-The agent MUST pause execution, document open questions in `DOCS/MEMORY.md`, and await explicit user guidance under the following mandatory conditions:
-1. **Ambiguity in Requirements:** Any contradiction or unaddressed business logic in user requests.
-2. **Architectural Deviation:** Any proposal to change the locked tech stack (e.g., swapping Prisma for Drizzle, adding Python, introducing client-side storage for JWT access tokens).
-3. **New Dependencies:** Introducing any third-party npm package not already specified in `DOCS/ARCHITECTURE.md`.
-4. **Breaking Changes:** Modifying previously approved database schemas, API response contracts, or permission boundaries.
-
----
-
-## 9. Web Performance, Neo-Brutalism + Glassmorphism & Code Quality Standard
-
-### 9.1 Fast Loading & Optimization Rules
-* **SSR-Safe Lazy Loading:** Geospatial maps (`leaflet`) and data charts (`recharts`) must use `next/dynamic` with `ssr: false` and lightweight skeletons to prevent hydration mismatches and minimize initial bundle size.
-* **Hardware-Accelerated Micro-Animations:** Animations must leverage GPU compositing (`will-change: transform`, `transform: translate3d(...)`, `opacity`). Expensive continuous layout recalculations are prohibited.
-* **Fast Time-to-Interactive:** Optimize asset delivery and avoid blocking dependencies so all main pages load under 1.2s.
-
-### 9.2 Neo-Brutalist Glassmorphism & Beige Aesthetic
-* **Warm Beige & Sand Palette:** Base canvas uses curated warm beige (`#fbfbfa`, `#f5f4ed`, `#eeeae1`) paired with obsidian charcoal (`#18181b`) and vivid electric accents (`#0a84ff`, `#10b981`).
-* **Tactile Neo-Brutalist Geometry:** Crisp defined borders (`border-2 border-slate-900/10` or `border-slate-900`), hard offset shadow depth (`shadow-neo`), and tactile click-press physics (`active:translate-x-[2px] active:translate-y-[2px] active:shadow-none`).
-* **Frosted Glass Depth:** Translucent spatial overlays (`backdrop-blur-xl bg-white/80` or `bg-slate-900/80`) with inner specular highlights.
-* **100% WCAG AA Contrast:** Dark readable text on light/beige cards; high-contrast luminous text on dark panels. Zero washed-out text.
-* **Universal Back Navigation:** Sub-pages and auth routes (`/login`, `/register`, etc.) must include an intuitive **"← Back to SafarAI"** navigation button.
-
-### 9.3 Code Commenting & Maintainability
-* Every component, hook, and controller must include clear architectural header docstrings and inline commentary explaining state lifecycles and mathematical formulas.
+### 6.5 Rate Limiting & Brute-Force Shields
+* Authentication endpoints (`/api/v1/auth/login`, `/api/v1/auth/register`) must be protected by IP-based rate limiting (maximum 10 requests per 15 minutes) to prevent credential stuffing and brute-force attacks.

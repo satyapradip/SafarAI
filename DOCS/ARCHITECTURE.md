@@ -1,426 +1,424 @@
 # SafarAI — System Architecture Document
 
-**Document Version:** 1.1.0 (Senior Architect Hardened Baseline)  
-**Status:** Approved for Implementation Baseline  
-**System Title:** SafarAI EV Journey Intelligence Platform  
+**Document Version:** 2.0.0 (Consumer-First Dual-Engine Architecture)  
+**Status:** Approved Architectural Baseline  
+**System Title:** SafarAI Intelligent Journey & Co-Pilot Platform  
 **Location:** `/DOCS/ARCHITECTURE.md`  
 
 ---
 
-## 1. Monorepo Architecture & Repository Layout
+## 1. Architectural Tenets & Monorepo Foundation
 
-SafarAI is architected as a high-performance **pnpm workspace monorepo** managed with **Turborepo** (`turbo.json`). This ensures shared TypeScript types, strict compilation boundaries, unified dependency management, and cached builds across all packages.
+SafarAI is engineered as an enterprise-grade **Turborepo pnpm workspace monorepo** designed for extreme type-safety, modular scalability, sub-second latency, and zero runtime errors:
 
 ```
 /safarai
-├── DOCS/                       # Project governing documents (PRD, ARCHITECTURE, RULES, etc.)
-│   ├── PRD.md
-│   ├── ARCHITECTURE.md
-│   ├── RULES.md
-│   ├── PHASES.md
-│   ├── PAGES.md
-│   └── MEMORY.md
+├── DOCS/                       # Authoritative governing specifications
+│   ├── PRD.md                  # Product requirements & user stories
+│   ├── ARCHITECTURE.md         # Full-stack system architecture & flowcharts
+│   ├── PHASES.md               # Ultra-granular incremental delivery roadmap
+│   ├── DESIGN.md               # Aero-origami, neo-brutalist & glassmorphic design system
+│   ├── RULES.md                # Frontend & backend specific engineering rules
+│   ├── PAGES.md                # Page & route inventory with UI specifications
+│   └── MEMORY.md               # Architectural decisions log & project state
 │
-├── frontend/                   # Next.js Latest (App Router), React, Tailwind CSS, Leaflet
+├── frontend/                   # Next.js Latest (15+/16 canary ready) App Router Web App
 │   ├── src/
-│   │   ├── app/                # App Router pages and route groups ((auth), (dashboard))
-│   │   ├── components/         # UI design system, map loaders, widgets
-│   │   │   ├── ui/             # Radix primitives + Tailwind components
-│   │   │   ├── map/            # Dynamic Leaflet wrappers (SSR-safe)
-│   │   │   └── shared/         # Skeletons, navbar, sidebar, error boundaries
-│   │   ├── hooks/              # TanStack Query, useSocketRoom, useAuth hooks
-│   │   ├── lib/                # API client with Refresh Queue interceptor
-│   │   └── providers/          # QueryClientProvider, AuthProvider, SocketProvider
-│   ├── public/                 # Static assets, map markers, icons
+│   │   ├── app/                # App Router: (auth), trips, stations, battery, live co-pilot
+│   │   ├── components/         # Atomic UI: ui (primitives), wizard, map, copilot, landing
+│   │   ├── hooks/              # Custom hooks: useAuth, useTripPlan, useSocketRoom
+│   │   ├── lib/                # API client with single-flight refresh queue
+│   │   └── providers/          # React Query, AuthProvider, SocketProvider
 │   ├── package.json
 │   ├── tailwind.config.ts
 │   └── tsconfig.json
 │
-├── backend/                    # Express + TypeScript REST API & Real-time Server
+├── backend/                    # Express + TypeScript REST API & Real-Time Engine
 │   ├── src/
-│   │   ├── config/             # Environment variables & constants
-│   │   ├── domain/             # Pure domain logic & deterministic heuristic engines
-│   │   │   ├── prediction/     # RangePredictor (thermal/regen/drag) & SohEstimator
-│   │   │   └── routing/        # Resilient 3-Tier Routing & Elevation Provider
-│   │   ├── controllers/        # Express controllers (HTTP req/res translation)
-│   │   ├── middleware/         # Auth, RBAC, Rate-limiting, Error handler, Pino
-│   │   ├── routes/             # Express router definitions (/api/v1/...)
-│   │   ├── services/           # Business logic layer (Transactions, bookings, trips)
-│   │   ├── repositories/       # Prisma ORM & raw PostGIS SQL query layer (Dual-coord support)
-│   │   ├── realtime/           # Socket.io server handlers & room managers
-│   │   ├── jobs/               # BullMQ queue definitions and workers
-│   │   ├── db/                 # Prisma schema, migrations, seeders
-│   │   └── index.ts            # Server bootstrap & lifecycle hooks
+│   │   ├── domain/             # Pure deterministic engines (RangePredictor, SohEstimator)
+│   │   ├── controllers/        # Express HTTP translation & Zod validation
+│   │   ├── services/           # Core business logic (Trip, AI, Route, Station, Safety)
+│   │   ├── repositories/       # Prisma ORM & Raw PostGIS SQL query layer
+│   │   ├── realtime/           # Socket.io live telemetry & SOS handlers
+│   │   ├── jobs/               # BullMQ background workers (Weather recheck, SOS alert)
+│   │   └── index.ts            # Application bootstrap & graceful shutdown
 │   ├── package.json
 │   └── tsconfig.json
 │
-├── packages/
-│   ├── types/                  # Shared TypeScript interfaces, DTOs, Zod schemas
-│   │   ├── src/
-│   │   │   ├── auth/           # Login, register, token payload schemas
-│   │   │   ├── route/          # Route calculation request/response schemas
-│   │   │   ├── station/        # Station, connector, slot booking schemas
-│   │   │   ├── battery/        # Telemetry, SOH, degradation schemas
-│   │   │   ├── trip/           # Trip logging, analytics, carbon schemas
-│   │   │   ├── community/      # Review, fault report, SOS request schemas
-│   │   │   ├── fleet/          # Fleet overview, aggregation schemas
-│   │   │   └── index.ts
-│   │   ├── package.json
-│   │   └── tsconfig.json
-│   │
-│   └── config/                 # Shared dev configs
-│       ├── eslint/             # ESLint base configurations
-│       ├── tsconfig/           # Base strict tsconfig.json templates
-│       └── prettier/           # Code styling rules
-│
-├── package.json                # Root package.json with pnpm workspaces
-├── pnpm-workspace.yaml
-├── turbo.json                  # Turborepo task pipeline definition
-├── docker-compose.yml          # Local PostgreSQL+PostGIS & Redis containers
-└── .env.example
+└── packages/
+    ├── types/                  # Shared TypeScript types, DTOs & strict Zod schemas
+    │   ├── src/
+    │   │   ├── auth/           # Consumer login, register, token payload schemas
+    │   │   ├── trip/           # Trip intent, day-by-day itinerary, expense schemas
+    │   │   ├── route/          # Route calculation, physics telemetry schemas
+    │   │   ├── station/        # Station discovery, slot booking schemas
+    │   │   ├── tourism/        # Places, dining, weather, scam alert schemas
+    │   │   └── index.ts
+    └── config/                 # Unified tsconfig, eslint, and prettier standards
 ```
 
 ---
 
-## 2. High-Level System Architecture & Resilient Flow
+## 2. Visual Architecture & Flowcharts
+
+### Visual 1: End-to-End System & Cloud Architecture
 
 ```mermaid
 flowchart TD
-    subgraph Client Layer ["Frontend Client (Next.js Latest App Router)"]
-        UI["React Server / Client Components"]
-        APIClient["API Client + Auto-Refresh Promise Queue"]
-        MapWrapper["Dynamic Leaflet Map (SSR-Safe Dynamic Import)"]
-        SocketHook["useSocketRoom (Auto-cleanup subscriptions)"]
+    subgraph ClientLayer ["1. Frontend Client Layer (Next.js Latest App Router)"]
+        Landing["Aero-Origami Landing Hub"]
+        AuthModule["Streamlined Consumer Auth\n(Email / Google / Phone OTP)"]
+        TripWizard["Universal Trip Intent Wizard\n(Dual Mode: EV vs Petrol/Tourist)"]
+        LiveHUD["Live Trip Co-Pilot HUD\n(Map + Nav + Telemetry + AI Chat)"]
+        MapEngine["Dynamic SSR-Safe Map\n(Leaflet / MapLibre Client Islands)"]
     end
 
-    subgraph Edge & Ingress
-        ReverseProxy["Reverse Proxy / Ingress\n(HTTPS / WSS / Helmet / CORS with Credentials)"]
+    subgraph IngressGateway ["2. Edge & Ingress Layer"]
+        Proxy["Reverse Proxy / Cloudflare Ingress\n(HTTPS / WSS / Helmet / Rate-Limiting)"]
+        RefreshQueue["Single-Flight Token Interceptor\n(Zero Token Refresh Race Conditions)"]
     end
 
-    subgraph Backend Application Server ["Express + TS API Service (/backend)"]
-        Middlewares["Middlewares\n(Argon2 Auth, JWT/RBAC, RateLimit, Pino Logger)"]
-        Controllers["Controllers & Routes (/api/v1/...)"]
+    subgraph BackendCore ["3. Application & Intelligence Server (/backend)"]
+        Middleware["Strict Middlewares\n(Zod Validator, JWT Guard, Pino Logger)"]
         
-        subgraph Domain Layer ["Domain & Calculation Engine"]
-            RangePredictor["RangePredictor Engine\n(Kinetic Drag, Thermal Efficiency, Throttled Regen, HVAC)"]
-            SohEstimator["SohEstimator Engine\n(Cycle Aging, Fast-Charge Stress, Arrhenius Thermal Fade)"]
-            RoutingEngine["Resilient 3-Tier Routing Provider\n(1. Redis Cache -> 2. OSRM API -> 3. Offline Topo Synthesizer)"]
+        subgraph ServicesLayer ["Core Application Services"]
+            TripService["Trip Orchestration Service"]
+            AIService["Unified AI Planning Service\n(Prompt Synthesis & Dynamic Itinerary)"]
+            PlacesService["Tourism, Food & Verified Stays Service"]
+            SafetyService["Women Safety & Scam Radar Service"]
+            StationService["Charging Station & Slot Booking Service"]
+            CompanionService["Live Co-Pilot & Expense Splitter"]
         end
 
-        Services["Service Layer (Atomic Booking Transactions, SOS Triaging)"]
-        Repositories["Repository Layer (Prisma + Dual-Coordinate PostGIS SQL)"]
-        SocketIO["Socket.io Server (Rooms: stations, sos, fleet)"]
-        BullMQWorker["BullMQ Worker (Queue: SOH Recalc, SOS Escalation Timeout)"]
+        subgraph DeterministicDomain ["Deterministic Calculation Domain"]
+            RangePredictor["RangePredictor Engine\n(Kinetic Drag, Elevation Work, HVAC Load, Regen Throttling)"]
+            SohEstimator["SohEstimator Engine\n(Cycle Aging, DCFC Stress, Arrhenius Thermal Fade)"]
+            RoutingEngine["3-Tier Resilient Routing Provider\n(1. Redis Cache -> 2. OSRM API -> 3. Topo Fallback)"]
+        end
+
+        RealtimeServer["Socket.io Real-Time Hub\n(Rooms: live-trip, sos-dispatch, charger-occupancy)"]
+        BullMQWorker["BullMQ Worker\n(Weather Watcher, SOS Escalation, SoH Recalculation)"]
     end
 
-    subgraph Data & Storage Layer
-        Postgres[("PostgreSQL 16 + PostGIS\nSpatial geography(Point, 4326) + Dual Float Lat/Lng + GiST")]
-        Redis[("Redis 7\n(Token Rotation Denylist, OCM/OSRM Cache, Rate Limit, BullMQ)")]
+    subgraph PersistenceLayer ["4. Persistence & Cache Layer"]
+        Postgres[("PostgreSQL 16 + PostGIS\n(Spatial geography(Point, 4326) + Dual Float Lat/Lng + GiST)")]
+        Redis[("Redis 7\n(Session Store, OSRM Route Cache, BullMQ Queues, Denylist)")]
+        VectorStore[("Vector RAG Store\n(Curated Travel Guides, Local Scams, Safe Haven Stops)")]
     end
 
-    subgraph External Public APIs
-        OSRM["OSRM Routing API"]
-        OpenElevation["Open-Elevation API"]
-        OpenChargeMap["Open Charge Map API"]
+    subgraph ExternalAPIs ["5. External Public Services"]
+        OSRM["OSRM Routing Engine"]
+        ElevationAPI["Open-Elevation API"]
+        WeatherAPI["OpenWeather Forecast API"]
+        ChargeMap["Open Charge Map (OCM)"]
+        AIModel["LLM Model Provider (Gemini / Anthropic)"]
     end
 
-    UI <--> APIClient
-    UI <--> MapWrapper
-    UI <--> SocketHook
+    ClientLayer <--> IngressGateway
+    IngressGateway <--> Middleware
+    Middleware <--> ServicesLayer
     
-    APIClient <-->|"HTTPS REST + Refresh Cookie"| ReverseProxy
-    SocketHook <-->|"WSS Real-time Push"| ReverseProxy
-    
-    ReverseProxy <--> Middlewares
-    Middlewares <--> Controllers
-    Controllers <--> Services
-    Services <--> DomainLayer
-    Services <--> Repositories
-    Services <--> SocketIO
-    Services <--> BullMQWorker
-    
-    Repositories <-->|"Prisma ORM & GiST Queries"| Postgres
-    Services <-->|"Cache / Denylist / Queues"| Redis
-    BullMQWorker <-->|"Job State"| Redis
+    TripService <--> DeterministicDomain
+    TripService <--> AIService
+    TripService <--> PlacesService
+    TripService <--> SafetyService
+    TripService <--> StationService
 
-    RoutingEngine <-->|"Cached Fetch (3.5s timeout)"| OSRM
-    RoutingEngine <-->|"Cached Fetch (3.5s timeout)"| OpenElevation
-    Services <-->|"Sync & Cache"| OpenChargeMap
+    AIService <--> AIModel
+    AIService <--> VectorStore
+    PlacesService <--> WeatherAPI
+    RoutingEngine <--> OSRM
+    RoutingEngine <--> ElevationAPI
+    StationService <--> ChargeMap
+
+    ServicesLayer <--> Postgres
+    ServicesLayer <--> Redis
+    RealtimeServer <--> LiveHUD
+    BullMQWorker <--> Redis
 ```
 
 ---
 
-## 3. Database Schema, Dual-Coordinate Mapping & PostGIS
+### Visual 2: Complete User Journey State Machine (Matching Your Flowchart)
 
-### 3.1 Resolving the Prisma / PostGIS Binary (WKB) Dilemma
-Prisma does not natively serialize PostGIS `geography(Point, 4326)` into clean JSON `{ latitude, longitude }` objects without raw queries. 
+```mermaid
+flowchart TD
+    AppLaunch([📱 App Launch]) --> Auth[🔐 Fast Consumer Sign In / Sign Up\nPhone • Email • Google • One-Tap Demo]
+    
+    Auth --> ModeChoice{🎯 Select Journey Type}
+    
+    ModeChoice -->|⚡ EV Roadtrip| CommonSetup[📋 Common Trip Setup Wizard]
+    ModeChoice -->|🚗 Petrol / Tourist| CommonSetup
 
-**Senior Architectural Solution:** We implement **Dual-Coordinate Modeling**:
-1. All spatial tables store explicit `latitude DECIMAL(9,6)` and `longitude DECIMAL(9,6)` columns for standard Prisma relational queries.
-2. The table maintains a generated or trigger-synchronized `location geography(Point, 4326)` column with a dedicated **GiST** index for sub-50ms native SQL spatial queries (`ST_DWithin`, `ST_Distance`).
-3. A PostgreSQL database trigger `sync_location_point` ensures `location` is automatically updated whenever `latitude` or `longitude` changes:
-```sql
-CREATE OR REPLACE FUNCTION sync_location_point()
-RETURNS TRIGGER AS $$
-BEGIN
-    NEW.location := ST_SetSRID(ST_MakePoint(NEW.longitude, NEW.latitude), 4326)::geography;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
+    subgraph CommonSetupBlock ["Common Trip Setup Details"]
+        CommonSetup --> Loc["📍 Source & Destination Geocoding"]
+        Loc --> Dates["📅 Travel Dates & Duration (Multi-Day)"]
+        Dates --> Group["👥 Number of Travelers (Solo / Couple / Family / Friends)"]
+        Group --> Budget["💰 Budget Bracket (Budget / Balanced / Luxury)"]
+        Budget --> Prefs["🍽️ Interests & Food (Heritage / Nature / Veg / Local Flavors)"]
+    end
 
-CREATE TRIGGER trg_sync_charging_stations_location
-BEFORE INSERT OR UPDATE OF latitude, longitude ON charging_stations
-FOR EACH ROW EXECUTE FUNCTION sync_location_point();
+    Prefs --> ForkByMode{Branch by Mode}
+
+    subgraph EVBranch ["⚡ EV Journey Intelligence Module"]
+        ForkByMode -->|EV Mode| EV_Veh["🔋 Select EV Model & Battery SoH"]
+        EV_Veh --> EV_Phys["🏔️ Physics Range Engine (Weather + Elevation + Drag)"]
+        EV_Phys --> EV_Stop["⚡ Charging Stop Optimization (Availability, Tariff, Power)"]
+        EV_Stop --> EV_Health["📊 Battery Health & Preservation Dashboard"]
+    end
+
+    subgraph TouristBranch ["🏨 Tourism / Petrol Vehicle Module"]
+        ForkByMode -->|Petrol / Tourist Mode| T_Stay["🏨 Hotel & Verified Stay Recommendations"]
+        T_Stay --> T_Food["🍲 Local Authentic Food & Highway Dhaba Guide"]
+        T_Food --> T_Weather["🌦️ Dynamic Weather-Aware Itinerary (Auto-Reorder)"]
+        T_Weather --> T_Safety["🛡️ Safety & Scam Radar (Women Safety, Tourist Traps)"]
+    end
+
+    EV_Health --> AIPlanning["🧠 Unified AI Planning Engine\n(LLM + RAG Knowledge + Route Optimization)"]
+    T_Safety --> AIPlanning
+
+    subgraph LiveCoPilotHUD ["🚗 Shared Live-Trip Features & Co-Pilot"]
+        AIPlanning --> Itinerary["🗓️ Multi-Day Interactive Itinerary Generated"]
+        Itinerary --> LiveNav["🗺️ Live Turn-by-Turn Nav & Real-Time Traffic"]
+        LiveNav --> AIAssist["🎙️ Multilingual AI Assistant (Voice / Chat)"]
+        AIAssist --> EmergencySOS["🚨 Emergency Assistant (Hospital / Police / Roadside Tow)"]
+        EmergencySOS --> ExpenseHUD["💳 Expense Tracker (Charging / Fuel + Food + Stay Split)"]
+    end
+
+    ExpenseHUD --> PostTrip([🏆 Trip Summary, Photo Journal & Feedback to AI])
 ```
 
-### 3.2 Full Entity-Relationship Model
+---
+
+### Visual 3: Unified AI Planning Engine Orchestration Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Traveler as 👤 Traveler
+    participant Wizard as 🖥️ Trip Wizard (Frontend)
+    participant API as 🚀 Express Trip Orchestrator
+    participant Physics as ⚡ RangePredictor & Elevation
+    participant Weather as 🌦️ OpenWeather API
+    participant RAG as 📚 Vector RAG (Places & Scams)
+    participant LLM as 🤖 LLM Planning Engine (Gemini)
+    participant DB as 🗄️ PostgreSQL (Trips & Days)
+
+    Traveler->>Wizard: Submits Trip Intent (Origin, Destination, Mode, Budget, Food, EV Specs)
+    Wizard->>API: POST /api/v1/trips/plan (Validated by Zod)
+    
+    alt Mode == 'EV'
+        API->>Physics: Calculate Energy Curve, Elevation Delta & Charging Stops
+        Physics-->>API: Waypoints, Arrival SOCs & Mandatory Charging Hubs
+    else Mode == 'PETROL'
+        API->>Physics: Calculate Distance, Fuel Cost Baseline & Waypoints
+        Physics-->>API: Route Corridor & Optimal Fuel Stops
+    end
+
+    API->>Weather: Fetch 5-Day Weather Forecast along Corridor
+    Weather-->>API: Hourly Rain, Heat Index & Visibility Data
+    
+    API->>RAG: Query Curated Food, Verified Hotels, Women Safe Zones & Scam Alerts
+    RAG-->>API: Ranked POIs & Contextual Warnings
+
+    API->>LLM: Synthesize Multi-Day Schedule (Route + Charging + Weather Swaps + Safety Alerts)
+    LLM-->>API: Structured JSON Itinerary (Day 1..N, Time Slots, Cost Forecast)
+
+    API->>DB: Persist Trip, TripDays & ItineraryItems (Transactional)
+    DB-->>API: Saved Trip Entity with UUID
+    API-->>Wizard: 201 Created (Full Interactive Itinerary & HUD Payload)
+    Wizard-->>Traveler: Displays Seamless Visual Itinerary & Map Route
+```
+
+---
+
+### Visual 4: PostGIS Dual-Coordinate Architecture & Spatial Indexing
+
+To guarantee sub-50ms geospatial queries without Prisma Well-Known Binary (WKB) serialization issues, SafarAI preserves and enforces the **Dual-Coordinate Architecture**:
+
+```mermaid
+flowchart LR
+    subgraph DataInput ["1. Data Input Layer"]
+        Input["Coordinates: latitude, longitude (Decimal 9,6)"]
+    end
+
+    subgraph PostgresTrigger ["2. PostgreSQL Automated Sync Trigger"]
+        Trigger["sync_location_point() Trigger\nST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography"]
+    end
+
+    subgraph SpatialStorage ["3. Dual Storage in PostgreSQL"]
+        Decimals["Decimal Columns\n(latitude, longitude)\nFor standard Prisma ORM queries"]
+        GeogPoint["Geography Column\n(location geography(Point, 4326))\nIndexed with GiST Index"]
+    end
+
+    subgraph QueryExecution ["4. High-Performance Querying"]
+        PrismaQuery["Standard Prisma Queries\n(Fetch entity by ID, Name, Filter)"]
+        SpatialQuery["Raw PostGIS Queries ($queryRaw)\nST_DWithin(location, ST_MakePoint(lng, lat)::geography, radiusMeters)\n< 50ms across 50,000+ points"]
+    end
+
+    Input --> Trigger
+    Trigger --> Decimals
+    Trigger --> GeogPoint
+    Decimals --> PrismaQuery
+    GeogPoint --> SpatialQuery
+```
+
+---
+
+### Visual 5: Consumer-First Domain Entity-Relationship Model
 
 ```mermaid
 erDiagram
-    Fleet ||--o{ User : "employs / scopes"
-    Fleet ||--o{ Vehicle : "owns"
-    User ||--o{ Vehicle : "registers / drives"
-    User ||--o{ ChargingSession : "books"
-    User ||--o{ Trip : "logs"
-    User ||--o{ StationReview : "authors"
-    User ||--o{ SOSRequest : "creates"
-    User ||--o{ SOSRequest : "assigned support staff"
-    
-    Vehicle ||--o{ ChargingSession : "charges"
-    Vehicle ||--o{ Trip : "executes"
-    Vehicle ||--o{ BatteryHealthLog : "records"
-    Vehicle ||--o{ SOSRequest : "involves"
+    User ||--o{ Vehicle : "owns / registers"
+    User ||--o{ Trip : "plans & executes"
+    User ||--o{ TripExpense : "records"
+    User ||--o{ TripReview : "submits"
+    User ||--o{ SOSRequest : "triggers"
 
-    ChargingStation ||--o{ ChargingSession : "hosts"
-    ChargingStation ||--o{ StationReview : "receives"
-    User ||--o{ ChargingStation : "administers (if Station Admin)"
-```
+    Trip ||--|{ TripDay : "contains (1..N days)"
+    Trip ||--o{ ChargingStop : "includes (if EV Mode)"
+    Trip ||--o{ SafetyAdvisory : "flags"
+    Trip ||--o{ TripExpense : "aggregates"
+    Trip ||--o| TripJournal : "generates upon completion"
 
-### 3.3 Core Table Definitions
+    TripDay ||--|{ ItineraryItem : "schedules"
+    ItineraryItem }o--|| Place : "references (Attraction / Food / Hotel)"
+    ChargingStop }o--|| ChargingStation : "books at"
 
-#### `users`
-* `id` UUID PK
-* `fleet_id` UUID NULL FK -> `fleets(id)`
-* `name` VARCHAR(100) NOT NULL
-* `email` VARCHAR(255) UNIQUE NOT NULL
-* `password_hash` VARCHAR(255) NOT NULL (Argon2id)
-* `role` ENUM (`DRIVER`, `FLEET_MANAGER`, `STATION_ADMIN`, `SUPPORT_STAFF`)
-* `phone_number` VARCHAR(30) NULL
-* `created_at`, `updated_at` TIMESTAMPTZ NOT NULL
+    User {
+        uuid id PK
+        varchar name
+        varchar email UK
+        varchar phone
+        varchar travel_style
+        jsonb dietary_preferences
+        timestamp created_at
+    }
 
-#### `vehicles`
-* `id` UUID PK
-* `user_id` UUID NOT NULL FK -> `users(id)`
-* `fleet_id` UUID NULL FK -> `fleets(id)`
-* `make` VARCHAR(50), `model` VARCHAR(50), `year` INT
-* `battery_capacity_kwh` DECIMAL(6,2) NOT NULL
-* `usable_capacity_kwh` DECIMAL(6,2) NOT NULL (default 92% of nominal)
-* `current_soc_percent` DECIMAL(5,2) NOT NULL CHECK (0-100)
-* `preferred_connector` ENUM (`CCS2`, `TYPE2`, `CHADEMO`, `AC_TYPE1`, `GB_T`)
-* `base_consumption_kwh_km` DECIMAL(5,3) NOT NULL (default 0.150)
-* `odometer_km` DECIMAL(10,2) NOT NULL
-* `created_at`, `updated_at` TIMESTAMPTZ NOT NULL
+    Vehicle {
+        uuid id PK
+        uuid user_id FK
+        varchar make
+        varchar model
+        decimal battery_capacity_kwh
+        decimal usable_capacity_kwh
+        decimal current_soc_percent
+        varchar preferred_connector
+        decimal base_consumption_kwh_km
+    }
 
-#### `charging_stations`
-* `id` UUID PK
-* `admin_user_id` UUID NULL FK -> `users(id)`
-* `name` VARCHAR(150) NOT NULL, `network_name` VARCHAR(100) NOT NULL
-* `address` TEXT NOT NULL
-* `latitude` DECIMAL(9,6) NOT NULL
-* `longitude` DECIMAL(9,6) NOT NULL
-* `location` geography(Point, 4326) NOT NULL (GiST Indexed)
-* `connector_types` ENUM[] NOT NULL
-* `max_power_kw` DECIMAL(6,2) NOT NULL
-* `tariff_per_kwh` DECIMAL(6,2) NOT NULL
-* `total_slots` INT NOT NULL CHECK (> 0)
-* `available_slots` INT NOT NULL CHECK (>= 0)
-* `status` ENUM (`ACTIVE`, `UNDER_MAINTENANCE`, `OFFLINE`)
-* `created_at`, `updated_at` TIMESTAMPTZ NOT NULL
+    Trip {
+        uuid id PK
+        uuid user_id FK
+        varchar mode "EV | PETROL | TOURIST"
+        varchar title
+        varchar origin_name
+        varchar destination_name
+        decimal origin_lat
+        decimal origin_lng
+        decimal dest_lat
+        decimal dest_lng
+        date start_date
+        date end_date
+        int group_size
+        varchar budget_tier
+        decimal total_distance_km
+        decimal total_cost_estimate
+        decimal co2_saved_kg
+        varchar status "DRAFT | ACTIVE | COMPLETED"
+    }
 
-#### `charging_sessions`
-* `id` UUID PK
-* `station_id` UUID NOT NULL FK -> `charging_stations(id)`
-* `user_id` UUID NOT NULL FK -> `users(id)`
-* `vehicle_id` UUID NOT NULL FK -> `vehicles(id)`
-* `slot_start_time` TIMESTAMPTZ NOT NULL
-* `slot_end_time` TIMESTAMPTZ NOT NULL
-* `energy_delivered_kwh` DECIMAL(6,2) NULL
-* `total_cost` DECIMAL(8,2) NULL
-* `status` ENUM (`BOOKED`, `ACTIVE`, `COMPLETED`, `CANCELLED`)
-* `created_at`, `updated_at` TIMESTAMPTZ NOT NULL
+    TripDay {
+        uuid id PK
+        uuid trip_id FK
+        int day_number
+        date date
+        varchar weather_summary
+        decimal max_temp_c
+        decimal precipitation_chance
+    }
 
-#### `trips`
-* `id` UUID PK
-* `user_id` UUID NOT NULL FK -> `users(id)`
-* `vehicle_id` UUID NOT NULL FK -> `vehicles(id)`
-* `start_location_name` VARCHAR(200), `end_location_name` VARCHAR(200)
-* `start_latitude` DECIMAL(9,6), `start_longitude` DECIMAL(9,6)
-* `end_latitude` DECIMAL(9,6), `end_longitude` DECIMAL(9,6)
-* `start_point` geography(Point, 4326), `end_point` geography(Point, 4326)
-* `distance_km` DECIMAL(8,2) NOT NULL, `duration_minutes` INT NOT NULL
-* `energy_used_kwh` DECIMAL(6,2) NOT NULL
-* `avg_speed_kmh` DECIMAL(5,2) NOT NULL
-* `cost_incurred` DECIMAL(8,2) NOT NULL
-* `ice_cost_baseline` DECIMAL(8,2) NOT NULL
-* `co2_saved_kg` DECIMAL(8,2) NOT NULL
-* `created_at` TIMESTAMPTZ NOT NULL
+    ItineraryItem {
+        uuid id PK
+        uuid trip_day_id FK
+        uuid place_id FK
+        varchar title
+        varchar category "ATTRACTION | RESTAURANT | HOTEL | VIEWPOINT"
+        time start_time
+        time end_time
+        decimal cost_estimate
+        boolean is_indoor
+        boolean was_weather_reordered
+        text scam_advisory_note
+    }
 
-#### `battery_health_logs`
-* `id` UUID PK
-* `vehicle_id` UUID NOT NULL FK -> `vehicles(id)`
-* `soh_percent` DECIMAL(5,2) NOT NULL CHECK (0-100)
-* `fast_charge_count` INT NOT NULL DEFAULT 0
-* `total_charge_cycles` INT NOT NULL DEFAULT 0
-* `avg_temperature_c` DECIMAL(4,1) NOT NULL
-* `high_temp_exposure_hrs` DECIMAL(6,1) NOT NULL DEFAULT 0
-* `recorded_at` TIMESTAMPTZ NOT NULL
+    Place {
+        uuid id PK
+        varchar name
+        varchar category
+        decimal latitude
+        decimal longitude
+        geography location
+        decimal rating
+        int price_tier
+        boolean women_safety_verified
+        jsonb tags
+    }
 
-#### `station_reviews`
-* `id` UUID PK
-* `station_id` UUID NOT NULL FK -> `charging_stations(id)`
-* `user_id` UUID NOT NULL FK -> `users(id)`
-* `rating` INT NOT NULL CHECK (1-5)
-* `comment` TEXT NOT NULL
-* `fault_reported` BOOLEAN NOT NULL DEFAULT false
-* `fault_details` TEXT NULL
-* `created_at` TIMESTAMPTZ NOT NULL
-
-#### `sos_requests`
-* `id` UUID PK
-* `user_id` UUID NOT NULL FK -> `users(id)`
-* `vehicle_id` UUID NOT NULL FK -> `vehicles(id)`
-* `assigned_support_staff_id` UUID NULL FK -> `users(id)`
-* `latitude` DECIMAL(9,6) NOT NULL, `longitude` DECIMAL(9,6) NOT NULL
-* `location` geography(Point, 4326) NOT NULL (GiST Indexed)
-* `location_address` TEXT NOT NULL
-* `issue_type` ENUM (`BATTERY_DEPLETED`, `CHARGER_UNREACHABLE`, `BREAKDOWN`, `OTHER`)
-* `notes` TEXT NULL
-* `status` ENUM (`OPEN`, `ASSIGNED`, `EN_ROUTE`, `RESOLVED`)
-* `resolution_notes` TEXT NULL
-* `created_at`, `updated_at` TIMESTAMPTZ NOT NULL
-
----
-
-## 4. Resilient 3-Tier Routing & Elevation Provider
-
-To prevent app failure when public third-party APIs are rate-limited or offline, the routing service uses a **3-Tier Fallback Provider**:
-
-```mermaid
-flowchart TD
-    Req["Route & Elevation Request"] --> L1{"1. Redis Cache Hit?"}
-    L1 -->|Yes| RetCache["Return Cached Route (< 5ms)"]
-    L1 -->|No| L2{"2. Call OSRM / Open-Elevation\n(3.5s timeout)"}
-    L2 -->|Success| CacheAndRet["Save to Redis Cache & Return"]
-    L2 -->|Timeout / 429 / Offline| L3["3. Deterministic Topographic Synthesizer\n(Haversine Interpolation + Regional Elevation Seed)"]
-    L3 --> RetFallback["Return Valid Fallback Route + Warning Banner"]
-```
-
-* **Tier 1 (Redis Cache):** Cache route geometry and elevation by geohash keys (`cache:route:<hash>`) with 24h TTL.
-* **Tier 2 (Live API):** Calls OSRM and Open-Elevation with 3.5s timeout and exponential backoff retry.
-* **Tier 3 (Topographic Synthesizer):** If live APIs are unreachable, generates step geometry via high-resolution Haversine waypoint interpolation and realistic elevation curves based on terrain lookup tables. This guarantees **zero 500 errors and uninterrupted demos**.
-
----
-
-## 5. Pure TypeScript Prediction Engines
-
-### 5.1 `RangePredictor` (Hardened Mathematical Formulation)
-
-$$E_{\text{step}, i} = d_i \cdot C_{\text{base}} \cdot F_{\text{speed}}(v_i) \cdot K_{\text{temp}}(T_{\text{ambient}}) + E_{\text{elevation}, i} + P_{\text{HVAC}} \cdot \frac{t_i}{60}$$
-
-Where:
-1. **Speed Drag Factor ($F_{\text{speed}}$):**
-   $$F_{\text{speed}}(v) = 1.0 + 0.00008 \cdot \max(0, v - 60)^{2.2}$$
-2. **Temperature Efficiency Multiplier ($K_{\text{temp}}$):**
-   Lithium battery internal resistance increases in cold temperatures:
-   $$K_{\text{temp}}(T) = \begin{cases} 1.0 + 0.012 \cdot (20 - T) & \text{if } T < 20^\circ\text{C} \\ 1.0 & \text{if } 20^\circ\text{C} \le T \le 30^\circ\text{C} \\ 1.0 + 0.006 \cdot (T - 30) & \text{if } T > 30^\circ\text{C} \end{cases}$$
-3. **Elevation Energy & Regenerative Braking ($E_{\text{elevation}}$):**
-   $$\Delta E = \Delta h_i \cdot \frac{m \cdot g}{3.6 \times 10^6}$$
-   * If $\Delta h_i > 0$ (uphill): $E_{\text{elevation}} = \frac{\Delta E}{\eta_{\text{climb}}}$ with $\eta_{\text{climb}} = 0.88$.
-   * If $\Delta h_i < 0$ (downhill regen): $E_{\text{elevation}} = \Delta E \cdot \eta_{\text{regen}} \cdot R_{\text{regen}}(\text{SOC})$ with $\eta_{\text{regen}} = 0.65$.
-   * **Regen Throttling ($R_{\text{regen}}$):** Throttled at high SOC to prevent cell overvoltage:
-     $$R_{\text{regen}}(\text{SOC}) = \begin{cases} 1.0 & \text{if } \text{SOC} \le 85\% \\ \frac{100 - \text{SOC}}{15} & \text{if } 85\% < \text{SOC} < 100\% \\ 0.0 & \text{if } \text{SOC} \ge 100\% \end{cases}$$
-4. **HVAC Auxiliary Power ($P_{\text{HVAC}}$):**
-   $$P_{\text{HVAC}} = 0.35\text{ kW (base electronics)} + \begin{cases} 0.08 \cdot |22 - T_{\text{ambient}}| & \text{if AC active} \\ 0.0 & \text{if AC off} \end{cases}$$
-
-### 5.2 `SohEstimator` (Battery Degradation Model)
-
-$$\text{SOH}_{\text{est}} = 100.0 - \left( N_{\text{cycles}} \cdot 0.018\% + N_{\text{fast\_charge}} \cdot 0.045\% + H_{>35^\circ\text{C}} \cdot 0.0035\% + H_{\text{dwell } 100\%} \cdot 0.002\% \right)$$
-
----
-
-## 6. Race-Condition-Proof Slot Reservation Engine
-
-To prevent double-booking during concurrent user requests:
-
-```sql
--- Atomic check and reserve inside a PostgreSQL SERIALIZABLE transaction
-BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ;
-
--- 1. Lock the station row for update
-SELECT id, total_slots, status FROM charging_stations 
-WHERE id = $station_id FOR UPDATE;
-
--- 2. Count overlapping active sessions
-SELECT COUNT(*) AS active_count FROM charging_sessions
-WHERE station_id = $station_id
-  AND status IN ('BOOKED', 'ACTIVE')
-  AND slot_start_time < $new_end_time
-  AND slot_end_time > $new_start_time;
-
--- 3. If active_count < total_slots -> INSERT session, else RAISE EXCEPTION 'SLOT_UNAVAILABLE';
-INSERT INTO charging_sessions (id, station_id, user_id, vehicle_id, slot_start_time, slot_end_time, status)
-VALUES ($id, $station_id, $user_id, $vehicle_id, $new_start_time, $new_end_time, 'BOOKED');
-
-COMMIT;
+    ChargingStation {
+        uuid id PK
+        varchar name
+        varchar network_name
+        decimal latitude
+        decimal longitude
+        geography location
+        varchar[] connector_types
+        decimal max_power_kw
+        decimal tariff_per_kwh
+        int available_slots
+    }
 ```
 
 ---
 
-## 7. Frontend Architecture & Leaflet SSR Hydration Safety
+## 3. Zero-Error Validation & Contract Engineering
 
-Next.js App Router renders on the server where `window` and `document` do not exist. To prevent SSR crashes with Leaflet:
+To ensure **zero frontend and backend runtime errors**, all data contracts are defined in `@safarai/types` using strict Zod schemas:
 
-1. **SSR-Safe Dynamic Map Loading:**
-```typescript
-// frontend/src/components/map/DynamicMap.tsx
-import dynamic from 'next/dynamic';
-import { MapSkeleton } from '@/components/map/MapSkeleton';
-
-export const DynamicMap = dynamic(
-  () => import('@/components/map/LeafletMapContainer'),
-  { ssr: false, loading: () => <MapSkeleton /> }
-);
-```
-2. **Auto-Refresh Interceptor Promise Queue:**
-   The frontend API client (`/frontend/src/lib/api-client.ts`) implements a singleton refresh lock:
-   * When the first `401 Unauthorized` arrives, it triggers a single `POST /api/v1/auth/refresh`.
-   * Parallel failing requests join an internal Promise queue.
-   * When the refresh completes, all queued requests retry simultaneously with the new JWT Bearer token without triggering race conditions or multiple refresh attempts.
-
-3. **Socket Room Lifecycle Hook (`useSocketRoom`):**
-```typescript
-// frontend/src/hooks/useSocketRoom.ts
-export function useSocketRoom(room: string, events: Record<string, Function>) {
-  useEffect(() => {
-    const socket = getSocketInstance();
-    socket.emit('join_room', room);
-    Object.entries(events).forEach(([evt, handler]) => socket.on(evt, handler));
-    return () => {
-      socket.emit('leave_room', room);
-      Object.entries(events).forEach(([evt, handler]) => socket.off(evt, handler));
-    };
-  }, [room]);
-}
-```
+1. **Request Validation:** Every Express route passes through a generic `validateRequest({ body, query, params })` middleware. If any parameter fails validation, an HTTP 422 Unprocessable Entity response is returned immediately with exact JSON pointer paths.
+2. **Response Guarantees:** All API responses adhere to the standard `ApiResponse<T>` envelope:
+   ```typescript
+   export interface ApiResponse<T> {
+     success: boolean;
+     data?: T;
+     error?: {
+       code: string;
+       message: string;
+       details?: Record<string, string[]>;
+     };
+     meta?: {
+       timestamp: string;
+       requestId: string;
+     };
+   }
+   ```
+3. **Frontend React Hook Form + Zod Resolvers:** Forms in the Trip Wizard validate inputs in real-time before submission, rendering instant inline error badges and preventing malformed requests.
 
 ---
 
-## 8. Architectural Decision Records (ADRs)
+## 4. Next.js Latest Architecture & Performance Standards
 
-* **ADR-001 (Monorepo Layout):** Standardized on `/frontend`, `/backend`, `/packages/types`, `/packages/config`, and `/DOCS`.
-* **ADR-002 (Dual-Coordinate Spatial Architecture):** Implemented explicit `latitude` / `longitude` float columns synchronized via trigger to `location geography(Point, 4326)` for seamless Prisma serialization alongside high-speed GiST spatial queries.
-* **ADR-003 (3-Tier Resilient Routing Provider):** Implemented Redis Cache $\rightarrow$ Live API $\rightarrow$ Offline Topographic Synthesizer fallback chain to guarantee zero 500 errors and 100% demo uptime.
-* **ADR-004 (Hardened Prediction Physics):** Enhanced `RangePredictor` with ambient temperature electrochemical efficiency curves and high-SOC regenerative braking throttling.
-* **ADR-005 (Repeatable Read Slot Booking):** Enforced PostgreSQL transactional locking for slot reservations to guarantee zero double-booking under high concurrency.
-* **ADR-006 (Client Token Refresh Queue):** Built single-flight refresh lock interceptor in frontend client to eliminate refresh token race conditions.
-* **ADR-007 (SSR-Safe Map Strategy):** Isolated all Leaflet imports behind client-only dynamic boundaries with explicit loading skeletons.
+* **React Server Components (RSC) by Default:** Static marketing sections, SEO tags, and initial trip summaries are rendered on the server for zero client bundle bloat.
+* **Client Island Architecture:** Interactive elements (Leaflet maps, animated charts, voice widgets, wizard forms) are isolated into dedicated `'use client'` islands.
+* **Dynamic SSR Encapsulation for Maps:**
+  ```typescript
+  export const DynamicRouteMap = dynamic(
+    () => import('./RouteMapInner').then((mod) => mod.RouteMapInner),
+    {
+      ssr: false,
+      loading: () => <MapLoadingSkeleton />,
+    }
+  );
+  ```
+  This guarantees **zero Next.js hydration mismatch errors** (`window is not defined`).
+* **Optimized Image & Font Pipelines:** Next.js Font (`Inter`, `Plus Jakarta Sans`) and WebP/AVIF responsive images ensure an initial **Largest Contentful Paint (LCP) < 1.2s**.
