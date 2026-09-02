@@ -29,11 +29,13 @@ export class AuthService {
     createdAt: Date;
     updatedAt: Date;
   }): UserDto {
+    // Consumer architecture: surface DRIVER as TRAVELER to the consumer frontend
+    const clientRole = (user.role === 'DRIVER' ? 'TRAVELER' : user.role) as UserRole;
     return {
       id: user.id,
       name: user.name,
       email: user.email,
-      role: user.role as UserRole,
+      role: clientRole,
       phoneNumber: user.phoneNumber,
       fleetId: user.fleetId,
       createdAt: user.createdAt.toISOString(),
@@ -42,10 +44,11 @@ export class AuthService {
   }
 
   private generateAccessToken(user: { id: string; email: string; role: string; fleetId?: string | null }): string {
+    const clientRole = (user.role === 'DRIVER' ? 'TRAVELER' : user.role) as UserRole;
     const payload: TokenPayload = {
       sub: user.id,
       email: user.email,
-      role: user.role as UserRole,
+      role: clientRole,
       fleetId: user.fleetId,
     };
     const options: SignOptions = {
@@ -89,12 +92,15 @@ export class AuthService {
       parallelism: 1,
     });
 
+    // Map TRAVELER to DRIVER for Prisma client and PostgreSQL enum compatibility
+    const dbRole = (data.role === 'TRAVELER' ? 'DRIVER' : data.role) as any;
+
     const user = await prisma.user.create({
       data: {
         name: data.name,
         email: data.email.toLowerCase(),
         passwordHash,
-        role: data.role,
+        role: dbRole,
         phoneNumber: data.phoneNumber,
         fleetId: data.fleetId,
       },

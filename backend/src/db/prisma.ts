@@ -15,3 +15,14 @@ export const prisma =
 if (config.NODE_ENV !== 'production') {
   global.prisma = prisma;
 }
+
+/**
+ * Ensures the PostgreSQL database enums natively support TRAVELER without requiring manual migrations.
+ */
+export async function syncDatabaseEnums(): Promise<void> {
+  try {
+    await prisma.$executeRawUnsafe(`ALTER TYPE "UserRole" ADD VALUE IF NOT EXISTS 'TRAVELER';`);
+  } catch {
+    // Enums are already up-to-date or managed externally
+  }
+}

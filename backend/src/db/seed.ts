@@ -22,7 +22,19 @@ async function seed() {
     },
   });
 
-  // 2. Create Demo Users for All 4 Roles
+  // 2. Create Demo Users (Traveler + Operational Roles)
+  const traveler = await prisma.user.upsert({
+    where: { email: 'traveler@safarai.io' },
+    update: { passwordHash },
+    create: {
+      name: 'Aarav Mehta (Explorer)',
+      email: 'traveler@safarai.io',
+      passwordHash,
+      role: 'TRAVELER' as any,
+      phoneNumber: '+91 98200 12345',
+    },
+  });
+
   const driver = await prisma.user.upsert({
     where: { email: 'driver@safarai.io' },
     update: { passwordHash },

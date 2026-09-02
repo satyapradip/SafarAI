@@ -68,16 +68,19 @@ export function errorHandler(
 ): void {
   // Handle Zod Validation Errors
   if (err instanceof ZodError) {
+    const details = err.errors.map((e) => ({
+      field: e.path.join('.'),
+      message: e.message,
+      code: e.code,
+    }));
+    // Provide explicit field validation summary so clients know exactly what parameter failed
+    const summary = details.map((d) => (d.field ? `${d.field} (${d.message})` : d.message)).join(', ');
     const errorResponse: ApiErrorResponse = {
       success: false,
       error: {
         code: 'VALIDATION_ERROR',
-        message: 'Invalid request parameters',
-        details: err.errors.map((e) => ({
-          field: e.path.join('.'),
-          message: e.message,
-          code: e.code,
-        })),
+        message: summary ? `Validation error: ${summary}` : 'Invalid request parameters',
+        details,
         timestamp: new Date().toISOString(),
       },
     };

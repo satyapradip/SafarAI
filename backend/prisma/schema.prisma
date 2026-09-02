@@ -10,6 +10,7 @@ generator client {
 }
 
 enum UserRole {
+  TRAVELER
   DRIVER
   FLEET_MANAGER
   STATION_ADMIN
