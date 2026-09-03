@@ -25,11 +25,17 @@ export class CorridorFinder {
     }
 
     // 1. Fetch active charging stations from database
-    const stations = await prisma.chargingStation.findMany({
-      where: {
-        status: 'ACTIVE',
-      },
-    });
+    let stations: any[] = [];
+    try {
+      stations = await prisma.chargingStation.findMany({
+        where: {
+          status: 'ACTIVE',
+        },
+      });
+    } catch {
+      // Gracefully handle database downtime or unseeded database
+      stations = [];
+    }
 
     if (stations.length === 0) {
       return [];

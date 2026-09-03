@@ -62,3 +62,106 @@ export interface TripAnalyticsResponse {
     co2SavedKg: number;
   }[];
 }
+
+// ==========================================
+// Phase 2: Dual-Mode Trip Intent Wizard Types
+// ==========================================
+
+export const TripModeEnum = {
+  EV: 'EV',
+  PETROL: 'PETROL',
+} as const;
+export type TripMode = (typeof TripModeEnum)[keyof typeof TripModeEnum];
+export const tripModeSchema = z.nativeEnum(TripModeEnum);
+
+export const GroupTypeEnum = {
+  SOLO: 'SOLO',
+  COUPLE: 'COUPLE',
+  FAMILY: 'FAMILY',
+  FRIENDS: 'FRIENDS',
+} as const;
+export type GroupType = (typeof GroupTypeEnum)[keyof typeof GroupTypeEnum];
+export const groupTypeSchema = z.nativeEnum(GroupTypeEnum);
+
+export const BudgetTierEnum = {
+  BUDGET: 'BUDGET',
+  BALANCED: 'BALANCED',
+  LUXURY: 'LUXURY',
+} as const;
+export type BudgetTier = (typeof BudgetTierEnum)[keyof typeof BudgetTierEnum];
+export const budgetTierSchema = z.nativeEnum(BudgetTierEnum);
+
+export const DietaryPreferenceEnum = {
+  ANY: 'ANY',
+  PURE_VEG: 'PURE_VEG',
+  LOCAL_FLAVORS: 'LOCAL_FLAVORS',
+  JAIN: 'JAIN',
+  HALAL: 'HALAL',
+  VEGAN: 'VEGAN',
+} as const;
+export type DietaryPreference = (typeof DietaryPreferenceEnum)[keyof typeof DietaryPreferenceEnum];
+export const dietaryPreferenceSchema = z.nativeEnum(DietaryPreferenceEnum);
+
+export const TripInterestEnum = {
+  HERITAGE: 'HERITAGE',
+  NATURE: 'NATURE',
+  FOOD: 'FOOD',
+  BEACHES: 'BEACHES',
+  ADVENTURE: 'ADVENTURE',
+  SPIRITUAL: 'SPIRITUAL',
+} as const;
+export type TripInterest = (typeof TripInterestEnum)[keyof typeof TripInterestEnum];
+export const tripInterestSchema = z.nativeEnum(TripInterestEnum);
+
+export const waypointSchema = z.object({
+  name: z.string().min(2, 'Location name must be at least 2 characters'),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+export type Waypoint = z.infer<typeof waypointSchema>;
+
+export const evParamsSchema = z.object({
+  vehicleModel: z.string().default('Tata Nexon EV Max'),
+  batteryCapacityKwh: z.number().positive().default(40.5),
+  startingSocPercent: z.number().min(5).max(100).default(90),
+  targetArrivalSocPercent: z.number().min(10).max(50).default(15),
+  acComfortLevel: z.enum(['ECO', 'NORMAL', 'MAX']).default('NORMAL'),
+});
+export type EvParams = z.infer<typeof evParamsSchema>;
+
+export const touristParamsSchema = z.object({
+  vehicleFuelType: z.enum(['PETROL', 'DIESEL', 'HYBRID']).default('PETROL'),
+  fuelMileageKmpl: z.number().positive().default(16.5),
+  travelPace: z.enum(['RELAXED', 'BALANCED', 'FAST_PACED']).default('BALANCED'),
+  scenicCorridorPreference: z
+    .enum(['COASTAL', 'MOUNTAIN_GHATS', 'EXPRESSWAY_DIRECT'])
+    .default('COASTAL'),
+});
+export type TouristParams = z.infer<typeof touristParamsSchema>;
+
+export const tripIntentSchema = z.object({
+  mode: tripModeSchema.default('EV'),
+  origin: waypointSchema,
+  destination: waypointSchema,
+  startDate: z.string().min(10, 'Valid start date required (YYYY-MM-DD)'),
+  durationDays: z.number().int().min(1).max(7).default(2),
+  groupType: groupTypeSchema.default('COUPLE'),
+  travelerCount: z.number().int().min(1).max(15).default(2),
+  budgetTier: budgetTierSchema.default('BALANCED'),
+  dietaryPreferences: z.array(dietaryPreferenceSchema).default(['LOCAL_FLAVORS']),
+  interests: z.array(tripInterestSchema).default(['NATURE', 'FOOD']),
+  evParams: evParamsSchema.optional(),
+  touristParams: touristParamsSchema.optional(),
+});
+export type TripIntentRequest = z.infer<typeof tripIntentSchema>;
+
+export interface TripIntentResponse {
+  sessionId: string;
+  intent: TripIntentRequest;
+  distanceKmEstimated: number;
+  estimatedDriveTimeMinutes: number;
+  modeHeadline: string;
+  recommendedStopsCount: number;
+  createdAt: string;
+}
+
