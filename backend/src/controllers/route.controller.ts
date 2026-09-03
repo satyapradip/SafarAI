@@ -1,17 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
 import { routePlanRequestSchema, ApiResponse, RoutePlanResponse } from '@safarai/types';
 import { routeService } from '../services/route.service.js';
-import { BadRequestError } from '../middleware/error.middleware.js';
 
 export class RouteController {
   public async planRoute(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const parseResult = routePlanRequestSchema.safeParse(req.body);
-      if (!parseResult.success) {
-        throw new BadRequestError('Invalid route plan request parameters', parseResult.error.format());
-      }
-
-      const plan = await routeService.planRoute(parseResult.data);
+      const validated = routePlanRequestSchema.parse(req.body);
+      const plan = await routeService.planRoute(validated);
 
       const response: ApiResponse<RoutePlanResponse> = {
         success: true,

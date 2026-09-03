@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { batteryService } from '../services/battery.service.js';
 import { batteryLogIngestSchema } from '@safarai/types';
+import { UnauthorizedError } from '../middleware/error.middleware.js';
 
 export class BatteryController {
   public async getVehicleHealth(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -15,7 +16,10 @@ export class BatteryController {
 
   public async getPrimaryVehicleHealth(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const userId = (req as any).user.id;
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+      const userId = req.user.sub;
       const result = await batteryService.getPrimaryVehicleHealth(userId);
       res.status(200).json({ success: true, data: result });
     } catch (err) {

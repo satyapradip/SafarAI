@@ -67,14 +67,16 @@ export function errorHandler(
   _next: NextFunction
 ): void {
   // Handle Zod Validation Errors
-  if (err instanceof ZodError) {
-    const details = err.errors.map((e) => ({
-      field: e.path.join('.'),
+  const isZodError = err instanceof ZodError || err.name === 'ZodError' || (err as any).issues !== undefined;
+  if (isZodError) {
+    const issues = (err as any).errors || (err as any).issues || [];
+    const details = issues.map((e: any) => ({
+      field: Array.isArray(e.path) ? e.path.join('.') : String(e.path || ''),
       message: e.message,
       code: e.code,
     }));
     // Provide explicit field validation summary so clients know exactly what parameter failed
-    const summary = details.map((d) => (d.field ? `${d.field} (${d.message})` : d.message)).join(', ');
+    const summary = details.map((d: any) => (d.field ? `${d.field} (${d.message})` : d.message)).join(', ');
     const errorResponse: ApiErrorResponse = {
       success: false,
       error: {

@@ -10,6 +10,12 @@ import {
   ConnectorType,
   StationStatus,
 } from '@safarai/types';
+import {
+  NotFoundError,
+  BadRequestError,
+  ForbiddenError,
+  ConflictError,
+} from '../middleware/error.middleware.js';
 
 // Haversine distance in meters between two lat/lng points
 function calculateDistanceMeters(
@@ -159,7 +165,7 @@ export class StationService {
     });
 
     if (!st) {
-      throw new Error(`Charging station not found with id: ${id}`);
+      throw new NotFoundError('Charging station', id);
     }
 
     const totalReviews = st.reviews.length;
@@ -212,7 +218,7 @@ export class StationService {
     });
 
     if (!station) {
-      throw new Error(`Charging station not found with id: ${stationId}`);
+      throw new NotFoundError('Charging station', stationId);
     }
 
     const targetDate = new Date(dateString);
@@ -294,7 +300,7 @@ export class StationService {
     endDateTime.setMinutes(endDateTime.getMinutes() + durationMinutes);
 
     if (startDateTime < new Date(Date.now() - 5 * 60 * 1000)) {
-      throw new Error('Cannot book charging slot in the past.');
+      throw new BadRequestError('Cannot book charging slot in the past.');
     }
 
     // Execute within atomic database transaction
@@ -305,11 +311,11 @@ export class StationService {
       });
 
       if (!station) {
-        throw new Error(`Charging station not found with id: ${stationId}`);
+        throw new NotFoundError('Charging station', stationId);
       }
 
       if (station.status !== 'ACTIVE') {
-        throw new Error(`Station is currently ${station.status} and cannot accept reservations.`);
+        throw new ConflictError(`Station is currently ${station.status} and cannot accept reservations.`);
       }
 
       // 2. Check Vehicle
@@ -318,7 +324,7 @@ export class StationService {
       });
 
       if (!vehicle) {
-        throw new Error(`Vehicle not found with id: ${vehicleId}`);
+        throw new NotFoundError('Vehicle', vehicleId);
       }
 
       // 3. Concurrency Lock: Count active overlapping bookings
@@ -332,7 +338,7 @@ export class StationService {
       });
 
       if (overlappingBookingsCount >= station.totalSlots) {
-        throw new Error(
+        throw new ConflictError(
           `No available charging slots between ${startDateTime.toLocaleTimeString()} and ${endDateTime.toLocaleTimeString()}. All ${station.totalSlots} bays are reserved.`
         );
       }
@@ -408,15 +414,15 @@ export class StationService {
     });
 
     if (!session) {
-      throw new Error(`Booking not found with id: ${bookingId}`);
+      throw new NotFoundError('Booking', bookingId);
     }
 
     if (session.userId !== userId) {
-      throw new Error('Unauthorized to cancel this booking.');
+      throw new ForbiddenError('Unauthorized to cancel this booking.');
     }
 
     if (session.status !== 'BOOKED') {
-      throw new Error(`Cannot cancel booking in ${session.status} state.`);
+      throw new BadRequestError(`Cannot cancel booking in ${session.status} state.`);
     }
 
     await prisma.chargingSession.update({
@@ -558,11 +564,11 @@ export class StationService {
     });
 
     if (!existing) {
-      throw new Error(`Station not found with id: ${stationId}`);
+      throw new NotFoundError('Charging station', stationId);
     }
 
     if (existing.adminUserId && existing.adminUserId !== adminUserId) {
-      throw new Error('Unauthorized to modify this charging station.');
+      throw new ForbiddenError('Unauthorized to modify this charging station.');
     }
 
     const updated = await prisma.chargingStation.update({
@@ -617,11 +623,11 @@ export class StationService {
     });
 
     if (!existing) {
-      throw new Error(`Station not found with id: ${stationId}`);
+      throw new NotFoundError('Charging station', stationId);
     }
 
     if (existing.adminUserId && existing.adminUserId !== adminUserId) {
-      throw new Error('Unauthorized to modify this charging station.');
+      throw new ForbiddenError('Unauthorized to modify this charging station.');
     }
 
     const updated = await prisma.chargingStation.update({

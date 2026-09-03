@@ -17,17 +17,21 @@ export class RouteService {
 
     // If vehicleId provided, lookup vehicle specs from DB
     if (params.vehicleId) {
-      const vehicle = await prisma.vehicle.findUnique({
-        where: { id: params.vehicleId },
-      });
+      try {
+        const vehicle = await prisma.vehicle.findUnique({
+          where: { id: params.vehicleId },
+        });
 
-      if (vehicle) {
-        usableBatteryCapacity = Number(vehicle.usableCapacityKwh) > 0
-          ? Number(vehicle.usableCapacityKwh)
-          : Number(vehicle.batteryCapacityKwh) * 0.92;
-        baseConsumption = Number(vehicle.baseConsumptionKwhKm);
-        initialSoc = Number(vehicle.currentSocPercent);
-        preferredConnector = vehicle.preferredConnector as ConnectorType;
+        if (vehicle) {
+          usableBatteryCapacity = Number(vehicle.usableCapacityKwh) > 0
+            ? Number(vehicle.usableCapacityKwh)
+            : Number(vehicle.batteryCapacityKwh) * 0.92;
+          baseConsumption = Number(vehicle.baseConsumptionKwhKm);
+          initialSoc = Number(vehicle.currentSocPercent);
+          preferredConnector = vehicle.preferredConnector as ConnectorType;
+        }
+      } catch {
+        // Fallback to provided params if database is disconnected
       }
     }
 

@@ -23,7 +23,7 @@ async function seed() {
   });
 
   // 2. Create Demo Users (Traveler + Operational Roles)
-  const traveler = await prisma.user.upsert({
+  await prisma.user.upsert({
     where: { email: 'traveler@safarai.io' },
     update: { passwordHash },
     create: {

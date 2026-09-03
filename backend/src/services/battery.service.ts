@@ -5,6 +5,7 @@ import {
   BatteryLogIngestRequest,
   BatteryHealthLogDto,
 } from '@safarai/types';
+import { NotFoundError } from '../middleware/error.middleware.js';
 
 export class BatteryService {
   /**
@@ -21,7 +22,7 @@ export class BatteryService {
     });
 
     if (!vehicle) {
-      throw new Error(`Vehicle with ID ${vehicleId} not found`);
+      throw new NotFoundError('Vehicle', vehicleId);
     }
 
     const logsDto: BatteryHealthLogDto[] = vehicle.batteryHealthLogs.map((log) => ({
@@ -58,7 +59,7 @@ export class BatteryService {
       });
 
       if (!demoVehicle) {
-        throw new Error('No vehicle found in database');
+        throw new NotFoundError('Vehicle');
       }
 
       return this.getVehicleBatteryHealth(demoVehicle.id);
@@ -79,7 +80,7 @@ export class BatteryService {
     });
 
     if (!vehicle) {
-      throw new Error(`Vehicle with ID ${vehicleId} not found`);
+      throw new NotFoundError('Vehicle', vehicleId);
     }
 
     await prisma.batteryHealthLog.create({
