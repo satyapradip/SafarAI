@@ -128,3 +128,17 @@ Instead of confusing everyday travelers with back-office B2B roles, SafarAI focu
 * **NFR-PERF-03 (Dynamic SSR Encapsulation):** All Leaflet and interactive map widgets strictly dynamically imported with `ssr: false` to guarantee zero Next.js hydration errors.
 * **NFR-SEC-01 (Data Privacy & Security):** Argon2id password hashing, httpOnly secure SameSite cookies for refresh tokens, Redis token rotation denylist, and strict rate-limiting.
 * **NFR-MOB-01 (Mobile-First Ergonomics):** 100% responsive design with bottom navigation bars, swipeable drawers, and touch-friendly controls for in-car and smartphone usage.
+
+---
+
+## 5. What Makes SafarAI Truly Unique in the Global Market?
+
+If SafarAI were just Google Maps, users wouldn't need it. If it were just an EV charger finder (like PlugShare), it would be boring.
+
+The unique product moat is the synthesis of three worlds:
+
+1. **The EV Physics Precision:** Google Maps doesn't know battery SoC, uphill gradient consumption (Western Ghats / Bhor Ghats climb), or AC thermal load in 42°C Indian heat. SafarAI models deterministic physics ($F_{drag}$, $m g \Delta h$, HVAC heat curves, high-SOC regen throttling) to predict exact arrival battery states.
+2. **Weather-Adaptive Intelligence:** Static itineraries break when it rains or heats up. SafarAI dynamically monitors forecasts and reshuffles stops so the traveler never has a ruined day (e.g. swapping outdoor viewpoints for indoor art cafes when rain is predicted).
+3. **Safety & Scam Intelligence (Especially Women & Family Safety):** Road tripping in developing tourism markets has real friction (touts, unverified dark highway stops, broken chargers). Having a built-in safety radar (corridor illumination, verified safe havens, scam advisories, and 1-tap SOS) makes SafarAI indispensable.
+4. **Zero Penalty for Non-EV Users:** Families traveling in hybrid or petrol cars can still use SafarAI for the best AI-curated road trips without feeling excluded. Mode B (`🚗 Scenic Explorer`) delivers curated dhabas, boutique stays, scenic corridors, and safety intelligence with zero battery overhead.
+
