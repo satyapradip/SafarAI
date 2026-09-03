@@ -52,6 +52,12 @@ export function LandingNavbar() {
             Home
           </Link>
           <Link
+            href="/trips/plan"
+            className="px-3.5 py-1.5 rounded-full text-xs font-black text-slate-950 bg-emerald-400 hover:bg-emerald-300 shadow-sm transition flex items-center gap-1"
+          >
+            <Sparkles className="w-3.5 h-3.5" /> Plan Trip
+          </Link>
+          <Link
             href="/routes/planner"
             className="px-3.5 py-1.5 rounded-full text-xs font-bold text-sky-100 hover:text-white hover:bg-white/15 transition"
           >

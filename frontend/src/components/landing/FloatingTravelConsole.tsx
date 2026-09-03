@@ -43,7 +43,7 @@ export function FloatingTravelConsole() {
 
   const handleAction = () => {
     if (activeTab === 'routes') {
-      router.push(`/routes/planner?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`);
+      router.push(`/trips/plan`);
     } else if (activeTab === 'chargers') {
       router.push(`/stations`);
     } else if (activeTab === 'battery') {
