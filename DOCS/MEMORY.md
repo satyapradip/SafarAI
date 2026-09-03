@@ -37,9 +37,9 @@
 | **Phase 0** | Monorepo Foundation, DB/PostGIS, Types & Seeders | **COMPLETED** | Turborepo, Prisma schema, PostGIS GiST index, RangePredictor math unit tests passing |
 | **Sub-Phase 1A** | Clean Consumer Auth Backend (Single TRAVELER Identity) | **COMPLETED** | `TRAVELER` enum added, registerRequestSchema defaults to TRAVELER, seed updated |
 | **Sub-Phase 1B** | Sleek Consumer Login & 1-Click Demo Explorer | **COMPLETED** | B2B role switchers removed, 1-Click Demo Explorer card active, responsive registration |
-| **Sub-Phase 2A** | Common Trip Setup Wizard UI (Origin, Dates, Group, Budget) | **NEXT ACTION** | 5-step animated wizard form with place geocoding and state management |
-| **Sub-Phase 2B** | Mode Parameter Selectors (EV Specs vs Petrol/Scenic) | Pending | Visual toggle between Electric Odyssey and Scenic Explorer |
-| **Sub-Phase 3A** | EV Physics Engine & Corridor Charging Optimizer | Ready to Wire | RangePredictor integration with route corridor search |
+| **Sub-Phase 2A** | Common Trip Setup Wizard UI (Origin, Dates, Group, Budget) | **COMPLETED** | 5-step animated wizard form with place geocoding, corridor quick-picks & LocalStorage sync |
+| **Sub-Phase 2B** | Mode Parameter Selectors (EV Specs vs Petrol/Scenic) | **COMPLETED** | Visual toggle between Electric Odyssey & Scenic Explorer, EV battery specs & petrol mileage |
+| **Sub-Phase 3A** | EV Physics Engine & Corridor Charging Optimizer | **NEXT ACTION** | RangePredictor integration with route corridor search and arrival SOC prediction |
 | **Sub-Phase 3B** | Tourism, Food & Stays Discovery Service | Pending | Curated highway dhabas, verified hotels, scenic stops |
 | **Sub-Phase 3C** | Women Safety & Local Tourist Scam Radar | Pending | Safety index score and contextual scam advisory cards |
 | **Sub-Phase 4A** | AI Prompt Orchestration & Weather Dynamic Swaps | Pending | LLM synthesis with OpenWeather rain reordering |
@@ -54,6 +54,7 @@
 
 ## 3. Next Immediate Action
 
-Proceed to **Phase 2: Universal Dual-Mode Trip Intent Wizard**:
-1. **Sub-Phase 2A (UI & State):** Build the animated 5-step Common Trip Setup Wizard (`/trips/plan`) capturing Origin/Destination, Multi-day Dates, Group Dynamics, Budget Bracket, and Dietary/Interests with geocoding autocomplete and full mobile/tablet/desktop responsiveness.
-2. **Sub-Phase 2B (Mode Parameters):** Implement the high-contrast mode toggle (`⚡ Electric Odyssey` vs `🚗 Scenic Explorer`) to configure EV battery parameters or petrol corridor preferences.
+Proceed to **Phase 3: Dual Intelligence Domain Services**:
+1. **Sub-Phase 3A (EV Physics Engine & Corridor Charging Optimizer):** Wire the pure TypeScript `RangePredictor` to segment-by-segment elevation and drag calculations along the route, automatically discovering and inserting verified DC fast-charging bays from PostGIS when arrival SoC is projected below 15%.
+2. **Sub-Phase 3B (Tourism, Food & Stays Discovery):** Build `places.service.ts` to surface authentic highway dhabas, verified family-friendly stays, and scenic viewpoints along the corridor.
+3. **Sub-Phase 3C (Women Safety & Scam Radar):** Implement corridor safety scoring and contextual tourist scam advisory feeds.

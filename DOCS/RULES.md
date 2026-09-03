@@ -97,6 +97,34 @@ All commits must follow the Conventional Commits specification:
   * **Mobile:** Map height clamped to `h-[40vh]` or toggled via a floating "Map / List" pill switcher so travelers never get trapped in touch-scroll traps.
   * **Desktop:** Sticky split-screen `h-[calc(100vh-5rem)]` with synchronized pin focus and card scrolling.
 
+### 2.6 Production-Grade UI/UX, Design & Component Standard
+* **Modern 3D Hero Centerpiece:**
+  * Every major landing and cockpit page must feature spatial depth, 3D perspective layers (`perspective: 1200px`), layered depth planes, and floating telemetry cards.
+  * High-impact typography with fluid gradients, drop shadows, and live pulsing status chips (`● Live Telemetry Active`).
+* **Tactile Button Design System:**
+  * Strict physics hierarchy: subtle hover lift (`-translate-y-0.5`), defined neo-brutalist shadow, active click displacement (`active:translate-x-0.5 active:translate-y-0.5 active:scale-[0.98]`).
+  * In-flight loading state with spinning icon, fixed min-width to prevent CLS, and disabled interaction.
+* **Smooth Scrolling, Anchor Padding & Back-to-Top:**
+  * Enforce `html { scroll-behavior: smooth; }`.
+  * All anchor target sections must have scroll margin (`scroll-mt-24 sm:scroll-mt-28`).
+  * Floating Back-to-Top button fades in when `scrollY > 300` with smooth scroll behavior.
+* **Skeleton Loading Standard:**
+  * Content-shaped shimmer skeletons matching exact dimensions of upcoming content (cards, tables, telemetry rings). Zero generic spinners or layout shifts.
+* **Sticky Glassmorphic Header & Mobile Bottom Dock:**
+  * **Desktop:** `sticky top-0 z-50 backdrop-blur-xl bg-white/80 dark:bg-slate-900/80 border-b border-slate-200/50 dark:border-slate-800/50` with dynamic scroll elevation shadow when `scrollY > 20`.
+  * **Mobile:** `fixed bottom-0 inset-x-0 z-50 sm:hidden` dock with safe area padding (`pb-safe`), active glowing pills, and slide-up drawer for secondary items.
+* **Actionable Undo Toasts & Dynamic Progress Bars:**
+  * Critical state changes trigger non-blocking toasts with a 5-second draining countdown bar and immediate "Undo" action.
+  * Multi-step wizards feature animated percentage progress bars, checkmarked step nodes, and time estimates.
+* **High-Contrast Focus Rings & Form Validation Feedback:**
+  * Accessible focus rings on all interactive elements (`focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2`).
+  * Instant inline error states with `border-rose-500`, warning icon, and clear explanation. Validated states show `border-emerald-500` with checkmark.
+* **Optimized Media & WebP Pipeline:**
+  * All images must be `.webp` or `.avif` with explicit aspect ratios, `priority` on above-the-fold heroes, and blur placeholders. Zero CLS.
+* **Temporal Freshness & Production 404:**
+  * Dynamic year computation (`new Date().getFullYear()`) and relative timestamps ("Updated 2 mins ago").
+  * Curated `/not-found.tsx` with neo-brutalist glass styling, travel illustration, bold 404, and "← Return to SafarAI" navigation.
+
 ---
 
 ## 3. Backend Engineering Rules (`/backend`)
