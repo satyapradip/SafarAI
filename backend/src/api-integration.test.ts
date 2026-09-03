@@ -1,0 +1,287 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import request from 'supertest';
+import { createApp } from './app.js';
+import { Express } from 'express';
+
+describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
+  let app: Express;
+
+  beforeAll(() => {
+    app = createApp();
+  });
+
+  // -------------------------------------------------------------
+  // 1. System Health API
+  // -------------------------------------------------------------
+  describe('GET /api/v1/health', () => {
+    it('should return 200 UP status and metadata envelope', async () => {
+      const res = await request(app).get('/api/v1/health');
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.status).toBe('UP');
+      expect(res.body.data.version).toBe('1.0.0');
+      expect(res.body.data.services).toBeDefined();
+      expect(res.body.data.timestamp).toBeDefined();
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 2. Route Planning Engine API
+  // -------------------------------------------------------------
+  describe('POST /api/v1/routes/plan', () => {
+    it('should calculate resilient route plan for valid EV parameters', async () => {
+      const validPayload = {
+        origin: { latitude: 18.922, longitude: 72.8346 }, // Gateway of India
+        destination: { latitude: 18.5204, longitude: 73.8567 }, // Pune
+        currentSocPercent: 85,
+        batteryCapacityKwh: 40.5,
+        baseConsumptionKwhKm: 0.14,
+        ambientTemperatureC: 28,
+        hvacActive: true,
+        targetCabinTempC: 22,
+        payloadKg: 150,
+        safetyMarginPercent: 15,
+      };
+
+      const res = await request(app)
+        .post('/api/v1/routes/plan')
+        .send(validPayload);
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.totalDistanceKm).toBeGreaterThan(0);
+      expect(res.body.data.totalDurationMinutes).toBeGreaterThan(0);
+      expect(res.body.data.waypoints).toBeInstanceOf(Array);
+      expect(res.body.data.waypoints.length).toBeGreaterThan(0);
+      expect(res.body.data.elevationProfile).toBeDefined();
+      expect(res.body.data.breakdown).toBeDefined();
+    }, 15000);
+
+    it('should reject invalid route plan payload with 400 VALIDATION_ERROR', async () => {
+      const invalidPayload = {
+        origin: { latitude: 999, longitude: 72.8346 }, // Out of range latitude
+        destination: { latitude: 18.5204, longitude: 73.8567 },
+      };
+
+      const res = await request(app)
+        .post('/api/v1/routes/plan')
+        .send(invalidPayload);
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(res.body.error.details).toBeDefined();
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 3. Dual-Mode Trip Intent API
+  // -------------------------------------------------------------
+  describe('Dual-Mode Trip Intent Sessions', () => {
+    let savedSessionId: string;
+
+    it('should create and cache a valid EV trip intent session', async () => {
+      const intentPayload = {
+        mode: 'EV',
+        origin: {
+          name: 'Mumbai, Maharashtra',
+          latitude: 19.076,
+          longitude: 72.8777,
+        },
+        destination: {
+          name: 'Pune, Maharashtra',
+          latitude: 18.5204,
+          longitude: 73.8567,
+        },
+        startDate: '2026-09-10',
+        durationDays: 2,
+        groupType: 'SOLO',
+        travelerCount: 1,
+        budgetTier: 'BALANCED',
+        dietaryPreferences: ['LOCAL_FLAVORS'],
+        interests: ['NATURE', 'HERITAGE'],
+        evParams: {
+          vehicleModel: 'MG ZS EV',
+          batteryCapacityKwh: 50.3,
+          startingSocPercent: 95,
+          targetArrivalSocPercent: 20,
+          acComfortLevel: 'NORMAL',
+        },
+      };
+
+      const res = await request(app)
+        .post('/api/v1/trips/intent')
+        .send(intentPayload);
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.sessionId).toBeDefined();
+      expect(res.body.data.distanceKmEstimated).toBeGreaterThan(0);
+      expect(res.body.data.modeHeadline).toContain('Electric Odyssey');
+
+      savedSessionId = res.body.data.sessionId;
+    });
+
+    it('should retrieve a cached trip intent session by sessionId', async () => {
+      const res = await request(app).get(`/api/v1/trips/intent/${savedSessionId}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.sessionId).toBe(savedSessionId);
+      expect(res.body.data.intent.mode).toBe('EV');
+    });
+
+    it('should return 404 NOT_FOUND for nonexistent session ID', async () => {
+      const res = await request(app).get('/api/v1/trips/intent/intent_nonexistent_12345');
+
+      expect(res.status).toBe(404);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('NOT_FOUND');
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 4. Charging Stations Discovery API
+  // -------------------------------------------------------------
+  describe('Charging Stations API', () => {
+    it('should list charging stations with 200 status', async () => {
+      const res = await request(app).get('/api/v1/stations');
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(Array.isArray(res.body.data)).toBe(true);
+    });
+
+    it('should return 404 NOT_FOUND for nonexistent station ID', async () => {
+      const res = await request(app).get('/api/v1/stations/00000000-0000-0000-0000-000000000999');
+
+      expect(res.status).toBe(404);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('NOT_FOUND');
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 5. Auth & RBAC Security Guarantees
+  // -------------------------------------------------------------
+  describe('Auth & RBAC Security', () => {
+    it('should return 401 UNAUTHORIZED when accessing protected vehicle list without token', async () => {
+      const res = await request(app).get('/api/v1/vehicles');
+
+      expect(res.status).toBe(401);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('UNAUTHORIZED');
+    });
+
+    it('should return 401 UNAUTHORIZED when booking a slot without token', async () => {
+      const res = await request(app)
+        .post('/api/v1/stations/00000000-0000-0000-0000-000000000001/book')
+        .send({
+          vehicleId: '00000000-0000-0000-0000-000000000002',
+          slotStartTime: new Date(Date.now() + 3600000).toISOString(),
+          durationMinutes: 30,
+        });
+
+      expect(res.status).toBe(401);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('UNAUTHORIZED');
+    });
+
+    it('should return 401 UNAUTHORIZED when fetching admin stations without token', async () => {
+      const res = await request(app).get('/api/v1/stations/admin/mine');
+
+      expect(res.status).toBe(401);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('UNAUTHORIZED');
+    });
+
+    it('should return 401 UNAUTHORIZED when accessing driver battery health without token', async () => {
+      const res = await request(app).get('/api/v1/battery/my');
+
+      expect(res.status).toBe(401);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('UNAUTHORIZED');
+    });
+
+    it('should return 401 UNAUTHORIZED when accessing fleet matrix without token', async () => {
+      const res = await request(app).get('/api/v1/battery/fleet/00000000-0000-0000-0000-000000000001');
+
+      expect(res.status).toBe(401);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('UNAUTHORIZED');
+    });
+
+    it('should return 401 UNAUTHORIZED when login fails with bad credentials', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .send({
+          email: 'nonexistent@safarai.io',
+          password: 'WrongPassword123!',
+        });
+
+      expect(res.status).toBe(401);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('UNAUTHORIZED');
+    });
+
+    it('should reject registration with malformed email with 400 VALIDATION_ERROR', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/register')
+        .send({
+          name: 'Test Traveler',
+          email: 'not-an-email',
+          password: 'short',
+          role: 'TRAVELER',
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 6. Cold Weather & Extreme Elevation Route Planning Physics
+  // -------------------------------------------------------------
+  describe('Extreme Route Simulation Physics', () => {
+    it('should simulate battery consumption under sub-zero cold and maximum HVAC load', async () => {
+      const coldWeatherPayload = {
+        origin: { latitude: 34.0837, longitude: 74.7973 }, // Srinagar
+        destination: { latitude: 34.2268, longitude: 77.5619 }, // Leh (Mountain Passes)
+        currentSocPercent: 95,
+        batteryCapacityKwh: 60.0,
+        baseConsumptionKwhKm: 0.16,
+        ambientTemperatureC: -5, // Below freezing
+        hvacActive: true,
+        targetCabinTempC: 22,
+        payloadKg: 350, // 4 passengers + luggage
+        safetyMarginPercent: 20,
+      };
+
+      const res = await request(app)
+        .post('/api/v1/routes/plan')
+        .send(coldWeatherPayload);
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.netEnergyConsumedKwh).toBeGreaterThan(0);
+      expect(res.body.data.breakdown.hvacAuxiliaryEnergyKwh).toBeGreaterThan(0);
+      expect(res.body.data.elevationProfile.maxElevationMeters).toBeGreaterThan(0);
+    }, 15000);
+  });
+
+  // -------------------------------------------------------------
+  // 7. Global 404 Catch-All & Error Formatting
+  // -------------------------------------------------------------
+  describe('Global 404 Handler', () => {
+    it('should return standard 404 error envelope for nonexistent route', async () => {
+      const res = await request(app).get('/api/v1/unmapped-endpoint-path');
+
+      expect(res.status).toBe(404);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('NOT_FOUND');
+      expect(res.body.error.timestamp).toBeDefined();
+    });
+  });
+});
