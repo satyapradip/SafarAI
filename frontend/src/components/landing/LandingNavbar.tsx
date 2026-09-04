@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { User, Sparkles, Zap, Compass, ArrowRight } from 'lucide-react';
+import { User, Sparkles, Zap, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/providers/AuthProvider';
 
@@ -108,7 +108,7 @@ export function LandingNavbar() {
             </Link>
           ) : (
             <Link href="/login">
-              <Button variant="neo-white" size="pill" className="gap-2 text-xs min-h-[38px]">
+              <Button variant="neo" size="pill" className="gap-2 text-xs min-h-[38px]">
                 <span>Sign In</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Button>

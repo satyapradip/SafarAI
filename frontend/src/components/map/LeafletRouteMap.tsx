@@ -4,7 +4,7 @@ import React, { useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { ChargingStopRecommendation } from '@safarai/types';
-import { MapPin, Flag, Zap } from 'lucide-react';
+import { MapPin, Flag } from 'lucide-react';
 
 interface LeafletRouteMapProps {
   origin?: { latitude: number; longitude: number; name?: string };

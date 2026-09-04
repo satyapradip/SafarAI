@@ -7,7 +7,7 @@ import { apiClient } from '@/lib/api-client';
 import { StationCard } from '@/components/station/StationCard';
 import { StationFilterBar } from '@/components/station/StationFilterBar';
 import { DynamicStationMap } from '@/components/map/DynamicStationMap';
-import { Zap, MapPin, Radio, Sparkles } from 'lucide-react';
+import { Zap, MapPin, Radio } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const FALLBACK_STATIONS: ChargingStationDto[] = [

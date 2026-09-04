@@ -147,25 +147,33 @@ flowchart TD
     * Physics calculation for aerodynamic drag ($F_{drag} = \frac{1}{2} \rho C_d A v^2$), rolling resistance, gravitational work ($m \cdot g \cdot \Delta h$), and HVAC cabin consumption.
     * Segment-by-segment waypoint energy and SoC degradation in `backend/src/domain/prediction/range-predictor.ts`.
     * Unit test suite verifying mathematical correctness.
-  * **Sub-Phase 3A.2 — Wizard Intent Session Hydration into Planner (`NEXT IMMEDIATE ACTION`):**
-    * Enable `frontend/src/app/(dashboard)/routes/planner/page.tsx` to read `?intentSession={sessionId}` query parameter.
-    * Fetch cached session via `GET /api/v1/trips/intent/:sessionId` and auto-populate origin, destination, vehicle battery specs, AC settings, and target arrival SoC.
-    * Trigger immediate route calculation upon load, providing a seamless bridge from Wizard submission to Route simulation.
-  * **Sub-Phase 3A.3 — PostGIS Corridor Station Optimizer & Charging Stops (`SEMI-COMPLETE / ACTIVE`):**
-    * Enhance `backend/src/domain/routing/corridor-finder.ts` and `backend/src/services/route.service.ts` to query active PostGIS charging stations along the route polyline within search corridor buffer.
-    * Match compatible connectors (CCS2) and select high-power DC fast-chargers when arrival SoC drops below safety margin (15%).
-    * Compute battery charging duration to 80% target SoC factoring in BMS taper curves, and estimate cost based on tariff.
+  * **Sub-Phase 3A.2 — Wizard Intent Session Hydration into Planner (`COMPLETED`):**
+    * Enabled `frontend/src/app/(dashboard)/routes/planner/page.tsx` to read `?intentSession={sessionId}` query parameter within React `<Suspense>`.
+    * Hydrated cached session via `GET /api/v1/trips/intent/:sessionId` and auto-populated origin, destination, vehicle battery specs, AC settings, and target arrival SoC.
+    * Added active Neo-Brutalist session banner and automatic calculation trigger, establishing a seamless bridge from Wizard submission to Route simulation.
+  * **Sub-Phase 3A.3 — PostGIS Corridor Station Optimizer & Charging Stops (`ACTIVE NEXT`):**
+    * **Micro-Task 3A.3.1 (Interactive Map Click-to-Select Origin/Destination):**
+      * Add Leaflet click event handler in `frontend/src/components/map/LeafletRouteMap.tsx` allowing travelers to click map points to set Origin and Destination coordinates with visual pin drops.
+    * **Micro-Task 3A.3.2 (Ola Maps Routing Provider Adapter):**
+      * Build `backend/src/domain/routing/ola-maps-client.ts` to call Ola Maps Directions API when `OLA_MAPS_API_KEY` is set, integrating seamlessly as Tier 1 before OSRM and Topographic Synthesizer.
+    * **Micro-Task 3A.3.3 (PostGIS Corridor Station Query & BMS Taper Stop Insertion):**
+      * Enhance `backend/src/domain/routing/corridor-finder.ts` and `backend/src/services/route.service.ts` to query active PostGIS charging stations along the route polyline buffer using `ST_DWithin`.
+      * Automatically insert candidate DC fast-charging stops (CCS2 connector match) when projected arrival SOC falls below safety margin (15%).
+      * Compute charging duration to 80% factoring in non-linear BMS charging taper curve (1.1x penalty above 60% SOC) and tariff cost in ₹.
+    * **Micro-Task 3A.3.4 (Zero-Error Verification & Test Gate):**
+      * Add corridor stop insertion tests in `backend/src/api-integration.test.ts`.
+      * Execute `tsc --noEmit` on frontend and `vitest run` on backend to guarantee zero regressions.
 * **Exact Deliverables:**
-  * `backend/src/domain/prediction/range-predictor.ts` (Deterministic physics equations).
-  * `frontend/src/app/(dashboard)/routes/planner/page.tsx` (Session hydration & live HUD).
-  * `backend/src/domain/routing/corridor-finder.ts` (Corridor charging stop selection).
+  * `frontend/src/components/map/LeafletRouteMap.tsx` (Click-to-set origin/dest).
+  * `backend/src/domain/routing/ola-maps-client.ts` (Ola Maps routing provider).
+  * `backend/src/domain/routing/corridor-finder.ts` (PostGIS spatial corridor query & BMS taper stop selection).
   * `backend/src/services/route.service.ts` (Integrated route planning & charging insertion).
 * **Multiple Verification Methods:**
   * **Test 1 (Unit Test):** Run `pnpm --filter @safarai/backend test range-predictor` (100% pass across drag, elevation, HVAC).
   * **Test 2 (Session Hydration Test):** Complete wizard in `/trips/plan`, verify redirection to `/routes/planner?intentSession=...`, and verify inputs pre-fill automatically.
   * **Test 3 (Corridor Stop API):** Query a 300km route with 40 kWh battery; verify at least 1 fast-charge stop is automatically inserted.
-  * **Test 4 (Elevation Stress Test):** Simulate 800m elevation climb; verify energy consumption increases proportionally.
-  * **Test 5 (Latency Check):** Verify route + energy calculation completes in `< 350ms`.
+  * **Test 4 (Map Click Interaction):** Click map on Mumbai then Pune; verify origin/destination coordinates populate instantly in the form.
+  * **Test 5 (Zero-Error Gate):** Frontend `tsc --noEmit` and backend `vitest run` must pass with 0 errors.
 
 #### Sub-Phase 3B: Tourism, Food & Stays Discovery Service
 * **Objective:** Implement the recommendation service for authentic local highway food (Dhabas, specialty eateries), verified hotels, and scenic viewpoints along the route.

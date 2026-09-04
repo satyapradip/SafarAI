@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
+import Link from 'next/link';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
-import { RoutePlanRequest, RoutePlanResponse } from '@safarai/types';
+import { RoutePlanRequest, RoutePlanResponse, TripIntentResponse } from '@safarai/types';
 import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
 import { ElevationSocChart } from '@/components/route/ElevationSocChart';
 import { ChargingRecommendationCard } from '@/components/route/ChargingRecommendationCard';
@@ -22,6 +24,11 @@ import {
   AlertTriangle,
   BookmarkPlus,
   RotateCcw,
+  Sparkles,
+  Calendar,
+  Users,
+  Wallet,
+  Loader2,
 } from 'lucide-react';
 
 interface PresetRoute {
@@ -96,7 +103,28 @@ const DEFAULT_VEHICLES: VehicleOption[] = [
   },
 ];
 
-export default function RoutePlannerPage() {
+function PlannerLoadingSkeleton() {
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-pulse">
+      <div className="h-28 rounded-3xl bg-slate-200" />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="h-20 rounded-2xl bg-slate-200" />
+        <div className="h-20 rounded-2xl bg-slate-200" />
+        <div className="h-20 rounded-2xl bg-slate-200" />
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-4 h-96 rounded-2xl bg-slate-200" />
+        <div className="lg:col-span-8 h-96 rounded-2xl bg-slate-200" />
+      </div>
+    </div>
+  );
+}
+
+function RoutePlannerContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const intentSessionId = searchParams.get('intentSession');
+
   // Route selection state
   const [selectedPresetId, setSelectedPresetId] = useState<string>('mumbai-pune');
   const [origin, setOrigin] = useState(PRESET_ROUTES[0].origin);
@@ -130,6 +158,63 @@ export default function RoutePlannerPage() {
 
   const vehicles = dbVehicles && dbVehicles.length > 0 ? dbVehicles : DEFAULT_VEHICLES;
   const activeVehicle = vehicles.find((v) => v.id === selectedVehicleId) || vehicles[0];
+
+  // Fetch Trip Intent Session if provided in query params
+  const { data: intentData, isLoading: isIntentLoading } = useQuery({
+    queryKey: ['tripIntent', intentSessionId],
+    queryFn: async () => {
+      if (!intentSessionId) return null;
+      return await apiClient<TripIntentResponse>(`/trips/intent/${intentSessionId}`);
+    },
+    enabled: Boolean(intentSessionId),
+  });
+
+  // Synchronize hydrated intent into state
+  useEffect(() => {
+    if (!intentData) return;
+
+    const { intent } = intentData;
+    if (intent.origin && intent.destination) {
+      setSelectedPresetId('custom-intent');
+      setOrigin({
+        latitude: intent.origin.latitude,
+        longitude: intent.origin.longitude,
+        name: intent.origin.name,
+      });
+      setDestination({
+        latitude: intent.destination.latitude,
+        longitude: intent.destination.longitude,
+        name: intent.destination.name,
+      });
+    }
+
+    if (intent.evParams) {
+      setCurrentSocPercent(intent.evParams.startingSocPercent ?? 85);
+      setSafetyMarginPercent(intent.evParams.targetArrivalSocPercent ?? 15);
+      if (intent.evParams.acComfortLevel === 'ECO') {
+        setTargetCabinTempC(24);
+        setHvacActive(true);
+      } else if (intent.evParams.acComfortLevel === 'MAX') {
+        setTargetCabinTempC(19);
+        setHvacActive(true);
+      } else {
+        setTargetCabinTempC(22);
+        setHvacActive(true);
+      }
+
+      // Try matching vehicle model
+      const matchingVehicle = vehicles.find((v) =>
+        intent.evParams?.vehicleModel.toLowerCase().includes(v.model.toLowerCase())
+      );
+      if (matchingVehicle) {
+        setSelectedVehicleId(matchingVehicle.id);
+      }
+    }
+
+    if (intent.travelerCount) {
+      setPayloadKg(intent.travelerCount * 70 + intent.travelerCount * 15);
+    }
+  }, [intentData, vehicles]);
 
   // Route Plan Mutation
   const planMutation = useMutation({
@@ -174,14 +259,19 @@ export default function RoutePlannerPage() {
     },
   });
 
-  // Automatically trigger calculation on initial page load or preset change
+  // Automatically trigger calculation on initial page load or parameter changes
   const triggerCalculation = () => {
+    const batteryCapacity =
+      intentData?.intent.evParams?.batteryCapacityKwh ??
+      Number(activeVehicle.batteryCapacityKwh) ??
+      50;
+
     planMutation.mutate({
       origin,
       destination,
       vehicleId: activeVehicle.id,
       currentSocPercent,
-      batteryCapacityKwh: Number(activeVehicle.batteryCapacityKwh) || 50,
+      batteryCapacityKwh: batteryCapacity,
       baseConsumptionKwhKm: Number(activeVehicle.baseConsumptionKwhKm) || 0.15,
       ambientTemperatureC,
       hvacActive,
@@ -193,12 +283,19 @@ export default function RoutePlannerPage() {
 
   useEffect(() => {
     triggerCalculation();
-  }, [selectedPresetId, selectedVehicleId]);
+  }, [selectedPresetId, selectedVehicleId, origin, destination]);
 
   const handleSelectPreset = (preset: PresetRoute) => {
     setSelectedPresetId(preset.id);
     setOrigin(preset.origin);
     setDestination(preset.destination);
+  };
+
+  const handleClearIntent = () => {
+    router.push('/routes/planner');
+    setSelectedPresetId('mumbai-pune');
+    setOrigin(PRESET_ROUTES[0].origin);
+    setDestination(PRESET_ROUTES[0].destination);
   };
 
   const plan = planMutation.data;
@@ -232,6 +329,78 @@ export default function RoutePlannerPage() {
           </button>
         </div>
       </div>
+
+      {/* Active Trip Wizard Intent Banner (Hydrated from Phase 2 Wizard) */}
+      {isIntentLoading && (
+        <div className="p-4 rounded-2xl bg-azure-50/80 border border-azure-200 flex items-center gap-3 text-azure-800 text-xs font-semibold animate-pulse">
+          <Loader2 className="w-4 h-4 animate-spin text-azure-600" />
+          <span>Hydrating route intent parameters from your Trip Wizard session...</span>
+        </div>
+      )}
+
+      {intentData && (
+        <div className="p-5 rounded-3xl bg-gradient-to-r from-emerald-500/10 via-azure-500/10 to-sky-500/10 border-2 border-slate-900 shadow-neo flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 font-black text-[10px] tracking-wide uppercase border border-slate-900 shadow-xs">
+                <Sparkles className="w-3 h-3" />
+                Active Wizard Session
+              </span>
+              <span className="text-xs font-bold text-slate-700">
+                {intentData.modeHeadline}
+              </span>
+            </div>
+
+            <h2 className="text-base sm:text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">
+              <span>{intentData.intent.origin.name}</span>
+              <span className="text-azure-600">→</span>
+              <span>{intentData.intent.destination.name}</span>
+            </h2>
+
+            <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
+              <span className="flex items-center gap-1">
+                <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                {intentData.intent.startDate} ({intentData.intent.durationDays} Days)
+              </span>
+              <span>•</span>
+              <span className="flex items-center gap-1">
+                <Users className="w-3.5 h-3.5 text-slate-500" />
+                {intentData.intent.travelerCount} Travelers ({intentData.intent.groupType})
+              </span>
+              <span>•</span>
+              <span className="flex items-center gap-1">
+                <Wallet className="w-3.5 h-3.5 text-slate-500" />
+                Budget: {intentData.intent.budgetTier}
+              </span>
+              {intentData.intent.interests && intentData.intent.interests.length > 0 && (
+                <>
+                  <span>•</span>
+                  <span className="text-slate-500">
+                    Interests: {intentData.intent.interests.join(', ')}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 self-stretch md:self-auto shrink-0">
+            <Link
+              href="/trips/plan"
+              className="px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-100 text-slate-900 border-2 border-slate-900 font-bold text-xs flex items-center gap-1.5 shadow-neo-sm hover:shadow-neo active:translate-x-0.5 active:translate-y-0.5 transition-all"
+            >
+              <span>Modify Wizard</span>
+            </Link>
+            <button
+              onClick={handleClearIntent}
+              className="px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white border-2 border-slate-900 font-bold text-xs flex items-center gap-1.5 shadow-neo-sm hover:shadow-neo active:translate-x-0.5 active:translate-y-0.5 transition-all"
+              title="Switch to default preset routes"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Presets</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Preset Route Selectors */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -274,7 +443,7 @@ export default function RoutePlannerPage() {
               <label className="text-xs font-semibold text-slate-300 flex items-center justify-between">
                 <span>Active Electric Vehicle</span>
                 <span className="text-[10px] text-emerald-400 font-normal">
-                  {Number(activeVehicle.batteryCapacityKwh)} kWh Pack
+                  {intentData?.intent.evParams?.batteryCapacityKwh ?? Number(activeVehicle.batteryCapacityKwh)} kWh Pack
                 </span>
               </label>
               <select
@@ -348,153 +517,156 @@ export default function RoutePlannerPage() {
               </div>
             </div>
 
-            {/* HVAC Climate Controls */}
-            <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 space-y-3">
+            {/* HVAC Toggle & Target Cabin Temperature */}
+            <div className="space-y-3 pt-2 border-t border-slate-800/80">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                  <Fan className="w-3.5 h-3.5 text-teal-400" /> Climate Control (AC / Heat Pump)
+                  <Fan className="w-3.5 h-3.5 text-azure-400" /> Active Climate Control (AC)
                 </span>
                 <button
                   type="button"
                   onClick={() => setHvacActive(!hvacActive)}
-                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                    hvacActive ? 'bg-emerald-500' : 'bg-slate-700'
+                  className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
+                    hvacActive ? 'bg-emerald-500' : 'bg-slate-800'
                   }`}
                 >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                      hvacActive ? 'translate-x-4' : 'translate-x-1'
+                  <div
+                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                      hvacActive ? 'translate-x-5' : 'translate-x-0'
                     }`}
                   />
                 </button>
               </div>
 
               {hvacActive && (
-                <div className="pt-2 border-t border-slate-800/80 space-y-1">
-                  <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Cabin Target Setpoint</span>
+                <div className="space-y-1.5 pl-5 border-l-2 border-slate-800">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-400">Target Cabin Temp</span>
                     <span className="font-bold text-slate-200">{targetCabinTempC}°C</span>
                   </div>
                   <input
                     type="range"
-                    min="16"
-                    max="28"
+                    min="18"
+                    max="26"
                     step="1"
                     value={targetCabinTempC}
                     onChange={(e) => setTargetCabinTempC(Number(e.target.value))}
-                    className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-teal-500"
+                    className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-azure-500"
                   />
+                  <div className="flex justify-between text-[10px] text-slate-500">
+                    <span>18°C Chilled</span>
+                    <span>22°C Comfortable</span>
+                    <span>26°C Mild</span>
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* Cargo / Passenger Weight & Safety Margin */}
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
-                  <Weight className="w-3 h-3 text-slate-500" /> Payload (kg)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  max="600"
-                  step="25"
-                  value={payloadKg}
-                  onChange={(e) => setPayloadKg(Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200"
-                />
+            {/* Extra Vehicle Payload (Luggage + Passengers) */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-300 flex items-center gap-1.5">
+                  <Weight className="w-3.5 h-3.5 text-amber-400" /> Passenger & Cargo Weight
+                </span>
+                <span className="font-bold text-slate-200 text-[11px]">{payloadKg} kg</span>
               </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
-                  <Shield className="w-3 h-3 text-slate-500" /> Reserve Buffer
-                </label>
-                <select
-                  value={safetyMarginPercent}
-                  onChange={(e) => setSafetyMarginPercent(Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200"
-                >
-                  <option value={10}>10% Aggressive</option>
-                  <option value={15}>15% Standard</option>
-                  <option value={20}>20% Conservative</option>
-                </select>
+              <input
+                type="range"
+                min="0"
+                max="600"
+                step="25"
+                value={payloadKg}
+                onChange={(e) => setPayloadKg(Number(e.target.value))}
+                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
+              />
+              <div className="flex justify-between text-[10px] text-slate-500">
+                <span>0 kg (Solo Driver)</span>
+                <span>300 kg (Family)</span>
+                <span>600 kg (Max Load)</span>
               </div>
             </div>
 
-            {/* Primary Action Button */}
-            <button
-              onClick={() => triggerCalculation()}
-              disabled={planMutation.isPending}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-emerald-500/20 transition-all active:scale-95 disabled:opacity-50"
-            >
-              {planMutation.isPending ? 'Simulating Energy Curves...' : 'Calculate Journey Plan'}
-            </button>
+            {/* Safety Reserve Margin */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-300 flex items-center gap-1.5">
+                  <Shield className="w-3.5 h-3.5 text-purple-400" /> Battery Safety Buffer
+                </span>
+                <span className="font-bold text-purple-400 text-[11px]">{safetyMarginPercent}%</span>
+              </div>
+              <input
+                type="range"
+                min="5"
+                max="30"
+                step="5"
+                value={safetyMarginPercent}
+                onChange={(e) => setSafetyMarginPercent(Number(e.target.value))}
+                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-purple-500"
+              />
+              <div className="flex justify-between text-[10px] text-slate-500">
+                <span>5% Aggressive</span>
+                <span>15% Recommended</span>
+                <span>30% Conservative</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Visualizations & Interactive Map (Right 8 cols) */}
+        {/* Visualizations Panel (Right 8 cols) */}
         <div className="lg:col-span-8 space-y-6">
-          {/* Summary KPI Banner */}
+          {/* Quick Stats Banner */}
           {plan && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-4 bg-slate-900/70 border border-slate-800 rounded-xl space-y-1 shadow-lg">
-                <div className="text-[10px] text-slate-500 uppercase font-bold tracking-wider flex items-center gap-1">
-                  <Navigation className="w-3 h-3 text-emerald-400" /> Distance
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-soft-float">
+                <div className="text-[10px] uppercase font-bold text-slate-600 flex items-center gap-1">
+                  <Navigation className="w-3 h-3 text-azure-600" /> Total Distance
                 </div>
-                <div className="text-xl font-black text-slate-100">{plan.totalDistanceKm} km</div>
-                <div className="text-[10px] text-slate-400">~{plan.totalDurationMinutes} mins drive</div>
-              </div>
-
-              <div className="p-4 bg-slate-900/70 border border-slate-800 rounded-xl space-y-1 shadow-lg">
-                <div className="text-[10px] text-slate-500 uppercase font-bold tracking-wider flex items-center gap-1">
-                  <Zap className="w-3 h-3 text-amber-400" /> Energy Used
-                </div>
-                <div className="text-xl font-black text-slate-100">{plan.netEnergyConsumedKwh} kWh</div>
-                <div className="text-[10px] text-slate-400">
-                  {Math.round((plan.netEnergyConsumedKwh / plan.totalDistanceKm) * 1000)} Wh/km
+                <div className="text-xl font-black text-slate-900 mt-1">
+                  {plan.totalDistanceKm} <span className="text-xs font-semibold text-slate-600">km</span>
                 </div>
               </div>
 
-              <div className="p-4 bg-slate-900/70 border border-slate-800 rounded-xl space-y-1 shadow-lg">
-                <div className="text-[10px] text-slate-500 uppercase font-bold tracking-wider flex items-center gap-1">
-                  <TrendingDown className="w-3 h-3 text-cyan-400" /> Arrival SOC
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-soft-float">
+                <div className="text-[10px] uppercase font-bold text-slate-600 flex items-center gap-1">
+                  <Zap className="w-3 h-3 text-emerald-600" /> Net Energy
+                </div>
+                <div className="text-xl font-black text-slate-900 mt-1">
+                  {plan.netEnergyConsumedKwh} <span className="text-xs font-semibold text-slate-600">kWh</span>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-soft-float">
+                <div className="text-[10px] uppercase font-bold text-slate-600 flex items-center gap-1">
+                  <Battery className="w-3 h-3 text-purple-600" /> Arrival SOC
                 </div>
                 <div
-                  className={`text-xl font-black ${
+                  className={`text-xl font-black mt-1 flex items-center gap-1.5 ${
                     plan.projectedArrivalSocPercent < safetyMarginPercent
-                      ? 'text-rose-400'
-                      : plan.projectedArrivalSocPercent < 30
-                      ? 'text-amber-400'
-                      : 'text-emerald-400'
+                      ? 'text-rose-600'
+                      : 'text-slate-900'
                   }`}
                 >
-                  {plan.projectedArrivalSocPercent}%
+                  {plan.projectedArrivalSocPercent < safetyMarginPercent && (
+                    <AlertTriangle className="w-4 h-4 text-rose-500 animate-pulse shrink-0" />
+                  )}
+                  <span>{plan.projectedArrivalSocPercent}%</span>
                 </div>
-                <div className="text-[10px] text-slate-400">Departs at {plan.departureSocPercent}%</div>
               </div>
 
-              <div className="p-4 bg-slate-900/70 border border-slate-800 rounded-xl space-y-1 shadow-lg flex flex-col justify-between">
-                <div className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">
-                  Journey Status
+              <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-soft-float">
+                <div className="text-[10px] uppercase font-bold text-slate-600 flex items-center gap-1">
+                  <TrendingDown className="w-3 h-3 text-cyan-600" /> Max Climb
                 </div>
-                {plan.isChargingRequired ? (
-                  <div className="flex items-center gap-1.5 text-amber-400 text-xs font-bold">
-                    <AlertTriangle className="w-4 h-4" /> Stop Required
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-bold">
-                    <CheckCircle2 className="w-4 h-4" /> Reachable Direct
-                  </div>
-                )}
-                <div className="text-[10px] text-slate-500">
-                  {plan.chargingStops.length} stop recommendation
+                <div className="text-xl font-black text-slate-900 mt-1">
+                  +{plan.elevationProfile.totalElevationGainMeters}{' '}
+                  <span className="text-xs font-semibold text-slate-600">m</span>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Interactive Leaflet Map */}
-          <div className="h-[460px]">
+          {/* Interactive Map Canvas */}
+          <div className="relative rounded-3xl overflow-hidden border border-slate-200/90 shadow-soft-float bg-slate-900 min-h-[420px]">
             <DynamicRouteMap
               origin={origin}
               destination={destination}
@@ -517,7 +689,7 @@ export default function RoutePlannerPage() {
             />
           )}
 
-          {/* Energy Breakdown Breakdown */}
+          {/* Energy Breakdown */}
           {plan && (
             <EnergyBreakdownCard
               totalDistanceKm={plan.totalDistanceKm}
@@ -561,5 +733,13 @@ export default function RoutePlannerPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function RoutePlannerPage() {
+  return (
+    <Suspense fallback={<PlannerLoadingSkeleton />}>
+      <RoutePlannerContent />
+    </Suspense>
   );
 }

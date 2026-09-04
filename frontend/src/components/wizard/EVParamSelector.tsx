@@ -41,9 +41,9 @@ export const EVParamSelector: React.FC<EVParamSelectorProps> = ({
   onUpdateEvParams,
 }) => {
   const getSocColor = (soc: number) => {
-    if (soc < 25) return 'bg-rose-500 text-rose-500';
-    if (soc < 60) return 'bg-amber-500 text-amber-500';
-    return 'bg-emerald-500 text-emerald-500';
+    if (soc < 25) return 'text-rose-600';
+    if (soc < 60) return 'text-amber-600';
+    return 'text-emerald-600';
   };
 
   return (
@@ -127,7 +127,7 @@ export const EVParamSelector: React.FC<EVParamSelectorProps> = ({
               <Battery className="w-4 h-4 text-emerald-600" />
               2. Starting Battery Level (State of Charge)
             </label>
-            <span className="text-base sm:text-lg font-black text-slate-900">
+            <span className={`text-base sm:text-lg font-black ${getSocColor(evParams.startingSocPercent)}`}>
               {evParams.startingSocPercent}%
             </span>
           </div>

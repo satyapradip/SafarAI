@@ -14,9 +14,6 @@ import {
   Clock,
   CheckCircle2,
   Car,
-  Navigation,
-  Sparkles,
-  ArrowLeft,
   RefreshCw,
   Send,
 } from 'lucide-react';
@@ -356,6 +353,9 @@ export default function SosPage() {
                     className="w-full pl-10 pr-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl text-xs font-bold text-slate-900 focus:outline-none focus:border-rose-600 focus:bg-white transition-all"
                   />
                 </div>
+                <p className="text-[10px] text-slate-500 mt-1 font-semibold">
+                  Coordinates: {gpsCoords.lat.toFixed(4)}° N, {gpsCoords.lng.toFixed(4)}° E
+                </p>
               </div>
 
               {/* Grid: Vehicle & Contact Number */}

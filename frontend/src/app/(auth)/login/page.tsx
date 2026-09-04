@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/providers/AuthProvider';
-import { Zap, Lock, Mail, ArrowRight, AlertCircle, ArrowLeft, Eye, EyeOff, Sparkles, Compass, ShieldCheck, Check } from 'lucide-react';
+import { Zap, Lock, Mail, ArrowRight, AlertCircle, ArrowLeft, Eye, EyeOff, Sparkles, Compass, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 /**

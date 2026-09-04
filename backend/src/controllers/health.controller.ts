@@ -7,7 +7,10 @@ export class HealthController {
   async check(_req: Request, res: Response): Promise<void> {
     let dbStatus = 'healthy';
     try {
-      await prisma.$queryRaw`SELECT 1`;
+      await Promise.race([
+        prisma.$queryRaw`SELECT 1`,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('DB timeout')), 1500)),
+      ]);
     } catch {
       dbStatus = 'unreachable (fallback mode)';
     }

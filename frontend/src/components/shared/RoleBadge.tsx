@@ -8,6 +8,12 @@ interface RoleBadgeProps {
 
 export function RoleBadge({ role, size = 'md' }: RoleBadgeProps) {
   const styles: Record<UserRole, { label: string; bg: string; text: string; border: string }> = {
+    TRAVELER: {
+      label: 'Traveler',
+      bg: 'bg-azure-500/10',
+      text: 'text-azure-600',
+      border: 'border-azure-500/30',
+    },
     DRIVER: {
       label: 'Driver',
       bg: 'bg-emerald-500/10',

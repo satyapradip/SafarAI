@@ -283,3 +283,27 @@ To guarantee continuous clarity, eliminate cognitive drift, and maintain an auth
 * If a task introduces a new route or alters UI specs, update `/DOCS/PAGES.md`.
 * If a task alters architectural boundaries or data contracts, update `/DOCS/ARCHITECTURE.md` and `/packages/types`.
 * Documentation is treated with the same rigor as production code: zero stale documentation allowed.
+
+---
+
+## 8. Feature-Based Architecture & Micro-Task Quality Protocol
+
+### 8.1 Modular Feature Separation
+* **Domain Feature Isolation:** Backend capabilities must be organized into clean feature clusters:
+  - `routing/`: Dynamic directions, Ola Maps adapter, OSRM fallback, terrain elevation integration.
+  - `prediction/`: Deterministic physics simulation, battery SOH estimation, Arrhenius degradation.
+  - `stations/`: PostGIS corridor buffering, charging hub inventory, connector matching.
+  - `places/`: Highway dhabas, verified hotels, tourism points of interest.
+  - `safety/`: Women safety radar, scam advisories, emergency dispatch.
+  - `weather/`: Highway corridor precipitation, temperature, and wind vector feeds.
+* **Provider Adapter Pattern:** External third-party dependencies (e.g. Ola Maps, OpenWeather) must implement abstract provider interfaces (`IRoutingProvider`, `IWeatherProvider`) with resilient fallbacks (OSRM, TopographicSynthesizer). Third-party outages must never crash the platform.
+
+### 8.2 Atomic Micro-Task Execution Protocol
+To prevent defects, regressions, or unexpected side-effects:
+1. **Scope Definition:** Every sub-phase is divided into 3–4 micro-tasks with explicit inputs and outputs.
+2. **Strict Verification at Each Micro-Step:**
+   - Run `pnpm --filter @safarai/frontend exec tsc --noEmit` after every frontend change.
+   - Run backend test suite (`pnpm --filter @safarai/backend test`) after every backend domain or service change.
+   - Zero compilation warnings or unhandled exceptions allowed between micro-tasks.
+3. **Continuous Living Memory Sync:** Synchronize `/DOCS/MEMORY.md` and `/DOCS/PHASES.md` immediately upon completing each micro-task.
+

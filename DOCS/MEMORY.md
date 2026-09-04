@@ -28,6 +28,8 @@
 * **[2026-09-03] DEC-027 (SSR Dynamic Encapsulation & Hydration Guarantee):** Enforced dynamic SSR encapsulation (`ssr: false` + loading skeleton) for all Leaflet and interactive map widgets, guaranteeing zero hydration mismatch errors.
 * **[2026-09-03] DEC-028 (Shared Live-Trip Co-Pilot HUD):** Consolidated in-trip utilities into a single high-contrast in-car HUD featuring turn-by-turn navigation, radial SOC/speed gauges, multilingual AI assistant, one-tap emergency SOS, and shared trip expense splitting.
 * **[2026-09-04] DEC-029 (Continuous Living Memory & Documentation Protocol):** Established mandatory protocol requiring that after every completed or semi-completed task, `/DOCS/MEMORY.md` and `/DOCS/PHASES.md` are immediately synchronized with current state, deliverables verified, and next atomic actions to prevent project drift.
+* **[2026-09-04] DEC-030 (Frontend & Backend Zero-Diagnostic Gate):** Resolved all workspace diagnostics across frontend and backend. Frontend now passes full Turbopack `next build` (14/14 routes) and `tsc --noEmit` with 0 errors. Backend health check hardened with 1.5s timeout race against Prisma query for swift in-memory fallback, achieving 32/32 passing tests.
+* **[2026-09-04] DEC-031 (Micro-Task Execution & Map Click Architecture):** Defined 4 atomic micro-tasks for Sub-Phase 3A.3 (Map Click-to-Select, Ola Maps Provider Adapter, PostGIS Corridor Station Optimizer with BMS Taper, and Automated Zero-Error Verification Gate) ensuring zero regressions before unlocking Sub-Phase 3B.
 
 ---
 
@@ -40,7 +42,7 @@
 | **Sub-Phase 1B** | Sleek Consumer Login & 1-Click Demo Explorer | **COMPLETED** | B2B role switchers removed, 1-Click Demo Explorer card active, responsive registration |
 | **Sub-Phase 2A** | Common Trip Setup Wizard UI (Origin, Dates, Group, Budget) | **COMPLETED** | 5-step animated wizard form with place geocoding, corridor quick-picks & LocalStorage sync |
 | **Sub-Phase 2B** | Mode Parameter Selectors (EV Specs vs Petrol/Scenic) | **COMPLETED** | Visual toggle between Electric Odyssey & Scenic Explorer, EV battery specs & petrol mileage, trip intent session cache |
-| **Sub-Phase 3A** | EV Physics Engine & Corridor Charging Optimizer | **ACTIVE / IN-PROGRESS** | • **3A.1 (Physics Math & Route Simulation):** `COMPLETED` (`RangePredictor.simulateRoute` elevation & drag).<br>• **3A.2 (Intent Session to Route Planner Bridge):** `NEXT IMMEDIATE ACTION` (hydrate `/routes/planner?intentSession=...` from backend session cache).<br>• **3A.3 (Corridor Charging Stop Optimizer):** `SEMI-COMPLETE` (heuristic implemented in `CorridorFinder`, requires PostGIS spatial radius optimization & test verification). |
+| **Sub-Phase 3A** | EV Physics Engine & Corridor Charging Optimizer | **ACTIVE / IN-PROGRESS** | • **3A.1 (Physics Math & Route Simulation):** `COMPLETED` (`RangePredictor.simulateRoute` elevation & drag).<br>• **3A.2 (Intent Session to Route Planner Bridge):** `COMPLETED` (hydrated `/routes/planner?intentSession=...` with auto-fill, active session banner, and Suspense boundary).<br>• **3A.3 (Corridor Charging Stop Optimizer):** `ACTIVE NEXT` (4 micro-tasks: map click, Ola Maps client, PostGIS corridor query, and test gate). |
 | **Sub-Phase 3B** | Tourism, Food & Stays Discovery Service | Pending | Curated highway dhabas, verified hotels, scenic stops (`places.service.ts`, `seed-places.ts`) |
 | **Sub-Phase 3C** | Women Safety & Local Tourist Scam Radar | Pending | Safety index score and contextual scam advisory cards (`safety.service.ts`, `SafetyRadarBadge.tsx`) |
 | **Sub-Phase 4A** | AI Prompt Orchestration & Weather Dynamic Swaps | Pending | LLM synthesis with OpenWeather rain reordering (`ai-planning.service.ts`, `weather.service.ts`) |
@@ -53,16 +55,18 @@
 
 ---
 
-## 3. Next Immediate Actions (Sub-Phase 3A Breakdown)
+## 3. Next Immediate Actions (Sub-Phase 3A.3 Micro-Task Plan)
 
-Proceed with the atomic delivery of **Sub-Phase 3A**:
-1. **Action 1 (Sub-Phase 3A.2 — Session Hydration into Route Planner):**
-   * Update `frontend/src/app/(dashboard)/routes/planner/page.tsx` to read the `intentSession` query parameter from the URL using `useSearchParams()`.
-   * When `intentSession` is present, fetch the session from `GET /api/v1/trips/intent/:sessionId`.
-   * Auto-populate the origin, destination, vehicle battery specs, target arrival SOC, and AC settings, and immediately trigger the route simulation.
-2. **Action 2 (Sub-Phase 3A.3 — PostGIS Corridor Station Optimizer):**
-   * Enhance `CorridorFinder` to leverage PostGIS spatial queries when DB is active, dynamically selecting stations with compatible fast-chargers (CCS2) along the route polyline when projected arrival SOC dips below 15%.
-   * Verify charging stop calculation: charging duration with BMS taper curve (10% to 80%) and accurate cost estimation based on tariff.
-3. **Action 3 (Verification & Documentation Sync):**
-   * Run end-to-end API and route tests (`pnpm test`).
-   * Perform documentation update in `/DOCS/MEMORY.md` and `/DOCS/PHASES.md` marking Sub-Phase 3A complete before moving to Sub-Phase 3B.
+1. **Micro-Task 3A.3.1 (Interactive Map Click-to-Select Origin/Destination):**
+   * Enable interactive map point clicks in `frontend/src/components/map/LeafletRouteMap.tsx` and `DynamicRouteMap.tsx` so users can set origin and destination directly on the map canvas.
+2. **Micro-Task 3A.3.2 (Ola Maps Routing Provider Adapter):**
+   * Implement `backend/src/domain/routing/ola-maps-client.ts` with transparent fallback to OSRM and Topographic Synthesizer.
+3. **Micro-Task 3A.3.3 (PostGIS Corridor Station Query & BMS Taper Stop Insertion):**
+   * In `backend/src/domain/routing/corridor-finder.ts` and `backend/src/services/route.service.ts`, query active PostGIS charging stations along route polyline buffer with `ST_DWithin`.
+   * Automatically insert candidate fast-charging stops (CCS2 connector match) when arrival SOC falls below reserve margin (15%).
+   * Compute charge duration to 80% factoring in non-linear BMS charging taper curve (1.1x penalty above 60% SOC) and tariff cost in ₹.
+4. **Micro-Task 3A.3.4 (Automated Zero-Error Verification Gate):**
+   * Run `pnpm --filter @safarai/frontend exec tsc --noEmit` (0 errors required).
+   * Run `pnpm --filter @safarai/backend test` (all suites passing).
+   * Synchronize `/DOCS/MEMORY.md` and `/DOCS/PHASES.md` before unlocking Sub-Phase 3B.
+

@@ -71,7 +71,7 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="w-64 border-r border-slate-200/80 bg-white p-4 flex flex-col justify-between hidden md:flex min-h-[calc(100vh-4rem)] shadow-xs">
+    <aside className="w-64 border-r border-slate-200/80 bg-white p-4 hidden md:flex flex-col justify-between min-h-[calc(100vh-4rem)] shadow-xs">
       <div className="space-y-6">
         {navSections.map((section, idx) => (
           <div key={idx}>
