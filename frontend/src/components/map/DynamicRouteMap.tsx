@@ -11,6 +11,7 @@ interface DynamicRouteMapProps {
   routeCoordinates?: [number, number][];
   chargingStops?: ChargingStopRecommendation[];
   arrivalSocPercent?: number;
+  onSelectPoint?: (type: 'origin' | 'destination', coords: { latitude: number; longitude: number; name: string }) => void;
 }
 
 const DynamicLeafletRouteMap = dynamic(

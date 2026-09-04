@@ -282,13 +282,39 @@ function RoutePlannerContent() {
   };
 
   useEffect(() => {
-    triggerCalculation();
-  }, [selectedPresetId, selectedVehicleId, origin, destination]);
+    const timer = setTimeout(() => {
+      triggerCalculation();
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [
+    selectedPresetId,
+    selectedVehicleId,
+    origin,
+    destination,
+    currentSocPercent,
+    ambientTemperatureC,
+    hvacActive,
+    targetCabinTempC,
+    payloadKg,
+    safetyMarginPercent,
+  ]);
 
   const handleSelectPreset = (preset: PresetRoute) => {
     setSelectedPresetId(preset.id);
     setOrigin(preset.origin);
     setDestination(preset.destination);
+  };
+
+  const handleSelectPoint = (
+    type: 'origin' | 'destination',
+    coords: { latitude: number; longitude: number; name: string }
+  ) => {
+    setSelectedPresetId(''); // unselect preset button since custom point is chosen
+    if (type === 'origin') {
+      setOrigin(coords);
+    } else {
+      setDestination(coords);
+    }
   };
 
   const handleClearIntent = () => {
@@ -665,6 +691,38 @@ function RoutePlannerContent() {
             </div>
           )}
 
+          {/* Interactive Active Corridor & Pin Drop Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-white border border-slate-200/90 rounded-2xl shadow-soft-float">
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="w-3 h-3 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]"></span>
+                <div>
+                  <span className="text-[10px] uppercase font-extrabold text-slate-400 block">Start Point</span>
+                  <span className="font-bold text-slate-800 line-clamp-1">{origin.name || `${origin.latitude.toFixed(4)}, ${origin.longitude.toFixed(4)}`}</span>
+                </div>
+              </div>
+
+              <span className="text-slate-300 font-black">→</span>
+
+              <div className="flex items-center gap-2">
+                <span className="w-3 h-3 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.8)]"></span>
+                <div>
+                  <span className="text-[10px] uppercase font-extrabold text-slate-400 block">Destination</span>
+                  <span className="font-bold text-slate-800 line-clamp-1">{destination.name || `${destination.latitude.toFixed(4)}, ${destination.longitude.toFixed(4)}`}</span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={triggerCalculation}
+              disabled={planMutation.isPending}
+              className="px-4 py-2 rounded-xl bg-azure-600 hover:bg-azure-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>{planMutation.isPending ? 'Simulating...' : 'Recalculate Route'}</span>
+            </button>
+          </div>
+
           {/* Interactive Map Canvas */}
           <div className="relative rounded-3xl overflow-hidden border border-slate-200/90 shadow-soft-float bg-slate-900 min-h-[420px]">
             <DynamicRouteMap
@@ -673,6 +731,7 @@ function RoutePlannerContent() {
               routeCoordinates={plan?.routePolylineGeoJson.coordinates}
               chargingStops={plan?.chargingStops}
               arrivalSocPercent={plan?.projectedArrivalSocPercent}
+              onSelectPoint={handleSelectPoint}
             />
           </div>
 

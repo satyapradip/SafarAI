@@ -2,6 +2,7 @@ import { redis } from '../../db/redis.js';
 import { logger } from '../../middleware/error.middleware.js';
 import { RouteStepInput } from '../prediction/range-predictor.js';
 import { OsrmClient } from './osrm-client.js';
+import { OlaMapsClient } from './ola-maps-client.js';
 import { ElevationClient } from './elevation-client.js';
 import { TopographicSynthesizer } from './topographic-synthesizer.js';
 
@@ -19,7 +20,7 @@ export class ResilientRoutingProvider {
   /**
    * Orchestrates the 3-Tier resilient route and elevation fetch pipeline:
    * Tier 1: Redis Geohash Key Cache Hit
-   * Tier 2: Live OSRM Driving Router + Open-Elevation (with 3.5s timeout)
+   * Tier 2: Live Routing (Ola Maps -> OSRM) + Open-Elevation (with 3.5s timeout)
    * Tier 3: Topographic Synthesizer Fallback (Deterministic Haversine & Topography)
    */
   public static async getRouteWithElevations(
@@ -42,25 +43,27 @@ export class ResilientRoutingProvider {
     }
 
     // ==========================================
-    // Tier 2: Live OSRM & Elevation APIs
+    // Tier 2: Live Routing APIs (Ola Maps primary -> OSRM fallback)
     // ==========================================
-    const osrmResult = await OsrmClient.fetchRoute(origin, destination);
+    const routingResult =
+      (await OlaMapsClient.fetchRoute(origin, destination)) ||
+      (await OsrmClient.fetchRoute(origin, destination));
 
-    if (osrmResult && osrmResult.coordinates.length > 1) {
+    if (routingResult && routingResult.coordinates.length > 1) {
       try {
         // Fetch real-world elevations
         const elevations =
-          (await ElevationClient.fetchElevations(osrmResult.coordinates)) ||
-          osrmResult.coordinates.map(([lon, lat]) =>
+          (await ElevationClient.fetchElevations(routingResult.coordinates)) ||
+          routingResult.coordinates.map(([lon, lat]) =>
             TopographicSynthesizer.synthesizeElevationMeters(lat, lon)
           );
 
-        const steps = this.convertOsrmToRouteSteps(osrmResult, elevations);
+        const steps = this.convertOsrmToRouteSteps(routingResult, elevations);
 
         const result: ResilientRouteOutput = {
-          totalDistanceKm: Math.round((osrmResult.distanceMeters / 1000) * 100) / 100,
-          totalDurationMinutes: Math.round(osrmResult.durationSeconds / 60),
-          coordinates: osrmResult.coordinates,
+          totalDistanceKm: Math.round((routingResult.distanceMeters / 1000) * 100) / 100,
+          totalDurationMinutes: Math.round(routingResult.durationSeconds / 60),
+          coordinates: routingResult.coordinates,
           steps,
           tierUsed: 'LIVE_API',
         };

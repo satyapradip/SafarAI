@@ -16,6 +16,8 @@ const envSchema = z.object({
   OSRM_API_URL: z.string().default('https://router.project-osrm.org'),
   OPEN_ELEVATION_API_URL: z.string().default('https://api.open-elevation.com/api/v1/lookup'),
   OPEN_CHARGE_MAP_API_KEY: z.string().optional().default(''),
+  OLA_MAPS_API_KEY: z.string().optional().default(''),
+  OLA_MAPS_BASE_URL: z.string().default('https://api.olamaps.io/routing/v1'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 });
 

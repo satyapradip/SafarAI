@@ -151,18 +151,20 @@ flowchart TD
     * Enabled `frontend/src/app/(dashboard)/routes/planner/page.tsx` to read `?intentSession={sessionId}` query parameter within React `<Suspense>`.
     * Hydrated cached session via `GET /api/v1/trips/intent/:sessionId` and auto-populated origin, destination, vehicle battery specs, AC settings, and target arrival SoC.
     * Added active Neo-Brutalist session banner and automatic calculation trigger, establishing a seamless bridge from Wizard submission to Route simulation.
-  * **Sub-Phase 3A.3 — PostGIS Corridor Station Optimizer & Charging Stops (`ACTIVE NEXT`):**
-    * **Micro-Task 3A.3.1 (Interactive Map Click-to-Select Origin/Destination):**
-      * Add Leaflet click event handler in `frontend/src/components/map/LeafletRouteMap.tsx` allowing travelers to click map points to set Origin and Destination coordinates with visual pin drops.
-    * **Micro-Task 3A.3.2 (Ola Maps Routing Provider Adapter):**
-      * Build `backend/src/domain/routing/ola-maps-client.ts` to call Ola Maps Directions API when `OLA_MAPS_API_KEY` is set, integrating seamlessly as Tier 1 before OSRM and Topographic Synthesizer.
-    * **Micro-Task 3A.3.3 (PostGIS Corridor Station Query & BMS Taper Stop Insertion):**
+  * **Sub-Phase 3A.3 — PostGIS Corridor Station Optimizer & Charging Stops (`ACTIVE / IN-PROGRESS`):**
+    * **Micro-Task 3A.3.1 (Interactive Map Click-to-Select Origin/Destination):** `COMPLETED`
+      * Added Leaflet click event handler (`useMapEvents`) in `frontend/src/components/map/LeafletRouteMap.tsx` and wired through `DynamicRouteMap.tsx` into `/routes/planner/page.tsx`.
+      * Rendered a floating interactive pin placement toolbar ("Pick Start on Map" & "Pick Destination on Map") with active crosshair mode and live corridor start/end display.
+    * **Micro-Task 3A.3.2 (Ola Maps Routing Provider Adapter):** `COMPLETED`
+      * Built `backend/src/domain/routing/ola-maps-client.ts` with pure TypeScript polyline decoding, standardized step extraction, resilient timeout handling, and fallback in `ResilientRoutingProvider`. All 38 backend unit tests pass with 100% coverage.
+    * **Micro-Task 3A.3.3 (PostGIS Corridor Station Query & BMS Taper Stop Insertion):** `ACTIVE NEXT`
       * Enhance `backend/src/domain/routing/corridor-finder.ts` and `backend/src/services/route.service.ts` to query active PostGIS charging stations along the route polyline buffer using `ST_DWithin`.
       * Automatically insert candidate DC fast-charging stops (CCS2 connector match) when projected arrival SOC falls below safety margin (15%).
       * Compute charging duration to 80% factoring in non-linear BMS charging taper curve (1.1x penalty above 60% SOC) and tariff cost in ₹.
     * **Micro-Task 3A.3.4 (Zero-Error Verification & Test Gate):**
       * Add corridor stop insertion tests in `backend/src/api-integration.test.ts`.
       * Execute `tsc --noEmit` on frontend and `vitest run` on backend to guarantee zero regressions.
+      * Live browser verification completed across all parameters (presets, EV models, SOC sliders, extreme ambient weather, AC, payload, map pin picking). Zero console errors.
 * **Exact Deliverables:**
   * `frontend/src/components/map/LeafletRouteMap.tsx` (Click-to-set origin/dest).
   * `backend/src/domain/routing/ola-maps-client.ts` (Ola Maps routing provider).

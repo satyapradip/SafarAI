@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { ChargingStopRecommendation } from '@safarai/types';
-import { MapPin, Flag } from 'lucide-react';
+import { MapPin, Flag, MousePointerClick } from 'lucide-react';
 
 interface LeafletRouteMapProps {
   origin?: { latitude: number; longitude: number; name?: string };
@@ -12,6 +12,23 @@ interface LeafletRouteMapProps {
   routeCoordinates?: [number, number][]; // [longitude, latitude]
   chargingStops?: ChargingStopRecommendation[];
   arrivalSocPercent?: number;
+  onSelectPoint?: (type: 'origin' | 'destination', coords: { latitude: number; longitude: number; name: string }) => void;
+}
+
+// Map Click Listener component
+function MapClickHandler({
+  onMapClick,
+}: {
+  onMapClick?: (lat: number, lng: number) => void;
+}) {
+  useMapEvents({
+    click(e) {
+      if (onMapClick) {
+        onMapClick(e.latlng.lat, e.latlng.lng);
+      }
+    },
+  });
+  return null;
 }
 
 // Auto fit map bounds hook + Container size invalidation
@@ -99,7 +116,11 @@ export default function LeafletRouteMap({
   routeCoordinates,
   chargingStops = [],
   arrivalSocPercent,
+  onSelectPoint,
 }: LeafletRouteMapProps) {
+  // Pin placement interaction mode: 'origin' | 'destination' | null
+  const [pinMode, setPinMode] = useState<'origin' | 'destination' | null>(null);
+
   // Stable unique container ID per mount to guarantee clean Leaflet initialization
   const [mapContainerId] = useState(
     () => `safarai-route-map-${Math.random().toString(36).substring(2, 9)}`
@@ -114,6 +135,32 @@ export default function LeafletRouteMap({
       }
     };
   }, [mapContainerId]);
+
+  const handleMapClick = (lat: number, lng: number) => {
+    if (!onSelectPoint) return;
+
+    // Default to pinMode if set, otherwise toggle intelligently
+    const targetType: 'origin' | 'destination' =
+      pinMode || (origin && !destination ? 'destination' : 'origin');
+
+    const formattedName =
+      targetType === 'origin'
+        ? `Custom Start (${lat.toFixed(4)}, ${lng.toFixed(4)})`
+        : `Custom End (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+
+    onSelectPoint(targetType, {
+      latitude: Math.round(lat * 10000) / 10000,
+      longitude: Math.round(lng * 10000) / 10000,
+      name: formattedName,
+    });
+
+    // If we just placed origin and destination is empty, switch to destination mode
+    if (targetType === 'origin' && !destination) {
+      setPinMode('destination');
+    } else {
+      setPinMode(null);
+    }
+  };
 
   // Convert [lon, lat] coordinates to Leaflet [lat, lon]
   const polylinePositions = useMemo(() => {
@@ -134,7 +181,45 @@ export default function LeafletRouteMap({
     : [19.076, 72.8777]; // Default Mumbai Center
 
   return (
-    <div className="w-full h-full min-h-[460px] relative rounded-3xl overflow-hidden border border-slate-700/80 shadow-2xl bg-slate-950">
+    <div className={`w-full h-full min-h-[460px] relative rounded-3xl overflow-hidden border border-slate-700/80 shadow-2xl bg-slate-950 ${pinMode ? 'cursor-crosshair' : ''}`}>
+      {/* Floating Interactive Pin Placement Toolbar */}
+      {onSelectPoint && (
+        <div className="absolute top-4 left-4 z-[1000] flex flex-wrap items-center gap-2 bg-slate-950/85 backdrop-blur-xl border border-slate-700/80 p-1.5 rounded-2xl shadow-2xl">
+          <button
+            type="button"
+            onClick={() => setPinMode(pinMode === 'origin' ? null : 'origin')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+              pinMode === 'origin'
+                ? 'bg-emerald-500 text-slate-950 shadow-[0_0_15px_rgba(16,185,129,0.8)] ring-2 ring-white'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+            }`}
+          >
+            <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+            <span>{pinMode === 'origin' ? 'Click Map for Start...' : 'Pick Start on Map'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPinMode(pinMode === 'destination' ? null : 'destination')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+              pinMode === 'destination'
+                ? 'bg-sky-500 text-slate-950 shadow-[0_0_15px_rgba(14,165,233,0.8)] ring-2 ring-white'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+            }`}
+          >
+            <Flag className="w-3.5 h-3.5 text-sky-400" />
+            <span>{pinMode === 'destination' ? 'Click Map for Destination...' : 'Pick Destination on Map'}</span>
+          </button>
+
+          {pinMode && (
+            <span className="text-[10px] font-semibold text-amber-300 animate-pulse px-2 hidden sm:inline-flex items-center gap-1">
+              <MousePointerClick className="w-3 h-3" />
+              Click any point on map
+            </span>
+          )}
+        </div>
+      )}
+
       <MapContainer
         id={mapContainerId}
         key={mapContainerId}
@@ -144,6 +229,8 @@ export default function LeafletRouteMap({
         className="w-full h-full"
         style={{ minHeight: '460px', width: '100%', height: '100%' }}
       >
+        <MapClickHandler onMapClick={handleMapClick} />
+
         {/* OpenStreetMap Basemap — 100% Reliable & Watermark Free */}
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
