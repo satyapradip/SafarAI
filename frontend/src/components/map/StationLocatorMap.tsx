@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -15,7 +15,7 @@ interface StationLocatorMapProps {
   zoom?: number;
 }
 
-// Helper to pan map when selected station changes + container size invalidation
+// Controller to smoothly pan to selected station or search center
 function MapRecenter({
   center,
   zoom,
@@ -23,84 +23,65 @@ function MapRecenter({
 }: {
   center: [number, number];
   zoom: number;
-  selectedStation?: ChargingStationDto | null;
+  selectedStation?: ChargingStationDto;
 }) {
   const map = useMap();
 
   useEffect(() => {
-    const timer1 = setTimeout(() => {
+    // Invalidate map size on mount to eliminate gray tile rendering bugs
+    const timer = setTimeout(() => {
       map.invalidateSize();
-    }, 150);
-
-    const timer2 = setTimeout(() => {
-      map.invalidateSize();
-    }, 400);
+    }, 200);
 
     if (selectedStation) {
       map.flyTo([selectedStation.latitude, selectedStation.longitude], 14, {
         duration: 1.2,
       });
-    } else if (center) {
+    } else {
       map.setView(center, zoom);
     }
 
-    return () => {
-      clearTimeout(timer1);
-      clearTimeout(timer2);
-    };
-  }, [selectedStation, center, zoom, map]);
+    return () => clearTimeout(timer);
+  }, [center, zoom, selectedStation, map]);
 
   return null;
 }
 
-// Custom Marker Generator with SVG Glow and Occupancy Badges
-function createStationMarkerIcon(station: ChargingStationDto, isSelected: boolean) {
-  let bgColor = '#10b981'; // Emerald (High availability)
-  let ringColor = 'rgba(16, 185, 129, 0.4)';
-  let label = `${station.availableSlots}`;
-
-  if (station.status !== 'ACTIVE') {
-    bgColor = '#94a3b8';
-    ringColor = 'rgba(148, 163, 184, 0.3)';
-    label = '✕';
-  } else if (station.availableSlots === 0) {
-    bgColor = '#ef4444';
-    ringColor = 'rgba(239, 68, 68, 0.4)';
-    label = '0';
-  } else if (station.availableSlots < 3) {
-    bgColor = '#f59e0b';
-    ringColor = 'rgba(245, 158, 11, 0.4)';
-  }
-
-  const iconHtml = `
-    <div style="
-      position: relative;
-      width: ${isSelected ? '46px' : '36px'};
-      height: ${isSelected ? '46px' : '36px'};
-      border-radius: 50%;
-      background: ${bgColor};
-      border: 3px solid #ffffff;
-      box-shadow: 0 0 0 4px ${ringColor}, 0 10px 20px rgba(0,0,0,0.25);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #ffffff;
-      font-weight: 900;
-      font-size: ${isSelected ? '13px' : '11px'};
-      cursor: pointer;
-      transform: translate(-50%, -50%);
-      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-    ">
-      <div style="display: flex; align-items: center; justify-content: center; gap: 2px;">
-        <span style="font-size: ${isSelected ? '12px' : '10px'}">⚡</span>
-        <span>${label}</span>
-      </div>
-    </div>
-  `;
+// Custom DivIcons for crisp styling
+function createStationMarkerIcon(st: ChargingStationDto, isSelected: boolean) {
+  const isAvailable = st.availableSlots > 0;
+  const color = isSelected
+    ? '#2563eb' // Azure Blue selected
+    : isAvailable
+    ? '#10b981' // Green available
+    : '#f43f5e'; // Crimson full
 
   return L.divIcon({
-    html: iconHtml,
-    className: 'custom-station-pin',
+    className: 'custom-station-marker',
+    html: `
+      <div style="
+        background-color: ${color};
+        color: white;
+        width: ${isSelected ? '46px' : '36px'};
+        height: ${isSelected ? '46px' : '36px'};
+        border-radius: 50%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 0 ${isSelected ? '25px rgba(37,99,235,0.9)' : '12px rgba(0,0,0,0.3)'};
+        border: ${isSelected ? '3.5px solid #ffffff' : '2px solid #ffffff'};
+        transition: all 0.2s ease-out;
+        font-family: inherit;
+      ">
+        <svg width="${isSelected ? '18' : '14'}" height="${isSelected ? '18' : '14'}" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+        </svg>
+        <span style="font-size: ${isSelected ? '10px' : '8px'}; font-weight: 900; line-height: 1; margin-top: 1px;">
+          ${st.availableSlots}/${st.totalSlots}
+        </span>
+      </div>
+    `,
     iconSize: [isSelected ? 46 : 36, isSelected ? 46 : 36],
     iconAnchor: [isSelected ? 23 : 18, isSelected ? 23 : 18],
   });
@@ -113,6 +94,21 @@ export function StationLocatorMap({
   center = [19.076, 72.8777], // Mumbai default
   zoom = 11,
 }: StationLocatorMapProps) {
+  // Stable unique container ID per mount to guarantee clean Leaflet initialization
+  const [mapContainerId] = useState(
+    () => `safarai-station-map-${Math.random().toString(36).substring(2, 9)}`
+  );
+
+  // Clean up any residual Leaflet instance references on unmount to prevent 'Map container is already initialized'
+  useEffect(() => {
+    return () => {
+      const container = document.getElementById(mapContainerId);
+      if (container) {
+        (container as unknown as { _leaflet_id: number | null })._leaflet_id = null;
+      }
+    };
+  }, [mapContainerId]);
+
   const selectedStation = useMemo(
     () => stations.find((s) => s.id === selectedStationId),
     [stations, selectedStationId]
@@ -121,6 +117,8 @@ export function StationLocatorMap({
   return (
     <div className="w-full h-full min-h-[460px] rounded-3xl overflow-hidden shadow-soft-float border border-slate-200/90 relative bg-slate-100">
       <MapContainer
+        id={mapContainerId}
+        key={mapContainerId}
         center={center}
         zoom={zoom}
         scrollWheelZoom={true}

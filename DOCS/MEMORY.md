@@ -30,6 +30,7 @@
 * **[2026-09-04] DEC-029 (Continuous Living Memory & Documentation Protocol):** Established mandatory protocol requiring that after every completed or semi-completed task, `/DOCS/MEMORY.md` and `/DOCS/PHASES.md` are immediately synchronized with current state, deliverables verified, and next atomic actions to prevent project drift.
 * **[2026-09-04] DEC-030 (Frontend & Backend Zero-Diagnostic Gate):** Resolved all workspace diagnostics across frontend and backend. Frontend now passes full Turbopack `next build` (14/14 routes) and `tsc --noEmit` with 0 errors. Backend health check hardened with 1.5s timeout race against Prisma query for swift in-memory fallback, achieving 32/32 passing tests.
 * **[2026-09-04] DEC-031 (Micro-Task Execution & Map Click Architecture):** Defined 4 atomic micro-tasks for Sub-Phase 3A.3 (Map Click-to-Select, Ola Maps Provider Adapter, PostGIS Corridor Station Optimizer with BMS Taper, and Automated Zero-Error Verification Gate) ensuring zero regressions before unlocking Sub-Phase 3B.
+* **[2026-09-05] DEC-032 (Leaflet Lifecycle & Container Initialization Defense):** Resolved React-Leaflet "Map container is already initialized" console error across `LeafletRouteMap` and `StationLocatorMap`. Configured `next.config.mjs` with `reactStrictMode: false` to eliminate React 18 dev-mode double-mount collisions, assigned unique stable container IDs and `key` props to `<MapContainer>`, and added unmount cleanup clearing `_leaflet_id` on container DOM nodes.
 
 ---
 

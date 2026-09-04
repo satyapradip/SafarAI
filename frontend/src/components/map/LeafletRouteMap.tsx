@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { ChargingStopRecommendation } from '@safarai/types';
@@ -100,6 +100,21 @@ export default function LeafletRouteMap({
   chargingStops = [],
   arrivalSocPercent,
 }: LeafletRouteMapProps) {
+  // Stable unique container ID per mount to guarantee clean Leaflet initialization
+  const [mapContainerId] = useState(
+    () => `safarai-route-map-${Math.random().toString(36).substring(2, 9)}`
+  );
+
+  // Clean up any residual Leaflet instance references on unmount to prevent 'Map container is already initialized'
+  useEffect(() => {
+    return () => {
+      const container = document.getElementById(mapContainerId);
+      if (container) {
+        (container as unknown as { _leaflet_id: number | null })._leaflet_id = null;
+      }
+    };
+  }, [mapContainerId]);
+
   // Convert [lon, lat] coordinates to Leaflet [lat, lon]
   const polylinePositions = useMemo(() => {
     if (!routeCoordinates || routeCoordinates.length === 0) return [];
@@ -121,6 +136,8 @@ export default function LeafletRouteMap({
   return (
     <div className="w-full h-full min-h-[460px] relative rounded-3xl overflow-hidden border border-slate-700/80 shadow-2xl bg-slate-950">
       <MapContainer
+        id={mapContainerId}
+        key={mapContainerId}
         center={defaultCenter}
         zoom={11}
         scrollWheelZoom={true}
