@@ -1,7 +1,7 @@
 # SafarAI — Persistent Project Memory
 
-**Last Updated:** 2026-09-03  
-**Project Phase:** Phase 0 Completed | Phase 1 (Consumer Auth & Onboarding Clean-Up) Active  
+**Last Updated:** 2026-09-04  
+**Project Phase:** Phase 0, 1 & 2 Completed | Phase 3 (Dual Intelligence Domain Services) Active  
 **Platform Scope:** Consumer-First Dual-Engine Journey Platform (`SafarAI`)  
 **Location:** `/DOCS/MEMORY.md`  
 
@@ -27,6 +27,7 @@
 * **[2026-09-03] DEC-026 (Universal 5-Step Trip Intent Wizard):** Replaced fragmented search bars with an animated 5-step wizard capturing origin/destination, multi-day dates, group dynamics, budget tier, food/interests, and vehicle parameters.
 * **[2026-09-03] DEC-027 (SSR Dynamic Encapsulation & Hydration Guarantee):** Enforced dynamic SSR encapsulation (`ssr: false` + loading skeleton) for all Leaflet and interactive map widgets, guaranteeing zero hydration mismatch errors.
 * **[2026-09-03] DEC-028 (Shared Live-Trip Co-Pilot HUD):** Consolidated in-trip utilities into a single high-contrast in-car HUD featuring turn-by-turn navigation, radial SOC/speed gauges, multilingual AI assistant, one-tap emergency SOS, and shared trip expense splitting.
+* **[2026-09-04] DEC-029 (Continuous Living Memory & Documentation Protocol):** Established mandatory protocol requiring that after every completed or semi-completed task, `/DOCS/MEMORY.md` and `/DOCS/PHASES.md` are immediately synchronized with current state, deliverables verified, and next atomic actions to prevent project drift.
 
 ---
 
@@ -38,23 +39,30 @@
 | **Sub-Phase 1A** | Clean Consumer Auth Backend (Single TRAVELER Identity) | **COMPLETED** | `TRAVELER` enum added, registerRequestSchema defaults to TRAVELER, seed updated |
 | **Sub-Phase 1B** | Sleek Consumer Login & 1-Click Demo Explorer | **COMPLETED** | B2B role switchers removed, 1-Click Demo Explorer card active, responsive registration |
 | **Sub-Phase 2A** | Common Trip Setup Wizard UI (Origin, Dates, Group, Budget) | **COMPLETED** | 5-step animated wizard form with place geocoding, corridor quick-picks & LocalStorage sync |
-| **Sub-Phase 2B** | Mode Parameter Selectors (EV Specs vs Petrol/Scenic) | **COMPLETED** | Visual toggle between Electric Odyssey & Scenic Explorer, EV battery specs & petrol mileage |
-| **Sub-Phase 3A** | EV Physics Engine & Corridor Charging Optimizer | **NEXT ACTION** | RangePredictor integration with route corridor search and arrival SOC prediction |
-| **Sub-Phase 3B** | Tourism, Food & Stays Discovery Service | Pending | Curated highway dhabas, verified hotels, scenic stops |
-| **Sub-Phase 3C** | Women Safety & Local Tourist Scam Radar | Pending | Safety index score and contextual scam advisory cards |
-| **Sub-Phase 4A** | AI Prompt Orchestration & Weather Dynamic Swaps | Pending | LLM synthesis with OpenWeather rain reordering |
-| **Sub-Phase 4B** | Multi-Day Interactive Itinerary UI | Pending | Timeline schedule cards synchronized with Leaflet route map |
-| **Sub-Phase 5A** | Live Navigation & Real-time Telemetry HUD | Pending | In-car high-contrast HUD with radial SOC and speed meters |
-| **Sub-Phase 5B** | Multilingual AI Travel Assistant & 1-Tap SOS | Pending | Voice/chat travel assistant and emergency GPS dispatch |
-| **Sub-Phase 5C** | Smart Expense Tracker & Bill Splitter | Pending | Trip expense logging and multi-traveler split math |
-| **Sub-Phase 6A** | Carbon Offset & Cost Savings Benchmark | Pending | Financial savings vs petrol and CO2 avoided badges |
-| **Sub-Phase 6B** | Photo Memory Story Journal & AI Feedback | Pending | Shareable trip memory card and station review loop |
+| **Sub-Phase 2B** | Mode Parameter Selectors (EV Specs vs Petrol/Scenic) | **COMPLETED** | Visual toggle between Electric Odyssey & Scenic Explorer, EV battery specs & petrol mileage, trip intent session cache |
+| **Sub-Phase 3A** | EV Physics Engine & Corridor Charging Optimizer | **ACTIVE / IN-PROGRESS** | • **3A.1 (Physics Math & Route Simulation):** `COMPLETED` (`RangePredictor.simulateRoute` elevation & drag).<br>• **3A.2 (Intent Session to Route Planner Bridge):** `NEXT IMMEDIATE ACTION` (hydrate `/routes/planner?intentSession=...` from backend session cache).<br>• **3A.3 (Corridor Charging Stop Optimizer):** `SEMI-COMPLETE` (heuristic implemented in `CorridorFinder`, requires PostGIS spatial radius optimization & test verification). |
+| **Sub-Phase 3B** | Tourism, Food & Stays Discovery Service | Pending | Curated highway dhabas, verified hotels, scenic stops (`places.service.ts`, `seed-places.ts`) |
+| **Sub-Phase 3C** | Women Safety & Local Tourist Scam Radar | Pending | Safety index score and contextual scam advisory cards (`safety.service.ts`, `SafetyRadarBadge.tsx`) |
+| **Sub-Phase 4A** | AI Prompt Orchestration & Weather Dynamic Swaps | Pending | LLM synthesis with OpenWeather rain reordering (`ai-planning.service.ts`, `weather.service.ts`) |
+| **Sub-Phase 4B** | Multi-Day Interactive Itinerary UI | Pending | Timeline schedule cards synchronized with Leaflet route map (`/trips/[id]`, `DayTimeline.tsx`) |
+| **Sub-Phase 5A** | Live Navigation & Real-time Telemetry HUD | Pending | In-car high-contrast HUD with radial SOC and speed meters (`/trips/[id]/live`) |
+| **Sub-Phase 5B** | Multilingual AI Travel Assistant & 1-Tap SOS | Pending | Voice/chat travel assistant and emergency GPS dispatch (`AIAssistantDrawer.tsx`, `QuickSOSButton.tsx`) |
+| **Sub-Phase 5C** | Smart Expense Tracker & Bill Splitter | Pending | Trip expense logging and multi-traveler split math (`TripExpenseTracker.tsx`, `expense.service.ts`) |
+| **Sub-Phase 6A** | Carbon Offset & Cost Savings Benchmark | Pending | Financial savings vs petrol and CO2 avoided badges (`CarbonBenchmarkCard.tsx`) |
+| **Sub-Phase 6B** | Photo Memory Story Journal & AI Feedback | Pending | Shareable trip memory card and station review loop (`/trips/[id]/journal`) |
 
 ---
 
-## 3. Next Immediate Action
+## 3. Next Immediate Actions (Sub-Phase 3A Breakdown)
 
-Proceed to **Phase 3: Dual Intelligence Domain Services**:
-1. **Sub-Phase 3A (EV Physics Engine & Corridor Charging Optimizer):** Wire the pure TypeScript `RangePredictor` to segment-by-segment elevation and drag calculations along the route, automatically discovering and inserting verified DC fast-charging bays from PostGIS when arrival SoC is projected below 15%.
-2. **Sub-Phase 3B (Tourism, Food & Stays Discovery):** Build `places.service.ts` to surface authentic highway dhabas, verified family-friendly stays, and scenic viewpoints along the corridor.
-3. **Sub-Phase 3C (Women Safety & Scam Radar):** Implement corridor safety scoring and contextual tourist scam advisory feeds.
+Proceed with the atomic delivery of **Sub-Phase 3A**:
+1. **Action 1 (Sub-Phase 3A.2 — Session Hydration into Route Planner):**
+   * Update `frontend/src/app/(dashboard)/routes/planner/page.tsx` to read the `intentSession` query parameter from the URL using `useSearchParams()`.
+   * When `intentSession` is present, fetch the session from `GET /api/v1/trips/intent/:sessionId`.
+   * Auto-populate the origin, destination, vehicle battery specs, target arrival SOC, and AC settings, and immediately trigger the route simulation.
+2. **Action 2 (Sub-Phase 3A.3 — PostGIS Corridor Station Optimizer):**
+   * Enhance `CorridorFinder` to leverage PostGIS spatial queries when DB is active, dynamically selecting stations with compatible fast-chargers (CCS2) along the route polyline when projected arrival SOC dips below 15%.
+   * Verify charging stop calculation: charging duration with BMS taper curve (10% to 80%) and accurate cost estimation based on tariff.
+3. **Action 3 (Verification & Documentation Sync):**
+   * Run end-to-end API and route tests (`pnpm test`).
+   * Perform documentation update in `/DOCS/MEMORY.md` and `/DOCS/PHASES.md` marking Sub-Phase 3A complete before moving to Sub-Phase 3B.

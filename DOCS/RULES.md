@@ -264,3 +264,22 @@ flowchart LR
 
 ### 6.5 Rate Limiting & Brute-Force Shields
 * Authentication endpoints (`/api/v1/auth/login`, `/api/v1/auth/register`) must be protected by IP-based rate limiting (maximum 10 requests per 15 minutes) to prevent credential stuffing and brute-force attacks.
+
+---
+
+## 7. Mandatory Living Memory & Continuous Documentation Protocol
+
+To guarantee continuous clarity, eliminate cognitive drift, and maintain an authoritative, unbroken engineering trail:
+
+### 7.1 Immediate Post-Task Documentation Sync
+* **Trigger:** After **every** task completion or semi-completion (e.g. creating a service, wiring an API, refactoring a component, or executing a test suite).
+* **Mandatory Action:** Update both `/DOCS/MEMORY.md` and `/DOCS/PHASES.md` before concluding any turn or declaring work done.
+* **Content Requirement:**
+  1. **Current State:** Explicitly mark the status as `COMPLETED`, `SEMI-COMPLETE`, or `IN-PROGRESS`.
+  2. **Deliverables & Verification Log:** Document what was implemented, files modified, and exact verification checks performed (unit tests, API curls, console logs).
+  3. **Crystal-Clear Next Step:** State the single immediate next action with specific file paths, parameters, and deliverables so anyone picking up the project can proceed without ambiguity.
+
+### 7.2 Synchronization Across Governing Docs
+* If a task introduces a new route or alters UI specs, update `/DOCS/PAGES.md`.
+* If a task alters architectural boundaries or data contracts, update `/DOCS/ARCHITECTURE.md` and `/packages/types`.
+* Documentation is treated with the same rigor as production code: zero stale documentation allowed.

@@ -1,8 +1,9 @@
 # SafarAI — Phased Delivery Roadmap & Sub-Chunk Execution Plan
 
-**Document Version:** 2.0.0 (Ultra-Granular Zero-Complexity Strategy)  
-**Status:** Approved Implementation Roadmap  
+**Document Version:** 2.1.0 (Ultra-Granular Zero-Complexity Strategy)  
+**Status:** Approved Implementation Roadmap (Phase 0, 1 & 2 Completed | Phase 3 Active)  
 **Execution Strategy:** Consumer-First Dual-Engine Build Order (Smallest Atomic Sub-Phases)  
+**Living Memory Protocol:** Update `/DOCS/MEMORY.md` and `/DOCS/PHASES.md` after EVERY completed or semi-completed task.  
 **Location:** `/DOCS/PHASES.md`  
 
 ---
@@ -139,20 +140,32 @@ flowchart TD
 
 ### Phase 3: Dual Intelligence Domain Services
 
-#### Sub-Phase 3A: EV Physics Engine & Corridor Charging Optimizer
-* **Objective:** Wire the deterministic `RangePredictor` physics engine to calculate energy consumption along the route and insert required charging stops when SOC falls below 15%.
-* **What You Will Achieve After Completion:**
-  * Accurate, physics-backed SOC degradation profile considering elevation (e.g. Khandala/Bhor Ghats climb) and highway aerodynamic drag.
-  * Automated charging stop recommendations with connector compatibility and slot availability.
+#### Sub-Phase 3A: EV Physics Engine & Corridor Charging Optimizer (ACTIVE / IN-PROGRESS)
+* **Objective:** Wire the deterministic `RangePredictor` physics engine to calculate energy consumption along the route, hydrate wizard intent sessions into the route planner HUD, and automatically insert required DC fast-charging corridor stops when SOC falls below 15%.
+* **Granular Sub-Chunk Breakdown:**
+  * **Sub-Phase 3A.1 — Core Physics Math & Route Simulation (`COMPLETED`):**
+    * Physics calculation for aerodynamic drag ($F_{drag} = \frac{1}{2} \rho C_d A v^2$), rolling resistance, gravitational work ($m \cdot g \cdot \Delta h$), and HVAC cabin consumption.
+    * Segment-by-segment waypoint energy and SoC degradation in `backend/src/domain/prediction/range-predictor.ts`.
+    * Unit test suite verifying mathematical correctness.
+  * **Sub-Phase 3A.2 — Wizard Intent Session Hydration into Planner (`NEXT IMMEDIATE ACTION`):**
+    * Enable `frontend/src/app/(dashboard)/routes/planner/page.tsx` to read `?intentSession={sessionId}` query parameter.
+    * Fetch cached session via `GET /api/v1/trips/intent/:sessionId` and auto-populate origin, destination, vehicle battery specs, AC settings, and target arrival SoC.
+    * Trigger immediate route calculation upon load, providing a seamless bridge from Wizard submission to Route simulation.
+  * **Sub-Phase 3A.3 — PostGIS Corridor Station Optimizer & Charging Stops (`SEMI-COMPLETE / ACTIVE`):**
+    * Enhance `backend/src/domain/routing/corridor-finder.ts` and `backend/src/services/route.service.ts` to query active PostGIS charging stations along the route polyline within search corridor buffer.
+    * Match compatible connectors (CCS2) and select high-power DC fast-chargers when arrival SoC drops below safety margin (15%).
+    * Compute battery charging duration to 80% target SoC factoring in BMS taper curves, and estimate cost based on tariff.
 * **Exact Deliverables:**
-  * `backend/src/domain/prediction/range-predictor.ts` (Preserved and verified math).
-  * `backend/src/services/route.service.ts` (Integrated corridor station insertion).
-  * `backend/src/controllers/route.controller.ts` (Route planning endpoint).
+  * `backend/src/domain/prediction/range-predictor.ts` (Deterministic physics equations).
+  * `frontend/src/app/(dashboard)/routes/planner/page.tsx` (Session hydration & live HUD).
+  * `backend/src/domain/routing/corridor-finder.ts` (Corridor charging stop selection).
+  * `backend/src/services/route.service.ts` (Integrated route planning & charging insertion).
 * **Multiple Verification Methods:**
   * **Test 1 (Unit Test):** Run `pnpm --filter @safarai/backend test range-predictor` (100% pass across drag, elevation, HVAC).
-  * **Test 2 (Corridor Stop API):** Query a 300km route with 40 kWh battery; verify at least 1 fast-charge stop is automatically inserted.
-  * **Test 3 (Elevation Stress Test):** Simulate 800m elevation climb; verify energy consumption increases proportionally.
-  * **Test 4 (Latency Check):** Verify route + energy calculation completes in `< 350ms`.
+  * **Test 2 (Session Hydration Test):** Complete wizard in `/trips/plan`, verify redirection to `/routes/planner?intentSession=...`, and verify inputs pre-fill automatically.
+  * **Test 3 (Corridor Stop API):** Query a 300km route with 40 kWh battery; verify at least 1 fast-charge stop is automatically inserted.
+  * **Test 4 (Elevation Stress Test):** Simulate 800m elevation climb; verify energy consumption increases proportionally.
+  * **Test 5 (Latency Check):** Verify route + energy calculation completes in `< 350ms`.
 
 #### Sub-Phase 3B: Tourism, Food & Stays Discovery Service
 * **Objective:** Implement the recommendation service for authentic local highway food (Dhabas, specialty eateries), verified hotels, and scenic viewpoints along the route.

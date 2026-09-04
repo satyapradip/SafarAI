@@ -18,6 +18,7 @@ All routes are centered around the consumer traveler experience, with seamless d
 | `/login` | Consumer Sign In & Demo Access | Frosted Glass Card + 1-Click "Demo Explorer" Button + Zod Form | Public / Guest |
 | `/register` | Create Traveler Account | Modern Onboarding Card + Dietary & Garage Preferences | Public / Guest |
 | `/trips/plan` | Universal Trip Intent Wizard | 5-Step Animated Wizard + Dual-Mode Selector + Place Geocoding | Authenticated |
+| `/routes/planner` | Route Planner & Corridor HUD | 3D Elevation Graph + Dynamic SOC Curve + Fast-Charger Recommendations | Authenticated |
 | `/trips` | My Travel Journeys | Card Grid of Upcoming, Active, and Completed Trips | Authenticated |
 | `/trips/[id]` | Multi-Day Interactive Itinerary | Day-by-Day Timeline + SSR-Safe Map + Weather Swaps + Scam Badges | Authenticated |
 | `/trips/[id]/live`| Live In-Car Co-Pilot HUD | High-Contrast HUD + Turn-by-Turn Nav + Radial SOC Gauge + Voice AI | Authenticated |
@@ -70,7 +71,17 @@ All routes are centered around the consumer traveler experience, with seamless d
   * **Step 3 (Group & Vibe):** Party size (Solo, Couple, Family, Friends) + Travel Vibe (Heritage, Nature, Food, Adventure).
   * **Step 4 (Budget & Food):** Budget bracket (Backpacker, Balanced, Luxury) + Food tastes (Pure Veg, Local Highway Food, Fine Dining).
   * **Step 5 (Vehicle Specs):** EV battery specs or petrol car efficiency parameters.
-* **Action:** Submits to `/api/v1/trips/plan` and displays a generative loading animation while the AI synthesizes the multi-day plan.
+* **Action:** Submits to `/api/v1/trips/intent`, caches session ID, and redirects to `/routes/planner?intentSession={sessionId}`.
+
+#### 3b. Route Planner & Corridor HUD
+* **Route Path:** `/routes/planner` (`src/app/(dashboard)/routes/planner/page.tsx`)
+* **Purpose:** Physics-backed route simulation, elevation profile breakdown, and charging corridor recommendations.
+* **Key Capabilities:**
+  * **Intent Session Hydration:** Reads `?intentSession={sessionId}` to automatically pre-fill origin, destination, vehicle battery specs, AC settings, and target arrival SoC.
+  * **Interactive Route Canvas:** Leaflet interactive polyline with waypoints and candidate charging stops.
+  * **Elevation & SoC Profile:** Synchronized dual-axis chart comparing terrain elevation (meters) against battery depletion curve (%).
+  * **Energy Breakdown:** Dynamic consumption split (Base rolling, Kinetic aerodynamic drag, Elevation climb work, HVAC cabin demand, Regenerative braking recovery).
+  * **Corridor Charging Stop Card:** Recommends verified DC fast-chargers along the highway when arrival SoC is projected below 15%.
 
 #### 4. Multi-Day Interactive Itinerary & Route Explorer
 * **Route Path:** `/trips/[id]` (`src/app/trips/[id]/page.tsx`)
