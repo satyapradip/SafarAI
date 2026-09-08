@@ -37,7 +37,7 @@ export default function RootLandingPage() {
       {/* Curated Popular Packages / Scenic EV Corridors Grid */}
       <ScenicCorridorsGrid />
 
-      {/* Tabbed Tier Pricing Matrix (Driver, Fleet, CPO) */}
+      {/* Consumer Tier Pricing Matrix (Explorer, Odyssey Pro, Voyager) */}
       <TierPricingMatrix />
 
       {/* How SafarAI Works 4-Step Interactive Pipeline */}

@@ -40,7 +40,7 @@ export function RoleBadge({ role, size = 'md' }: RoleBadgeProps) {
     },
   };
 
-  const current = styles[role] || styles.DRIVER;
+  const current = styles[role] || styles.TRAVELER;
   const sizeClasses = size === 'sm' ? 'text-xs px-2 py-0.5' : 'text-xs font-semibold px-2.5 py-1';
 
   return (

@@ -3,21 +3,16 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useAuth } from '@/providers/AuthProvider';
 import {
   LayoutDashboard,
   Navigation,
   MapPin,
   Activity,
   AlertTriangle,
-  Building2,
-  Settings,
-  LifeBuoy,
 } from 'lucide-react';
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { user } = useAuth();
 
   const navSections = [
     {
@@ -37,35 +32,6 @@ export function Sidebar() {
       ],
     },
   ];
-
-  // Role Specialized Portals
-  const roleSection = {
-    title:
-      user?.role === 'FLEET_MANAGER'
-        ? 'Fleet Manager Portal'
-        : user?.role === 'STATION_ADMIN'
-        ? 'Station Operator Portal'
-        : user?.role === 'SUPPORT_STAFF'
-        ? 'Emergency Dispatch Portal'
-        : null,
-    items: [] as Array<{ href: string; label: string; icon: React.ReactNode }>,
-  };
-
-  if (user?.role === 'FLEET_MANAGER') {
-    roleSection.items.push(
-      { href: '/fleet', label: 'Fleet Overview', icon: <Building2 className="w-4 h-4 text-cyan-600" /> },
-      { href: '/fleet/battery', label: 'Fleet Battery Matrix', icon: <Activity className="w-4 h-4 text-cyan-600" /> }
-    );
-  } else if (user?.role === 'STATION_ADMIN') {
-    roleSection.items.push(
-      { href: '/admin/stations', label: 'Manage Stations', icon: <Settings className="w-4 h-4 text-amber-600" /> },
-      { href: '/admin/stations/new', label: 'Add New Hub', icon: <MapPin className="w-4 h-4 text-amber-600" /> }
-    );
-  } else if (user?.role === 'SUPPORT_STAFF') {
-    roleSection.items.push(
-      { href: '/support/sos-queue', label: 'Live SOS Queue', icon: <LifeBuoy className="w-4 h-4 text-rose-600" /> }
-    );
-  }
 
   return (
     <aside className="w-64 border-r border-slate-200/80 bg-white p-4 hidden md:flex flex-col justify-between min-h-[calc(100vh-4rem)] shadow-xs">
@@ -96,33 +62,6 @@ export function Sidebar() {
             </nav>
           </div>
         ))}
-
-        {roleSection.title && roleSection.items.length > 0 && (
-          <div>
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-azure-600 mb-2 px-3">
-              {roleSection.title}
-            </div>
-            <nav className="space-y-1">
-              {roleSection.items.map((item) => {
-                const isActive = pathname === item.href;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all ${
-                      isActive
-                        ? 'bg-azure-50 text-azure-700 border border-azure-200/60 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    {item.icon}
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
-        )}
       </div>
 
       <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-center space-y-1">

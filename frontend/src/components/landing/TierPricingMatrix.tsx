@@ -2,14 +2,14 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Check, Sparkles, Zap, Shield, Crown, Building2 } from 'lucide-react';
+import { Check, Sparkles, Zap, Crown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export function TierPricingMatrix() {
   const tiers = [
     {
-      name: 'Driver Starter',
-      subtitle: 'Free essential tools for everyday EV commuters',
+      name: 'Explorer Starter',
+      subtitle: 'Free essential co-pilot for everyday EV road-trippers',
       price: '₹0',
       unit: 'Free Forever',
       isPopular: false,
@@ -17,66 +17,48 @@ export function TierPricingMatrix() {
       features: [
         'Unlimited Physics-Based Route Plans',
         'PostGIS Multi-Network Charger Discovery',
+        'Live Highway Dhabas & Viewpoint Alerts',
         'Basic Trip History & Net kWh Log',
-        'Community Reviews & Amenity Ratings',
-        'Standard Email & Community Support',
+        'Standard 24/7 Roadside SOS Dispatch',
       ],
-      btnText: 'Start Free',
+      btnText: 'Start Free Journey',
       btnVariant: 'outline' as const,
     },
     {
-      name: 'Driver Pro',
-      subtitle: 'Advanced intelligence for frequent EV tourers',
+      name: 'Odyssey Pro',
+      subtitle: 'Advanced intelligence for frequent highway tourers',
       price: '₹499',
       unit: 'Per Month (Billed Yearly)',
       isPopular: true,
       popularLabel: 'Most Popular Choice',
       icon: <Crown className="w-5 h-5 text-amber-500" />,
       features: [
-        'Guaranteed 30-Min Zero-Wait Slot Locks',
+        'Guaranteed 30-Min Zero-Wait Bay Slot Locks',
         'Predictive Battery Health (SOH) AI Coaching',
-        'Real-Time Elevation & HVAC Weather Engine',
-        'Priority 24/7 Roadside Emergency SOS',
-        'Full ESG Carbon & Cost-per-km Reports',
+        'Curated Highway Dhabas & Boutique Stays',
+        'Real-Time Elevation Regen & Weather Engine',
+        'Priority 24/7 Roadside Mobile DC Fast Boost',
         'Multi-Vehicle Garage Sync',
       ],
-      btnText: 'Upgrade to Pro',
+      btnText: 'Unlock Odyssey Pro',
       btnVariant: 'sky' as const,
     },
     {
-      name: 'Commercial Fleet',
-      subtitle: 'Operational control for logistics & cab fleets',
-      price: '₹2,499',
-      unit: 'Per Vehicle / Month',
+      name: 'Annual Voyager',
+      subtitle: 'Complete year-round freedom across all national corridors',
+      price: '₹3,999',
+      unit: 'Per Year (~₹333 / Month)',
       isPopular: false,
-      icon: <Building2 className="w-5 h-5 text-blue-600" />,
+      icon: <Sparkles className="w-5 h-5 text-indigo-600" />,
       features: [
-        'Multi-Vehicle Live PostGIS Telemetry Map',
-        'Critical Low-SOC Alert Matrix (<20%)',
-        'Automated Driver Route Dispatch',
-        'Corporate ESG Carbon Audit & CSV Export',
-        'Fleet SOH Thermal Degradation Warnings',
-        'Dedicated Fleet Account Manager',
+        'Everything in Odyssey Pro Included',
+        'Zero Reservation & Booking Convenience Fees',
+        'Offline Topographic Corridor Map Caches',
+        'Family Sharing (Up to 4 EV Co-Pilots)',
+        'Exclusive High-Altitude Himalayan Route Guides',
+        'VIP SOS Emergency Recovery (<15 Min SLA)',
       ],
-      btnText: 'Deploy Fleet',
-      btnVariant: 'outline' as const,
-    },
-    {
-      name: 'Enterprise CPO',
-      subtitle: 'Infrastructure control for Charge Point Operators',
-      price: '₹9,999',
-      unit: 'Per Station Hub / Month',
-      isPopular: false,
-      icon: <Shield className="w-5 h-5 text-indigo-600" />,
-      features: [
-        'Charge Point Operator Management Console',
-        'Real-Time Socket.io Occupancy Broadcast',
-        'Dynamic Tariffs & Peak-Hour Pricing Engine',
-        'Hardware Fault Triage & Dispatch Desk',
-        '99.9% Uptime SLA Guarantee',
-        'Custom REST & Webhook Telemetry API',
-      ],
-      btnText: 'Contact Enterprise',
+      btnText: 'Get Annual Voyager',
       btnVariant: 'outline' as const,
     },
   ];
@@ -105,8 +87,8 @@ export function TierPricingMatrix() {
           <div className="w-20 h-1.5 bg-white/50 rounded-full mt-2" />
         </div>
 
-        {/* 4-Tier Pricing Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch relative z-10">
+        {/* 3-Tier Consumer Pricing Cards Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch relative z-10 max-w-5xl mx-auto">
           {tiers.map((tier, idx) => (
             <div
               key={idx}

@@ -54,57 +54,30 @@ export function LandingFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/trips/plan" className="hover:text-azure-400 transition">
+                  Trip Setup Wizard
+                </Link>
+              </li>
+              <li>
                 <Link href="/stations" className="hover:text-azure-400 transition">
                   Station Locator Map
                 </Link>
               </li>
               <li>
-                <Link href="/trips" className="hover:text-azure-400 transition">
-                  Carbon Savings & ESG
-                </Link>
-              </li>
-              <li>
-                <Link href="/community" className="hover:text-azure-400 transition">
-                  Community Hub
+                <Link href="/#scenic" className="hover:text-azure-400 transition">
+                  Scenic EV Corridors
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Column 3: Portals & Roles */}
+          {/* Column 3: EV Co-Pilot & Tools */}
           <div className="space-y-3">
-            <h4 className="text-xs font-bold text-white uppercase tracking-wider">Role Portals</h4>
+            <h4 className="text-xs font-bold text-white uppercase tracking-wider">EV Co-Pilot</h4>
             <ul className="space-y-2">
               <li>
                 <Link href="/dashboard" className="hover:text-azure-400 transition">
-                  Driver Console
-                </Link>
-              </li>
-              <li>
-                <Link href="/fleet" className="hover:text-azure-400 transition">
-                  Fleet Manager Portal
-                </Link>
-              </li>
-              <li>
-                <Link href="/admin/stations" className="hover:text-azure-400 transition">
-                  Station Admin (CPO)
-                </Link>
-              </li>
-              <li>
-                <Link href="/support/sos-queue" className="hover:text-azure-400 transition">
-                  SOS Emergency Desk
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Column 4: Platform & Support */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold text-white uppercase tracking-wider">Emergency</h4>
-            <ul className="space-y-2">
-              <li>
-                <Link href="/sos" className="text-rose-400 hover:text-rose-300 font-semibold transition">
-                  🚨 Instant Roadside SOS
+                  Traveler Dashboard
                 </Link>
               </li>
               <li>
@@ -113,14 +86,41 @@ export function LandingFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/profile" className="hover:text-azure-400 transition">
-                  EV Garage Profile
+                <Link href="/stations" className="hover:text-azure-400 transition">
+                  Fast Bay Slot Booking
                 </Link>
               </li>
               <li>
-                <Link href="/settings" className="hover:text-azure-400 transition">
-                  System Preferences
+                <Link href="/routes/planner" className="hover:text-azure-400 transition">
+                  Elevation Regen Modeling
                 </Link>
+              </li>
+            </ul>
+          </div>
+
+          {/* Column 4: Platform & Support */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-bold text-white uppercase tracking-wider">Safety & Support</h4>
+            <ul className="space-y-2">
+              <li>
+                <Link href="/sos" className="text-rose-400 hover:text-rose-300 font-semibold transition">
+                  🚨 Instant Roadside SOS
+                </Link>
+              </li>
+              <li>
+                <Link href="/sos" className="hover:text-azure-400 transition">
+                  Mobile Booster Van Dispatch
+                </Link>
+              </li>
+              <li>
+                <Link href="/battery" className="hover:text-azure-400 transition">
+                  Thermal Runaway Alerts
+                </Link>
+              </li>
+              <li>
+                <a href="tel:18007232738" className="text-emerald-400 hover:text-emerald-300 font-bold transition">
+                  📞 24/7 Helpline: 1800-SAFAR-EV
+                </a>
               </li>
             </ul>
           </div>
