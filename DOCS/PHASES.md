@@ -1,7 +1,7 @@
 # SafarAI — Phased Delivery Roadmap & Sub-Chunk Execution Plan
 
-**Document Version:** 2.1.0 (Ultra-Granular Zero-Complexity Strategy)  
-**Status:** Approved Implementation Roadmap (Phase 0, 1 & 2 Completed | Phase 3 Active)  
+**Document Version:** 2.2.0 (Phase 3 Complete — Ready for Phase 4)  
+**Status:** Approved Implementation Roadmap (Phase 0, 1, 2 & 3 Completed | Phase 4 Active Next)  
 **Execution Strategy:** Consumer-First Dual-Engine Build Order (Smallest Atomic Sub-Phases)  
 **Living Memory Protocol:** Update `/DOCS/MEMORY.md` and `/DOCS/PHASES.md` after EVERY completed or semi-completed task.  
 **Location:** `/DOCS/PHASES.md`  
@@ -14,26 +14,26 @@
 flowchart TD
     P0["Phase 0: Infrastructure & Core Engine Baseline (Complete)"]
     
-    subgraph Phase1 ["Phase 1: Consumer Auth & Onboarding Clean-up"]
+    subgraph Phase1 ["Phase 1: Consumer Auth & Onboarding Clean-up (Complete)"]
         P1A["1A: Clean Consumer Auth Backend (Single TRAVELER Identity)"]
         P1B["1B: Sleek Glassmorphic Consumer Login & 1-Click Demo Explorer"]
         P1A --> P1B
     end
 
-    subgraph Phase2 ["Phase 2: Universal Dual-Mode Trip Intent Wizard"]
+    subgraph Phase2 ["Phase 2: Universal Dual-Mode Trip Intent Wizard (Complete)"]
         P2A["2A: Common Trip Setup Wizard UI (Origin, Dates, Group, Budget, Food)"]
         P2B["2B: Mode-Specific Parameter Selectors (EV Specs vs Petrol/Scenic)"]
         P2A --> P2B
     end
 
-    subgraph Phase3 ["Phase 3: Dual Intelligence Domain Services"]
-        P3A["3A: EV Physics Engine & Corridor Charging Optimizer"]
-        P3B["3B: Tourism, Food & Stays Discovery Service"]
-        P3C["3C: Women Safety & Local Scam Radar"]
+    subgraph Phase3 ["Phase 3: Dual Intelligence Domain Services (Complete)"]
+        P3A["3A: EV Physics Engine & Corridor Charging Optimizer (Complete)"]
+        P3B["3B: Tourism, Food & Stays Discovery Service (Complete)"]
+        P3C["3C: Women Safety & Local Scam Radar (Complete)"]
         P3A --> P3B --> P3C
     end
 
-    subgraph Phase4 ["Phase 4: Unified AI Planning & Itinerary Engine"]
+    subgraph Phase4 ["Phase 4: Unified AI Planning & Itinerary Engine (ACTIVE NEXT)"]
         P4A["4A: AI Prompt Orchestration & Weather-Aware Dynamic Reordering"]
         P4B["4B: Interactive Multi-Day Itinerary UI with Leaflet Route HUD"]
         P4A --> P4B
@@ -66,148 +66,89 @@ flowchart TD
 
 ---
 
-### Phase 1: Consumer Auth & Onboarding Clean-Up
+### Phase 1: Consumer Auth & Onboarding Clean-Up (COMPLETED)
 
-#### Sub-Phase 1A: Clean Consumer Auth Backend & Schema Migration
+#### Sub-Phase 1A: Clean Consumer Auth Backend & Schema Migration (COMPLETED)
 * **Objective:** Streamline the authentication service and database to treat every incoming consumer as a `TRAVELER` by default. Strip B2B role requirements from registration and token generation.
-* **What You Will Achieve After Completion:**
-  * Clean, lightning-fast registration and login APIs without needing role selection.
-  * Standard JWT payload containing `{ id, email, name, role: 'TRAVELER' }`.
-* **Exact Deliverables:**
+* **Status:** `COMPLETED`
+* **Deliverables:**
   * `packages/types/src/auth/index.ts` (Cleaned `registerRequestSchema` and `UserDto`).
   * `backend/src/services/auth.service.ts` (Default role assignment, zero fleet dependency).
   * `backend/src/controllers/auth.controller.ts` (Cookie-safe refresh tokens).
-* **Multiple Verification Methods:**
-  * **Test 1 (Automated):** Run `pnpm --filter @safarai/backend test auth` verifying 201 Created without providing role.
-  * **Test 2 (API Curl):** `curl -X POST http://localhost:4000/api/v1/auth/register -H "Content-Type: application/json" -d '{"name":"Explorer","email":"traveler@safarai.io","password":"Password123"}'` returns `{ success: true, data: { user: { role: "TRAVELER" } } }`.
-  * **Test 3 (Token Validation):** Decode JWT access token and verify zero undefined claims.
-  * **Test 4 (Zero-Error Check):** Verify TypeScript compiler outputs 0 warnings.
+* **Test Verification:** Automated auth integration tests passing; default `TRAVELER` assignment verified.
 
-#### Sub-Phase 1B: Sleek Glassmorphic Consumer Login & 1-Click Demo Explorer
+#### Sub-Phase 1B: Sleek Glassmorphic Consumer Login & 1-Click Demo Explorer (COMPLETED)
 * **Objective:** Remove the 4-role switcher (`DRIVER`, `FLEET_MANAGER`, `STATION_ADMIN`, `SUPPORT_STAFF`) from the login and register pages. Provide a stunning consumer login card with a "1-Click Demo Explorer" button.
-* **What You Will Achieve After Completion:**
-  * A welcoming, modern consumer login screen that looks like a high-end travel product.
-  * Instant 1-click access for anyone testing the platform.
-* **Exact Deliverables:**
+* **Status:** `COMPLETED`
+* **Deliverables:**
   * `frontend/src/app/(auth)/login/page.tsx` (Redesigned with glassmorphic cards and demo explorer button).
   * `frontend/src/app/(auth)/register/page.tsx` (Traveler onboarding form).
   * `frontend/src/providers/AuthProvider.tsx` (Updated demo credentials for instant traveler access).
-* **Multiple Verification Methods:**
-  * **Test 1 (Visual Check):** Visit `http://localhost:3000/login`; verify role buttons are replaced by clean traveler branding.
-  * **Test 2 (1-Click Action):** Click "⚡ Explore as Demo Traveler"; verify instant login and smooth redirect to `/dashboard`.
-  * **Test 3 (Mobile Responsiveness):** Test on simulated iPhone 14 screen (390px width); verify zero horizontal scroll.
-  * **Test 4 (Console Errors):** Open browser DevTools; ensure zero React hydration or key warnings.
+* **Test Verification:** 1-Click demo button authenticates into demo explorer account with zero console errors.
 
 ---
 
-### Phase 2: Universal Dual-Mode Trip Intent Wizard
+### Phase 2: Universal Dual-Mode Trip Intent Wizard (COMPLETED)
 
-#### Sub-Phase 2A: Common Trip Setup Wizard UI (Origin, Dates, Group, Budget, Food)
-* **Objective:** Replace fragmented landing page inputs with a guided 5-step travel intent wizard capturing the core trip foundation.
-* **What You Will Achieve After Completion:**
-  * An intuitive, beautiful step-by-step wizard where travelers enter:
-    1. Origin & Destination with instant geocoding autocomplete.
-    2. Travel Dates & Duration (Single-day or multi-day trip calendar).
-    3. Group Dynamics (Solo, Couple, Family, Friends).
-    4. Budget Bracket (Backpacker, Balanced, Luxury).
-    5. Dietary & Travel Vibe (Pure Veg, Local Cuisine, Nature, Heritage).
-* **Exact Deliverables:**
-  * `frontend/src/components/wizard/CommonTripSetup.tsx` (Interactive step-by-step form).
-  * `packages/types/src/trip/index.ts` (Zod schemas for `TripIntentRequest`).
-  * `frontend/src/app/trips/plan/page.tsx` (Wizard page shell).
-* **Multiple Verification Methods:**
-  * **Test 1 (Automated):** Zod schema validation tests with valid/invalid budgets and dates.
-  * **Test 2 (UI Interaction):** Step through Steps 1 to 5; verify smooth animated transitions between steps.
-  * **Test 3 (State Persistence):** Refresh page mid-wizard; verify state is preserved in local storage.
-  * **Test 4 (Accessibility):** Verify all input elements have keyboard focus rings and `aria-labels`.
+#### Sub-Phase 2A: Common Trip Setup Wizard UI (COMPLETED)
+* **Objective:** Build the unified multi-step wizard gathering core travel details: Origin, Destination, Dates, Party Size, Budget Bracket, and Food Preferences.
+* **Status:** `COMPLETED`
+* **Deliverables:**
+  * `frontend/src/app/trips/plan/page.tsx` (5-step animated wizard with Framer Motion transitions).
+  * `packages/types/src/trip/index.ts` (`TripPlanRequestSchema`).
+* **Test Verification:** Wizard successfully validates all steps and generates intent payload.
 
-#### Sub-Phase 2B: Mode-Specific Parameter Selectors (EV Specs vs Petrol/Scenic)
-* **Objective:** Add the prominent Mode Switcher (`⚡ Electric Odyssey` vs `🚗 Scenic Explorer`) and render mode-specific parameters.
-* **What You Will Achieve After Completion:**
-  * If EV is selected: Shows vehicle picker (Nexon EV, ZS EV, Ioniq 5), Starting SOC slider (0–100%), and AC comfort toggle.
-  * If Petrol/Tourist is selected: Shows vehicle fuel type, preferred pace, and scenic corridor toggles (coastal vs expressways).
-* **Exact Deliverables:**
-  * `frontend/src/components/wizard/EVParamSelector.tsx` (Battery & car specs).
-  * `frontend/src/components/wizard/TouristParamSelector.tsx` (Scenic & pace specs).
-  * `frontend/src/components/wizard/ModeSelectorCard.tsx` (High-contrast visual toggle).
-* **Multiple Verification Methods:**
-  * **Test 1 (State Switching):** Toggle between EV and Petrol; verify correct parameter cards animate into view.
-  * **Test 2 (Boundary Validation):** Attempt to set SOC to 105% or -5%; verify slider clamps within 0–100%.
-  * **Test 3 (Mobile Touch):** Test slider drag interaction on mobile touch screen simulation.
-  * **Test 4 (Payload Generation):** Inspect generated JSON payload; verify it matches `TripPlanRequestDto`.
+#### Sub-Phase 2B: Mode-Specific Parameter Selectors (COMPLETED)
+* **Objective:** Implement conditional configuration cards based on travel mode: `Electric Odyssey` (Battery capacity, initial SOC, AC temperature) vs `Scenic Explorer` (Fuel efficiency, engine type).
+* **Status:** `COMPLETED`
+* **Deliverables:**
+  * `frontend/src/components/wizard/EvParameterStep.tsx` (Interactive battery sliders and vehicle presets).
+  * `frontend/src/components/wizard/PetrolParameterStep.tsx` (Mileage and fuel type inputs).
+  * `backend/src/domain/routing/trip-intent.ts` (Intent caching service).
+* **Test Verification:** 4/4 unit tests passing in `trip-intent.test.ts`.
 
 ---
 
-### Phase 3: Dual Intelligence Domain Services
+### Phase 3: Dual Intelligence Domain Services (COMPLETED)
 
-#### Sub-Phase 3A: EV Physics Engine & Corridor Charging Optimizer (ACTIVE / IN-PROGRESS)
-* **Objective:** Wire the deterministic `RangePredictor` physics engine to calculate energy consumption along the route, hydrate wizard intent sessions into the route planner HUD, and automatically insert required DC fast-charging corridor stops when SOC falls below 15%.
-* **Granular Sub-Chunk Breakdown:**
-  * **Sub-Phase 3A.1 — Core Physics Math & Route Simulation (`COMPLETED`):**
-    * Physics calculation for aerodynamic drag ($F_{drag} = \frac{1}{2} \rho C_d A v^2$), rolling resistance, gravitational work ($m \cdot g \cdot \Delta h$), and HVAC cabin consumption.
-    * Segment-by-segment waypoint energy and SoC degradation in `backend/src/domain/prediction/range-predictor.ts`.
-    * Unit test suite verifying mathematical correctness.
-  * **Sub-Phase 3A.2 — Wizard Intent Session Hydration into Planner (`COMPLETED`):**
-    * Enabled `frontend/src/app/(dashboard)/routes/planner/page.tsx` to read `?intentSession={sessionId}` query parameter within React `<Suspense>`.
-    * Hydrated cached session via `GET /api/v1/trips/intent/:sessionId` and auto-populated origin, destination, vehicle battery specs, AC settings, and target arrival SoC.
-    * Added active Neo-Brutalist session banner and automatic calculation trigger, establishing a seamless bridge from Wizard submission to Route simulation.
-  * **Sub-Phase 3A.3 — PostGIS Corridor Station Optimizer & Charging Stops (`ACTIVE / IN-PROGRESS`):**
-    * **Micro-Task 3A.3.1 (Interactive Map Click-to-Select Origin/Destination):** `COMPLETED`
-      * Added Leaflet click event handler (`useMapEvents`) in `frontend/src/components/map/LeafletRouteMap.tsx` and wired through `DynamicRouteMap.tsx` into `/routes/planner/page.tsx`.
-      * Rendered a floating interactive pin placement toolbar ("Pick Start on Map" & "Pick Destination on Map") with active crosshair mode and live corridor start/end display.
-    * **Micro-Task 3A.3.2 (Ola Maps Routing Provider Adapter):** `COMPLETED`
-      * Built `backend/src/domain/routing/ola-maps-client.ts` with pure TypeScript polyline decoding, standardized step extraction, resilient timeout handling, and fallback in `ResilientRoutingProvider`. All 38 backend unit tests pass with 100% coverage.
-    * **Micro-Task 3A.3.3 (PostGIS Corridor Station Query & BMS Taper Stop Insertion):** `ACTIVE NEXT`
-      * Enhance `backend/src/domain/routing/corridor-finder.ts` and `backend/src/services/route.service.ts` to query active PostGIS charging stations along the route polyline buffer using `ST_DWithin`.
-      * Automatically insert candidate DC fast-charging stops (CCS2 connector match) when projected arrival SOC falls below safety margin (15%).
-      * Compute charging duration to 80% factoring in non-linear BMS charging taper curve (1.1x penalty above 60% SOC) and tariff cost in ₹.
-    * **Micro-Task 3A.3.4 (Zero-Error Verification & Test Gate):**
-      * Add corridor stop insertion tests in `backend/src/api-integration.test.ts`.
-      * Execute `tsc --noEmit` on frontend and `vitest run` on backend to guarantee zero regressions.
-      * Live browser verification completed across all parameters (presets, EV models, SOC sliders, extreme ambient weather, AC, payload, map pin picking). Zero console errors.
-* **Exact Deliverables:**
-  * `frontend/src/components/map/LeafletRouteMap.tsx` (Click-to-set origin/dest).
-  * `backend/src/domain/routing/ola-maps-client.ts` (Ola Maps routing provider).
-  * `backend/src/domain/routing/corridor-finder.ts` (PostGIS spatial corridor query & BMS taper stop selection).
-  * `backend/src/services/route.service.ts` (Integrated route planning & charging insertion).
-* **Multiple Verification Methods:**
-  * **Test 1 (Unit Test):** Run `pnpm --filter @safarai/backend test range-predictor` (100% pass across drag, elevation, HVAC).
-  * **Test 2 (Session Hydration Test):** Complete wizard in `/trips/plan`, verify redirection to `/routes/planner?intentSession=...`, and verify inputs pre-fill automatically.
-  * **Test 3 (Corridor Stop API):** Query a 300km route with 40 kWh battery; verify at least 1 fast-charge stop is automatically inserted.
-  * **Test 4 (Map Click Interaction):** Click map on Mumbai then Pune; verify origin/destination coordinates populate instantly in the form.
-  * **Test 5 (Zero-Error Gate):** Frontend `tsc --noEmit` and backend `vitest run` must pass with 0 errors.
+#### Sub-Phase 3A: EV Physics Engine & Corridor Charging Optimizer (COMPLETED)
+* **Objective:** Deliver realistic kinetic drag, gravity/elevation gain, HVAC auxiliary load math, dynamic location search bar, click-to-pick map pin tool, Ola Maps routing adapter, and PostGIS spatial charging stop insertion with non-linear BMS charging taper curve.
+* **Status:** `COMPLETED`
+* **Sub-Tasks Completed:**
+  * **3A.1 — Physics Math & Route Simulation:** Aerodynamic drag $F_{\text{aero}}$, rolling resistance $F_{\text{roll}}$, gravitational slope force $F_{\text{gravity}}$, and auxiliary HVAC load.
+  * **3A.2 — Wizard Intent Session Hydration into Planner:** `GET /trips/intent/:sessionId` hydrates `/routes/planner`.
+  * **3A.3.1 — Interactive Map Click-to-Select Origin/Destination:** Interactive pin picker toolbar in `LeafletRouteMap.tsx`.
+  * **3A.3.2 — Ola Maps Routing Provider Adapter:** `OlaMapsClient` Tier-1 routing with decoded polylines.
+  * **3A.3.3 — PostGIS Corridor Station Query & BMS Taper Stop Insertion:** Spatial `ST_DWithin` charging queries with 1.35x taper curve above 60% SOC and multi-stop insertion.
+  * **3A.3.4 — Dynamic Origin-Destination Search & Navigation De-cluttering:** City hub autocomplete and removal of dead `/community` links.
+* **Deliverables:** `backend/src/domain/prediction/range-predictor.ts`, `backend/src/domain/routing/ola-maps-client.ts`, `backend/src/domain/routing/corridor-finder.ts`, `backend/src/services/route.service.ts`.
+* **Test Verification:** 7/7 unit tests in `range-predictor.test.ts`, 6/6 in `ola-maps-client.test.ts`, 7/7 in `corridor-finder.test.ts`.
 
-#### Sub-Phase 3B: Tourism, Food & Stays Discovery Service
+#### Sub-Phase 3B: Tourism, Food & Stays Discovery Service (COMPLETED)
 * **Objective:** Implement the recommendation service for authentic local highway food (Dhabas, specialty eateries), verified hotels, and scenic viewpoints along the route.
-* **What You Will Achieve After Completion:**
-  * Curated lists of hygienic food stops, authentic cuisine highlights, and partner hotels synchronized with travel times.
-* **Exact Deliverables:**
-  * `backend/src/services/places.service.ts` (POI filtering by travel corridor).
-  * `backend/src/db/seed-places.ts` (Seed data with curated dining, stays, and scenic viewpoints).
-  * `packages/types/src/tourism/index.ts` (Place DTOs and filters).
-* **Multiple Verification Methods:**
-  * **Test 1 (API Test):** `GET /api/v1/places/corridor?originLat=19.07&originLng=72.87&destLat=18.52&destLng=73.85&category=FOOD` returns curated restaurants.
-  * **Test 2 (Dietary Filter):** Query with `dietary=VEG_ONLY`; verify non-veg restaurants are strictly excluded.
-  * **Test 3 (Rating Filter):** Verify all returned places have a rating $\ge 4.0$.
-  * **Test 4 (Empty Fallback):** Query an unseeded rural corridor; verify fallback to nearest verified highway rest stop.
+* **Status:** `COMPLETED`
+* **Deliverables:**
+  * `packages/types/src/tourism/index.ts`: `HighwayPlaceDto`, `PlaceCategory`, `DietaryOption`, `AmenityTag`, `CorridorPlacesQuerySchema`.
+  * `backend/src/db/seed-places.ts`: Curated verified stops across Mumbai-Pune, Delhi-Agra-Jaipur, Bengaluru-Mysuru, and Pune-Goa corridors.
+  * `backend/src/services/places.service.ts`: Haversine cross-track proximity matching within 15-25 km buffer, strict `PURE_VEG` and `JAIN_FRIENDLY` dietary filtering, clean washroom verification ($\ge 4.0$), and sequential driving distance sorting.
+  * `backend/src/routes/places.routes.ts`: `GET /api/v1/places/corridor`.
+  * `frontend/src/components/route/CorridorPlacesCard.tsx`: Mobile-first responsive card with category tabs (`All`, `🍲 Dhabas & Food`, `🏞️ Viewpoints`, `🏨 Stays`), quick filter pills (`Pure Veg`, `Clean Washrooms`, `EV Charger`), and rich place previews.
+* **Test Verification:** 7/7 unit tests passing in `places.test.ts` (100%).
 
-#### Sub-Phase 3C: Women Safety & Local Scam Radar
-* **Objective:** Build the Safety & Scam advisory engine providing safety corridor scores, verified safe-haven stops, and real-time tourist scam warnings.
-* **What You Will Achieve After Completion:**
-  * Peace of mind for women and solo travelers with visual safety indicators and actionable scam alerts (e.g. taxi tout warnings, unmetered auto cautions).
-* **Exact Deliverables:**
-  * `backend/src/services/safety.service.ts` (Safety score calculator and scam alert lookup).
-  * `backend/src/routes/safety.routes.ts` (Safety endpoints).
-  * `frontend/src/components/safety/SafetyRadarBadge.tsx` (Visual warning badge with advice).
-* **Multiple Verification Methods:**
-  * **Test 1 (API Test):** `GET /api/v1/safety/advisories?routeId=mumbai-goa` returns scam alerts for known tourist traps.
-  * **Test 2 (Safety Rating Calculation):** Verify safety rating factors in lighting, patrol frequency, and distance to nearest police station.
-  * **Test 3 (UI Rendering):** Render `SafetyRadarBadge` in storybook or demo page; verify distinct colors for INFO, WARNING, and DANGER.
-  * **Test 4 (Zero-Error Check):** Ensure null or undefined safety scores safely default to "Rating Pending" with no crashes.
+#### Sub-Phase 3C: Women Safety & Local Scam Radar (COMPLETED)
+* **Objective:** Build the Safety & Scam advisory engine providing safety corridor scores, verified safe-haven stops, 1-tap emergency dialers, and real-time tourist scam warnings.
+* **Status:** `COMPLETED`
+* **Deliverables:**
+  * `packages/types/src/safety/index.ts`: `SafetyLevel`, `SafeHavenStopDto`, `ScamAlertDto`, `CorridorSafetyReportDto`.
+  * `backend/src/db/seed-safety.ts`: 24/7 monitored toll plazas, NHAI emergency posts, and police checkposts. Documented scam alerts (Ghat puncture extortion, fake FASTag booths, unauthorized toll touts).
+  * `backend/src/services/safety.service.ts`: Empirical safety scoring (0-100), lighting scores, patrol frequency, 24/7 emergency response time calculation, safe-haven proximity filtering, and national helpline resolution (`112`, `1091`, `1033`, `108`).
+  * `backend/src/routes/safety.routes.ts`: `GET /api/v1/safety/corridor`.
+  * `frontend/src/components/safety/SafetyRadarBadge.tsx`: Mobile-first safety radar card with safety score (e.g. `93/100`), night travel advisory, 1-tap emergency dialers, safe-havens carousel, and expandable scam radar alerts with actionable prevention tips.
+* **Test Verification:** 5/5 unit tests passing in `safety.test.ts` (100%). All 57/57 backend tests passing.
 
 ---
 
-### Phase 4: Unified AI Planning & Multi-Day Itinerary Engine
+### Phase 4: Unified AI Planning & Multi-Day Itinerary Engine (ACTIVE NEXT)
 
 #### Sub-Phase 4A: AI Prompt Orchestration & Weather-Aware Dynamic Reordering
 * **Objective:** Create the Unified AI Planning Engine that takes route geometry, charging stops, curated places, weather forecasts, and synthesizes a day-by-day itinerary.

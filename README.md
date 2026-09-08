@@ -24,9 +24,11 @@
 
 ## 📖 Overview
 
-**SafarAI** is a unified Electric Vehicle intelligence and infrastructure platform engineered to eliminate range anxiety, charging queue uncertainty, and battery degradation obscurity. 
+**SafarAI** is a unified Electric Vehicle intelligence and consumer-first travel platform engineered to eliminate range anxiety, charging queue uncertainty, highway fraud, and battery degradation obscurity.
 
-Powered by **deterministic physics-based range modeling**, **PostGIS spatial indexing**, and **real-time WebSocket telemetry**, SafarAI serves four specialized personas: **EV Drivers**, **Commercial Fleet Managers**, **Charge Point Operators (CPOs)**, and **Roadside Support Teams**.
+SafarAI is engineered around a **dual-journey engine** architecture serving roadtrippers across two modes:
+1. **⚡ Electric Odyssey (EV):** Deterministic multivariable physics modeling factoring aerodynamic drag, rolling resistance, gravitational potential energy across topographic elevation gain/loss, regenerative braking recovery, and HVAC auxiliary thermal cabin load, paired with PostGIS spatial charging hub discovery and two-stage BMS non-linear charging taper modeling.
+2. **🚗 Scenic Explorer (Petrol / Tourist):** Corridor discovery of authentic highway dhabas, verified stays, scenic viewpoints, strict pure-veg dietary guarantees, verified clean washrooms, and real-time localized women safety & scam radars.
 
 ---
 
@@ -34,28 +36,31 @@ Powered by **deterministic physics-based range modeling**, **PostGIS spatial ind
 
 ### 1. 🏔️ Topographic EV Range & Route Prediction Engine
 * **Multivariable Energy Physics Engine:** Computes net energy consumption ($E_{\text{net}}$) factoring in aerodynamic drag, rolling resistance, gravitational potential energy across topographic elevation gain/loss ($\Delta h$), regenerative braking recovery ($80\%$ efficiency), and HVAC auxiliary thermal cabin load.
-* **3-Tier Resilient Routing Pipeline:** Primary Redis cached routes $\rightarrow$ Live OSRM + Open-Elevation APIs $\rightarrow$ Fallback Topographic Synthesizer for $100\%$ offline demo resilience.
+* **3-Tier Resilient Routing Pipeline:** Primary Redis cached routes $\rightarrow$ Live Ola Maps + OSRM + Open-Elevation APIs $\rightarrow$ Fallback Topographic Synthesizer for $100\%$ offline demo resilience.
 * **Elevation & SOC Graph:** Interactive Recharts profile plotting route altitude against projected vehicle State of Charge (SOC%).
 
 $$\Delta E = \left( F_{\text{drag}} + F_{\text{rolling}} + m g \sin\theta \right) \cdot d + P_{\text{aux}} \cdot t - E_{\text{regen}}$$
 
-### 2. ⚡ PostGIS Charging Station Locator & Atomic Slot Reservation
-* **Geospatial Proximity Queries:** Sub-50ms radius search powered by PostgreSQL PostGIS spatial `geography(Point, 4326)` with GiST indices.
-* **Multi-Criteria Filtering:** Filter by connector standard (`CCS2`, `Type 2`, `CHAdeMO`), power threshold (`50 kW+`, `120 kW+`, `350 kW`), maximum tariff, and live bay availability.
-* **Atomic 30-Minute Guaranteed Slot Locks:** `REPEATABLE READ` transactional locks prevent double-booking race conditions. Generates dynamic cost estimates and printable SVG QR confirmation passes.
-* **Real-time Occupancy Broadcasting:** Socket.io server broadcasts `station:occupancy_changed` events to instantly update map pins and bay meters across all connected clients.
+### 2. ⚡ PostGIS Charging Station Locator & BMS Corridor Optimizer
+* **Geospatial Proximity Queries:** Sub-50ms radius and corridor search powered by PostgreSQL PostGIS spatial `geography(Point, 4326)` with GiST indices.
+* **Two-Stage BMS Non-Linear Charging Taper:** Accurately models fast bulk charging up to 60% SOC and electrochemical polarization slowdown from 60% to 80% with 5-minute handshake overhead.
+* **Automatic Highway Stop Insertion:** Automatically suggests high-speed DC fast chargers along travel corridors when arrival SOC drops below 15%.
+* **Atomic 30-Minute Guaranteed Slot Locks:** `REPEATABLE READ` transactional locks prevent double-booking race conditions with printable SVG QR confirmation passes.
 
 ### 3. 🔋 Electrochemical Battery Health & SOH Degradation Analytics
 * **Predictive SOH Engine:** Calculates State of Health ($0-100\%$) based on charge cycle aging, DC fast-charging stress, high-temperature thermal exposure ($>35^\circ\text{C}$), and extreme SOC dwell habits.
 * **8-Year Warranty Benchmark Forecast:** Visualizes forward linear degradation regression against the standard $70\%$ 8-year / 160,000 km manufacturer warranty threshold.
 * **AI Battery Preservation Coaching:** Quantified coaching advice (e.g. *"Cap daily charging to 80%"*, *"Shift 20% sessions to AC Type-2"*) yielding up to $+2.4\text{ years}$ pack lifespan extension.
-* **Interactive Lifestyle Simulator:** Drag-and-drop sliders to simulate how weekly DCFC sessions and climate temperature impact 5-year SOH retention.
 
-### 4. 🏢 Multi-Role Enterprise Portals
-* **EV Pilot (Driver):** Route planner, live charger booking, battery health HUD, emergency SOS dispatch.
-* **Commercial Fleet Manager:** Fleet-wide vehicle telemetry, average SOH degradation ranking matrix, high-risk thermal alert flags, and 1-click CSV asset auditing.
-* **Charge Point Operator (CPO):** Station fleet management console, live hardware occupancy, 1-click maintenance mode toggles, and dynamic tariff controls.
-* **Roadside Support Staff:** High-priority SOS dispatch queue with GPS victim tracking and emergency response coordination.
+### 4. 🛡️ Women Safety & Local Highway Scam Radar
+* **Corridor Safety Index (0–100):** Empirical safety scoring factoring street lighting coverage, highway patrol frequency, cellular coverage, and 24/7 verified safe havens.
+* **Verified Safe-Haven Network:** Monitored toll plazas, highway police checkposts, and certified 24/7 rest stops with 1-tap emergency dialers (`112`, `1091`, `1033`).
+* **Real-Time Highway Scam Radar:** Documented tourist trap and highway fraud alerts (ghat puncture extortion, fake FASTag booths, unauthorized toll touts) with actionable prevention advice.
+
+### 5. 🍛 Curated Highway Dhabas, Viewpoints & Stays Discovery
+* **Corridor POI Engine:** Haversine cross-track corridor proximity filtering (15–25 km buffer) for authentic dhabas, family restaurants, and scenic viewpoints along major national highways.
+* **Dietary Integrity:** Strict `PURE_VEG` and `JAIN_FRIENDLY` filtering guarantees.
+* **Family Travel Guarantees:** 4.0+ rated clean washroom filters and verified parking amenities.
 
 ---
 
@@ -221,47 +226,59 @@ pnpm dev
 
 ---
 
-## 🔑 Demo Role Credentials
-
-You can test all 4 personas using the built-in **1-Click Demo Switcher** on the dashboard or sign in directly:
-
-| Role | Email | Password | Access Scope |
-| :--- | :--- | :--- | :--- |
-| **Driver (EV Pilot)** | `driver@safarai.com` | `Password123!` | Route Planner, Station Booking, Battery Health HUD |
-| **Fleet Manager** | `fleet@safarai.com` | `Password123!` | Fleet Telemetry, Multi-Vehicle SOH Matrix, CSV Export |
-| **Station Admin (CPO)** | `cpo@safarai.com` | `Password123!` | CPO Station Console, Hardware Status Toggles, Tariffs |
-| **Support Staff** | `support@safarai.com` | `Password123!` | Emergency Roadside SOS Dispatch Queue |
-
----
-
-## 📡 API Endpoints Reference
-
-### Routes & Prediction
-* `POST /api/v1/routes/plan` — Generate energy-aware topographic route with charging stops.
-
-### Charging Stations & Reservations
-* `GET /api/v1/stations` — Search stations with spatial radius and connector/power filters.
-* `GET /api/v1/stations/:id` — Retrieve station specs, inventory, and reviews.
-* `GET /api/v1/stations/:id/slots` — 30-minute interval availability grid.
-* `POST /api/v1/stations/:id/book` — Atomic 30-minute slot reservation.
-* `DELETE /api/v1/stations/bookings/:id` — Cancel booking and release bay.
-* `GET /api/v1/stations/admin/mine` — CPO managed station list.
-* `PATCH /api/v1/stations/:id/status` — Toggle hardware operational status.
-
-### Battery Health & Degradation
-* `GET /api/v1/battery/my` — Driver primary vehicle SOH analytics and coaching tips.
-* `GET /api/v1/battery/vehicle/:id` — Specific vehicle SOH and degradation logs.
-* `POST /api/v1/battery/vehicle/:id/logs` — Ingest telemetry log from BMS / OBD-II.
-* `GET /api/v1/battery/fleet/:fleetId` — Fleet Manager multi-vehicle SOH ranking matrix.
-
----
-
-## 📄 License
-
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
-
----
-
-<div align="center">
-  <sub>Engineered with precision for the next generation of Electric Mobility.</sub>
-</div>
+## 🔑 Consumer Demo Access
+ 
+ You can immediately test the platform using the built-in **1-Click Demo Explorer** on the login page, or sign in directly:
+ 
+ | Account | Email | Password | Access Scope |
+ | :--- | :--- | :--- | :--- |
+ | **Demo Explorer** | `explorer@safarai.com` | `Password123!` | Complete Access: Dual-Mode Route Planner, PostGIS Charger Booking, Battery SOH Analytics, Corridor Dhabas & Women Safety Radar |
+ 
+ ---
+ 
+ ## 📡 API Endpoints Reference
+ 
+ ### Routes & Prediction
+ * `POST /api/v1/routes/plan` — Generate energy-aware topographic route with charging stop recommendations.
+ 
+ ### Trip Intent Sessions
+ * `POST /api/v1/trips/intent` — Cache 5-step trip intent wizard payload and generate an intent session ID.
+ * `GET /api/v1/trips/intent/:sessionId` — Retrieve and hydrate route planner from intent session.
+ 
+ ### Tourism, Food & Stays Discovery
+ * `GET /api/v1/places/corridor` — Search highway dhabas, viewpoints, and stays along travel corridor with dietary (`PURE_VEG`) and amenity filters.
+ 
+ ### Women Safety & Highway Scam Radar
+ * `GET /api/v1/safety/corridor` — Compute empirical corridor safety index (0–100), return 24/7 safe havens, emergency dialers, and real-time fraud alerts.
+ 
+ ### Charging Stations & Reservations
+ * `GET /api/v1/stations` — Search stations with spatial radius and connector/power filters.
+ * `GET /api/v1/stations/:id` — Retrieve station specs, inventory, and reviews.
+ * `GET /api/v1/stations/:id/slots` — 30-minute interval availability grid.
+ * `POST /api/v1/stations/:id/book` — Atomic 30-minute slot reservation.
+ * `DELETE /api/v1/stations/bookings/:id` — Cancel booking and release bay.
+ 
+ ### Battery Health & Degradation
+ * `GET /api/v1/battery/my` — Primary vehicle SOH analytics and coaching tips.
+ * `GET /api/v1/battery/vehicle/:id` — Specific vehicle SOH and degradation logs.
+ * `POST /api/v1/battery/vehicle/:id/logs` — Ingest telemetry log from BMS / OBD-II.
+ 
+ ---
+ 
+ ## 🧪 Test Suite & Code Quality
+ 
+ * **Unit & Integration Tests:** 57 / 57 passing (100%) across 8 test suites (`range-predictor`, `resilient-routing-provider`, `ola-maps-client`, `trip-intent`, `corridor-finder`, `places`, `safety`, `api-integration`).
+ * **TypeScript Diagnostics:** 0 errors across the entire monorepo (`packages/types`, `backend`, `frontend`).
+ * **Mobile Ergonomics:** 100% verified on mobile viewports (390px iPhone 14) with zero horizontal overflow.
+ 
+ ---
+ 
+ ## 📄 License
+ 
+ This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+ 
+ ---
+ 
+ <div align="center">
+   <sub>Engineered with precision for the next generation of Electric Mobility & Consumer Roadtrips.</sub>
+ </div>

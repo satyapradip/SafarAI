@@ -18,7 +18,8 @@ All routes are centered around the consumer traveler experience, with seamless d
 | `/login` | Consumer Sign In & Demo Access | Frosted Glass Card + 1-Click "Demo Explorer" Button + Zod Form | Public / Guest |
 | `/register` | Create Traveler Account | Modern Onboarding Card + Dietary & Garage Preferences | Public / Guest |
 | `/trips/plan` | Universal Trip Intent Wizard | 5-Step Animated Wizard + Dual-Mode Selector + Place Geocoding | Authenticated |
-| `/routes/planner` | Route Planner & Corridor HUD | 3D Elevation Graph + Dynamic SOC Curve + Fast-Charger Recommendations | Authenticated |
+| `/routes/planner` | Route Planner & Corridor HUD | Dynamic Search Autocomplete + 3D Elevation Graph + Dynamic SOC Curve + Fast-Charger Recommendations + Corridor Places + Safety Radar | Authenticated |
+| `/dashboard` | Traveler Cockpit & Horizon | Unified Roadtrip Cockpit + Active Journey Stats + Quick Actions | Authenticated |
 | `/trips` | My Travel Journeys | Card Grid of Upcoming, Active, and Completed Trips | Authenticated |
 | `/trips/[id]` | Multi-Day Interactive Itinerary | Day-by-Day Timeline + SSR-Safe Map + Weather Swaps + Scam Badges | Authenticated |
 | `/trips/[id]/live`| Live In-Car Co-Pilot HUD | High-Contrast HUD + Turn-by-Turn Nav + Radial SOC Gauge + Voice AI | Authenticated |
@@ -27,7 +28,6 @@ All routes are centered around the consumer traveler experience, with seamless d
 | `/stations/[id]` | Station Profile & Live Occupancy | Connector Availability Pulse + Tariff Info + Instant Slot Booking | Authenticated |
 | `/battery` | Battery Health & Diagnostics | Radial SoH Gauge + Fast-Charge Degradation Curve + AI Coaching | Authenticated (EV) |
 | `/profile` | Traveler Profile & Garage | EV Vehicle Specs / Petrol Mileage + Dietary & Vibe Preferences | Authenticated |
-| `/enterprise/*` | Commercial Fleet & CPO Admin | Isolated B2B Management Suite (Dedicated Enterprise Portal) | Enterprise Only |
 
 ---
 
@@ -75,13 +75,15 @@ All routes are centered around the consumer traveler experience, with seamless d
 
 #### 3b. Route Planner & Corridor HUD
 * **Route Path:** `/routes/planner` (`src/app/(dashboard)/routes/planner/page.tsx`)
-* **Purpose:** Physics-backed route simulation, elevation profile breakdown, and charging corridor recommendations.
-* **Key Capabilities:**
-  * **Intent Session Hydration:** Reads `?intentSession={sessionId}` to automatically pre-fill origin, destination, vehicle battery specs, AC settings, and target arrival SoC.
-  * **Interactive Route Canvas:** Leaflet interactive polyline with waypoints and candidate charging stops.
-  * **Elevation & SoC Profile:** Synchronized dual-axis chart comparing terrain elevation (meters) against battery depletion curve (%).
-  * **Energy Breakdown:** Dynamic consumption split (Base rolling, Kinetic aerodynamic drag, Elevation climb work, HVAC cabin demand, Regenerative braking recovery).
-  * **Corridor Charging Stop Card:** Recommends verified DC fast-chargers along the highway when arrival SoC is projected below 15%.
+* **Purpose:** Physics-backed route simulation, elevation profile breakdown, charging stop optimizer, curated corridor discovery, and women safety radar.
+* **Key Capabilities & Widgets:**
+  * **Dynamic Search Autocomplete & Quick Presets:** City search bar with real-time suggestion dropdown and compact corridor preset pills (Mumbai-Pune, Delhi-Agra, Bengaluru-Mysuru, Pune-Goa).
+  * **Interactive Route Canvas:** Dynamic SSR-safe Leaflet interactive polyline with click-to-pick coordinates, waypoints, and candidate charging stops.
+  * **Elevation & SoC Profile:** Synchronized dual-axis Recharts graph comparing terrain altitude (meters) against battery depletion curve (%).
+  * **Energy Breakdown:** Dynamic physics consumption split (Rolling resistance, Aerodynamic drag, Gravitational potential elevation work, HVAC cabin demand, and Regenerative recovery).
+  * **Corridor Charging Stop Optimizer:** Automatically inserts verified DC fast-chargers along the highway when arrival SoC drops below 15%, calculating charging dwell time via two-stage BMS non-linear taper curves.
+  * **Highway Dhabas, Viewpoints & Stays (`<CorridorPlacesCard />`):** Curated POIs within 15–25 km highway buffer with category tabs (`All`, `Dhabas`, `Stays`, `Viewpoints`), strict pure-veg / Jain filtering, clean washroom ratings, and 1-tap addition as waypoints.
+  * **Women Safety & Local Scam Radar (`<SafetyRadarBadge />`):** Empirical corridor safety index (0–100), 24/7 safe havens list, 1-tap emergency dialers (`112`, `1091`, `1033`), and documented real-world highway scam alerts with prevention tips.
 
 #### 4. Multi-Day Interactive Itinerary & Route Explorer
 * **Route Path:** `/trips/[id]` (`src/app/trips/[id]/page.tsx`)
