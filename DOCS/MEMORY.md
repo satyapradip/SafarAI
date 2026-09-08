@@ -47,9 +47,22 @@
 | **Sub-Phase 1B** | Sleek Consumer Login & 1-Click Demo Explorer | **COMPLETED** | B2B role switchers removed, 1-Click Demo Explorer card active, responsive registration |
 | **Sub-Phase 2A** | Common Trip Setup Wizard UI (Origin, Dates, Group, Budget) | **COMPLETED** | 5-step animated wizard form with place geocoding, corridor quick-picks & LocalStorage sync |
 | **Sub-Phase 2B** | Mode Parameter Selectors (EV Specs vs Petrol/Scenic) | **COMPLETED** | Visual toggle between Electric Odyssey & Scenic Explorer, EV battery specs & petrol mileage, trip intent session cache |
+* **[2026-09-09] DEC-037 (Tourism, Food & Stays Discovery Engine & Strict Dietary Guarantees):** Implemented the Tourism, Food & Stays Discovery Service (`places.service.ts`, `seed-places.ts`, `CorridorPlacesCard.tsx`) providing authentic highway dhabas, verified family restaurants, iconic scenic viewpoints, and heritage stays along travel corridors. Features Haversine cross-track corridor proximity (15-25 km buffer), sequential origin-to-destination ordering, strict `PURE_VEG` and `JAIN_FRIENDLY` dietary filtering, on-site EV charger detection, and verified 4.0+ clean washroom guarantees. All 52/52 backend tests pass with 0 errors.
+
+---
+
+## 2. Current Project State & Execution Status
+
+| Sub-Phase | Description | Status | Verification & Deliverables |
+| :--- | :--- | :--- | :--- |
+| **Phase 0** | Monorepo Foundation, DB/PostGIS, Types & Seeders | **COMPLETED** | Turborepo, Prisma schema, PostGIS GiST index, RangePredictor math unit tests passing |
+| **Sub-Phase 1A** | Clean Consumer Auth Backend (Single TRAVELER Identity) | **COMPLETED** | `TRAVELER` enum added, registerRequestSchema defaults to TRAVELER, seed updated |
+| **Sub-Phase 1B** | Sleek Consumer Login & 1-Click Demo Explorer | **COMPLETED** | B2B role switchers removed, 1-Click Demo Explorer card active, responsive registration |
+| **Sub-Phase 2A** | Common Trip Setup Wizard UI (Origin, Dates, Group, Budget) | **COMPLETED** | 5-step animated wizard form with place geocoding, corridor quick-picks & LocalStorage sync |
+| **Sub-Phase 2B** | Mode Parameter Selectors (EV Specs vs Petrol/Scenic) | **COMPLETED** | Visual toggle between Electric Odyssey & Scenic Explorer, EV battery specs & petrol mileage, trip intent session cache |
 | **Sub-Phase 3A** | EV Physics Engine & Corridor Charging Optimizer | **COMPLETED** | • **3A.1 (Physics Math & Route Simulation):** `COMPLETED`.<br>• **3A.2 (Intent Session Bridge):** `COMPLETED`.<br>• **3A.3.1 (Map Click-to-Select):** `COMPLETED`.<br>• **3A.3.2 (Ola Maps Routing Adapter):** `COMPLETED`.<br>• **3A.3.3 (PostGIS Corridor Station Query & BMS Taper):** `COMPLETED` (45/45 tests pass). |
-| **Sub-Phase 3B** | Tourism, Food & Stays Discovery Service | **ACTIVE NEXT** | Curated highway dhabas, verified hotels, scenic stops (`places.service.ts`, `seed-places.ts`) |
-| **Sub-Phase 3C** | Women Safety & Local Tourist Scam Radar | Pending | Safety index score and contextual scam advisory cards (`safety.service.ts`, `SafetyRadarBadge.tsx`) |
+| **Sub-Phase 3B** | Tourism, Food & Stays Discovery Service | **COMPLETED** | Curated highway dhabas, verified hotels, scenic stops (`places.service.ts`, `seed-places.ts`, `CorridorPlacesCard.tsx`, 52/52 tests pass). |
+| **Sub-Phase 3C** | Women Safety & Local Tourist Scam Radar | **ACTIVE NEXT** | Safety index score and contextual scam advisory cards (`safety.service.ts`, `SafetyRadarBadge.tsx`) |
 | **Sub-Phase 4A** | AI Prompt Orchestration & Weather Dynamic Swaps | Pending | LLM synthesis with OpenWeather rain reordering (`ai-planning.service.ts`, `weather.service.ts`) |
 | **Sub-Phase 4B** | Multi-Day Interactive Itinerary UI | Pending | Timeline schedule cards synchronized with Leaflet route map (`/trips/[id]`, `DayTimeline.tsx`) |
 | **Sub-Phase 5A** | Live Navigation & Real-time Telemetry HUD | Pending | In-car high-contrast HUD with radial SOC and speed meters (`/trips/[id]/live`) |
@@ -60,16 +73,15 @@
 
 ---
 
-## 3. Next Immediate Actions (Sub-Phase 3B: Tourism, Food & Stays Discovery)
+## 3. Next Immediate Actions (Sub-Phase 3C: Women Safety & Local Scam Radar)
 
-1. **Micro-Task 3B.1 (Places & Amenities Data Model & Seeder):**
-   * Define Prisma schema or types for highway waypoints (`HighwayPlace`: category `DHABA`, `HOTEL`, `VIEWPOINT`, `CLEAN_RESTROOM`, verified badge, rating, coordinates).
-   * Seed authentic corridor stops (e.g. Mumbai-Pune Expressway dhabas, Lonavala chikki & viewpoint spots, Bengaluru-Mysuru expressway stops).
-2. **Micro-Task 3B.2 (Places Query Service & Corridor Buffer Filter):**
-   * Implement `places.service.ts` to search places within a radius or along route polyline buffer with category filtering.
-3. **Micro-Task 3B.3 (Scenic Explorer UI Integration):**
-   * Display curated stop cards in the planner and trip viewer for the `Scenic Explorer` mode.
-4. **Micro-Task 3B.4 (Zero-Error Automated Verification Gate):**
-   * Run full test suites and typecheck verifying zero diagnostics.
+1. **Micro-Task 3C.1 (Safety & Scam Advisory Data Model & Types):**
+   * Define `SafetyAdvisoryDto`, `ScamAlertDto`, `SafetyLevel` (`SAFE`, `CAUTION`, `ALERT`), and `SafeHavenStopDto` in `@safarai/types`.
+2. **Micro-Task 3C.2 (Safety & Scam Radar Service):**
+   * Implement `safety.service.ts` to retrieve route-specific safety indices, highway lighting/patrol scores, and localized scam advisories (e.g. unauthorized detours, fake tolls, overpriced repair touts).
+3. **Micro-Task 3C.3 (SafetyRadarBadge & Corridor Advisory UI):**
+   * Create `SafetyRadarBadge.tsx` and integrate it into `/routes/planner` and `/trips/[id]` to provide transparent reassurance for solo and women travelers.
+4. **Micro-Task 3C.4 (Zero-Error Verification Gate):**
+   * Write unit tests for `safety.service.ts`, verify 100% pass, and ensure mobile-first responsiveness.
 
 
