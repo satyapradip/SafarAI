@@ -80,12 +80,14 @@ All commits must follow the Conventional Commits specification:
 * **Sub-Second LCP (< 1.2s):** Use Next.js `<Image>` with priority loading for hero banners. All static images must be WebP/AVIF.
 * **Zero Layout Shift (CLS < 0.05):** Always supply explicit `width` and `height` or aspect-ratio wrappers for dynamic content and map containers.
 
-### 2.5 Multi-Device Responsive Engineering Rules (Mobile, Tablet, Desktop/PC)
-* **Mobile-First CSS Architecture:** Every component must be designed and styled mobile-first by default (`w-full`, single column), then progressively enhanced using Tailwind's responsive prefixes (`sm:`, `md:`, `lg:`, `xl:`).
-* **Viewport Target Matrix:**
-  * **Mobile Phones (`< 640px`):** Target 360px–430px (iPhone 14/15, Samsung Galaxy). Features single-column flows, thumb-friendly sticky bottom navigation (`<MobileBottomNav />`), swipeable bottom sheets for filters, and minimum 44px $\times$ 44px tap targets.
+### 2.5 Multi-Device Responsive Engineering Rules & Device Priority Hierarchy
+* **Priority 1 (Absolute Highest): Mobile Phones (`< 640px`)**
+  * **Mobile-First Zero-Tolerance Standard:** Every single screen, modal, card, and map view MUST be developed and validated mobile-first. Any horizontal scroll spill or unreadable viewport on mobile (<640px, e.g. 360px–430px iPhone 14/15, Samsung Galaxy) is considered a critical blocking defect.
+  * **Ergonomics & Touch Safety:** Features single-column flows, thumb-friendly sticky bottom navigation (`<MobileBottomNav />`), swipeable bottom sheets for filters, minimum 44px $\times$ 44px tap targets, and touch-scroll map height clamping (`h-[40vh]`) or floating "Map / List" pill switcher.
+* **Priority 2 (Secondary Core): PC, Laptops & Tablets (`>= 640px`)**
   * **Tablets (`640px - 1024px`):** Target 768px–1024px (iPad, Android tablets). Features 2-column adaptive grids, collapsible slide-out drawers, and touch-optimized controls.
-  * **Desktop & Laptops (`> 1024px`):** Target 1280px–1920px+. Features rich split-screen layouts (e.g. left multi-day itinerary timeline + right sticky Leaflet map HUD), expanded navigation header, and hover micro-animations.
+  * **Desktop PCs & Laptops (`> 1024px`):** Target 1280px–1920px+. Features rich split-screen layouts (e.g. left multi-day itinerary timeline + right sticky Leaflet map HUD), expanded navigation header, data tables, and hover micro-animations.
+* **Mobile-First CSS Architecture:** Every component must be designed and styled mobile-first by default (`w-full`, single column), then progressively enhanced using Tailwind's responsive prefixes (`sm:`, `md:`, `lg:`, `xl:`).
 * **Zero Horizontal Scroll Leak:**
   * Root layout enforces `overflow-x-hidden`.
   * No fixed pixel widths (`w-[600px]` is banned unless wrapped in max-w/responsive classes; use `w-full max-w-xl mx-auto`).
@@ -93,9 +95,9 @@ All commits must follow the Conventional Commits specification:
 * **Fluid Typography & Ergonomic Spacing:**
   * Headings use fluid scale: `text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black`.
   * Padding & Margins scale adaptively: `px-4 sm:px-6 lg:px-8 py-6 md:py-12`.
-* **Adaptive Map Canvas Layout:**
-  * **Mobile:** Map height clamped to `h-[40vh]` or toggled via a floating "Map / List" pill switcher so travelers never get trapped in touch-scroll traps.
-  * **Desktop:** Sticky split-screen `h-[calc(100vh-5rem)]` with synchronized pin focus and card scrolling.
+* **Adaptive Map Canvas Layout & Touch Scroll Safety:**
+  * **Mobile (Priority 1):** Map height clamped to `h-[40vh]` or toggled via a floating "Map / List" pill switcher so travelers never get trapped in touch-scroll traps while browsing telemetry cards.
+  * **Desktop / PC (Priority 2):** Sticky split-screen `h-[calc(100vh-5rem)]` with synchronized pin focus and card scrolling.
 
 ### 2.6 Production-Grade UI/UX, Design & Component Standard
 * **Modern 3D Hero Centerpiece:**
@@ -124,6 +126,16 @@ All commits must follow the Conventional Commits specification:
 * **Temporal Freshness & Production 404:**
   * Dynamic year computation (`new Date().getFullYear()`) and relative timestamps ("Updated 2 mins ago").
   * Curated `/not-found.tsx` with neo-brutalist glass styling, travel illustration, bold 404, and "← Return to SafarAI" navigation.
+
+### 2.7 UI De-Cluttering & Dead-Link Elimination Standard
+* **Zero Dead Links in Navigation:** Any route or portal link without a concrete, completed implementation (e.g. placeholder `/community` or incomplete enterprise desks) must NOT be exposed in consumer navigation or sidebars.
+* **Consumer-First Purity:** De-clutter administrative and B2B features (`/fleet`, `/admin`) from primary consumer user flows. Consumer navigation must remain lightweight and focused strictly on:
+  1. Travel Setup & Trip Wizard (`/trips/plan`)
+  2. Route & Range Intelligence Planner (`/routes/planner`)
+  3. Live Charging Station Locator (`/stations`)
+  4. Battery Health & Degradation HUD (`/battery`)
+  5. Emergency SOS Assistance (`/sos`)
+* **Dynamic Location Input over Static Presets:** Static preset cards must NEVER replace or overpower dynamic origin/destination search inputs. Presets must always be secondary quick-pill helpers, while dynamic search autocompletion remains the primary entry method.
 
 ---
 

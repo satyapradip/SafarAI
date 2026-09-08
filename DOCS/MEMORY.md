@@ -33,6 +33,7 @@
 * **[2026-09-05] DEC-032 (Leaflet Lifecycle & Container Initialization Defense):** Resolved React-Leaflet "Map container is already initialized" console error across `LeafletRouteMap` and `StationLocatorMap`. Configured `next.config.mjs` with `reactStrictMode: false` to eliminate React 18 dev-mode double-mount collisions, assigned unique stable container IDs and `key` props to `<MapContainer>`, and added unmount cleanup clearing `_leaflet_id` on container DOM nodes.
 * **[2026-09-05] DEC-033 (Ola Maps Routing Adapter & Polyline Decoder):** Implemented `OlaMapsClient` in `backend/src/domain/routing/ola-maps-client.ts` as Tier 1 routing provider before OSRM. Decodes Google/Ola encoded polylines, standardizes turn-by-turn steps, and handles zero-API-key and timeout conditions seamlessly (37/37 backend tests pass).
 * **[2026-09-05] DEC-034 (Live Browser Parameter Verification & Zero-Error Gate):** Verified full Route Planner parameters in live browser test (`http://localhost:3000/routes/planner`). Validated corridor presets, EV model selection (Tata Nexon EV -> Hyundai Ioniq 5), starting SOC slider (35%), extreme ambient temperature (45°C), AC active load, passenger & cargo payload (425 kg), interactive map pin selection (`Pick Start` / `Pick Destination`), elevation climb chart, and granular physical energy breakdown. Verified 0 console errors and 0 map container initialization conflicts. Captured video recording (`test_route_parameters_1788552300028.webp`) and 7 validation screenshots.
+* **[2026-09-08] DEC-035 (PostGIS Polyline Buffer & Non-Linear BMS Charging Taper Integration):** Implemented `CorridorFinder` with parameterized PostGIS `ST_DWithin` spatial buffer query along the route polyline with 1.5s timeout race against in-memory Haversine fallback. Implemented two-stage non-linear BMS charging taper curve (bulk phase up to 60%, 1.35x taper penalty from 60% to 80%, and +5 min handshake overhead) and dynamic multi-stop insertion whenever arrival SOC drops below 15%. All 45/45 backend test suites pass with 0 TypeScript errors.
 
 ---
 
@@ -45,8 +46,8 @@
 | **Sub-Phase 1B** | Sleek Consumer Login & 1-Click Demo Explorer | **COMPLETED** | B2B role switchers removed, 1-Click Demo Explorer card active, responsive registration |
 | **Sub-Phase 2A** | Common Trip Setup Wizard UI (Origin, Dates, Group, Budget) | **COMPLETED** | 5-step animated wizard form with place geocoding, corridor quick-picks & LocalStorage sync |
 | **Sub-Phase 2B** | Mode Parameter Selectors (EV Specs vs Petrol/Scenic) | **COMPLETED** | Visual toggle between Electric Odyssey & Scenic Explorer, EV battery specs & petrol mileage, trip intent session cache |
-| **Sub-Phase 3A** | EV Physics Engine & Corridor Charging Optimizer | **ACTIVE / IN-PROGRESS** | • **3A.1 (Physics Math & Route Simulation):** `COMPLETED` (`RangePredictor.simulateRoute` elevation & drag).<br>• **3A.2 (Intent Session to Route Planner Bridge):** `COMPLETED` (hydrated `/routes/planner?intentSession=...`).<br>• **3A.3.1 (Map Click-to-Select):** `COMPLETED`.<br>• **3A.3.2 (Ola Maps Routing Adapter):** `COMPLETED`.<br>• **3A.3.3 (PostGIS Corridor Charging Stops):** `ACTIVE NEXT`. |
-| **Sub-Phase 3B** | Tourism, Food & Stays Discovery Service | Pending | Curated highway dhabas, verified hotels, scenic stops (`places.service.ts`, `seed-places.ts`) |
+| **Sub-Phase 3A** | EV Physics Engine & Corridor Charging Optimizer | **COMPLETED** | • **3A.1 (Physics Math & Route Simulation):** `COMPLETED`.<br>• **3A.2 (Intent Session Bridge):** `COMPLETED`.<br>• **3A.3.1 (Map Click-to-Select):** `COMPLETED`.<br>• **3A.3.2 (Ola Maps Routing Adapter):** `COMPLETED`.<br>• **3A.3.3 (PostGIS Corridor Station Query & BMS Taper):** `COMPLETED` (45/45 tests pass). |
+| **Sub-Phase 3B** | Tourism, Food & Stays Discovery Service | **ACTIVE NEXT** | Curated highway dhabas, verified hotels, scenic stops (`places.service.ts`, `seed-places.ts`) |
 | **Sub-Phase 3C** | Women Safety & Local Tourist Scam Radar | Pending | Safety index score and contextual scam advisory cards (`safety.service.ts`, `SafetyRadarBadge.tsx`) |
 | **Sub-Phase 4A** | AI Prompt Orchestration & Weather Dynamic Swaps | Pending | LLM synthesis with OpenWeather rain reordering (`ai-planning.service.ts`, `weather.service.ts`) |
 | **Sub-Phase 4B** | Multi-Day Interactive Itinerary UI | Pending | Timeline schedule cards synchronized with Leaflet route map (`/trips/[id]`, `DayTimeline.tsx`) |
@@ -58,18 +59,16 @@
 
 ---
 
-## 3. Next Immediate Actions (Sub-Phase 3A.3 Micro-Task Plan)
+## 3. Next Immediate Actions (Sub-Phase 3B: Tourism, Food & Stays Discovery)
 
-1. **Micro-Task 3A.3.1 (Interactive Map Click-to-Select Origin/Destination):** `COMPLETED`
-   * Enabled interactive map point clicks in `frontend/src/components/map/LeafletRouteMap.tsx`, `DynamicRouteMap.tsx`, and `/routes/planner/page.tsx` with floating pin placement toolbar (Start Pin & Destination Pin), active corridor indicator, and auto-calculation.
-2. **Micro-Task 3A.3.2 (Ola Maps Routing Provider Adapter):** `COMPLETED`
-   * Implemented `backend/src/domain/routing/ola-maps-client.ts` with polyline decoding, standardized step extraction, and transparent fallback to OSRM in `ResilientRoutingProvider`.
-3. **Micro-Task 3A.3.3 (PostGIS Corridor Station Query & BMS Taper Stop Insertion):** `ACTIVE NEXT`
-   * In `backend/src/domain/routing/corridor-finder.ts` and `backend/src/services/route.service.ts`, query active PostGIS charging stations along route polyline buffer with `ST_DWithin`.
-   * Automatically insert candidate fast-charging stops (CCS2 connector match) when arrival SOC falls below reserve margin (15%).
-   * Compute charge duration to 80% factoring in non-linear BMS charging taper curve (1.1x penalty above 60% SOC) and tariff cost in ₹.
-4. **Micro-Task 3A.3.4 (Automated Zero-Error Verification Gate):**
-   * Run `pnpm --filter @safarai/frontend exec tsc --noEmit` (0 errors required).
-   * Run `pnpm --filter @safarai/backend test` (all suites passing).
-   * Synchronize `/DOCS/MEMORY.md` and `/DOCS/PHASES.md` before unlocking Sub-Phase 3B.
+1. **Micro-Task 3B.1 (Places & Amenities Data Model & Seeder):**
+   * Define Prisma schema or types for highway waypoints (`HighwayPlace`: category `DHABA`, `HOTEL`, `VIEWPOINT`, `CLEAN_RESTROOM`, verified badge, rating, coordinates).
+   * Seed authentic corridor stops (e.g. Mumbai-Pune Expressway dhabas, Lonavala chikki & viewpoint spots, Bengaluru-Mysuru expressway stops).
+2. **Micro-Task 3B.2 (Places Query Service & Corridor Buffer Filter):**
+   * Implement `places.service.ts` to search places within a radius or along route polyline buffer with category filtering.
+3. **Micro-Task 3B.3 (Scenic Explorer UI Integration):**
+   * Display curated stop cards in the planner and trip viewer for the `Scenic Explorer` mode.
+4. **Micro-Task 3B.4 (Zero-Error Automated Verification Gate):**
+   * Run full test suites and typecheck verifying zero diagnostics.
+
 

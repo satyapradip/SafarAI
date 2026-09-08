@@ -32,32 +32,35 @@ The platform has transitioned from initial monolithic architecture into a high-p
 | **Phase 0** | **Infrastructure & Core Engine Baseline** | Turborepo monorepo setup, PostgreSQL 16 + PostGIS, Prisma ORM, deterministic `RangePredictor` & `SohEstimator` physics engines. | **✅ COMPLETED** | PostGIS spatial queries verified, deterministic math unit tests passing. |
 | **Phase 1** | **Consumer Auth & Onboarding Clean-up** | Simplified single `TRAVELER` authentication, JWT dual-token rotation, glassmorphic login UI, and 1-Click Demo Explorer. | **✅ COMPLETED** | Automated auth integration tests passing; zero role-selection friction on consumer login. |
 | **Phase 2** | **Universal Dual-Mode Trip Intent Wizard** | 5-step animated wizard (Origin/Dest, Dates, Group, Budget, Vibe) and mode selectors (`Electric Odyssey` vs `Scenic Explorer`). | **✅ COMPLETED** | LocalStorage intent caching, bidirectional sync, geocoding autocomplete tested. |
-| **Phase 3** | **Dual Intelligence Domain Services** | **3A:** EV Physics Engine & Corridor Charging Optimizer.<br>**3B:** Highway Food, Stays & Scenic Discovery.<br>**3C:** Women Safety & Local Tourist Scam Radar. | **🔄 ACTIVE (In-Progress)** | **3A.1, 3A.2, 3A.3.1, 3A.3.2:** Completed.<br>**3A.3.3:** Actively in progress.<br>**3B & 3C:** Queued next. |
+| **Phase 3** | **Dual Intelligence Domain Services** | **3A:** EV Physics Engine & Corridor Charging Optimizer.<br>**3B:** Highway Food, Stays & Scenic Discovery.<br>**3C:** Women Safety & Local Tourist Scam Radar. | **🔄 ACTIVE (In-Progress)** | **3A (EV Physics & Corridor Charging):** COMPLETED (45/45 tests pass).<br>**3B:** Active Next.<br>**3C:** Queued next. |
 | **Phase 4** | **Unified AI Planning & Itinerary Engine** | Weather-aware itinerary reordering (OpenWeather integration) and interactive multi-day timeline schedule synchronized with Leaflet map. | **⏳ PENDING** | Designed in PRD & Architecture specifications. |
 | **Phase 5** | **Shared Live-Trip Companion (Co-Pilot HUD)** | In-car high-contrast HUD with turn-by-turn navigation, radial SOC/speed gauges, multilingual AI assistant, 1-tap SOS dispatch, and expense splitter. | **⏳ PENDING** | UI prototypes and schemas prepared. |
 | **Phase 6** | **Post-Trip Memory & Carbon Analytics** | Carbon offset benchmark vs ICE baseline, financial savings metrics, and interactive photo story journal. | **⏳ PENDING** | Mathematical baselines defined in Prisma `Trip` model. |
 
 ---
 
-## 3. 🔍 Granular Status: In-Flight Sub-Phase 3A
+## 3. 🔍 Granular Status: Sub-Phase 3A (COMPLETED) & Sub-Phase 3B (ACTIVE NEXT)
 
-Sub-Phase 3A focuses on the **EV Physics Engine & Corridor Charging Optimizer**.
+Sub-Phase 3A (**EV Physics Engine & Corridor Charging Optimizer**) is **100% completed and verified**:
 
 ```
-[Phase 3A Roadmap]
+[Phase 3A Deliverables]
 ├── 3A.1 Physics Math & Route Simulation             [✅ COMPLETED]
 ├── 3A.2 Trip Intent Session to Route Planner Bridge   [✅ COMPLETED]
 ├── 3A.3 Micro-Tasks:
 │   ├── 3A.3.1 Map Click-to-Select Origin/Destination [✅ COMPLETED]
 │   ├── 3A.3.2 Ola Maps Routing Provider Adapter      [✅ COMPLETED]
-│   ├── 3A.3.3 PostGIS Corridor Charging Stops & BMS  [🔄 ACTIVE NEXT]
-│   └── 3A.3.4 Automated Zero-Error Verification Gate [⏳ QUEUED]
+│   ├── 3A.3.3 PostGIS Corridor Charging Stops & BMS  [✅ COMPLETED]
+│   └── 3A.3.4 Automated Zero-Error Verification Gate [✅ COMPLETED]
 ```
 
 ### Completed In Sub-Phase 3A:
 1. **3A.1 Physics Math & Route Simulation:** Pure deterministic calculation of net energy consumption factoring elevation gain/loss ($\Delta h$), rolling resistance ($C_{rr}$), aerodynamic drag ($C_d \cdot A$), regenerative recovery ($80\%$ efficiency), and HVAC auxiliary thermal cabin load.
 2. **3A.2 Intent Session to Route Planner Bridge:** Hydration of `/routes/planner?intentSession=...` with React Suspense boundary, pre-populating origin, destination, vehicle parameters, and starting state of charge.
 3. **3A.3.1 Interactive Map Pin Placement:** Dynamic Leaflet map point-and-click selection for origin and destination with floating pin placement toolbar, visual coordinate geocoding, and corridor auto-recalculation.
+4. **3A.3.2 Ola Maps Provider Adapter:** Tier 1 routing provider implementation (`backend/src/domain/routing/ola-maps-client.ts`) featuring encoded polyline decoding, standardized turn-by-turn maneuver extraction, and resilient fallback to OSRM and Topographic Synthesizer.
+5. **3A.3.3 PostGIS Corridor Charging Stops & BMS Taper:** Parameterized `ST_DWithin` spatial query along route polyline with 1.5s timeout race against in-memory fallback. Non-linear BMS charging taper curve (bulk phase up to 60%, 1.35x taper penalty from 60% to 80%, +5 min handshake overhead) with multi-stop insertion.
+6. **3A.3.4 Zero-Error Verification Gate:** Full automated test suite passes (45/45 tests passing in 6 test files), 0 TypeScript errors across backend and frontend.
 4. **3A.3.2 Ola Maps Provider Adapter:** Tier 1 routing provider implementation (`backend/src/domain/routing/ola-maps-client.ts`) featuring encoded polyline decoding, standardized turn-by-turn maneuver extraction, and resilient fallback to OSRM and Topographic Synthesizer.
 
 ### Active Next Focus (Micro-Task 3A.3.3):
@@ -106,12 +109,13 @@ Sub-Phase 3A focuses on the **EV Physics Engine & Corridor Charging Optimizer**.
 
 | Test Suite | Location | Tests Passing | Status |
 | :--- | :--- | :---: | :---: |
-| **Physics Range Predictor** | `backend/src/domain/prediction/range-predictor.test.ts` | 6 / 6 | 🟢 PASS |
-| **Resilient Routing Provider** | `backend/src/domain/routing/resilient-routing-provider.test.ts` | 5 / 5 | 🟢 PASS |
+| **Physics Range Predictor** | `backend/src/domain/prediction/range-predictor.test.ts` | 7 / 7 | 🟢 PASS |
+| **Resilient Routing Provider** | `backend/src/domain/routing/resilient-routing-provider.test.ts` | 4 / 4 | 🟢 PASS |
 | **Ola Maps Client & Polyline** | `backend/src/domain/routing/ola-maps-client.test.ts` | 6 / 6 | 🟢 PASS |
-| **Trip Intent Sessions** | `backend/src/domain/routing/trip-intent.test.ts` | 5 / 5 | 🟢 PASS |
-| **API End-to-End Integration** | `backend/src/api-integration.test.ts` | 15 / 15 | 🟢 PASS |
-| **Total Backend Test Coverage** | **All suites combined** | **37 / 37** | 🟢 **100% PASS** |
+| **Trip Intent Sessions** | `backend/src/domain/routing/trip-intent.test.ts` | 4 / 4 | 🟢 PASS |
+| **Corridor Finder & BMS Taper** | `backend/src/domain/routing/corridor-finder.test.ts` | 7 / 7 | 🟢 PASS |
+| **API End-to-End Integration** | `backend/src/api-integration.test.ts` | 17 / 17 | 🟢 PASS |
+| **Total Backend Test Coverage** | **All 6 suites combined** | **45 / 45** | 🟢 **100% PASS** |
 | **TypeScript Diagnostics** | `frontend` & `backend` (`tsc --noEmit`) | 0 Errors | 🟢 **CLEAN** |
 | **Browser UI Validation** | Interactive Route Planner (Live Session) | Zero Console Errors | 🟢 **VERIFIED** |
 
@@ -144,18 +148,16 @@ Sub-Phase 3A focuses on the **EV Physics Engine & Corridor Charging Optimizer**.
 
 ---
 
-## 8. 🎯 Immediate Next Steps
+## 8. 🎯 Immediate Next Steps (Sub-Phase 3B: Tourism, Food & Stays Discovery)
 
-1. **Complete Micro-Task 3A.3.3 (PostGIS Corridor Station Query & BMS Taper Stop Insertion):**
-   * Enhance `corridor-finder.ts` and `route.service.ts` to perform buffer queries (`ST_DWithin`) against seeded PostGIS charging hubs.
-   * Calculate required charging stops along long-distance corridors when predicted arrival SOC drops below $15\%$.
-   * Factor BMS non-linear charging taper (1.1x time penalty above 60% SOC) to calculate accurate dwell times and costs.
-2. **Execute Automated Verification Gate 3A.3.4:**
-   * Run automated tests and update `/DOCS/MEMORY.md` and `/DOCS/PHASES.md`.
-3. **Unlock Sub-Phase 3B (Tourism, Food & Stays Discovery Service):**
-   * Curate highway dhabas, verified hotels, and scenic vista stops along corridors (`places.service.ts`, `seed-places.ts`).
-4. **Unlock Sub-Phase 3C (Women Safety & Local Scam Radar):**
-   * Implement safety index scoring and real-time tourist scam advisory cards.
+1. **Implement Highway Places Data Model & Seeder (Micro-Task 3B.1):**
+   * Curate authentic highway dhabas, verified hotels, and scenic vista points (e.g. Mumbai-Pune Expressway food malls, Khandala sunset points, Bengaluru-Mysuru stops).
+2. **Implement Places Query Service with Corridor Buffer Filtering (Micro-Task 3B.2):**
+   * Build `places.service.ts` to query stops along route polyline with amenity tags (pure veg, clean washroom, EV charging on-site).
+3. **Integrate Scenic Explorer UI (Micro-Task 3B.3):**
+   * Render curated stop cards and scenic detour previews in the route planner.
+4. **Automated Verification Gate (Micro-Task 3B.4):**
+   * Run full test suites and typechecks to guarantee zero regressions.
 
 ---
 

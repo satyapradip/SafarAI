@@ -57,6 +57,7 @@ export class RouteService {
     // 3. Discover corridor charging stations if SOC approaches or drops below reserve
     const chargingStops = await CorridorFinder.findChargingStops({
       waypoints: simulation.waypoints,
+      coordinates: routeOutput.coordinates,
       usableBatteryCapacityKwh: usableBatteryCapacity,
       safetyMarginPercent: params.safetyMarginPercent,
       isChargingRequired: simulation.isChargingRequired,
