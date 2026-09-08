@@ -8,3 +8,4 @@ export * from './trip/index.js';
 export * from './community/index.js';
 export * from './sos/index.js';
 export * from './fleet/index.js';
+export * from './tourism/index.js';
