@@ -9,8 +9,6 @@ import {
   Navigation,
   MapPin,
   Activity,
-  BarChart3,
-  MessageSquare,
   AlertTriangle,
   Building2,
   Settings,
@@ -23,19 +21,18 @@ export function Sidebar() {
 
   const navSections = [
     {
-      title: 'Navigation & Corridors',
+      title: 'Journey & Planning',
       items: [
         { href: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-        { href: '/routes/planner', label: 'Route & Range Planner', icon: <Navigation className="w-4 h-4" /> },
-        { href: '/stations', label: 'Charging Stations', icon: <MapPin className="w-4 h-4" /> },
+        { href: '/trips/plan', label: 'Trip Setup Wizard', icon: <Navigation className="w-4 h-4 text-emerald-600" /> },
+        { href: '/routes/planner', label: 'Route & Range Planner', icon: <Navigation className="w-4 h-4 text-azure-600" /> },
+        { href: '/stations', label: 'Charging Stations', icon: <MapPin className="w-4 h-4 text-amber-500" /> },
       ],
     },
     {
-      title: 'Diagnostics & Analytics',
+      title: 'Diagnostics & Safety',
       items: [
-        { href: '/battery', label: 'Battery Health (SOH)', icon: <Activity className="w-4 h-4" /> },
-        { href: '/trips', label: 'Trip & Carbon Analytics', icon: <BarChart3 className="w-4 h-4" /> },
-        { href: '/community', label: 'Community Reviews', icon: <MessageSquare className="w-4 h-4" /> },
+        { href: '/battery', label: 'Battery Health (SOH)', icon: <Activity className="w-4 h-4 text-emerald-500" /> },
         { href: '/sos', label: 'Emergency SOS', icon: <AlertTriangle className="w-4 h-4 text-rose-500" /> },
       ],
     },

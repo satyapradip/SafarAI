@@ -29,6 +29,11 @@ import {
   Users,
   Wallet,
   Loader2,
+  MapPin,
+  Flag,
+  ArrowLeftRight,
+  Search,
+  X,
 } from 'lucide-react';
 
 interface PresetRoute {
@@ -55,12 +60,61 @@ const PRESET_ROUTES: PresetRoute[] = [
     destination: { latitude: 18.7557, longitude: 73.4182, name: 'Lonavala Hill Resort' },
   },
   {
-    id: 'mumbai-vashi',
-    name: 'Bandra → Navi Mumbai Vashi',
-    desc: '28 km • Urban commuter route',
-    origin: { latitude: 19.0596, longitude: 72.8295, name: 'Bandra West, Mumbai' },
-    destination: { latitude: 19.0771, longitude: 72.9986, name: 'Vashi Express Hub, Navi Mumbai' },
+    id: 'bengaluru-mysuru',
+    name: 'Bengaluru → Mysuru Palace',
+    desc: '144 km • 10-lane expressway & highway fast hubs',
+    origin: { latitude: 12.9784, longitude: 77.6408, name: 'Indiranagar, Bengaluru' },
+    destination: { latitude: 12.3051, longitude: 76.6551, name: 'Mysuru Palace Gate' },
   },
+  {
+    id: 'delhi-agra',
+    name: 'Delhi CP → Agra Taj',
+    desc: '210 km • Yamuna Expressway high-speed corridor',
+    origin: { latitude: 28.6304, longitude: 77.2177, name: 'Connaught Place, New Delhi' },
+    destination: { latitude: 27.1751, longitude: 78.0421, name: 'Taj East Gate, Agra' },
+  },
+  {
+    id: 'delhi-jaipur',
+    name: 'Delhi Aerocity → Jaipur Pink City',
+    desc: '268 km • Delhi-Mumbai Expressway NH48',
+    origin: { latitude: 28.5501, longitude: 77.1215, name: 'Aerocity, New Delhi' },
+    destination: { latitude: 26.9124, longitude: 75.7873, name: 'MI Road, Jaipur' },
+  },
+  {
+    id: 'pune-goa',
+    name: 'Pune Hinjewadi → North Goa Panaji',
+    desc: '440 km • Western Ghats descent & coastal corridor',
+    origin: { latitude: 18.5913, longitude: 73.7389, name: 'Hinjewadi, Pune' },
+    destination: { latitude: 15.4909, longitude: 73.8278, name: 'Panaji City, Goa' },
+  },
+];
+
+interface PopularHub {
+  name: string;
+  state: string;
+  latitude: number;
+  longitude: number;
+}
+
+const POPULAR_HUBS: PopularHub[] = [
+  { name: 'Mumbai BKC', state: 'Maharashtra', latitude: 19.0657, longitude: 72.8688 },
+  { name: 'Mumbai Powai', state: 'Maharashtra', latitude: 19.129, longitude: 72.909 },
+  { name: 'Navi Mumbai Vashi', state: 'Maharashtra', latitude: 19.0771, longitude: 72.9986 },
+  { name: 'Lonavala / Khandala', state: 'Maharashtra', latitude: 18.7557, longitude: 73.4182 },
+  { name: 'Pune Hinjewadi', state: 'Maharashtra', latitude: 18.5913, longitude: 73.7389 },
+  { name: 'Pune Shivaji Nagar', state: 'Maharashtra', latitude: 18.5204, longitude: 73.8567 },
+  { name: 'Delhi Connaught Place', state: 'Delhi NCR', latitude: 28.6304, longitude: 77.2177 },
+  { name: 'Delhi Aerocity', state: 'Delhi NCR', latitude: 28.5501, longitude: 77.1215 },
+  { name: 'Agra Taj Mahal', state: 'Uttar Pradesh', latitude: 27.1751, longitude: 78.0421 },
+  { name: 'Jaipur Pink City', state: 'Rajasthan', latitude: 26.9124, longitude: 75.7873 },
+  { name: 'Bengaluru Indiranagar', state: 'Karnataka', latitude: 12.9784, longitude: 77.6408 },
+  { name: 'Bengaluru Electronic City', state: 'Karnataka', latitude: 12.8399, longitude: 77.677 },
+  { name: 'Mysuru Palace', state: 'Karnataka', latitude: 12.3051, longitude: 76.6551 },
+  { name: 'Goa Panaji', state: 'Goa', latitude: 15.4909, longitude: 73.8278 },
+  { name: 'Hyderabad HITEC City', state: 'Telangana', latitude: 17.4435, longitude: 78.3772 },
+  { name: 'Ahmedabad SG Highway', state: 'Gujarat', latitude: 23.0225, longitude: 72.5714 },
+  { name: 'Udaipur Lake Pichola', state: 'Rajasthan', latitude: 24.5854, longitude: 73.7125 },
+  { name: 'Chandigarh Sector 17', state: 'Punjab/Haryana', latitude: 30.7333, longitude: 76.7794 },
 ];
 
 interface VehicleOption {
@@ -129,6 +183,9 @@ function RoutePlannerContent() {
   const [selectedPresetId, setSelectedPresetId] = useState<string>('mumbai-pune');
   const [origin, setOrigin] = useState(PRESET_ROUTES[0].origin);
   const [destination, setDestination] = useState(PRESET_ROUTES[0].destination);
+  const [originQuery, setOriginQuery] = useState<string>(PRESET_ROUTES[0].origin.name);
+  const [destQuery, setDestQuery] = useState<string>(PRESET_ROUTES[0].destination.name);
+  const [activeDropdown, setActiveDropdown] = useState<'origin' | 'destination' | null>(null);
 
   // Vehicle state
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>(DEFAULT_VEHICLES[0].id);
@@ -186,6 +243,9 @@ function RoutePlannerContent() {
         longitude: intent.destination.longitude,
         name: intent.destination.name,
       });
+      setOriginQuery(intent.origin.name);
+      setDestQuery(intent.destination.name);
+      setSelectedPresetId('');
     }
 
     if (intent.evParams) {
@@ -303,6 +363,36 @@ function RoutePlannerContent() {
     setSelectedPresetId(preset.id);
     setOrigin(preset.origin);
     setDestination(preset.destination);
+    setOriginQuery(preset.origin.name);
+    setDestQuery(preset.destination.name);
+    setActiveDropdown(null);
+  };
+
+  const handleSwapLocations = () => {
+    const prevOrigin = { ...origin };
+    const prevDest = { ...destination };
+    setOrigin(prevDest);
+    setDestination(prevOrigin);
+    setOriginQuery(prevDest.name);
+    setDestQuery(prevOrigin.name);
+    setSelectedPresetId('');
+  };
+
+  const handleSelectCity = (type: 'origin' | 'destination', hub: PopularHub) => {
+    const point = {
+      latitude: hub.latitude,
+      longitude: hub.longitude,
+      name: hub.name,
+    };
+    if (type === 'origin') {
+      setOrigin(point);
+      setOriginQuery(hub.name);
+    } else {
+      setDestination(point);
+      setDestQuery(hub.name);
+    }
+    setActiveDropdown(null);
+    setSelectedPresetId('');
   };
 
   const handleSelectPoint = (
@@ -312,8 +402,10 @@ function RoutePlannerContent() {
     setSelectedPresetId(''); // unselect preset button since custom point is chosen
     if (type === 'origin') {
       setOrigin(coords);
+      setOriginQuery(coords.name);
     } else {
       setDestination(coords);
+      setDestQuery(coords.name);
     }
   };
 
@@ -322,6 +414,9 @@ function RoutePlannerContent() {
     setSelectedPresetId('mumbai-pune');
     setOrigin(PRESET_ROUTES[0].origin);
     setDestination(PRESET_ROUTES[0].destination);
+    setOriginQuery(PRESET_ROUTES[0].origin.name);
+    setDestQuery(PRESET_ROUTES[0].destination.name);
+    setActiveDropdown(null);
   };
 
   const plan = planMutation.data;
@@ -428,30 +523,190 @@ function RoutePlannerContent() {
         </div>
       )}
 
-      {/* Preset Route Selectors */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {PRESET_ROUTES.map((preset) => {
-          const isSelected = selectedPresetId === preset.id;
-          return (
-            <button
-              key={preset.id}
-              onClick={() => handleSelectPreset(preset)}
-              className={`antigravity-card p-4 rounded-2xl border text-left transition-all ${
-                isSelected
-                  ? 'bg-azure-50/95 border-azure-500 shadow-md shadow-azure-500/10 ring-2 ring-azure-500/30'
-                  : 'bg-white border-slate-200/90 shadow-sm hover:border-slate-300 hover:bg-slate-50/80'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className={`text-xs font-black ${isSelected ? 'text-azure-950' : 'text-slate-900'}`}>{preset.name}</span>
-                {isSelected && (
-                  <span className="w-2.5 h-2.5 rounded-full bg-azure-600 animate-pulse"></span>
-                )}
+      {/* Dynamic Location Search & Journey Corridor Bar */}
+      <div className="p-4 sm:p-6 rounded-3xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-soft-float space-y-4 relative">
+        {/* Click outside overlay to dismiss dropdowns */}
+        {activeDropdown && (
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => setActiveDropdown(null)}
+          />
+        )}
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2">
+            <div className="p-1.5 rounded-xl bg-azure-50 text-azure-600 border border-azure-200/50">
+              <Search className="w-4 h-4" />
+            </div>
+            <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+              Journey Origin & Destination
+            </span>
+          </div>
+          <span className="text-[11px] text-slate-500 font-medium">
+            Search any Indian city or click points directly on the interactive map
+          </span>
+        </div>
+
+        {/* Input Rows: Origin, Swap, Destination */}
+        <div className="grid grid-cols-1 md:grid-cols-[1fr,auto,1fr] items-center gap-3 relative z-40">
+          {/* Origin Search */}
+          <div className="relative">
+            <label className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block mb-1">
+              Starting Location (Origin)
+            </label>
+            <div className="relative flex items-center">
+              <MapPin className="w-4 h-4 text-emerald-600 absolute left-3.5 pointer-events-none" />
+              <input
+                type="text"
+                value={originQuery}
+                onChange={(e) => {
+                  setOriginQuery(e.target.value);
+                  setActiveDropdown('origin');
+                }}
+                onFocus={() => setActiveDropdown('origin')}
+                placeholder="Search starting city (e.g. Mumbai, Delhi, Bengaluru)..."
+                className="w-full h-12 pl-10 pr-9 rounded-2xl bg-slate-50 border-2 border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all shadow-xs"
+              />
+              {originQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOriginQuery('');
+                    setActiveDropdown('origin');
+                  }}
+                  className="absolute right-3 p-1 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Origin Autocomplete Dropdown */}
+            {activeDropdown === 'origin' && (
+              <div className="absolute z-50 left-0 right-0 mt-2 bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl shadow-xl overflow-hidden max-h-60 overflow-y-auto">
+                <div className="p-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                  Select Starting Hub
+                </div>
+                {POPULAR_HUBS.filter(
+                  (h) =>
+                    !originQuery ||
+                    h.name.toLowerCase().includes(originQuery.toLowerCase()) ||
+                    h.state.toLowerCase().includes(originQuery.toLowerCase())
+                ).map((hub) => (
+                  <button
+                    key={`origin-${hub.name}`}
+                    type="button"
+                    onClick={() => handleSelectCity('origin', hub)}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-slate-800 hover:bg-emerald-50 hover:text-emerald-900 flex items-center justify-between transition-colors min-h-[44px]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <MapPin className="w-3.5 h-3.5 text-emerald-600" />
+                      {hub.name}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-medium">{hub.state}</span>
+                  </button>
+                ))}
               </div>
-              <p className={`text-[11px] font-medium mt-1.5 ${isSelected ? 'text-azure-800' : 'text-slate-600'}`}>{preset.desc}</p>
+            )}
+          </div>
+
+          {/* Swap Button */}
+          <div className="flex justify-center md:pt-4">
+            <button
+              type="button"
+              onClick={handleSwapLocations}
+              title="Swap Origin and Destination"
+              className="h-11 w-11 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 border-2 border-slate-900/10 flex items-center justify-center shadow-sm active:scale-95 transition-all"
+            >
+              <ArrowLeftRight className="w-4 h-4" />
             </button>
-          );
-        })}
+          </div>
+
+          {/* Destination Search */}
+          <div className="relative">
+            <label className="text-[10px] font-extrabold uppercase tracking-wider text-azure-700 block mb-1">
+              Destination Location
+            </label>
+            <div className="relative flex items-center">
+              <Flag className="w-4 h-4 text-azure-600 absolute left-3.5 pointer-events-none" />
+              <input
+                type="text"
+                value={destQuery}
+                onChange={(e) => {
+                  setDestQuery(e.target.value);
+                  setActiveDropdown('destination');
+                }}
+                onFocus={() => setActiveDropdown('destination')}
+                placeholder="Search destination city (e.g. Pune, Agra, Goa)..."
+                className="w-full h-12 pl-10 pr-9 rounded-2xl bg-slate-50 border-2 border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-azure-500 focus:bg-white transition-all shadow-xs"
+              />
+              {destQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDestQuery('');
+                    setActiveDropdown('destination');
+                  }}
+                  className="absolute right-3 p-1 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Destination Autocomplete Dropdown */}
+            {activeDropdown === 'destination' && (
+              <div className="absolute z-50 left-0 right-0 mt-2 bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl shadow-xl overflow-hidden max-h-60 overflow-y-auto">
+                <div className="p-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                  Select Destination Hub
+                </div>
+                {POPULAR_HUBS.filter(
+                  (h) =>
+                    !destQuery ||
+                    h.name.toLowerCase().includes(destQuery.toLowerCase()) ||
+                    h.state.toLowerCase().includes(destQuery.toLowerCase())
+                ).map((hub) => (
+                  <button
+                    key={`dest-${hub.name}`}
+                    type="button"
+                    onClick={() => handleSelectCity('destination', hub)}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-slate-800 hover:bg-azure-50 hover:text-azure-900 flex items-center justify-between transition-colors min-h-[44px]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Flag className="w-3.5 h-3.5 text-azure-600" />
+                      {hub.name}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-medium">{hub.state}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Quick Corridor Pills (Relegated to sleek shortcut pills) */}
+        <div className="pt-2 border-t border-slate-100 flex items-center gap-2 overflow-x-auto scrollbar-none">
+          <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 shrink-0 flex items-center gap-1">
+            <Zap className="w-3 h-3 text-amber-500" /> Quick Corridors:
+          </span>
+          {PRESET_ROUTES.map((preset) => {
+            const isSelected = selectedPresetId === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => handleSelectPreset(preset)}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
+                  isSelected
+                    ? 'bg-azure-600 text-white shadow-sm ring-2 ring-azure-400/50'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
+                }`}
+              >
+                {preset.name.replace(' → ', ' ➔ ')}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Main Grid: Parameters on Left, Map & Visualizations on Right */}
