@@ -45,10 +45,10 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
         destLng: destination.longitude.toString(),
         maxDetourKm: '25',
       });
-      const res = await apiClient<{ success: boolean; data: HighwayPlaceDto[] }>(
+      const res = await apiClient<HighwayPlaceDto[]>(
         `/places/corridor?${params.toString()}`
       );
-      return res.data;
+      return res;
     },
     enabled: Boolean(origin.latitude && destination.latitude),
     staleTime: 5 * 60 * 1000,

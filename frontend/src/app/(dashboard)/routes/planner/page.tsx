@@ -11,6 +11,7 @@ import { ElevationSocChart } from '@/components/route/ElevationSocChart';
 import { ChargingRecommendationCard } from '@/components/route/ChargingRecommendationCard';
 import { EnergyBreakdownCard } from '@/components/route/EnergyBreakdownCard';
 import { CorridorPlacesCard } from '@/components/route/CorridorPlacesCard';
+import { SafetyRadarBadge } from '@/components/safety/SafetyRadarBadge';
 import {
   Navigation,
   Car,
@@ -995,6 +996,9 @@ function RoutePlannerContent() {
           {plan && plan.chargingStops.length > 0 && (
             <ChargingRecommendationCard stops={plan.chargingStops} />
           )}
+
+          {/* Women Safety & Highway Scam Radar */}
+          <SafetyRadarBadge origin={origin} destination={destination} />
 
           {/* Authentic Highway Dhabas, Scenic Spots & Stays Along Corridor */}
           <CorridorPlacesCard origin={origin} destination={destination} />
