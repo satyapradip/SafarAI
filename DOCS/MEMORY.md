@@ -48,6 +48,7 @@
 | **Sub-Phase 2A** | Common Trip Setup Wizard UI (Origin, Dates, Group, Budget) | **COMPLETED** | 5-step animated wizard form with place geocoding, corridor quick-picks & LocalStorage sync |
 | **Sub-Phase 2B** | Mode Parameter Selectors (EV Specs vs Petrol/Scenic) | **COMPLETED** | Visual toggle between Electric Odyssey & Scenic Explorer, EV battery specs & petrol mileage, trip intent session cache |
 * **[2026-09-09] DEC-037 (Tourism, Food & Stays Discovery Engine & Strict Dietary Guarantees):** Implemented the Tourism, Food & Stays Discovery Service (`places.service.ts`, `seed-places.ts`, `CorridorPlacesCard.tsx`) providing authentic highway dhabas, verified family restaurants, iconic scenic viewpoints, and heritage stays along travel corridors. Features Haversine cross-track corridor proximity (15-25 km buffer), sequential origin-to-destination ordering, strict `PURE_VEG` and `JAIN_FRIENDLY` dietary filtering, on-site EV charger detection, and verified 4.0+ clean washroom guarantees. All 52/52 backend tests pass with 0 errors.
+* **[2026-09-09] DEC-038 (Women Safety & Local Scam Radar Integration):** Implemented the Women Safety & Local Scam Radar Service (`safety.service.ts`, `seed-safety.ts`, `SafetyRadarBadge.tsx`). Calculates empirical corridor safety indices (0-100), lighting scores, patrol frequency, and 24/7 emergency response times. Integrates verified 24/7 safe-haven networks (CCTV monitored toll plazas, highway police posts), contextual real-time highway fraud alerts (puncture extortion on ghats, fake FASTag booths), and 1-tap instant national emergency dialers (112, 1091 Women Helpline, 1033 NHAI). All 57/57 backend tests pass with 0 errors.
 
 ---
 
@@ -62,8 +63,8 @@
 | **Sub-Phase 2B** | Mode Parameter Selectors (EV Specs vs Petrol/Scenic) | **COMPLETED** | Visual toggle between Electric Odyssey & Scenic Explorer, EV battery specs & petrol mileage, trip intent session cache |
 | **Sub-Phase 3A** | EV Physics Engine & Corridor Charging Optimizer | **COMPLETED** | • **3A.1 (Physics Math & Route Simulation):** `COMPLETED`.<br>• **3A.2 (Intent Session Bridge):** `COMPLETED`.<br>• **3A.3.1 (Map Click-to-Select):** `COMPLETED`.<br>• **3A.3.2 (Ola Maps Routing Adapter):** `COMPLETED`.<br>• **3A.3.3 (PostGIS Corridor Station Query & BMS Taper):** `COMPLETED` (45/45 tests pass). |
 | **Sub-Phase 3B** | Tourism, Food & Stays Discovery Service | **COMPLETED** | Curated highway dhabas, verified hotels, scenic stops (`places.service.ts`, `seed-places.ts`, `CorridorPlacesCard.tsx`, 52/52 tests pass). |
-| **Sub-Phase 3C** | Women Safety & Local Tourist Scam Radar | **ACTIVE NEXT** | Safety index score and contextual scam advisory cards (`safety.service.ts`, `SafetyRadarBadge.tsx`) |
-| **Sub-Phase 4A** | AI Prompt Orchestration & Weather Dynamic Swaps | Pending | LLM synthesis with OpenWeather rain reordering (`ai-planning.service.ts`, `weather.service.ts`) |
+| **Sub-Phase 3C** | Women Safety & Local Tourist Scam Radar | **COMPLETED** | Safety index score, safe havens, scam alerts, emergency dialers (`safety.service.ts`, `seed-safety.ts`, `SafetyRadarBadge.tsx`, 57/57 tests pass). |
+| **Sub-Phase 4A** | AI Prompt Orchestration & Weather Dynamic Swaps | **ACTIVE NEXT** | LLM prompt synthesis with OpenWeather rain reordering (`ai-planning.service.ts`, `weather.service.ts`) |
 | **Sub-Phase 4B** | Multi-Day Interactive Itinerary UI | Pending | Timeline schedule cards synchronized with Leaflet route map (`/trips/[id]`, `DayTimeline.tsx`) |
 | **Sub-Phase 5A** | Live Navigation & Real-time Telemetry HUD | Pending | In-car high-contrast HUD with radial SOC and speed meters (`/trips/[id]/live`) |
 | **Sub-Phase 5B** | Multilingual AI Travel Assistant & 1-Tap SOS | Pending | Voice/chat travel assistant and emergency GPS dispatch (`AIAssistantDrawer.tsx`, `QuickSOSButton.tsx`) |
@@ -73,15 +74,14 @@
 
 ---
 
-## 3. Next Immediate Actions (Sub-Phase 3C: Women Safety & Local Scam Radar)
+## 3. Next Immediate Actions (Sub-Phase 4A: AI Prompt Orchestration & Weather-Aware Reordering)
 
-1. **Micro-Task 3C.1 (Safety & Scam Advisory Data Model & Types):**
-   * Define `SafetyAdvisoryDto`, `ScamAlertDto`, `SafetyLevel` (`SAFE`, `CAUTION`, `ALERT`), and `SafeHavenStopDto` in `@safarai/types`.
-2. **Micro-Task 3C.2 (Safety & Scam Radar Service):**
-   * Implement `safety.service.ts` to retrieve route-specific safety indices, highway lighting/patrol scores, and localized scam advisories (e.g. unauthorized detours, fake tolls, overpriced repair touts).
-3. **Micro-Task 3C.3 (SafetyRadarBadge & Corridor Advisory UI):**
-   * Create `SafetyRadarBadge.tsx` and integrate it into `/routes/planner` and `/trips/[id]` to provide transparent reassurance for solo and women travelers.
-4. **Micro-Task 3C.4 (Zero-Error Verification Gate):**
-   * Write unit tests for `safety.service.ts`, verify 100% pass, and ensure mobile-first responsiveness.
+1. **Micro-Task 4A.1 (OpenWeather Service & Dynamic Weather Cache):**
+   * Implement weather forecast provider with 5-day corridor forecast, rain probability calculation, and Redis/in-memory caching.
+2. **Micro-Task 4A.2 (AI Itinerary Generator & Prompt Orchestrator):**
+   * Build LLM prompt engine that takes route geometry, charging stops, curated dhabas/places, safety factors, and weather forecasts to synthesize day-by-day JSON itineraries.
+   * Implement automatic rain-swap logic (swaps outdoor viewpoints for indoor museums/cafés if rain probability $> 60\%$).
+3. **Micro-Task 4A.3 (Automated Zero-Error Verification Gate):**
+   * Add vitest suites for weather cache and prompt synthesis with 100% test coverage.
 
 
