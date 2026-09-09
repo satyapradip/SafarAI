@@ -168,10 +168,6 @@ export class AuthService {
       throw new UnauthorizedError('Refresh token reuse detected. Session terminated for security.');
     }
 
-    // Invalidate the old refresh token JTI immediately (rotation)
-    const remainingSeconds = payload.exp ? Math.max(1, payload.exp - Math.floor(Date.now() / 1000)) : 86400 * 7;
-    await redis.set(`denylist:token:${payload.jti}`, 'revoked', 'EX', remainingSeconds);
-
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
     });
@@ -179,6 +175,10 @@ export class AuthService {
     if (!user) {
       throw new NotFoundError('User not found');
     }
+
+    // Invalidate the old refresh token JTI immediately (rotation) after confirming user
+    const remainingSeconds = payload.exp ? Math.max(1, payload.exp - Math.floor(Date.now() / 1000)) : 86400 * 7;
+    await redis.set(`denylist:token:${payload.jti}`, 'revoked', 'EX', remainingSeconds);
 
     const newAccessToken = this.generateAccessToken(user);
     const { token: newRefreshToken } = this.generateRefreshToken(user);
