@@ -250,3 +250,17 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Classy Weightless Floating Animation */
+@keyframes classyFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.animate-classy-float {
+  animation: classyFloat 4.2s ease-in-out infinite;
+}
