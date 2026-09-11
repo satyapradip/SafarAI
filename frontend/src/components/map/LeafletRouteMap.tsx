@@ -6,6 +6,17 @@ import L from 'leaflet';
 import { ChargingStopRecommendation } from '@safarai/types';
 import { MapPin, Flag, MousePointerClick } from 'lucide-react';
 
+export interface ItineraryMapStop {
+  id?: string;
+  latitude: number;
+  longitude: number;
+  title: string;
+  type: string;
+  isSwapped?: boolean;
+  timeSlot?: string;
+  locationName?: string;
+}
+
 interface LeafletRouteMapProps {
   origin?: { latitude: number; longitude: number; name?: string };
   destination?: { latitude: number; longitude: number; name?: string };
@@ -13,6 +24,8 @@ interface LeafletRouteMapProps {
   chargingStops?: ChargingStopRecommendation[];
   arrivalSocPercent?: number;
   onSelectPoint?: (type: 'origin' | 'destination', coords: { latitude: number; longitude: number; name: string }) => void;
+  itineraryStops?: ItineraryMapStop[];
+  activeItineraryItem?: { latitude: number; longitude: number; title?: string } | null;
 }
 
 // Map Click Listener component
@@ -75,6 +88,23 @@ function MapBoundsAdjuster({
   return null;
 }
 
+// Map smooth focus handler for selected itinerary item
+function ItineraryFocusHandler({
+  activeItem,
+}: {
+  activeItem?: { latitude: number; longitude: number } | null;
+}) {
+  const map = useMap();
+  useEffect(() => {
+    if (activeItem && activeItem.latitude && activeItem.longitude) {
+      map.flyTo([activeItem.latitude, activeItem.longitude], 13, {
+        duration: 1.2,
+      });
+    }
+  }, [map, activeItem]);
+  return null;
+}
+
 // Custom DivIcons for crisp styling
 const createOriginIcon = () =>
   L.divIcon({
@@ -110,6 +140,31 @@ const createChargerIcon = (powerKw: number) =>
     popupAnchor: [0, -19],
   });
 
+const createItineraryIcon = (type: string, isSwapped?: boolean) => {
+  let bg = '#3b82f6';
+  if (isSwapped) {
+    bg = '#f43f5e';
+  } else if (type === 'FOOD_STOP') {
+    bg = '#f97316';
+  } else if (type === 'CHARGING_STOP') {
+    bg = '#eab308';
+  } else if (type === 'HOTEL_CHECKIN') {
+    bg = '#6366f1';
+  } else if (type === 'ATTRACTION') {
+    bg = '#a855f7';
+  }
+
+  return L.divIcon({
+    className: 'custom-map-icon',
+    html: `<div style="background-color: ${bg}; color: white; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 12px ${bg}; border: 2.5px solid #ffffff; font-weight: bold; font-size: 11px;">
+      ★
+    </div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+    popupAnchor: [0, -15],
+  });
+};
+
 export default function LeafletRouteMap({
   origin,
   destination,
@@ -117,6 +172,8 @@ export default function LeafletRouteMap({
   chargingStops = [],
   arrivalSocPercent,
   onSelectPoint,
+  itineraryStops = [],
+  activeItineraryItem,
 }: LeafletRouteMapProps) {
   // Pin placement interaction mode: 'origin' | 'destination' | null
   const [pinMode, setPinMode] = useState<'origin' | 'destination' | null>(null);
@@ -346,6 +403,31 @@ export default function LeafletRouteMap({
                     <strong className="text-slate-900 font-bold">₹{stop.estimatedCost}</strong>
                   </div>
                 </div>
+              </div>
+            </Popup>
+          </Marker>
+        ))}
+
+        {/* Map smooth focus on selected itinerary waypoint */}
+        <ItineraryFocusHandler activeItem={activeItineraryItem} />
+
+        {/* Itinerary Waypoints Along the Corridor */}
+        {itineraryStops.map((item, idx) => (
+          <Marker
+            key={item.id || `itin-stop-${idx}`}
+            position={[item.latitude, item.longitude]}
+            icon={createItineraryIcon(item.type, item.isSwapped)}
+          >
+            <Popup className="antigravity-popup">
+              <div className="p-2 text-slate-900 min-w-[200px]">
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${item.isSwapped ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-800'}`}>
+                    {item.isSwapped ? 'Weather-Swap' : item.type.replace('_', ' ')}
+                  </span>
+                  {item.timeSlot && <span className="text-[10px] text-slate-500">{item.timeSlot}</span>}
+                </div>
+                <div className="font-bold text-xs text-slate-900">{item.title}</div>
+                <div className="text-[11px] text-slate-600 mt-0.5">{item.locationName}</div>
               </div>
             </Popup>
           </Marker>

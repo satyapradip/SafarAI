@@ -284,4 +284,52 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
       expect(res.body.error.timestamp).toBeDefined();
     });
   });
+
+  // -------------------------------------------------------------
+  // 8. Phase 4: Unified AI Planning & Multi-Day Itinerary Engine
+  // -------------------------------------------------------------
+  describe('Phase 4: Multi-Day AI Planning & Weather APIs', () => {
+    it('POST /api/v1/itinerary/plan should generate multi-day weather-aware itinerary', async () => {
+      const payload = {
+        origin: { name: 'Mumbai BKC', latitude: 19.0657, longitude: 72.8688 },
+        destination: { name: 'Pune Hinjewadi', latitude: 18.5913, longitude: 73.7389 },
+        mode: 'EV',
+        durationDays: 2,
+        travelerCount: 2,
+        budgetTier: 'BALANCED',
+        dietaryPreferences: ['PURE_VEG'],
+        interests: ['NATURE', 'FOOD'],
+        batteryCapacityKwh: 40.5,
+        startingSocPercent: 85,
+      };
+
+      const res = await request(app)
+        .post('/api/v1/itinerary/plan')
+        .send(payload);
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.totalDays).toBe(2);
+      expect(res.body.data.days.length).toBe(2);
+      expect(res.body.data.days[0].items.length).toBeGreaterThan(0);
+      expect(res.body.data.routeGeometry).toBeDefined();
+    }, 15000);
+
+    it('GET /api/v1/itinerary/weather should return corridor forecast report', async () => {
+      const res = await request(app)
+        .get('/api/v1/itinerary/weather')
+        .query({
+          originLat: 19.0657,
+          originLng: 72.8688,
+          destLat: 18.5913,
+          destLng: 73.7389,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.checkpoints).toBeInstanceOf(Array);
+      expect(res.body.data.checkpoints.length).toBeGreaterThan(0);
+      expect(res.body.data.avgTempC).toBeDefined();
+    });
+  });
 });

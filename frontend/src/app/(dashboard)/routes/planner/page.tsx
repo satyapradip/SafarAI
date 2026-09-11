@@ -1003,6 +1003,32 @@ function RoutePlannerContent() {
           {/* Authentic Highway Dhabas, Scenic Spots & Stays Along Corridor */}
           <CorridorPlacesCard origin={origin} destination={destination} />
 
+          {/* Phase 4: Unified AI Multi-Day Itinerary Callout */}
+          {plan && (
+            <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 border border-emerald-500/30 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
+              <div className="space-y-1.5 max-w-xl">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-bold">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Phase 4: Unified AI Planning & Itinerary Engine
+                </div>
+                <h3 className="text-base sm:text-lg font-black text-white">
+                  Multi-Day Weather-Aware Itinerary Ready
+                </h3>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Synthesize an interactive day-by-day travel schedule weaving your EV charging stops, authentic dhabas, verified boutique stays, and real-time corridor weather rain-swaps.
+                </p>
+              </div>
+
+              <Link
+                href={`/trips/itinerary?intentSession=${intentSessionId || ''}&originLat=${origin.latitude}&originLng=${origin.longitude}&destLat=${destination.latitude}&destLng=${destination.longitude}&originName=${encodeURIComponent(origin.name)}&destName=${encodeURIComponent(destination.name)}`}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 active:scale-95 transition-all shrink-0 w-full sm:w-auto"
+              >
+                <Calendar className="w-4 h-4" />
+                <span>Open Multi-Day AI Itinerary</span>
+              </Link>
+            </div>
+          )}
+
           {/* Synchronized Elevation & SOC Degradation Profile Chart */}
           {plan && (
             <ElevationSocChart

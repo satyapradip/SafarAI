@@ -5,6 +5,8 @@ import { MapSkeleton } from './MapSkeleton';
 import React from 'react';
 import { ChargingStopRecommendation } from '@safarai/types';
 
+import { ItineraryMapStop } from './LeafletRouteMap';
+
 interface DynamicRouteMapProps {
   origin?: { latitude: number; longitude: number; name?: string };
   destination?: { latitude: number; longitude: number; name?: string };
@@ -12,6 +14,8 @@ interface DynamicRouteMapProps {
   chargingStops?: ChargingStopRecommendation[];
   arrivalSocPercent?: number;
   onSelectPoint?: (type: 'origin' | 'destination', coords: { latitude: number; longitude: number; name: string }) => void;
+  itineraryStops?: ItineraryMapStop[];
+  activeItineraryItem?: { latitude: number; longitude: number; title?: string } | null;
 }
 
 const DynamicLeafletRouteMap = dynamic(

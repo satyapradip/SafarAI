@@ -1,0 +1,380 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { useParams, useSearchParams } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { apiClient } from '@/lib/api-client';
+import {
+  TripItineraryResponse,
+  ItineraryItemDto,
+  TripIntentResponse,
+} from '@safarai/types';
+import { DayTimeline } from '@/components/itinerary/DayTimeline';
+import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
+import {
+  ArrowLeft,
+  Sparkles,
+  Car,
+  Shield,
+  IndianRupee,
+  Share2,
+  Navigation,
+  CloudSun,
+  Loader2,
+  MapPin,
+} from 'lucide-react';
+
+function TripItineraryContent() {
+  const params = useParams();
+  const searchParams = useSearchParams();
+  const tripId = params.id as string;
+  const intentSessionId = searchParams.get('intentSession');
+
+  const originLat = searchParams.get('originLat');
+  const originLng = searchParams.get('originLng');
+  const destLat = searchParams.get('destLat');
+  const destLng = searchParams.get('destLng');
+  const originName = searchParams.get('originName');
+  const destName = searchParams.get('destName');
+  const modeParam = searchParams.get('mode');
+
+  // Mobile View Tab: 'timeline' | 'map'
+  const [mobileTab, setMobileTab] = useState<'timeline' | 'map'>('timeline');
+
+  // Active highlighted waypoint on the map
+  const [activeItem, setActiveItem] = useState<ItineraryItemDto | null>(null);
+
+  // Fetch or generate the itinerary
+  const { data: itinerary, isLoading, error } = useQuery({
+    queryKey: ['itinerary', tripId, intentSessionId, originLat, originLng, destLat, destLng],
+    queryFn: async () => {
+      // 1. If intentSessionId exists, hydrate intent first or plan directly
+      const payload: Record<string, unknown> = {
+        intentSessionId: intentSessionId || undefined,
+        origin: {
+          name: originName ? decodeURIComponent(originName) : 'Mumbai BKC',
+          latitude: originLat ? Number(originLat) : 19.0657,
+          longitude: originLng ? Number(originLng) : 72.8688,
+        },
+        destination: {
+          name: destName ? decodeURIComponent(destName) : 'Pune Hinjewadi',
+          latitude: destLat ? Number(destLat) : 18.5913,
+          longitude: destLng ? Number(destLng) : 73.7389,
+        },
+        mode: modeParam || 'EV',
+        durationDays: 2,
+        travelerCount: 2,
+        budgetTier: 'BALANCED',
+        dietaryPreferences: ['PURE_VEG'],
+        interests: ['NATURE', 'FOOD'],
+        batteryCapacityKwh: 40.5,
+        startingSocPercent: 85,
+      };
+
+      if (intentSessionId) {
+        try {
+          const intentData = await apiClient<TripIntentResponse>(`/trips/intent/${intentSessionId}`);
+          if (intentData && intentData.intent) {
+            payload.origin = intentData.intent.origin;
+            payload.destination = intentData.intent.destination;
+            payload.mode = intentData.intent.mode;
+            payload.durationDays = intentData.intent.durationDays;
+            payload.travelerCount = intentData.intent.travelerCount;
+            payload.budgetTier = intentData.intent.budgetTier;
+            payload.dietaryPreferences = intentData.intent.dietaryPreferences;
+            payload.interests = intentData.intent.interests;
+            if (intentData.intent.evParams) {
+              payload.batteryCapacityKwh = intentData.intent.evParams.batteryCapacityKwh;
+              payload.startingSocPercent = intentData.intent.evParams.startingSocPercent;
+            }
+          }
+        } catch {
+          // Continue with default corridor if intent lookup fails
+        }
+      }
+
+      return await apiClient<TripItineraryResponse>('/itinerary/plan', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Extract all itinerary stops across all days for the map
+  const mapItineraryStops = React.useMemo(() => {
+    if (!itinerary?.days) return [];
+    return itinerary.days.flatMap((day) =>
+      day.items.map((item) => ({
+        id: item.id,
+        latitude: item.coordinates.latitude,
+        longitude: item.coordinates.longitude,
+        title: item.title,
+        type: item.type,
+        isSwapped: item.isSwapped,
+        timeSlot: item.timeSlot,
+        locationName: item.locationName,
+      }))
+    );
+  }, [itinerary]);
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
+        <div className="relative mb-6">
+          <div className="w-16 h-16 rounded-3xl bg-emerald-500/10 flex items-center justify-center text-emerald-600 animate-pulse">
+            <Sparkles className="w-8 h-8" />
+          </div>
+          <Loader2 className="w-6 h-6 text-emerald-600 animate-spin absolute -top-1 -right-1" />
+        </div>
+        <h2 className="text-xl sm:text-2xl font-black text-slate-900 mb-2">
+          Synthesizing AI Multi-Day Itinerary
+        </h2>
+        <p className="text-sm text-slate-500 max-w-md">
+          Analyzing topographic elevation, calculating battery arrival SOC, querying verified dhabas, checking 5-day weather forecasts, and adjusting for rain-swaps...
+        </p>
+      </div>
+    );
+  }
+
+  if (error || !itinerary) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mb-4">
+          <ArrowLeft className="w-6 h-6" />
+        </div>
+        <h2 className="text-xl font-bold text-slate-900 mb-2">Unable to Load Itinerary</h2>
+        <p className="text-sm text-slate-500 mb-6">
+          {(error as Error)?.message || 'Could not retrieve multi-day trip schedule. Please try again.'}
+        </p>
+        <Link
+          href="/routes/planner"
+          className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
+        >
+          Return to Route Planner
+        </Link>
+      </div>
+    );
+  }
+
+  const originCoords = itinerary.routeGeometry.coordinates[0];
+  const destCoords = itinerary.routeGeometry.coordinates[itinerary.routeGeometry.coordinates.length - 1];
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-16">
+      {/* Top Header Navigation */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              href="/routes/planner"
+              className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+              title="Back to Route Planner"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-bold tracking-wider uppercase text-emerald-600">
+                  {itinerary.mode === 'EV' ? '⚡ Electric Odyssey' : '🚗 Scenic Explorer'}
+                </span>
+                <span className="text-slate-300">•</span>
+                <span className="text-xs font-semibold text-slate-500">
+                  {itinerary.totalDays} Days • {itinerary.totalDistanceKm} km
+                </span>
+              </div>
+              <h1 className="text-base sm:text-lg font-black text-slate-900 truncate">
+                {itinerary.title}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (navigator.share) {
+                  navigator.share({ title: itinerary.title, url: window.location.href });
+                }
+              }}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+            >
+              <Share2 className="w-4 h-4" />
+              Share
+            </button>
+            <Link
+              href={`/trips/live?itineraryId=${tripId}`}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-500/20 transition-all"
+            >
+              <Navigation className="w-4 h-4" />
+              <span>Launch Live Co-Pilot</span>
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Container */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
+        {/* Quick Trip Intelligence Stats Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-6">
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-xs">
+            <span className="text-xs font-medium text-slate-500 block mb-1">Total Highway Distance</span>
+            <div className="flex items-center gap-1.5 text-lg font-bold text-slate-900">
+              <Car className="w-4 h-4 text-emerald-600" />
+              {itinerary.totalDistanceKm} km
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-xs">
+            <span className="text-xs font-medium text-slate-500 block mb-1">Corridor Safety Score</span>
+            <div className="flex items-center gap-1.5 text-lg font-bold text-slate-900">
+              <Shield className="w-4 h-4 text-blue-600" />
+              {itinerary.safetyScore} / 100
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-xs">
+            <span className="text-xs font-medium text-slate-500 block mb-1">Weather Outlook</span>
+            <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-800 line-clamp-1">
+              <CloudSun className="w-4 h-4 text-amber-500 shrink-0" />
+              {itinerary.weatherOverview.split('.')[0]}
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-xs">
+            <span className="text-xs font-medium text-slate-500 block mb-1">Estimated Trip Budget</span>
+            <div className="flex items-center gap-1.5 text-lg font-bold text-emerald-700">
+              <IndianRupee className="w-4 h-4" />
+              ₹{itinerary.totalEstimatedCost}
+            </div>
+          </div>
+        </div>
+
+        {/* Mobile View Mode Switcher (Visible only on small screens) */}
+        <div className="sm:hidden flex items-center justify-center p-1 bg-slate-200/80 rounded-xl mb-5">
+          <button
+            type="button"
+            onClick={() => setMobileTab('timeline')}
+            className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${
+              mobileTab === 'timeline'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            🗓️ Multi-Day Timeline
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('map')}
+            className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${
+              mobileTab === 'map'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            🗺️ Interactive Route Map
+          </button>
+        </div>
+
+        {/* 2-Column Responsive Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left Column: Multi-Day Timeline Schedule */}
+          <div className={`lg:col-span-7 ${mobileTab === 'map' ? 'hidden sm:block' : 'block'}`}>
+            <DayTimeline
+              days={itinerary.days}
+              activeItemId={activeItem?.id}
+              onSelectItem={(item) => {
+                setActiveItem(item);
+                // On mobile, if item is selected, user can toggle to map to view it
+              }}
+            />
+          </div>
+
+          {/* Right Column: Synchronized Leaflet Route Map & Weather Card */}
+          <div className={`lg:col-span-5 space-y-5 lg:sticky lg:top-20 ${mobileTab === 'timeline' ? 'hidden sm:block' : 'block'}`}>
+            {/* Map Container Card */}
+            <div className="rounded-3xl overflow-hidden border border-slate-200 shadow-md bg-white">
+              <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-emerald-600" />
+                    Synchronized Route Corridor
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {activeItem ? `Focused on: ${activeItem.title}` : 'Click any stop on the timeline to inspect'}
+                  </p>
+                </div>
+                {activeItem && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveItem(null)}
+                    className="text-xs text-slate-400 hover:text-slate-600 font-medium"
+                  >
+                    Reset Zoom
+                  </button>
+                )}
+              </div>
+
+              <div className="h-[420px] sm:h-[480px] w-full relative">
+                <DynamicRouteMap
+                  origin={{
+                    latitude: originCoords[1],
+                    longitude: originCoords[0],
+                    name: itinerary.days[0]?.items[0]?.locationName || 'Origin',
+                  }}
+                  destination={{
+                    latitude: destCoords[1],
+                    longitude: destCoords[0],
+                    name: itinerary.days[itinerary.days.length - 1]?.items.slice(-1)[0]?.locationName || 'Destination',
+                  }}
+                  routeCoordinates={itinerary.routeGeometry.coordinates}
+                  itineraryStops={mapItineraryStops}
+                  activeItineraryItem={
+                    activeItem
+                      ? {
+                          latitude: activeItem.coordinates.latitude,
+                          longitude: activeItem.coordinates.longitude,
+                          title: activeItem.title,
+                        }
+                      : null
+                  }
+                />
+              </div>
+            </div>
+
+            {/* Weather & Dynamic Reordering Information Card */}
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                <CloudSun className="w-4 h-4 text-amber-500" />
+                Adaptive Weather Engine
+              </div>
+              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                {itinerary.weatherOverview}
+              </p>
+              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center gap-2 text-xs text-slate-500">
+                <Sparkles className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span>Automated Rain-Swap continuously monitors precipitation probability (&gt;60%) to prevent ruined outdoor visits.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default function TripItineraryPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+          <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
+        </div>
+      }
+    >
+      <TripItineraryContent />
+    </React.Suspense>
+  );
+}
+

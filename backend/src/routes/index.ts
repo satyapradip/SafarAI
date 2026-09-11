@@ -8,6 +8,7 @@ import { stationRoutes } from './station.routes.js';
 import { batteryRoutes } from './battery.routes.js';
 import { placesRoutes } from './places.routes.js';
 import { safetyRoutes } from './safety.routes.js';
+import { itineraryRoutes } from './itinerary.routes.js';
 
 const router = Router();
 
@@ -20,5 +21,6 @@ router.use('/stations', stationRoutes);
 router.use('/battery', batteryRoutes);
 router.use('/places', placesRoutes);
 router.use('/safety', safetyRoutes);
+router.use('/itinerary', itineraryRoutes);
 
 export const apiRoutes: Router = router;
