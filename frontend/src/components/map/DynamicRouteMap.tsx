@@ -16,6 +16,7 @@ interface DynamicRouteMapProps {
   onSelectPoint?: (type: 'origin' | 'destination', coords: { latitude: number; longitude: number; name: string }) => void;
   itineraryStops?: ItineraryMapStop[];
   activeItineraryItem?: { latitude: number; longitude: number; title?: string } | null;
+  followVehicle?: boolean;
 }
 
 const DynamicLeafletRouteMap = dynamic(

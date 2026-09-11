@@ -204,8 +204,8 @@ function TripItineraryContent() {
               Share
             </button>
             <Link
-              href={`/trips/live?itineraryId=${tripId}`}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-500/20 transition-all"
+              href={`/trips/${tripId}/live`}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-500/20 transition-all hover:scale-105"
             >
               <Navigation className="w-4 h-4" />
               <span>Launch Live Co-Pilot</span>

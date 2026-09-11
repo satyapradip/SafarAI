@@ -26,6 +26,7 @@ interface LeafletRouteMapProps {
   onSelectPoint?: (type: 'origin' | 'destination', coords: { latitude: number; longitude: number; name: string }) => void;
   itineraryStops?: ItineraryMapStop[];
   activeItineraryItem?: { latitude: number; longitude: number; title?: string } | null;
+  followVehicle?: boolean;
 }
 
 // Map Click Listener component
@@ -88,20 +89,25 @@ function MapBoundsAdjuster({
   return null;
 }
 
-// Map smooth focus handler for selected itinerary item
+// Map smooth focus / vehicle tracking handler
 function ItineraryFocusHandler({
   activeItem,
+  autoCenter = true,
 }: {
   activeItem?: { latitude: number; longitude: number } | null;
+  autoCenter?: boolean;
 }) {
   const map = useMap();
   useEffect(() => {
+    if (!autoCenter) return;
     if (activeItem && activeItem.latitude && activeItem.longitude) {
-      map.flyTo([activeItem.latitude, activeItem.longitude], 13, {
-        duration: 1.2,
+      map.panTo([activeItem.latitude, activeItem.longitude], {
+        animate: true,
+        duration: 0.8,
+        easeLinearity: 0.25,
       });
     }
-  }, [map, activeItem]);
+  }, [map, activeItem, autoCenter]);
   return null;
 }
 
@@ -174,6 +180,7 @@ export default function LeafletRouteMap({
   onSelectPoint,
   itineraryStops = [],
   activeItineraryItem,
+  followVehicle = true,
 }: LeafletRouteMapProps) {
   // Pin placement interaction mode: 'origin' | 'destination' | null
   const [pinMode, setPinMode] = useState<'origin' | 'destination' | null>(null);
@@ -408,8 +415,40 @@ export default function LeafletRouteMap({
           </Marker>
         ))}
 
-        {/* Map smooth focus on selected itinerary waypoint */}
-        <ItineraryFocusHandler activeItem={activeItineraryItem} />
+        {/* Animated Vehicle / Active Waypoint Marker with Pulsing Radar Ring */}
+        {activeItineraryItem && (
+          <Marker
+            position={[activeItineraryItem.latitude, activeItineraryItem.longitude]}
+            icon={L.divIcon({
+              className: 'custom-car-marker',
+              html: `<div style="position: relative; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center;">
+                <div style="position: absolute; inset: 0; border-radius: 50%; background-color: rgba(6, 182, 212, 0.4); animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;"></div>
+                <div style="width: 32px; height: 32px; border-radius: 50%; background-color: #06b6d4; color: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 20px rgba(6, 182, 212, 0.9); border: 2.5px solid #ffffff;">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/>
+                    <circle cx="7" cy="17" r="2"/>
+                    <path d="M9 17h6"/>
+                    <circle cx="17" cy="17" r="2"/>
+                  </svg>
+                </div>
+              </div>`,
+              iconSize: [42, 42],
+              iconAnchor: [21, 21],
+              popupAnchor: [0, -21],
+            })}
+          >
+            {activeItineraryItem.title && (
+              <Popup className="antigravity-popup">
+                <div className="p-1 text-xs font-bold text-slate-900">
+                  {activeItineraryItem.title}
+                </div>
+              </Popup>
+            )}
+          </Marker>
+        )}
+
+        {/* Map smooth focus / vehicle tracking on active coordinate */}
+        <ItineraryFocusHandler activeItem={activeItineraryItem} autoCenter={followVehicle} />
 
         {/* Itinerary Waypoints Along the Corridor */}
         {itineraryStops.map((item, idx) => (
