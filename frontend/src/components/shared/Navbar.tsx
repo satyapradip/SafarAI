@@ -40,6 +40,16 @@ export function Navbar() {
       </div>
 
       <div className="flex items-center space-x-3 sm:space-x-4">
+        {/* Co-Pilot HUD Quick Launch */}
+        <Link
+          href="/trips/demo/live"
+          className="hidden sm:inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl text-xs font-black bg-slate-900 text-white hover:bg-slate-800 border-2 border-slate-900 shadow-neo-sm hover:shadow-none hover:translate-x-[1px] hover:translate-y-[1px] transition-all"
+          title="Launch Live In-Cabin Co-Pilot HUD"
+        >
+          <Zap className="w-3.5 h-3.5 text-cyan-300 fill-cyan-300" />
+          <span>Co-Pilot HUD</span>
+        </Link>
+
         {/* Real-time WebSocket connection status badge */}
         <div
           className={`flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-colors ${

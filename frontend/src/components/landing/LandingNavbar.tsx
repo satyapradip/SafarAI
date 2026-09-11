@@ -76,6 +76,14 @@ export function LandingNavbar() {
             Battery Health
           </Link>
           <Link
+            href="/trips/demo/live"
+            className="px-3.5 py-1.5 rounded-full text-xs font-black text-cyan-200 hover:text-white hover:bg-cyan-500/30 transition flex items-center gap-1 border border-cyan-400/40 shadow-xs"
+            title="Launch Live In-Cabin Co-Pilot HUD"
+          >
+            <Zap className="w-3.5 h-3.5 text-cyan-300" />
+            <span>Co-Pilot HUD</span>
+          </Link>
+          <Link
             href="/sos"
             className="px-3.5 py-1.5 rounded-full text-xs font-black text-rose-200 hover:text-white hover:bg-rose-500/30 transition"
           >

@@ -186,6 +186,51 @@ export default function SosPage() {
         </div>
       </div>
 
+      {/* Toll-Free National Helplines Directory (PAGES_SPECIFICATION.md) */}
+      <div className="rounded-3xl bg-white p-6 border-2 border-slate-900 shadow-neo-lg space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-rose-700">
+            <PhoneCall className="w-4 h-4" />
+            <span>Government of India • Toll-Free National Highway Helplines</span>
+          </div>
+          <span className="text-[11px] font-bold text-slate-500">Instant 1-Tap Dial</span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <a
+            href="tel:112"
+            className="p-3.5 rounded-2xl bg-rose-50 hover:bg-rose-100 border-2 border-rose-200 hover:border-rose-400 transition-all flex flex-col items-center text-center group"
+          >
+            <span className="text-2xl font-black text-rose-600 font-display group-hover:scale-110 transition-transform">112</span>
+            <span className="text-xs font-black text-slate-900 mt-0.5">National Police</span>
+            <span className="text-[10px] text-slate-500 font-medium">All Emergency Services</span>
+          </a>
+          <a
+            href="tel:1033"
+            className="p-3.5 rounded-2xl bg-amber-50 hover:bg-amber-100 border-2 border-amber-200 hover:border-amber-400 transition-all flex flex-col items-center text-center group"
+          >
+            <span className="text-2xl font-black text-amber-600 font-display group-hover:scale-110 transition-transform">1033</span>
+            <span className="text-xs font-black text-slate-900 mt-0.5">NHAI Patrol</span>
+            <span className="text-[10px] text-slate-500 font-medium">Crane & Towing Support</span>
+          </a>
+          <a
+            href="tel:108"
+            className="p-3.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-200 hover:border-emerald-400 transition-all flex flex-col items-center text-center group"
+          >
+            <span className="text-2xl font-black text-emerald-600 font-display group-hover:scale-110 transition-transform">108</span>
+            <span className="text-xs font-black text-slate-900 mt-0.5">Ambulance</span>
+            <span className="text-[10px] text-slate-500 font-medium">Emergency Medical Care</span>
+          </a>
+          <a
+            href="tel:1091"
+            className="p-3.5 rounded-2xl bg-purple-50 hover:bg-purple-100 border-2 border-purple-200 hover:border-purple-400 transition-all flex flex-col items-center text-center group"
+          >
+            <span className="text-2xl font-black text-purple-600 font-display group-hover:scale-110 transition-transform">1091</span>
+            <span className="text-xs font-black text-slate-900 mt-0.5">Women Helpline</span>
+            <span className="text-[10px] text-slate-500 font-medium">24/7 Rapid Safety Cell</span>
+          </a>
+        </div>
+      </div>
+
       {/* ACTIVE TICKET LIVE STATUS BANNER (If Dispatched) */}
       {activeTicket && (
         <div className="rounded-3xl bg-white p-6 sm:p-8 border-2 border-rose-600 shadow-neo-lg space-y-6 animate-in fade-in slide-in-from-top-4 duration-300">
