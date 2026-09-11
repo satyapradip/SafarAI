@@ -21,7 +21,7 @@ const envSchema = z.object({
   OPENWEATHER_API_KEY: z.string().optional().default(''),
   OPENWEATHER_BASE_URL: z.string().default('https://api.openweathermap.org/data/2.5'),
   GEMINI_API_KEY: z.string().optional().default(''),
-  GEMINI_MODEL: z.string().default('gemini-2.5-flash-lite'),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 });
 

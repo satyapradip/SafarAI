@@ -59,7 +59,7 @@ export const AssistantActionTypeEnum = {
 export type AssistantActionType = (typeof AssistantActionTypeEnum)[keyof typeof AssistantActionTypeEnum];
 
 export const AssistantQueryRequestSchema = z.object({
-  query: z.string().min(2).max(500),
+  query: z.string().min(1).max(2000),
   language: z.enum(['en', 'hi']).default('en'),
   currentLocation: z.object({
     latitude: z.number().min(-90).max(90),
@@ -68,6 +68,10 @@ export const AssistantQueryRequestSchema = z.object({
   currentSocPercent: z.number().min(0).max(100).optional(),
   vehicleMode: z.enum(['EV', 'PETROL']).default('EV'),
   tripId: z.string().optional(),
+  originName: z.string().optional(),
+  destinationName: z.string().optional(),
+  routePlanDetails: z.string().optional(),
+  speedKmh: z.number().optional(),
 });
 export type AssistantQueryRequest = z.infer<typeof AssistantQueryRequestSchema>;
 
