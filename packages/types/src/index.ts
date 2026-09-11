@@ -11,3 +11,5 @@ export * from './fleet/index.js';
 export * from './tourism/index.js';
 export * from './safety/index.js';
 export * from './itinerary/index.js';
+export * from './copilot/index.js';
+export * from './expense/index.js';

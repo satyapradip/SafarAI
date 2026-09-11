@@ -2,6 +2,7 @@ import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { config } from '../config/index.js';
 import { logger } from '../middleware/error.middleware.js';
+import { TelemetryUpdateDto, LowBatteryAlertDto } from '@safarai/types';
 
 export class SocketService {
   private io: SocketIOServer | null = null;
@@ -29,6 +30,31 @@ export class SocketService {
         logger.debug({ socketId: socket.id, room: roomName }, 'Socket left room');
       });
 
+      // Live trip telemetry: client pushes GPS + battery data, we broadcast to co-travelers
+      socket.on('telemetry:push', (data: { tripId: string; telemetry: TelemetryUpdateDto }) => {
+        if (data.tripId && data.telemetry) {
+          socket.to(`trip:${data.tripId}`).emit('telemetry:update', {
+            ...data.telemetry,
+            timestamp: data.telemetry.timestamp || new Date().toISOString(),
+          });
+          logger.debug(
+            { socketId: socket.id, tripId: data.tripId, soc: data.telemetry.currentSocPercent },
+            'Telemetry update broadcast to trip room'
+          );
+        }
+      });
+
+      // Join a live trip room
+      socket.on('trip:join', (tripId: string) => {
+        socket.join(`trip:${tripId}`);
+        logger.info({ socketId: socket.id, tripId }, 'Socket joined live trip room');
+      });
+
+      socket.on('trip:leave', (tripId: string) => {
+        socket.leave(`trip:${tripId}`);
+        logger.debug({ socketId: socket.id, tripId }, 'Socket left live trip room');
+      });
+
       socket.on('disconnect', (reason) => {
         logger.info({ socketId: socket.id, reason }, 'Socket disconnected');
       });
@@ -42,6 +68,33 @@ export class SocketService {
       throw new Error('Socket.io has not been initialized yet');
     }
     return this.io;
+  }
+
+  /**
+   * Broadcast telemetry update to all co-travelers in a trip room.
+   */
+  public emitTripTelemetry(tripId: string, telemetry: TelemetryUpdateDto): void {
+    if (!this.io) return;
+    this.io.to(`trip:${tripId}`).emit('telemetry:update', {
+      ...telemetry,
+      timestamp: telemetry.timestamp || new Date().toISOString(),
+    });
+  }
+
+  /**
+   * Broadcast low battery alert to all co-travelers in a trip room.
+   * Triggers when SOC < 15%, includes nearest charger recommendation.
+   */
+  public emitLowBatteryAlert(tripId: string, alertData: LowBatteryAlertDto): void {
+    if (!this.io) return;
+    this.io.to(`trip:${tripId}`).emit('trip:low_battery_alert', {
+      ...alertData,
+      timestamp: new Date().toISOString(),
+    });
+    logger.warn(
+      { tripId, soc: alertData.currentSocPercent, alertLevel: alertData.alertLevel },
+      'Low battery alert broadcast to trip room'
+    );
   }
 
   public emitStationOccupancyChanged(stationId: string, availableSlots: number, status: string): void {

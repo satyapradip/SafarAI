@@ -1,0 +1,140 @@
+import { z } from 'zod';
+
+// ==========================================
+// Telemetry & Live Navigation Types
+// ==========================================
+
+export const TelemetryUpdateSchema = z.object({
+  timestamp: z.string(),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  altitudeMeters: z.number().optional(),
+  speedKmh: z.number().min(0).max(300),
+  headingDegrees: z.number().min(0).max(360),
+  currentSocPercent: z.number().min(0).max(100),
+  powerDrawKw: z.number(),
+  estimatedRemainingRangeKm: z.number().min(0),
+  isRegenActive: z.boolean().default(false),
+});
+export type TelemetryUpdateDto = z.infer<typeof TelemetryUpdateSchema>;
+
+export const ManeuverTypeEnum = {
+  STRAIGHT: 'STRAIGHT',
+  TURN_LEFT: 'TURN_LEFT',
+  TURN_RIGHT: 'TURN_RIGHT',
+  EXIT_RAMP: 'EXIT_RAMP',
+  U_TURN: 'U_TURN',
+  ROUNDABOUT: 'ROUNDABOUT',
+  CHARGING_AHEAD: 'CHARGING_AHEAD',
+  TOLL_AHEAD: 'TOLL_AHEAD',
+} as const;
+export type ManeuverType = (typeof ManeuverTypeEnum)[keyof typeof ManeuverTypeEnum];
+export const maneuverTypeSchema = z.nativeEnum(ManeuverTypeEnum);
+
+export const TurnByTurnManeuverSchema = z.object({
+  instruction: z.string(),
+  maneuverType: maneuverTypeSchema,
+  distanceMeters: z.number().min(0),
+  roadName: z.string(),
+  speedLimitKmh: z.number().optional(),
+});
+export type TurnByTurnManeuverDto = z.infer<typeof TurnByTurnManeuverSchema>;
+
+// ==========================================
+// AI Travel Assistant Types
+// ==========================================
+
+export const AssistantLanguageEnum = {
+  EN: 'en',
+  HI: 'hi',
+} as const;
+export type AssistantLanguage = (typeof AssistantLanguageEnum)[keyof typeof AssistantLanguageEnum];
+
+export const AssistantActionTypeEnum = {
+  NONE: 'NONE',
+  REROUTE_CHARGER: 'REROUTE_CHARGER',
+  SHOW_PLACES: 'SHOW_PLACES',
+  SAFETY_ALERT: 'SAFETY_ALERT',
+} as const;
+export type AssistantActionType = (typeof AssistantActionTypeEnum)[keyof typeof AssistantActionTypeEnum];
+
+export const AssistantQueryRequestSchema = z.object({
+  query: z.string().min(2).max(500),
+  language: z.enum(['en', 'hi']).default('en'),
+  currentLocation: z.object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+  }),
+  currentSocPercent: z.number().min(0).max(100).optional(),
+  vehicleMode: z.enum(['EV', 'PETROL']).default('EV'),
+  tripId: z.string().optional(),
+});
+export type AssistantQueryRequest = z.infer<typeof AssistantQueryRequestSchema>;
+
+export interface AssistantQueryResponse {
+  answer: string;
+  audioText: string;
+  actionType: AssistantActionType;
+  suggestedAction?: {
+    label: string;
+    coordinates?: { latitude: number; longitude: number };
+    targetId?: string;
+  };
+}
+
+// ==========================================
+// SOS Emergency Types
+// ==========================================
+
+export const SosEmergencyRequestSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  currentSocPercent: z.number().min(0).max(100).optional(),
+  vehicleMode: z.enum(['EV', 'PETROL']).default('EV'),
+  tripId: z.string().optional(),
+  notes: z.string().max(500).optional(),
+});
+export type SosEmergencyRequest = z.infer<typeof SosEmergencyRequestSchema>;
+
+export interface SosIncidentResponse {
+  incidentId: string;
+  status: 'BROADCAST';
+  broadcastTimestamp: string;
+  location: {
+    latitude: number;
+    longitude: number;
+    nearestLandmark: string;
+  };
+  nearestSafeHaven?: {
+    name: string;
+    distanceKm: number;
+    phone?: string;
+  };
+  helplines: EmergencyHelplineEntry[];
+}
+
+export interface EmergencyHelplineEntry {
+  name: string;
+  number: string;
+  description: string;
+  iconType: 'POLICE' | 'HIGHWAY' | 'AMBULANCE' | 'WOMEN';
+}
+
+// ==========================================
+// Low Battery Alert
+// ==========================================
+
+export interface LowBatteryAlertDto {
+  tripId: string;
+  currentSocPercent: number;
+  estimatedRangeKm: number;
+  nearestCharger?: {
+    stationName: string;
+    distanceKm: number;
+    latitude: number;
+    longitude: number;
+    chargerPowerKw: number;
+  };
+  alertLevel: 'WARNING' | 'CRITICAL';
+  message: string;
+}

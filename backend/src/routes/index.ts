@@ -9,6 +9,9 @@ import { batteryRoutes } from './battery.routes.js';
 import { placesRoutes } from './places.routes.js';
 import { safetyRoutes } from './safety.routes.js';
 import { itineraryRoutes } from './itinerary.routes.js';
+import { sosRoutes } from './sos.routes.js';
+import { copilotRoutes } from './copilot.routes.js';
+import { expenseRoutes } from './expense.routes.js';
 
 const router = Router();
 
@@ -22,5 +25,8 @@ router.use('/battery', batteryRoutes);
 router.use('/places', placesRoutes);
 router.use('/safety', safetyRoutes);
 router.use('/itinerary', itineraryRoutes);
+router.use('/sos', sosRoutes);
+router.use('/copilot', copilotRoutes);
+router.use('/trips', expenseRoutes); // Expense endpoints under /api/v1/trips/:tripId/expenses
 
 export const apiRoutes: Router = router;
