@@ -566,6 +566,10 @@ export default function LiveTripHudPage() {
         currentSocPercent={socPercent}
         vehicleMode="EV"
         tripId={tripId}
+        originName="Mumbai BKC"
+        destinationName="Pune Hinjewadi"
+        corridorName="Mumbai-Pune Expressway (NH 48) & Bhor Ghat"
+        speedKmh={speedKmh}
         onActionTriggered={(action) => {
           if (action === 'REROUTE_CHARGER') handleChargerReroute();
         }}

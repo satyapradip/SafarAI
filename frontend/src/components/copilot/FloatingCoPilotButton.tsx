@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { Sparkles, Bot } from 'lucide-react';
+import { ClaudeInspiredIcon } from './ClaudeInspiredIcon';
 import { AIAssistantDrawer } from './AIAssistantDrawer';
 
 export function FloatingCoPilotButton() {
@@ -38,27 +38,30 @@ export function FloatingCoPilotButton() {
 
   return (
     <>
-      {/* Floating Rounded CoPilot AI Button */}
-      <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40 group select-none">
+      {/* Classy Weightless Floating CoPilot Button (Claude-inspired terracotta aesthetic, enlarged for PC) */}
+      <div className="fixed bottom-20 md:bottom-7 right-4 sm:right-7 z-40 group select-none animate-classy-float">
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="relative flex items-center justify-center w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-gradient-to-tr from-cyan-600 to-emerald-500 text-white shadow-[0_10px_30px_rgba(6,182,212,0.4)] border-2 border-white/60 hover:scale-110 active:scale-95 transition-all duration-300"
-          title="Open SafarAI CoPilot Assistant"
-          aria-label="Ask CoPilot AI"
+          className="relative flex items-center justify-center w-14 h-14 sm:w-15 sm:h-15 md:w-16 md:h-16 lg:w-17 lg:h-17 rounded-full bg-gradient-to-b from-[#2a2420] via-[#1c1815] to-[#12100e] text-[#D97757] border border-[#D97757]/45 shadow-[0_12px_36px_rgba(217,119,87,0.30)] hover:shadow-[0_20px_50px_rgba(217,119,87,0.48)] hover:scale-105 active:scale-95 transition-all duration-300 backdrop-blur-md cursor-pointer"
+          title="Open SafarAI CoPilot In-Cabin Intelligence"
+          aria-label="Ask SafarAI CoPilot"
         >
-          {/* Outer Pulsing Aura Ring */}
-          <span className="absolute -inset-1 rounded-full bg-cyan-400/30 blur-sm animate-pulse pointer-events-none" />
+          {/* Subtle Ambient Aura */}
+          <span className="absolute -inset-1 rounded-full bg-[#D97757]/15 blur-md pointer-events-none group-hover:bg-[#D97757]/25 transition-all" />
 
-          {/* Center Icon */}
-          <div className="relative flex items-center justify-center">
-            <Sparkles className="w-6 h-6 text-white animate-spin-slow" />
+          {/* Claude-Inspired Terracotta Starburst Emblem */}
+          <div className="relative flex items-center justify-center group-hover:rotate-45 transition-transform duration-500 ease-out">
+            <ClaudeInspiredIcon className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 text-[#D97757]" />
           </div>
 
-          {/* Tooltip Badge on Desktop Hover */}
-          <div className="hidden sm:group-hover:flex absolute right-16 top-1/2 -translate-y-1/2 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-cyan-500/40 text-xs font-bold text-cyan-200 shadow-xl pointer-events-none whitespace-nowrap animate-fadeIn">
-            <Bot className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Ask CoPilot AI</span>
+          {/* Refined Desktop Hover Badge */}
+          <div className="hidden sm:group-hover:flex absolute right-20 top-1/2 -translate-y-1/2 items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-[#1c1a18]/95 border border-stone-700/80 shadow-2xl pointer-events-none whitespace-nowrap animate-in fade-in slide-in-from-right-2 duration-200">
+            <ClaudeInspiredIcon className="w-4 h-4 text-[#D97757]" />
+            <div className="text-left">
+              <div className="text-xs font-black text-stone-100 font-display">Ask SafarAI CoPilot</div>
+              <div className="text-[10px] text-stone-400 font-medium">Gemini 3.5 • Full Journey Intelligence</div>
+            </div>
           </div>
         </button>
       </div>
@@ -70,6 +73,9 @@ export function FloatingCoPilotButton() {
         currentLocation={currentLocation}
         vehicleMode="EV"
         currentSocPercent={80}
+        originName="Mumbai BKC"
+        destinationName="Pune Hinjewadi"
+        corridorName="Mumbai-Pune Expressway (NH 48) & Western Ghats"
       />
     </>
   );
