@@ -31,6 +31,7 @@ import {
   Volume2,
   VolumeX,
   Crosshair,
+  Award,
 } from 'lucide-react';
 import { soundCues } from '@/lib/sound-cues';
 
@@ -408,6 +409,31 @@ export default function LiveTripHudPage() {
               </button>
             </div>
           )}
+
+          {/* Journey Completion ESG Callout Banner */}
+          {progressPercent >= 90 && (
+            <div className="rounded-2xl border-2 border-emerald-500 bg-emerald-950/80 p-4 shadow-[0_0_30px_rgba(16,185,129,0.4)] flex flex-col sm:flex-row items-center justify-between gap-3 animate-pulse">
+              <div className="flex items-center gap-3">
+                <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-emerald-600 text-white font-bold shrink-0">
+                  <Award className="h-6 w-6 text-emerald-200" />
+                </div>
+                <div>
+                  <div className="text-sm font-black text-emerald-200">
+                    {progressPercent === 100 ? 'DESTINATION REACHED!' : 'APPROACHING DESTINATION (90%+)'}
+                  </div>
+                  <div className="text-xs text-emerald-300/80">
+                    Ready to view your official ESG Carbon Certificate & Journey Memory
+                  </div>
+                </div>
+              </div>
+              <Link
+                href={`/trips/${tripId}/summary`}
+                className="w-full sm:w-auto px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs uppercase tracking-wider transition shadow-lg text-center"
+              >
+                View ESG Summary ➔
+              </Link>
+            </div>
+          )}
         </div>
 
         {/* RIGHT COLUMN: Interactive Live Corridor Map (5 cols) */}
@@ -554,6 +580,17 @@ export default function LiveTripHudPage() {
               <Wallet className="h-4 w-4" />
               <span className="hidden sm:inline">Trip Wallet</span>
             </button>
+
+            {/* Finish & ESG Summary Link */}
+            <Link
+              href={`/trips/${tripId}/summary`}
+              className="px-3 sm:px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-[0_0_20px_rgba(16,185,129,0.4)] transition active:scale-95"
+              title="Finish drive and view ESG carbon analytics"
+            >
+              <Award className="h-4 w-4 text-emerald-200" />
+              <span className="hidden sm:inline">Finish & Summary</span>
+              <span className="sm:hidden">Summary</span>
+            </Link>
           </div>
         </div>
       </footer>

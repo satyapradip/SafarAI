@@ -23,6 +23,7 @@ import {
   CloudSun,
   Loader2,
   MapPin,
+  Award,
 } from 'lucide-react';
 
 function TripItineraryContent() {
@@ -203,6 +204,14 @@ function TripItineraryContent() {
               <Share2 className="w-4 h-4" />
               Share
             </button>
+            <Link
+              href={`/trips/${tripId}/summary`}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-xs font-bold text-emerald-800 hover:bg-emerald-100 shadow-xs transition-colors"
+              title="View Post-Trip ESG Carbon Metrics & Certificate"
+            >
+              <Award className="w-4 h-4 text-emerald-600" />
+              <span>ESG Carbon</span>
+            </Link>
             <Link
               href={`/trips/${tripId}/live`}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-500/20 transition-all hover:scale-105"

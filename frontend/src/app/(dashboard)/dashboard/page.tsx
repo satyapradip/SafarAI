@@ -19,6 +19,7 @@ import {
   ChevronRight,
   CloudSun,
   Flame,
+  Award,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -52,6 +53,12 @@ export default function DashboardPage() {
               <Button className="rounded-2xl gap-2 text-xs font-black bg-slate-950 text-cyan-300 hover:bg-slate-900 border border-cyan-500/50 shadow-lg shadow-cyan-500/20 active:scale-95 transition-all">
                 <Radio className="w-4 h-4 text-cyan-400 animate-pulse" />
                 <span>Launch Live HUD</span>
+              </Button>
+            </Link>
+            <Link href="/trips/demo/summary">
+              <Button className="rounded-2xl gap-2 text-xs font-black bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 shadow-xs active:scale-95 transition-all">
+                <Award className="w-4 h-4 text-emerald-600" />
+                <span>ESG Carbon Pass</span>
               </Button>
             </Link>
             <Link href="/trips/plan">

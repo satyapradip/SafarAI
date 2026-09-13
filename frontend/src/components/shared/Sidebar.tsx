@@ -10,6 +10,7 @@ import {
   Activity,
   AlertTriangle,
   Radio,
+  Award,
 } from 'lucide-react';
 
 export function Sidebar() {
@@ -21,6 +22,7 @@ export function Sidebar() {
       items: [
         { href: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
         { href: '/trips/demo/live', label: 'Live Co-Pilot HUD', icon: <Radio className="w-4 h-4 text-cyan-500 animate-pulse" /> },
+        { href: '/trips/demo/summary', label: 'ESG Carbon Pass', icon: <Award className="w-4 h-4 text-emerald-500" /> },
         { href: '/trips/plan', label: 'Trip Setup Wizard', icon: <Navigation className="w-4 h-4 text-emerald-600" /> },
         { href: '/routes/planner', label: 'Route & Range Planner', icon: <Navigation className="w-4 h-4 text-azure-600" /> },
         { href: '/stations', label: 'Charging Stations', icon: <MapPin className="w-4 h-4 text-amber-500" /> },

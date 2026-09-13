@@ -22,8 +22,8 @@ import { Home, Navigation, Zap, Activity, LifeBuoy } from 'lucide-react';
 export function MobileBottomNav() {
   const pathname = usePathname();
 
-  // Hide on auth pages
-  if (pathname === '/login' || pathname === '/register') {
+  // Hide on auth pages and dedicated full-screen live HUD
+  if (pathname === '/login' || pathname === '/register' || (pathname && pathname.includes('/live'))) {
     return null;
   }
 
