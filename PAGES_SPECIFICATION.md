@@ -36,7 +36,8 @@
 ├── /dashboard (Unified Travel Overview)
 ├── /trips/plan (Smart Multi-Day Itinerary Wizard)
 ├── /trips/[id] (Interactive Multi-Day Timeline & Route Details)
-│   └── /trips/[id]/live (In-Cabin Live Co-Pilot HUD)
+│   ├── /trips/[id]/live (In-Cabin Live Co-Pilot HUD)
+│   └── /trips/[id]/summary (Post-Trip Memory & Carbon Analytics)
 ├── /routes/planner (Deterministic Physics Route & Range Planner)
 ├── /stations (Charging Station Explorer & Slot Booker)
 ├── /battery (Predictive SOH & Degradation Diagnostics)
@@ -270,3 +271,44 @@ Secure traveler onboarding with JWT authentication, refresh token rotation, and 
 - Clean glassmorphic card with neo-brutalist border.
 - Email & password inputs with validation.
 - `⚡ 1-Click Demo Explorer`: Instantly authenticates as demo traveler without credentials.
+
+---
+
+## Page 11: Post-Trip Memory Journal & Carbon Analytics (`/trips/[id]/summary`)
+
+### Purpose
+Comprehensive post-journey debriefing for travelers celebrating atmospheric emissions averted, fuel savings vs ICE, regenerative braking recapture down highway Ghats, and multi-traveler bill settlements.
+
+### Layout & Component Hierarchy
+
+#### 1. Top Navigation Bar (Sticky, Glassmorphic)
+- *Left:* Return button (`<`) + Trip Route Title (`Mumbai BKC ➔ Pune Hinjewadi`) + Certificate ID pill (`SAFAR-ESG-XXXXXXXX`).
+- *Right:* 1-Click `Share Pass` button (Web Share API + clipboard fallback) + `Dashboard` link.
+
+#### 2. Hero ESG Victory Banner (`EsgHeroVictory`)
+- Multi-layered dark emerald gradient canvas (`from-slate-900 via-emerald-950 to-slate-900`) with diffuse particle glow.
+- Large atmospheric carbon eliminated metric (`XX.X kg CO₂ Saved`).
+- Mature tree absorptive capacity equivalent badge (`≈ X.X Trees Annual Offset`).
+- Certified Vanguard tier pill (`🌱 Sapling Scout`, `🌿 Grove Guardian`, `🌲 Forest Champion`, `🌍 Earth Vanguard`).
+- Visual emission avoided percentage dial (`XX% cleaner than petrol`).
+
+#### 3. Comparative Savings & Efficiency Grid (2-Column Responsive)
+- **Card 1: Financial Fuel Savings (EV vs Petrol Baseline):**
+  - ICE baseline calculation ($14\text{ km/L} @ ₹104.5/\text{L}$).
+  - Actual EV charging expense ($₹14.5/\text{kWh}$ blended DC fast + AC).
+  - Net wallet savings callout with percentage reduction ($60\% - 75\%$).
+  - Two-tone comparative progress bar.
+- **Card 2: Energy & Regenerative Recovery:**
+  - Total traction energy consumed ($kWh$) and efficiency rate ($kWh/100km$).
+  - Western Ghats downhill regenerative braking energy recovered ($-X.X kWh$).
+  - Topographic ascent/descent summary ($+640m / -580m$) and peak pass altitude indicator.
+
+#### 4. Multi-Traveler Expense Settlement Matrix
+- Total trip expenditure aggregate.
+- Bilateral minimal-transfer settlement cards ("Traveler A pays Traveler B ₹XXX").
+- 1-tap tactile "Mark Settled" check button.
+
+#### 5. Official "Green Traveler Certificate" Journey Pass
+- Printable and exportable neo-brutalist digital passport card.
+- Route corridor, date, vehicle standard, verified checkpoints visited, and SHA-256 integrity hash.
+- 1-Click "Share Journey Story" CTA.
