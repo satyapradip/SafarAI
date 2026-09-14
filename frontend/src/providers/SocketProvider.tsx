@@ -22,8 +22,9 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     const socketInstance = io(wsUrl, {
       withCredentials: true,
       autoConnect: true,
-      reconnectionAttempts: 5,
-      reconnectionDelay: 1000,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1500,
+      transports: ['websocket', 'polling'],
     });
 
     socketInstance.on('connect', () => {
@@ -31,6 +32,10 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     });
 
     socketInstance.on('disconnect', () => {
+      setIsConnected(false);
+    });
+
+    socketInstance.on('connect_error', () => {
       setIsConnected(false);
     });
 
