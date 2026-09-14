@@ -6,11 +6,36 @@
 class SoundCuesEngine {
   private ctx: AudioContext | null = null;
   private isMuted: boolean = false;
+  private hasUserInteracted: boolean = false;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      const unlock = () => {
+        this.hasUserInteracted = true;
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        window.removeEventListener('click', unlock);
+        window.removeEventListener('keydown', unlock);
+        window.removeEventListener('touchstart', unlock);
+        window.removeEventListener('pointerdown', unlock);
+      };
+      window.addEventListener('click', unlock, { passive: true, once: true });
+      window.addEventListener('keydown', unlock, { passive: true, once: true });
+      window.addEventListener('touchstart', unlock, { passive: true, once: true });
+      window.addEventListener('pointerdown', unlock, { passive: true, once: true });
+    }
+  }
 
   private getContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
+    // Autoplay policy: Do not initialize or resume AudioContext before any user gesture
+    if (!this.hasUserInteracted) return null;
+
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
       }
@@ -135,6 +160,7 @@ class SoundCuesEngine {
    */
   public playClick() {
     if (this.isMuted) return;
+    this.hasUserInteracted = true;
     const ctx = this.getContext();
     if (!ctx) return;
 
