@@ -68,6 +68,11 @@ export function LandingFooter() {
                   Scenic EV Corridors
                 </Link>
               </li>
+              <li>
+                <Link href="/404" className="hover:text-cyan-400 text-slate-400 transition flex items-center gap-1 font-medium">
+                  <span>Lost Horizon (404)</span>
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -133,6 +138,13 @@ export function LandingFooter() {
           </div>
 
           <div className="flex items-center space-x-4">
+            <Link
+              href="/404"
+              className="text-slate-400 hover:text-cyan-400 transition flex items-center gap-1"
+            >
+              <span>404 Lost Horizon</span>
+            </Link>
+            <span className="text-slate-700">•</span>
             <button
               onClick={scrollToTop}
               className="flex items-center space-x-1 hover:text-white transition"
