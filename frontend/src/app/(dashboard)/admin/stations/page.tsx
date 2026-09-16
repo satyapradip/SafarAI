@@ -13,6 +13,8 @@ import {
 import { ChargingStationDto, StationStatus } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
+import { AdminTableSkeleton } from '@/components/ui/skeletons/AdminTableSkeleton';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function StationAdminPage() {
   const [stations, setStations] = useState<ChargingStationDto[]>([]);
@@ -66,6 +68,10 @@ export default function StationAdminPage() {
   const totalBays = stations.reduce((acc, s) => acc + s.totalSlots, 0);
   const activeBays = stations.reduce((acc, s) => acc + s.availableSlots, 0);
   const totalPower = stations.reduce((acc, s) => acc + s.maxPowerKw, 0);
+
+  if (isLoading && stations.length === 0) {
+    return <AdminTableSkeleton />;
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -160,8 +166,20 @@ export default function StationAdminPage() {
         </div>
 
         {isLoading ? (
-          <div className="p-8 text-center text-xs font-bold text-slate-400 animate-pulse">
-            Loading CPO Station Telemetry...
+          <div className="divide-y divide-slate-100 p-2">
+            {[1, 2, 3, 4].map((idx) => (
+              <div key={idx} className="p-4 flex items-center justify-between gap-4">
+                <div className="space-y-1.5 w-1/4">
+                  <Skeleton variant="text" className="w-3/4 h-4 rounded-md" />
+                  <Skeleton variant="text" className="w-1/2 h-3" />
+                </div>
+                <Skeleton variant="text" className="w-1/4 h-4 hidden md:block" />
+                <Skeleton variant="text" className="w-16 h-4" />
+                <Skeleton variant="text" className="w-16 h-4" />
+                <Skeleton variant="pill" className="w-20 h-6" />
+                <Skeleton variant="default" className="w-20 h-8 rounded-xl" />
+              </div>
+            ))}
           </div>
         ) : (
           <div className="overflow-x-auto">

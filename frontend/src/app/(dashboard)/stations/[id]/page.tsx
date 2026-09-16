@@ -23,6 +23,7 @@ import { ChargingStationDto } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { StationDetailSkeleton } from '@/components/ui/skeletons/StationDetailSkeleton';
 
 export default function StationDetailsPage() {
   const params = useParams();
@@ -54,12 +55,7 @@ export default function StationDetailsPage() {
   }, [stationId]);
 
   if (isLoading) {
-    return (
-      <div className="max-w-5xl mx-auto px-4 py-12 space-y-6">
-        <div className="h-8 w-48 bg-slate-200 rounded-xl animate-pulse" />
-        <div className="h-64 bg-white rounded-3xl p-6 border border-slate-100 shadow-sm animate-pulse" />
-      </div>
-    );
+    return <StationDetailSkeleton />;
   }
 
   if (error || !station) {

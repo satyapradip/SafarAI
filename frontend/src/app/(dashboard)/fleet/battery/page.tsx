@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
+import { FleetBatterySkeleton } from '@/components/ui/skeletons/FleetBatterySkeleton';
 
 interface FleetBatteryData {
   fleetId: string;
@@ -87,6 +88,10 @@ export default function FleetBatteryPage() {
     a.download = `safarai_fleet_battery_audit_${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
   };
+
+  if (isLoading && !fleetData) {
+    return <FleetBatterySkeleton />;
+  }
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

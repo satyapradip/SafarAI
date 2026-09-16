@@ -12,6 +12,7 @@ import { ChargingRecommendationCard } from '@/components/route/ChargingRecommend
 import { EnergyBreakdownCard } from '@/components/route/EnergyBreakdownCard';
 import { CorridorPlacesCard } from '@/components/route/CorridorPlacesCard';
 import { SafetyRadarBadge } from '@/components/safety/SafetyRadarBadge';
+import { RoutePlannerSkeleton } from '@/components/ui/skeletons/RoutePlannerSkeleton';
 import {
   Navigation,
   Car,
@@ -160,20 +161,7 @@ const DEFAULT_VEHICLES: VehicleOption[] = [
 ];
 
 function PlannerLoadingSkeleton() {
-  return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-pulse">
-      <div className="h-28 rounded-3xl bg-slate-200" />
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="h-20 rounded-2xl bg-slate-200" />
-        <div className="h-20 rounded-2xl bg-slate-200" />
-        <div className="h-20 rounded-2xl bg-slate-200" />
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-4 h-96 rounded-2xl bg-slate-200" />
-        <div className="lg:col-span-8 h-96 rounded-2xl bg-slate-200" />
-      </div>
-    </div>
-  );
+  return <RoutePlannerSkeleton />;
 }
 
 function RoutePlannerContent() {

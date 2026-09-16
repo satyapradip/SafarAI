@@ -14,6 +14,7 @@ import {
 import { ChargingStationDto, ChargingSessionDto, VehicleDto } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
+import { StationBookingSkeleton } from '@/components/ui/skeletons/StationBookingSkeleton';
 
 export default function BookSlotPage() {
   const params = useParams();
@@ -159,12 +160,7 @@ export default function BookSlotPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="max-w-4xl mx-auto px-4 py-12 space-y-6">
-        <div className="h-8 w-48 bg-slate-200 rounded-xl animate-pulse" />
-        <div className="h-96 bg-white rounded-3xl p-6 border border-slate-100 shadow-sm animate-pulse" />
-      </div>
-    );
+    return <StationBookingSkeleton />;
   }
 
   if (!station) {

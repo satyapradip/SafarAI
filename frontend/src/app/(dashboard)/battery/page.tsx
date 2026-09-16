@@ -14,6 +14,8 @@ import { SohDegradationChart } from '@/components/battery/SohDegradationChart';
 import { DegradationBreakdownCards } from '@/components/battery/DegradationBreakdownCards';
 import { AiBatteryCoach } from '@/components/battery/AiBatteryCoach';
 import { DcfcSimulator } from '@/components/battery/DcfcSimulator';
+import { BatteryDashboardSkeleton } from '@/components/ui/skeletons/BatteryDashboardSkeleton';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const FALLBACK_VEHICLES: VehicleDto[] = [
   {
@@ -135,6 +137,10 @@ export default function BatteryPage() {
     }
   };
 
+  if (isLoading && !batteryData) {
+    return <BatteryDashboardSkeleton />;
+  }
+
   return (
     <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Top Header Row with Antigravity Glassmorphism */}
@@ -185,8 +191,18 @@ export default function BatteryPage() {
       {isLoading && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-4 h-96 rounded-3xl bg-white p-6 shadow-sm border border-slate-100 animate-pulse" />
-            <div className="lg:col-span-8 h-96 rounded-3xl bg-white p-6 shadow-sm border border-slate-100 animate-pulse" />
+            <div className="lg:col-span-4 p-8 rounded-3xl bg-white border border-slate-100 shadow-sm flex flex-col items-center justify-center space-y-4">
+              <Skeleton variant="circle" className="w-44 h-44" />
+              <Skeleton variant="text" className="w-32 h-4" />
+            </div>
+            <div className="lg:col-span-8 p-8 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-4">
+              <Skeleton variant="text" className="w-48 h-6 rounded-md" />
+              <div className="h-64 rounded-2xl bg-slate-50 border border-slate-100 flex items-end p-6 gap-3">
+                {[80, 75, 70, 68, 65, 62, 60, 58].map((val, idx) => (
+                  <Skeleton key={idx} variant="default" style={{ height: `${val}%` }} className="flex-1 rounded-t-md" />
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       )}

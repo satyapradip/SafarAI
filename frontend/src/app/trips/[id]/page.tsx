@@ -12,6 +12,7 @@ import {
 } from '@safarai/types';
 import { DayTimeline } from '@/components/itinerary/DayTimeline';
 import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
+import { TripItinerarySkeleton } from '@/components/ui/skeletons/TripItinerarySkeleton';
 import {
   ArrowLeft,
   Sparkles,
@@ -121,22 +122,7 @@ function TripItineraryContent() {
   }, [itinerary]);
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
-        <div className="relative mb-6">
-          <div className="w-16 h-16 rounded-3xl bg-emerald-500/10 flex items-center justify-center text-emerald-600 animate-pulse">
-            <Sparkles className="w-8 h-8" />
-          </div>
-          <Loader2 className="w-6 h-6 text-emerald-600 animate-spin absolute -top-1 -right-1" />
-        </div>
-        <h2 className="text-xl sm:text-2xl font-black text-slate-900 mb-2">
-          Synthesizing AI Multi-Day Itinerary
-        </h2>
-        <p className="text-sm text-slate-500 max-w-md">
-          Analyzing topographic elevation, calculating battery arrival SOC, querying verified dhabas, checking 5-day weather forecasts, and adjusting for rain-swaps...
-        </p>
-      </div>
-    );
+    return <TripItinerarySkeleton />;
   }
 
   if (error || !itinerary) {

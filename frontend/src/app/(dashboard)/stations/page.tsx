@@ -5,6 +5,7 @@ import { io, Socket } from 'socket.io-client';
 import { ChargingStationDto, ConnectorType } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
 import { StationCard } from '@/components/station/StationCard';
+import { StationCardSkeleton } from '@/components/ui/skeletons/StationCardSkeleton';
 import { StationFilterBar } from '@/components/station/StationFilterBar';
 import { DynamicStationMap } from '@/components/map/DynamicStationMap';
 import { Zap, MapPin, Radio } from 'lucide-react';
@@ -327,12 +328,7 @@ export default function StationsPage() {
 
           {isLoading && (
             <div className="space-y-4">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="rounded-3xl bg-white p-6 shadow-sm border border-slate-100 animate-pulse h-48"
-                />
-              ))}
+              <StationCardSkeleton count={3} />
             </div>
           )}
 
