@@ -17,6 +17,11 @@ router.get('/:tripId/summary', optionalAuthenticate, (req, res, next) =>
   carbonAnalyticsController.getPostTripSummary(req, res, next)
 );
 
+// Specific Trip / Live Itinerary by ID
+router.get('/:tripId', optionalAuthenticate, (req, res, next) =>
+  tripController.getTripById(req, res, next)
+);
+
 // Historical / Completed Trips
 router.post('/', authenticate, (req, res, next) => tripController.createTrip(req, res, next));
 router.get('/', authenticate, (req, res, next) => tripController.getTrips(req, res, next));

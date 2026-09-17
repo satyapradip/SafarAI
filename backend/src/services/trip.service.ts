@@ -94,6 +94,40 @@ export class TripService {
       createdAt: trip.createdAt.toISOString(),
     }));
   }
+
+  /**
+   * Retrieves a single trip by ID with vehicle details
+   */
+  public async getTripById(tripId: string): Promise<TripDto | null> {
+    const trip = await prisma.trip.findUnique({
+      where: { id: tripId },
+      include: { vehicle: true },
+    });
+
+    if (!trip) return null;
+
+    return {
+      id: trip.id,
+      userId: trip.userId,
+      vehicleId: trip.vehicleId,
+      vehicleModel: `${trip.vehicle.make} ${trip.vehicle.model}`,
+      startLocationName: trip.startLocationName,
+      endLocationName: trip.endLocationName,
+      startLatitude: Number(trip.startLatitude),
+      startLongitude: Number(trip.startLongitude),
+      endLatitude: Number(trip.endLatitude),
+      endLongitude: Number(trip.endLongitude),
+      distanceKm: Number(trip.distanceKm),
+      durationMinutes: trip.durationMinutes,
+      energyUsedKwh: Number(trip.energyUsedKwh),
+      avgSpeedKmh: Number(trip.avgSpeedKmh),
+      costIncurred: Number(trip.costIncurred),
+      iceCostBaseline: Number(trip.iceCostBaseline),
+      netFinancialSavings: Math.max(0, Number(trip.iceCostBaseline) - Number(trip.costIncurred)),
+      co2SavedKg: Number(trip.co2SavedKg),
+      createdAt: trip.createdAt.toISOString(),
+    };
+  }
 }
 
 export const tripService = new TripService();

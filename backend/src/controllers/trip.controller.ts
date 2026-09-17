@@ -5,8 +5,11 @@ import {
   ApiResponse,
   TripDto,
   TripIntentResponse,
+  PlanItineraryInput,
+  TripItineraryResponse,
 } from '@safarai/types';
 import { tripService } from '../services/trip.service.js';
+import { aiPlanningService } from '../services/ai-planning.service.js';
 import { redis } from '../db/redis.js';
 import { UnauthorizedError, BadRequestError, NotFoundError } from '../middleware/error.middleware.js';
 
@@ -142,6 +145,112 @@ export class TripController {
       };
 
       res.status(200).json(response);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * Retrieve trip or synthesized itinerary by ID (supports intent session IDs, demo trips, and saved DB trips)
+   * GET /api/v1/trips/:tripId
+   */
+  public async getTripById(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { tripId } = req.params;
+
+      // 1. Check Redis for cached trip itinerary
+      const cachedItinerary = await redis.get(`trip_itinerary:${tripId}`);
+      if (cachedItinerary) {
+        const data: TripItineraryResponse = JSON.parse(cachedItinerary);
+        res.status(200).json({ success: true, data });
+        return;
+      }
+
+      // 2. Intent Session ID (e.g. intent_172658...)
+      if (tripId.startsWith('intent_')) {
+        const cachedIntent = await redis.get(`trip_intent:${tripId}`);
+        if (cachedIntent) {
+          const parsedIntent: TripIntentResponse = JSON.parse(cachedIntent);
+          const { intent } = parsedIntent;
+          const planInput: PlanItineraryInput = {
+            intentSessionId: tripId,
+            origin: intent.origin,
+            destination: intent.destination,
+            mode: intent.mode,
+            startDate: intent.startDate,
+            durationDays: intent.durationDays || 2,
+            travelerCount: intent.travelerCount || 2,
+            budgetTier: intent.budgetTier || 'BALANCED',
+            dietaryPreferences: intent.dietaryPreferences || ['PURE_VEG'],
+            interests: intent.interests || ['NATURE'],
+            startingSocPercent: intent.evParams?.startingSocPercent ?? 85,
+            batteryCapacityKwh: intent.evParams?.batteryCapacityKwh ?? 40.5,
+            vehicleModel: intent.evParams?.vehicleModel ?? 'Tata Nexon EV Max',
+          };
+
+          const itinerary = await aiPlanningService.planItinerary(planInput);
+          itinerary.tripId = tripId;
+          await redis.set(`trip_itinerary:${tripId}`, JSON.stringify(itinerary), 'EX', 86400);
+
+          res.status(200).json({ success: true, data: itinerary });
+          return;
+        }
+      }
+
+      // 3. Demo Trip fallback (e.g. demo, demo-trip)
+      if (tripId === 'demo' || tripId === 'demo-trip') {
+        const demoInput: PlanItineraryInput = {
+          intentSessionId: tripId,
+          origin: { name: 'Mumbai BKC', latitude: 19.0657, longitude: 72.8688 },
+          destination: { name: 'Pune Hinjewadi', latitude: 18.5913, longitude: 73.7389 },
+          mode: 'EV',
+          durationDays: 1,
+          travelerCount: 2,
+          budgetTier: 'BALANCED',
+          dietaryPreferences: ['PURE_VEG'],
+          interests: ['SCENIC', 'FOOD'],
+          startingSocPercent: 85,
+          batteryCapacityKwh: 40.5,
+          vehicleModel: 'Tata Nexon EV Max',
+        };
+        const itinerary = await aiPlanningService.planItinerary(demoInput);
+        itinerary.tripId = tripId;
+        res.status(200).json({ success: true, data: itinerary });
+        return;
+      }
+
+      // 4. Saved Trip from Database
+      const dbTrip = await tripService.getTripById(tripId);
+      if (dbTrip) {
+        const tripInput: PlanItineraryInput = {
+          intentSessionId: tripId,
+          origin: {
+            name: dbTrip.startLocationName,
+            latitude: dbTrip.startLatitude,
+            longitude: dbTrip.startLongitude,
+          },
+          destination: {
+            name: dbTrip.endLocationName,
+            latitude: dbTrip.endLatitude,
+            longitude: dbTrip.endLongitude,
+          },
+          mode: 'EV',
+          durationDays: Math.max(1, Math.round(dbTrip.durationMinutes / 480)),
+          travelerCount: 2,
+          budgetTier: 'BALANCED',
+          dietaryPreferences: ['PURE_VEG'],
+          interests: ['SCENIC'],
+          startingSocPercent: 90,
+          batteryCapacityKwh: 40.5,
+          vehicleModel: dbTrip.vehicleModel,
+        };
+        const itinerary = await aiPlanningService.planItinerary(tripInput);
+        itinerary.tripId = tripId;
+        res.status(200).json({ success: true, data: itinerary });
+        return;
+      }
+
+      throw new NotFoundError('Trip or Itinerary', tripId);
     } catch (err) {
       next(err);
     }
