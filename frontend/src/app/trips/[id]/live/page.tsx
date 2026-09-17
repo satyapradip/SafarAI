@@ -133,15 +133,16 @@ export default function LiveTripHudPage() {
     queryKey: ['itinerary', tripId],
     queryFn: async () => {
       try {
-        const res = await apiClient<{ success: boolean; data: TripItineraryResponse }>(
+        const res = await apiClient<TripItineraryResponse>(
           `/trips/${tripId}`
         );
-        return res.data;
+        const itineraryData = (res as any)?.data || res;
+        return itineraryData;
       } catch {
         return null as unknown as TripItineraryResponse;
       }
     },
-    enabled: tripId !== 'demo' && tripId !== 'demo-trip',
+    enabled: Boolean(tripId),
   });
 
   // Extract route coordinates
