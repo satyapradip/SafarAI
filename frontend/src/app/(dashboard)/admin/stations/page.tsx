@@ -26,13 +26,14 @@ export default function StationAdminPage() {
     try {
       setIsLoading(true);
       setError(null);
-      const res = await apiClient<{ success: boolean; data: ChargingStationDto[] }>(
+      const res = await apiClient<ChargingStationDto[]>(
         '/stations/admin/mine'
       ).catch(async () => {
         // Fallback to public list if admin specific route returns empty demo
-        return apiClient<{ success: boolean; data: ChargingStationDto[] }>('/stations');
+        return apiClient<ChargingStationDto[]>('/stations');
       });
-      setStations(res.data || []);
+      const list = Array.isArray(res) ? res : (res as any)?.data || [];
+      setStations(list);
     } catch (err: any) {
       setError(err.message || 'Failed to fetch admin stations');
     } finally {

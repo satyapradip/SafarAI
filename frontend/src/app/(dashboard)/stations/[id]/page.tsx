@@ -38,10 +38,10 @@ export default function StationDetailsPage() {
     async function loadStation() {
       try {
         setIsLoading(true);
-        const res = await apiClient<{ success: boolean; data: ChargingStationDto }>(
+        const res = await apiClient<ChargingStationDto>(
           `/stations/${stationId}`
         );
-        setStation(res.data);
+        setStation(res);
       } catch (err: any) {
         setError(err.message || 'Failed to load station details');
       } finally {

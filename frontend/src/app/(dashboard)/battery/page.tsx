@@ -91,19 +91,23 @@ export default function BatteryPage() {
       try {
         setIsLoading(true);
 
-        const vehiclesRes = await apiClient<{ success: boolean; data: VehicleDto[] }>('/vehicles').catch(
-          () => ({ success: true, data: FALLBACK_VEHICLES })
+        const vehiclesRes = await apiClient<VehicleDto[]>('/vehicles').catch(
+          () => FALLBACK_VEHICLES
         );
+        const vehList = Array.isArray(vehiclesRes)
+          ? vehiclesRes
+          : (vehiclesRes as any)?.data || FALLBACK_VEHICLES;
 
-        if (vehiclesRes.data && vehiclesRes.data.length > 0) {
-          setVehicles(vehiclesRes.data);
-          setSelectedVehicleId(vehiclesRes.data[0].id);
+        if (vehList.length > 0) {
+          setVehicles(vehList);
+          setSelectedVehicleId(vehList[0].id);
 
-          const healthRes = await apiClient<{ success: boolean; data: BatteryHealthResponse }>(
-            `/battery/vehicle/${vehiclesRes.data[0].id}`
-          ).catch(() => ({ success: true, data: FALLBACK_BATTERY_DATA }));
+          const healthRes = await apiClient<BatteryHealthResponse>(
+            `/battery/vehicle/${vehList[0].id}`
+          ).catch(() => FALLBACK_BATTERY_DATA);
 
-          setBatteryData(healthRes.data || FALLBACK_BATTERY_DATA);
+          const healthData = (healthRes as any)?.data || healthRes;
+          setBatteryData(healthData || FALLBACK_BATTERY_DATA);
         } else {
           setVehicles(FALLBACK_VEHICLES);
           setSelectedVehicleId(FALLBACK_VEHICLES[0].id);
@@ -126,10 +130,11 @@ export default function BatteryPage() {
     setSelectedVehicleId(vehicleId);
     try {
       setIsLoading(true);
-      const res = await apiClient<{ success: boolean; data: BatteryHealthResponse }>(
+      const res = await apiClient<BatteryHealthResponse>(
         `/battery/vehicle/${vehicleId}`
-      ).catch(() => ({ success: true, data: FALLBACK_BATTERY_DATA }));
-      setBatteryData(res.data || FALLBACK_BATTERY_DATA);
+      ).catch(() => FALLBACK_BATTERY_DATA);
+      const healthData = (res as any)?.data || res;
+      setBatteryData(healthData || FALLBACK_BATTERY_DATA);
     } catch {
       setBatteryData(FALLBACK_BATTERY_DATA);
     } finally {

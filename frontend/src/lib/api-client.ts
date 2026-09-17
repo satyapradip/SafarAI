@@ -135,5 +135,9 @@ export async function apiClient<T>(
     );
   }
 
-  return (data as ApiResponse<T>).data;
+  if (data && typeof data === 'object' && 'data' in data && (data as any).success !== undefined) {
+    return (data as ApiResponse<T>).data;
+  }
+
+  return data as T;
 }

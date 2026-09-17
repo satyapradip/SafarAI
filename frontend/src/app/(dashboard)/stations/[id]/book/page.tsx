@@ -52,17 +52,18 @@ export default function BookSlotPage() {
       try {
         setIsLoading(true);
         const [stationRes, vehiclesRes] = await Promise.all([
-          apiClient<{ success: boolean; data: ChargingStationDto }>(`/stations/${stationId}`),
-          apiClient<{ success: boolean; data: VehicleDto[] }>('/vehicles').catch(() => ({
-            success: true,
-            data: [],
-          })),
+          apiClient<ChargingStationDto>(`/stations/${stationId}`),
+          apiClient<VehicleDto[]>('/vehicles').catch(() => []),
         ]);
 
-        setStation(stationRes.data);
-        if (vehiclesRes.data && vehiclesRes.data.length > 0) {
-          setVehicles(vehiclesRes.data);
-          setSelectedVehicleId(vehiclesRes.data[0].id);
+        const stationData = (stationRes as any)?.data || stationRes;
+        setStation(stationData);
+        const vehList = Array.isArray(vehiclesRes)
+          ? vehiclesRes
+          : (vehiclesRes as any)?.data || [];
+        if (vehList.length > 0) {
+          setVehicles(vehList);
+          setSelectedVehicleId(vehList[0].id);
         }
       } catch (err: any) {
         setError(err.message || 'Failed to load booking details');
@@ -81,21 +82,20 @@ export default function BookSlotPage() {
     async function loadSlots() {
       try {
         const res = await apiClient<{
-          success: boolean;
-          data: {
-            slots: Array<{
-              startTime: string;
-              endTime: string;
-              bookedCount: number;
-              availableCount: number;
-              isAvailable: boolean;
-            }>;
-          };
+          slots: Array<{
+            startTime: string;
+            endTime: string;
+            bookedCount: number;
+            availableCount: number;
+            isAvailable: boolean;
+          }>;
         }>(`/stations/${stationId}/slots?date=${selectedDate}`);
 
-        setSlotGrid(res.data.slots || []);
+        const slotData = (res as any)?.data || res;
+        const slots = slotData?.slots || [];
+        setSlotGrid(slots);
         // Auto-select first available slot if not selected
-        const firstAvail = res.data.slots.find((s) => s.isAvailable);
+        const firstAvail = slots.find((s: any) => s.isAvailable);
         if (firstAvail) {
           setSelectedSlotStart(firstAvail.startTime);
         }
@@ -124,14 +124,10 @@ export default function BookSlotPage() {
     ? Math.round(estimatedKwh * Number(station.tariffPerKwh))
     : 0;
 
-  const handleConfirmBooking = async () => {
+  const handleConfirmBooking = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!selectedSlotStart) {
-      setError('Please select a 30-minute charging slot');
-      return;
-    }
-
-    if (!selectedVehicleId && vehicles.length === 0) {
-      setError('Please add a vehicle to your garage before booking');
+      setError('Please select an available charging time slot.');
       return;
     }
 
@@ -139,7 +135,7 @@ export default function BookSlotPage() {
       setIsSubmitting(true);
       setError(null);
 
-      const res = await apiClient<{ success: boolean; data: ChargingSessionDto }>(
+      const res = await apiClient<ChargingSessionDto>(
         `/stations/${stationId}/book`,
         {
           method: 'POST',
@@ -151,7 +147,8 @@ export default function BookSlotPage() {
         }
       );
 
-      setBookingSuccess(res.data);
+      const bookingData = (res as any)?.data || res;
+      setBookingSuccess(bookingData);
     } catch (err: any) {
       setError(err.message || 'Failed to lock charging slot. It may have just been reserved.');
     } finally {

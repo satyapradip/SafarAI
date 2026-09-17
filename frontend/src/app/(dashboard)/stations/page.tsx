@@ -141,11 +141,11 @@ export default function StationsPage() {
       if (minPowerKw) params.append('minPowerKw', minPowerKw.toString());
       if (availableOnly) params.append('availableOnly', 'true');
 
-      const res = await apiClient<{ success: boolean; data: ChargingStationDto[] }>(
+      const res = await apiClient<ChargingStationDto[]>(
         `/stations?${params.toString()}`
-      ).catch(() => ({ success: true, data: FALLBACK_STATIONS }));
+      ).catch(() => FALLBACK_STATIONS);
 
-      const list = res.data && res.data.length > 0 ? res.data : FALLBACK_STATIONS;
+      const list = Array.isArray(res) && res.length > 0 ? res : FALLBACK_STATIONS;
       setStations(list);
       if (!selectedStationId && list.length > 0) {
         setSelectedStationId(list[0].id);
