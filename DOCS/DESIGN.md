@@ -1,19 +1,20 @@
 # SafarAI — Design System & UI/UX Specification
 
-**Document Version:** 2.0.0 (Aero-Origami, Neo-Brutalism & Dynamic Glassmorphism)  
-**Status:** Approved Design Baseline  
-**Governing Standard:** Antigravity UI & Motion Design Expert Standard  
+**Document Version:** 3.0.0 (Antigravity Spatial Depth, Neo-Brutalism & Dynamic Glassmorphism)  
+**Status:** Authoritative Design System Baseline  
+**Governing Standard:** Antigravity UI, Motion & Audio Engineering Standard  
 **Location:** `/DOCS/DESIGN.md`  
 
 ---
 
 ## 1. Executive Aesthetic Identity
 
-SafarAI crafts a visual identity called **Aero-Origami & Neo-Glassmorphic Travel Intelligence**. It blends three complementary design philosophies:
+SafarAI crafts a visual identity called **Aero-Origami & Neo-Glassmorphic Travel Intelligence**. It blends three complementary design philosophies to deliver a state-of-the-art, weightless, and tactile driving & journey planning experience:
 
 1. **Aero-Origami Dynamic Horizons:** Vibrant sky-blue and azure gradients that evoke open highway horizons, aerodynamic efficiency, and sustainable travel. Crisp geometric angles and subtle polyhedral vector guides represent mathematical journey precision.
-2. **Neo-Brutalist Tactility & High Contrast:** Confident 2px dark slate borders (`border-2 border-slate-900`), solid offset drop shadows (`shadow-neo-sm`, `shadow-neo-lg`), and pill-shaped segmented controls that give buttons and cards satisfying, tactile physical depth.
+2. **Neo-Brutalist Tactility & High Contrast:** Confident 2px dark slate borders (`border-2 border-slate-900`), solid offset drop shadows (`shadow-neo-sm`, `shadow-neo`, `shadow-neo-lg`), and pill-shaped segmented controls that give buttons and cards satisfying, tactile physical depth.
 3. **Layered Glassmorphism & Weightless Depth:** Frosted glass panels (`backdrop-blur-xl bg-white/85`), soft diffused ambient glows, and delicate inner specular highlights (`border border-white/60`) that make information cards feel elevated and weightless above the map canvas.
+4. **Distraction-Free OLED Dark HUD (Night/Driving Mode):** Ultra-high contrast OLED pitch black (`#030712`) canvas engineered for in-cabin windshield glare elimination, neon telemetry arcs (Cyan `#06b6d4`, Emerald `#10b981`, Amber `#f59e0b`, Crimson `#ef4444`), and driving-safe touch targets ($\ge 56$px).
 
 ```
 +---------------------------------------------------------------------------------------------------------+
@@ -22,6 +23,7 @@ SafarAI crafts a visual identity called **Aero-Origami & Neo-Glassmorphic Travel
 |  [ Sky Horizon Gradient ] ──> [ Neo-Glass Floating Wizard ] ──> [ Dual Mode High-Contrast Switcher ]     |
 |  [ Multi-Day Route Timeline ] ──> [ Live Co-Pilot In-Car HUD ] ──> [ Safety Radar & Scam Warning Badges ]|
 |  [ Radial SOC Telemetry Gauge ] ──> [ Interactive Leaflet Map ] ──> [ Post-Trip Photo Memory Journal ]  |
+|  [ Global CoPilot AI Drawer ] ──> [ Mobile Bottom Dock ] ──> [ Reversible Undo Action Toasts ]          |
 +---------------------------------------------------------------------------------------------------------+
 ```
 
@@ -33,13 +35,16 @@ SafarAI crafts a visual identity called **Aero-Origami & Neo-Glassmorphic Travel
 
 | Token Name | Hex Code | HSL Value | Semantic Role |
 | :--- | :--- | :--- | :--- |
+| `--sky-azure-50` | `#f0f7ff` | `210 100% 97%` | Subtle card backdrops, daytime active pills |
 | `--sky-azure-500` | `#0a84ff` | `213 100% 52%` | Primary brand accent, active tabs, trajectory vectors |
 | `--sky-azure-600` | `#0066cc` | `210 100% 40%` | Horizon transition, primary action hover |
 | `--sky-azure-700` | `#0052a3` | `210 100% 32%` | Pressed states, high-contrast headings |
+| `--energy-cyan` | `#06b6d4` | `189 94% 43%` | Live speed HUD, route polyline, simulator tracker |
 | `--energy-emerald` | `#10b981` | `158 64% 52%` | Full battery (>50% SOC), verified safe zones, money saved |
 | `--energy-amber` | `#f59e0b` | `38 92% 50%` | Medium battery (20–50% SOC), weather caution, advisory alert |
 | `--energy-crimson`| `#ef4444` | `0 84% 60%` | Low battery (<20% SOC), emergency SOS trigger, danger alert |
 | `--slate-obsidian` | `#0f172a` | `222 47% 11%` | Neo-brutalist borders, night-mode HUD background, display text |
+| `--canvas-dark` | `#030712` | `222 84% 5%` | OLED True Black for night HUD and driving cockpits |
 | `--frost-glass-light`| `rgba(255,255,255,0.85)`| `—` | Frosted glass panel backdrop with `backdrop-blur-xl` |
 | `--frost-glass-dark` | `rgba(15,23,42,0.88)` | `—` | In-car dark mode glass HUD with `backdrop-blur-2xl` |
 
@@ -61,7 +66,7 @@ module.exports = {
         },
         energy: {
           emerald: '#10b981',
-          cyan: '#00f2fe',
+          cyan: '#06b6d4',
           amber: '#f59e0b',
           crimson: '#ef4444',
         },
@@ -70,7 +75,9 @@ module.exports = {
         'neo-sm': '2px 2px 0px 0px #0f172a',
         'neo': '4px 4px 0px 0px #0f172a',
         'neo-lg': '6px 6px 0px 0px #0f172a',
-        'soft-float': '0 20px 40px -15px rgba(0, 102, 204, 0.12)',
+        'neo-glow': '0 0 20px -5px rgba(6, 182, 212, 0.4)',
+        'soft-float': '0 20px 40px -15px rgba(0, 0, 0, 0.08)',
+        'soft-float-dark': '0 20px 40px -15px rgba(0, 0, 0, 0.45)',
         'glass-glow': '0 0 25px rgba(10, 132, 255, 0.20)',
       },
       borderRadius: {
@@ -111,11 +118,16 @@ module.exports = {
   * `⚠️ Scam Warning`: Precautionary note about local touts.
 
 ### 4.3 Live In-Car Co-Pilot HUD
-* **Visual Presentation:** High-contrast, glare-resistant dark obsidian background (`bg-slate-900/95`) engineered for daytime clarity and night-driving comfort.
+* **Visual Presentation:** High-contrast, glare-resistant dark obsidian background (`bg-slate-900/95` or `#030712`) engineered for daytime clarity and night-driving comfort.
 * **Key Widgets:**
   * **Radial Battery & SOC Gauge:** Circular SVG gauge transitioning smoothly from Emerald (>50%) to Amber (20–50%) to Crimson (<20%).
+  * **Radial Speedometer Gauge:** 240° cyan arc with overspeed pulsing border.
   * **Turn-by-Turn Maneuver Pill:** Oversized text showing distance to next exit (`In 2.4 km — Turn right onto NH48`).
-  * **Quick SOS Trigger:** Distinctive crimson button requiring a 3-second tactile hold with visual progress ring to prevent accidental presses.
+  * **Quick SOS Trigger:** Distinctive crimson button requiring a 3-second tactile hold with visual circular progress ring to prevent accidental presses while driving.
+
+### 4.4 Global Floating CoPilot AI Assistant
+* **Floating Launcher Button:** Anchored at `fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40`.
+* **Drawer Panel (`AIAssistantDrawer.tsx`):** Slide-out sheet supporting English and Hindi voice/text queries, real-time Gemini synthesis, live animated audio wave equalizer, and text-to-speech audio feedback.
 
 ---
 
@@ -123,10 +135,22 @@ module.exports = {
 
 * **Spring Physics Transitions:** Modal openings, wizard step transitions, and drawer expansions use natural spring curves:
   ```css
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease-out;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   ```
 * **Zero Layout Shift (CLS < 0.05):** Skeleton placeholders with exact aspect ratios must occupy space while map tiles, elevation charts, and route polylines are loading.
 * **Micro-Interactions:**
   * Button clicks: Tactile scale depression (`active:scale-[0.98] active:translate-x-0.5 active:translate-y-0.5`).
   * Card hovers: Subtle lift (`hover:-translate-y-1 hover:shadow-neo-lg`).
   * Map pin clicks: Smooth camera pan with auto-scrolling timeline sync.
+* **Audio Cues (Web Audio API):**
+  * `< 300m` turn countdown chime.
+  * Overspeed limit alert tone.
+  * Critical battery (<15% SOC) warning ping.
+
+---
+
+## 6. Multi-Device Priority Hierarchy
+
+1. **Mobile (<640px) — Priority 1:** Single column, sticky bottom dock (`MobileBottomNav`), $\ge 48$px touch targets, clamped map view (`h-[40vh]`) with Map/List floating pill.
+2. **Tablet (640px–1024px) — Priority 2:** 2-column adaptive layout, touch-friendly drawers, fluid typography.
+3. **Desktop (>1024px) — Priority 3:** Split-screen layout (sticky map + scrollable timeline), expanded sidebar, rich data tables, hover micro-animations.

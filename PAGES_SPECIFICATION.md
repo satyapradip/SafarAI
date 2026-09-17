@@ -1,314 +1,281 @@
-# SafarAI — Unified Page Architecture & UI/UX Design Specification (`pages.md`)
+# SafarAI — Master Page Architecture & UI/UX Design Specification (`pages.md`)
 
-> **Platform Version:** SafarAI 2.0  
-> **Design Philosophy:** Antigravity Design System (Spatial Depth, Glassmorphism, Weightless Floating Elements, Neo-Brutalist Tactile Accents)  
-> **Target Devices:** Desktop / PC (1440px+ & 1024px), Tablet (768px - 1023px), Mobile (390px - 767px)
+> **Platform Version:** SafarAI 2.2.0 (Authoritative Master Ground Truth)  
+> **Design Standard:** Antigravity UI & Motion Design System (Spatial Depth, Glassmorphism, Neo-Brutalist Tactile Accents, Multi-Layered Shadows, Zero Generic Look)  
+> **Device Target Hierarchy:**  
+> - **Priority 1 (Absolute Highest):** Mobile Phones (`360px - 639px`)  
+> - **Priority 2 (Tablet):** Tablets & Foldables (`640px - 1023px`)  
+> - **Priority 3 (Desktop/PC):** Laptops & Monitors (`1024px - 1920px+`)  
+> **Global Assistant Requirement:** `FloatingCoPilotButton.tsx` and `AIAssistantDrawer.tsx` must be ubiquitous across all routes (`fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40`).
 
 ---
 
-## Global Design System Tokens & Foundations
+## Global Visual Foundations & Token Matrix
 
-### 1. Color Hierarchy & Antigravity Aesthetics
-| Token Name | Hex Code | Purpose & Usage |
+### 1. Palette Tokens (WCAG AAA Contrast Standard)
+| Token Name | Hex Code | Purpose & Semantic Role |
 | :--- | :--- | :--- |
-| **Canvas Light** | `#f8fafc` (`slate-50`) | Primary application background for daytime dashboards & planning |
-| **Canvas Dark / HUD** | `#030712` (`slate-950` Pitch Black) | Night driving Live Co-Pilot HUD canvas |
-| **Electric Cyan** | `#06b6d4` (`cyan-500`) | Navigation routes, speed gauge arc, telemetry highlights |
-| **Neon Emerald** | `#10b981` (`emerald-500`) | Battery health, EV charging status, active states, success |
-| **Solar Amber** | `#f59e0b` (`amber-500`) | Warnings, speed limits, toll badges, ghat alerts |
-| **Crimson Distress** | `#ef4444` (`red-500`) | Emergency SOS button, critical battery ($< 15\%$), police beacon |
-| **Deep Azure** | `#0284c7` (`sky-600`) | Primary brand gradients, hero horizons, active navigational pills |
-| **Tactile Ink** | `#0f172a` (`slate-900`) | Neo-brutalist 2px borders, high-contrast typography, button outlines |
+| **Canvas Light** | `#f8fafc` (`slate-50`) | Primary daytime canvas for planner, stations, and dashboards |
+| **Canvas Dark / HUD** | `#030712` (`slate-950`) | True OLED Pitch Black for night HUD driving cockpit |
+| **Brand Azure Primary** | `#0a84ff` (`azure-500`) | Primary CTAs, active pills, route trajectory vectors |
+| **Brand Azure Deep** | `#0066cc` (`azure-600`) | Hover state for buttons, horizon banner transitions |
+| **Electric Cyan** | `#06b6d4` (`cyan-500`) | Speed gauge arc, speedometer readout, simulator track line |
+| **Neon Emerald** | `#10b981` (`emerald-500`)| Full SOC ($>50\%$), verified safe haven badge, carbon saved |
+| **Solar Amber** | `#f59e0b` (`amber-500`)  | Cautionary SOC ($20\%-50\%$), weather reorder badge, speed limit |
+| **Crimson Distress** | `#ef4444` (`rose-500`)   | Critical SOC ($<15\%$), emergency SOS trigger, police beacon |
+| **Tactile Obsidian** | `#0f172a` (`slate-900`)  | Neo-brutalist 2px borders, heavy typography, physical drop-shadows |
 
-### 2. Antigravity Spatial Motion Rules (GreenSock / CSS 3D)
-- **Weightlessness:** Elevated cards have soft, multi-layered diffused shadows: `box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.08)`.
-- **Glassmorphism:** Frosted surfaces use `backdrop-filter: blur(16px)` with `rgba(255, 255, 255, 0.85)` (Day) or `rgba(3, 7, 18, 0.90)` (Night HUD).
-- **Smooth State Transitions:** Zero instant snaps; all transitions use `transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1)`.
-- **Tactile Neo-Press Feedback:** Buttons depress with `active:translate-x-[1px] active:translate-y-[1px]` and shadow collapse.
-- **Mobile Ergonomics:** Minimum touch target $\ge 48$px for all driving-critical buttons (SOS, Voice Pill, Reroute).
+### 2. Spatial Depth, Shadows & Glassmorphic Tokens
+* **Neo-Brutalist Tactile Shadows:**
+  * `shadow-neo-sm`: `2px 2px 0px 0px #0f172a` (Small badges, segmented pills)
+  * `shadow-neo`: `4px 4px 0px 0px #0f172a` (Standard buttons, inputs, interactive cards)
+  * `shadow-neo-lg`: `6px 6px 0px 0px #0f172a` (Hero cards, major modal dialogs)
+* **Soft Diffused Elevation (Antigravity Floating):**
+  * Daytime: `box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.08)`
+  * Night HUD: `box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.45)`
+  * Glass Specular Glow: `0 0 25px rgba(10, 132, 255, 0.20)`
+* **Glassmorphic Surface Refraction:**
+  * Daytime Cards: `backdrop-filter: blur(16px); background: rgba(255, 255, 255, 0.85); border: 1px solid rgba(255, 255, 255, 0.6);`
+  * Night HUD Panels: `backdrop-filter: blur(20px); background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(255, 255, 255, 0.12);`
+
+### 3. Motion Curves & Tactile Press Physics
+* **Natural Spring Curves:** `transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1)`
+* **Tactile Button Press:** `active:scale-[0.98] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none`
+* **Card Hover Elevation:** `hover:-translate-y-1 hover:shadow-neo-lg transition-all`
+* **Staggered Grid Entrances:** Child cards enter with `delay-[50ms]` cascading fade & slide.
+* **Audio Cues (Web Audio API):**
+  * `< 300m` turn countdown navigation chime
+  * Overspeed velocity limit audio warning
+  * Critical SOC ($< 15\%$) chime alert
 
 ---
 
-## Master Pages Directory & Navigation Map
+## Complete Pages Directory
 
 ```
 / (Root Landing Page)
-├── /dashboard (Unified Travel Overview)
-├── /trips/plan (Smart Multi-Day Itinerary Wizard)
+├── /dashboard (Unified Traveler Dashboard)
+├── /trips/plan (Universal 5-Step Trip Intent Wizard)
 ├── /trips/[id] (Interactive Multi-Day Timeline & Route Details)
 │   ├── /trips/[id]/live (In-Cabin Live Co-Pilot HUD)
-│   └── /trips/[id]/summary (Post-Trip Memory & Carbon Analytics)
+│   └── /trips/[id]/summary (Post-Trip Memory Journal & ESG Carbon Analytics)
 ├── /routes/planner (Deterministic Physics Route & Range Planner)
-├── /stations (Charging Station Explorer & Slot Booker)
+├── /stations (Charging Stations Explorer)
+│   ├── /stations/[id] (Station Detail & Live Connector Status)
+│   └── /stations/[id]/book (Slot Reservation & Visual Pass)
 ├── /battery (Predictive SOH & Degradation Diagnostics)
-├── /sos (Emergency Recovery & Safe-Haven Beacon)
+├── /fleet/battery (Fleet Battery Health Telemetry)
+├── /admin/stations (Charging Station Operations Desk)
+├── /sos (Emergency Recovery & 24/7 Safe-Haven Beacon)
 └── /(auth)
-    ├── /login (Traveler Sign In & 1-Click Demo)
-    └── /register (New Driver Registration)
+    ├── /login (Traveler Sign In & 1-Click Demo Explorer)
+    └── /register (New Traveler Registration)
 ```
 
 ---
 
-## Page 1: Root Landing Page (`/`)
+## Page-by-Page Detailed Specifications
 
-### Purpose
-High-converting hero overview introducing Indian EV travelers to zero range anxiety, corridor charging, physics route synthesis, and live in-cabin copilot.
-
-### Layout & Component Hierarchy
-
-#### 1. Top Horizon Wrapper (`gradient-sky-hero` with Cloud Mask)
-- **PC (Desktop):**
-  - **Top Navigation Bar (`LandingNavbar.tsx`):** Sticky, full width, max-width 1280px centered.
-    - *Left:* Tactile White Logo Card (`w-10 h-10 rounded-2xl bg-white border-2 border-slate-900 shadow-neo-sm`) + `SAFARAI` Bold Wordmark + `JOURNEY INTELLIGENCE` caption.
-    - *Center Capsule Pill:* Frosted dark capsule (`bg-slate-900/40 backdrop-blur-xl border-2 border-white/25 rounded-full px-4 py-1.5`) containing:
-      - `Home` (`/`) — Active white pill.
-      - `✨ Plan Trip` (`/trips/plan`) — Vibrant emerald badge (`bg-emerald-400 text-slate-950 font-black`).
-      - `Route Planner` (`/routes/planner`).
-      - `Find Chargers` (`/stations`).
-      - `Battery Health` (`/battery`).
-      - `⚡ Co-Pilot HUD` (`/trips/demo/live`) — Cyan glowing border, pulsing radio dot.
-      - `🚨 SOS` (`/sos`) — Rose pill with emergency beacon.
-    - *Right Action Group:*
-      - `⚡ Demo Explorer` Button: 1-Click instant login bypass for travelers.
-      - `Sign In` (`/login`): Clean white border button.
-  - **Hero Horizon (`HeroHorizon.tsx`):**
-    - *Left Column (7 cols):*
-      - Pill Badge: `SafarAI 2.0 • Intelligent EV Journey Platform`.
-      - Headline: `DRIVE BEYOND ALL BOUNDARIES` in 72px bold display font + gold drop-shadow.
-      - Script Tagline: `"Zero Range Anxiety. Guaranteed Power. Pure Freedom."` in italic hand-drawn font.
-      - Dual CTA Buttons: `⚡ Plan Your Journey` (`/trips/plan`) + `🚀 Launch Co-Pilot HUD` (`/trips/demo/live`).
-    - *Right Column (5 cols):*
-      - Floating 3D Isometric Telemetry Glass Card with live simulated Tata Nexon EV (82% SOC, 248 km range, live route geometry).
-- **Mobile (Viewport < 768px):**
-  - Sticky top header with brand logo, demo login, and hamburger toggle.
-  - Stacked hero with headline auto-scaled to 36px, single primary CTA button (`Plan Trip`), and mobile swipeable corridor preview.
-  - Fixed `MobileBottomNav` anchored at bottom with frosted glass background.
+### Page 1: Root Landing Page (`/`)
+* **Purpose:** Showcase SafarAI's zero range anxiety, physics-based route optimizer, and live in-cabin HUD.
+* **Header / Navigation (`LandingNavbar.tsx`):**
+  * Sticky glassmorphic bar (`h-16 px-4 md:px-8 border-b-2 border-slate-900 bg-white/80 backdrop-blur-xl`).
+  * *Left:* White logo square (`w-10 h-10 rounded-2xl bg-white border-2 border-slate-900 shadow-neo-sm`) + `SAFARAI` wordmark.
+  * *Center Capsule Pill (Desktop):* `Home`, `✨ Plan Trip` (`bg-emerald-400 text-slate-950 font-black`), `Route Planner`, `Find Chargers`, `Battery Health`, `⚡ Co-Pilot HUD`, `🚨 SOS`.
+  * *Right:* `⚡ 1-Click Demo` button (`bg-amber-400 text-slate-900 border-2 border-slate-900 shadow-neo-sm`) + `Sign In` (`/login`).
+* **Hero Section (`HeroHorizon.tsx`):**
+  * Fluid gradient sky background with subtle polyhedral origami vector lines.
+  * *Badge:* `SafarAI 2.0 • Intelligent EV Journey Platform` with pulsing green dot.
+  * *Headline:* `DRIVE BEYOND ALL BOUNDARIES` (72px bold, tracking-tight).
+  * *Dual Action Buttons:*
+    1. `⚡ Plan Your Journey` (`/trips/plan`) — `bg-azure-600 hover:bg-azure-700 text-white font-extrabold border-2 border-slate-900 shadow-neo-lg`.
+    2. `🚀 Launch Co-Pilot HUD` (`/trips/demo/live`) — `bg-slate-900 hover:bg-slate-800 text-white font-extrabold border-2 border-slate-900 shadow-neo-lg`.
+  * *Right 3D Showcase Card:* Floating isometric glass card showing live Tata Nexon EV telemetry (82% SOC, 248 km range, elevation line).
+* **Responsive Layout:**
+  * **Mobile:** Single column stack, headline auto-scaled to 36px, sticky `MobileBottomNav`.
+  * **Tablet:** 2-column hero with compressed floating card.
+  * **Desktop:** Full 12-column grid with spatial CSS 3D depth.
 
 ---
 
-## Page 2: Core Dashboard (`/dashboard`)
-
-### Purpose
-Mission control for authenticated travelers: active vehicles, upcoming trips, saved corridors, quick charger booking, and safety scores.
-
-### Layout & Component Hierarchy
-
-#### 1. Shell Structure
-- **Desktop:** Left collapsible `Sidebar` (256px wide) + Top `Navbar` (64px high) + Central Scrollable Main Area (max-width 1280px).
-- **Mobile:** Top compact `Navbar` + Fixed bottom `MobileBottomNav` (height 68px).
-
-#### 2. Main Content Grid (12-Column Responsive)
-- **Header Banner:**
-  - Personalized greeting: `Welcome back, [Traveler Name]` + Current Highway Region (`Western Expressway Corridor`).
-  - Active Vehicle Widget: Model badge (e.g. `Tata Curvv.ev 55kWh`), current state of charge (78%), battery health (98% SOH).
-- **Section 1: Quick Action Cards (4-Column Grid):**
-  1. `🚀 Launch Live HUD` (`/trips/demo/live`): Pitch black card with cyan neon border, 1-click in-cabin driving launch.
-  2. `🗺️ Plan Multi-Day Trip` (`/trips/plan`): Emerald gradient card for setting up multi-day tours.
-  3. `⚡ Nearest Fast Charger` (`/stations`): Distance to closest DC charger (e.g. `Jio-BP 60kW - 4.2 km`).
-  4. `🛡️ Highway SOS Panic` (`/sos`): Rose crimson card with emergency helpline numbers.
-- **Section 2: Active & Upcoming Trips List:**
-  - Trip Cards displaying origin $\rightarrow$ destination, distance (km), estimated charging stops, rain-swap warnings, and `View Itinerary` button.
+### Page 2: Core Dashboard (`/dashboard`)
+* **Purpose:** Central mission control for active vehicles, saved itineraries, nearby chargers, and quick safety alerts.
+* **Layout Structure:**
+  * **Desktop:** Left collapsible `Sidebar` (256px wide) + Top `Navbar` (64px high) + Main Area.
+  * **Mobile:** Compact Top Navbar + Fixed `MobileBottomNav` (68px).
+* **Sections & Buttons:**
+  1. *Welcome Banner:* Personalized driver name, active vehicle chip (`Tata Curvv.ev 55kWh • 78% SOC • 98% SOH`).
+  2. *Quick Action Grid (4 Cards):*
+     - `🚀 Launch Live HUD` (`/trips/demo/live`): Black OLED card, cyan neon border.
+     - `🗺️ Plan Multi-Day Trip` (`/trips/plan`): Emerald gradient, calendar icon.
+     - `⚡ Nearest Fast Charger` (`/stations`): Amber card with live distance callout (`Jio-bp 60kW - 4.2 km`).
+     - `🛡️ Highway SOS Panic` (`/sos`): Crimson card with emergency dial shortcut.
+  3. *Active Itineraries List:* Card list showing origin ➔ destination, total distance, scheduled charging stops, and `View Itinerary` CTA button.
 
 ---
 
-## Page 3: Smart Multi-Day Trip Setup Wizard (`/trips/plan`)
-
-### Purpose
-Interactive planning console where travelers input origin, destination, vehicle parameters, budget, interests, and dietary preferences to generate AI-crafted multi-day road trips.
-
-### Form Inputs & Positions
-1. **Origin & Destination Inputs:**
-   - Autocomplete search inputs with GPS "Use My Location" target button.
-   - Quick corridor chips: `Mumbai ➔ Goa (NH 66)`, `Delhi ➔ Jaipur (NH 48)`, `Bengaluru ➔ Ooty`.
-2. **Traveler Parameters Strip:**
-   - Mode Toggle: `⚡ Electric Vehicle (EV)` vs `🚗 Petrol / Hybrid`.
-   - Duration Selector: Stepper buttons (`1 Day` to `7 Days`).
-   - Group Size: Counter (`1` to `12` travelers).
-   - Budget Tier: Segmented control (`Budget ₹`, `Balanced ₹₹`, `Luxury ₹₹₹`).
-3. **Preferences & Cultural Filters:**
-   - Dietary Guarantee Pills: `Pure Veg (No Onion/Garlic)`, `Jain Friendly`, `Local Flavors`, `Highway Dhabas`.
-   - Interest Tags: `Scenic Views`, `Heritage & Forts`, `Temple Circuits`, `Nature Trails`.
-4. **EV Traction Parameters:**
-   - Battery capacity slider (kWh, 15 to 100 kWh).
-   - Starting SOC % input (default 85%).
-5. **Submit Action:**
-   - Full-width button: `✨ Synthesize Weather-Aware AI Itinerary` (`POST /api/v1/itinerary/plan`).
+### Page 3: Universal 5-Step Trip Intent Wizard (`/trips/plan`)
+* **Purpose:** Interactive wizard gathering trip preferences to synthesize weather-aware AI itineraries.
+* **Step Breakdown:**
+  * **Step 1: Origin & Destination:** Search inputs with autocomplete suggestions for 18+ Indian cities + `📍 Use Current Location` + quick corridor chips (`Mumbai ➔ Goa`, `Delhi ➔ Jaipur`, `Bengaluru ➔ Ooty`).
+  * **Step 2: Dual Mode Switcher:**
+    * `⚡ Electric Odyssey (EV)`: Battery capacity slider (15–100 kWh), starting SOC % slider (default 85%).
+    * `🚗 Scenic Explorer (Petrol/Tourist)`: Mileage (km/L) and fuel tank size.
+  * **Step 3: Duration & Group:** Stepper buttons for Days (1–7) and Group Size (1–12 travelers).
+  * **Step 4: Budget & Vibe:** Segmented control (`Budget ₹`, `Balanced ₹₹`, `Luxury ₹₹₹`) + Interest chips (`Scenic Views`, `Heritage & Forts`, `Temple Circuits`).
+  * **Step 5: Dietary Preferences:** Toggle pills: `Pure Veg (No Onion/Garlic)`, `Jain Friendly`, `Highway Dhabas`, `Clean Washrooms`.
+* **Submit Action:**
+  * Giant button: `✨ Synthesize Weather-Aware AI Itinerary` (`POST /api/v1/itinerary/plan`).
+  * Displays progress bar, animated checkmarks, and transitions to `/trips/[id]`.
 
 ---
 
-## Page 4: Interactive Multi-Day Itinerary Page (`/trips/[id]`)
-
-### Purpose
-Comprehensive trip schedule displaying day-by-day itineraries, weather outlook, rain-swaps, charging stop recommendations, and interactive Leaflet map.
-
-### Layout Specifications
-- **Top Sticky Bar:**
-  - Back button (`/routes/planner`).
-  - Title: Trip Name (e.g. `Mumbai to Pune Scenic Odyssey`).
-  - Stats Badge: `2 Days • 164 km • ₹2,450 Est. Budget`.
-  - Floating Action Button: `🚀 Launch Live Co-Pilot` (Direct link to `/trips/[id]/live`).
-- **Desktop (2-Column Grid):**
-  - *Left Column (7 cols):*
-    - Weather overview banner with rain precipitation warnings.
-    - Day Accordions (`Day 1: Coastal Ghats Ascent`, `Day 2: Cultural Valley Exploration`).
-    - Itinerary Waypoint Cards with time slots, photos, cleanliness ratings, dietary badges, and "Weather Swap" replacement pill.
-  - *Right Column (5 cols, Sticky):*
-    - Interactive Leaflet route map showing full route polyline, charging stops, scenic viewpoints, and safe havens.
-- **Mobile (< 768px):**
-  - Segmented tab switch: `🗓️ Timeline` vs `🗺️ Map View`.
+### Page 4: Interactive Multi-Day Itinerary Page (`/trips/[id]`)
+* **Purpose:** Full multi-day trip view with synchronized Leaflet map and weather-aware reordering.
+* **Layout:**
+  * **Desktop (Split View):**
+    * *Left (7 cols):* Weather banner with rain alerts, Day accordions (`DayTimeline.tsx`), waypoint cards with photos, dietary badges, and `⚡ Weather Swap` replacement pill.
+    * *Right (5 cols, Sticky):* Leaflet route map showing full path polyline, station stops, viewpoints, and safe havens.
+  * **Mobile:** Floating Segmented Switcher: `🗓️ Timeline` vs `🗺️ Map View`.
+* **Primary Header CTAs:**
+  * `← Back to Planner` button.
+  * `🚀 Launch In-Cabin Co-Pilot HUD` (`/trips/[id]/live`) — High-energy cyan button.
 
 ---
 
-## Page 5: In-Cabin Live Co-Pilot HUD (`/trips/[id]/live`)
-
-### Purpose
-Full-screen, distraction-free in-cabin driving companion designed for car mount phone and tablet screens.
-
-### Design Principles (Night HUD)
-- **Background:** OLED True Black (`#030712`) eliminating dashboard glare.
-- **Contrast:** High-visibility neon accents (Electric Cyan `#06b6d4`, Neon Emerald `#10b981`, Warning Amber `#f59e0b`).
-- **Touch Targets:** Large driving-safe touch targets ($\ge 56$px).
-
-### Layout Breakdown
-
-#### 1. Top Driving Banner (Sticky, 64px)
-- *Left:* Exit button (`<`) + `SafarAI LIVE HUD` + Route completion progress badge (`42% COMPLETE`).
-- *Center:* Top progress bar gradient spanning the corridor width.
-- *Right:*
-  - GPS Mode Selector: `🎮 Sim` vs `🛰️ GPS` toggle.
-  - **Quick SOS Button (`QuickSOSButton.tsx`):** 56px circular button with glowing red pulse and 3-second hold SVG progress ring to prevent accidental bumps while driving.
-
-#### 2. Primary Telemetry Console (`TelemetryGauge.tsx`)
-- **Speedometer Gauge (Left):**
-  - 240-degree SVG radial arc with glowing cyan trail.
-  - Giant digital speed readout (`98 km/h`).
-  - Speed limit road sign badge (`MAX 100`) with flashing red border on overspeed.
-- **Traction Battery Gauge (Right):**
-  - 240-degree SVG radial arc colored by SOC:
-    - $> 30\%$: Glowing Emerald.
-    - $15\% - 30\%$: Warning Amber.
-    - $< 15\%$: Pulsing Crimson Critical Alert.
-  - Digital readout (`82% SOC`) + Estimated range (`~218 km range`).
-  - Power draw metric: `+24.5 kW` acceleration vs `-12.4 kW REGENERATIVE BRAKING` green badge.
-
-#### 3. Turn-By-Turn Navigation Banner (`CoPilotTurnByTurn.tsx`)
-- Maneuver countdown (e.g. `In 2.4 km`).
-- Directional arrow icon (Straight, Turn Left/Right, Exit Ramp, Roundabout, Charger Ahead, Toll Ahead).
-- Target road: `Mumbai-Pune Expressway (KM 42) ➔ Khandala Ghat`.
-- Preview strip: `THEN: Caution: Steep curves ahead in Khandala Ghat`.
-
-#### 4. Interactive Corridor Map (Right Column / Split)
-- Live vehicle marker with directional heading following the route geometry.
-- Live stats strip: `Ghat Grade (-4.2% Descent)`, `Est. Arrival (42 mins)`, `Weather (27°C Clear)`.
-- High contrast day/night HUD mode toggle button (`Sun / Moon`).
-
-#### 5. Bottom Action Bar & Modal Drawers
-- **Left Controls (Simulator Mode):** Play/Pause button + Speed multiplier pills (`1x`, `2x`, `5x`, `10x`) + Reset.
-- **Right Action Buttons:**
-  - `🤖 CoPilot AI` Button: Slides in `AIAssistantDrawer.tsx` (English/Hindi voice queries, Gemini 2.5 Flash Lite synthesis, speech playback).
-  - `💳 Trip Wallet` Button: Slides in `TripExpenseTracker.tsx` (bill logging, category charts, bilateral debt settlement matrix).
+### Page 5: In-Cabin Live Co-Pilot HUD (`/trips/[id]/live`)
+* **Purpose:** Distraction-free, glare-resistant in-cabin driving cockpit companion.
+* **Visual Style:** Pitch Black OLED (`#030712`) canvas, high-contrast neon telemetry, $\ge 56$px touch targets.
+* **Widgets & Controls:**
+  1. *Top Driving Banner:* Route completion % badge + `🎮 Sim` vs `🛰️ GPS` toggle + **Quick SOS Button (`QuickSOSButton.tsx`)** (circular button requiring 3-second hold with visual SVG ring).
+  2. *Telemetry Gauges (`TelemetryGauge.tsx`):*
+     - **Speedometer:** 240° cyan radial arc, giant readout (`98 km/h`), road sign speed limit badge (`MAX 100`) with red flashing on overspeed.
+     - **Battery SOC:** 240° radial arc colored by SOC (>30% Emerald, 15–30% Amber, <15% Crimson) + estimated range (`~218 km`) + power draw (`+24.5 kW` / `-12.4 kW REGEN`).
+  3. *Turn-by-Turn Maneuver Pill (`CoPilotTurnByTurn.tsx`):* Large turn arrow icon, distance countdown (`In 2.4 km`), target road, and upcoming hazard preview.
+  4. *Corridor Map:* Vehicle marker following polyline with live heading and day/night mode toggle.
+  5. *Bottom Drawer Buttons:*
+     - `🤖 CoPilot AI`: Slides in `AIAssistantDrawer.tsx` (Voice/text assistant with Gemini 2.5 Flash Lite synthesis).
+     - `💳 Trip Wallet`: Slides in `TripExpenseTracker.tsx` (Bill logging and multi-traveler debt splitting).
 
 ---
 
-## Page 6: Route & Range Planner (`/routes/planner`)
-
-### Purpose
-Deterministic physics-based route optimizer calculating elevation changes, regenerative braking gains, and optimal charging station stops.
-
-### Components & Controls
-- Route query form: Origin, Destination, Vehicle Model selection.
-- Elevation Profile Chart (Recharts): Visualizes ascent/descent across the Western Ghats with energy consumption overlay.
-- Recommended Charging Stop Cards: Station name, charger power (kW), arrival SOC %, target SOC %, and charging duration.
-
----
-
-## Page 7: Charging Stations Explorer (`/stations`)
-
-### Purpose
-Real-time discovery and slot booking across all major Indian CPO networks (Tata Power EZ Charge, Jio-BP pulse, Zeon, ChargeZone, Statiq).
-
-### Components & Controls
-- Filter bar: Connector types (`CCS2`, `Type 2`, `CHAdeMO`), Power rating (`> 50 kW DC Fast`), Amenities (`Clean Restroom`, `24/7 Dhaba`, `CCTV`).
-- Map / List Split View: Leaflet map on right, station cards on left.
-- 1-Click Reservation Button: Holds a 30-minute charging buffer to prevent queueing.
+### Page 6: Route & Range Planner (`/routes/planner`)
+* **Purpose:** Deterministic physics-based route optimizer calculating elevation changes, regen gains, and required charging stops.
+* **Controls & Components:**
+  * Dynamic Origin & Destination search with autocomplete for Indian highway hubs + `⇄ Swap` button.
+  * Vehicle Selector dropdown (Tata Nexon EV, Curvv.ev, Mahindra XUV400, MG ZS EV, Hyundai Ioniq 5).
+  * Payload & AC Load sliders (Passenger weight, luggage, ambient temperature up to 45°C).
+  * Recharts Elevation Profile Chart showing uphill drain and downhill regenerative energy recapture.
+  * Recommended Charging Stop Cards with arrival SOC, charge duration, and connector availability.
 
 ---
 
-## Page 8: Predictive Battery Health Diagnostics (`/battery`)
-
-### Purpose
-Real-time State of Health (SOH) telemetry diagnostics, degradation curve modeling, and thermal runaway prevention warnings.
-
-### Components & Controls
-- SOH Radial Gauge: Displays overall battery condition (e.g. `96.4% Healthy`).
-- Cell voltage balancing status bar and temperature heatmap.
-- Recommended charging habits advice (e.g. `Limit DC fast charging to 80% for daily commutes`).
-
----
-
-## Page 9: Emergency SOS Recovery Portal (`/sos`)
-
-### Purpose
-Instant distress hub for vehicle breakdown, accidents, or night travel safety concerns on Indian highways.
-
-### Components & Controls
-- Giant 1-Tap SOS Beacon: Broadcasts live GPS coordinates to highway patrol.
-- Toll-Free National Helplines Directory:
-  - `112`: National Emergency Police
-  - `1033`: NHAI Highway Patrol & Crane Rescue
-  - `108`: Emergency Medical Ambulance
-  - `1091`: Women Safety Helpline
-- Nearest Verified Highway Safe Havens: Monitored fuel plazas, toll complexes, and 24/7 police posts with direct dial buttons.
+### Page 7: Charging Stations Explorer (`/stations`)
+* **Purpose:** Search, filter, and discover 14,000+ verified Indian charging hubs with real database records.
+* **Controls & Components:**
+  * Filter Bar: Connector type (`CCS2`, `Type 2`, `CHAdeMO`), Power (`> 50 kW DC Fast`, `> 120 kW Hyper`), Amenities (`Clean Restroom`, `24/7 Dhaba`, `CCTV`).
+  * Map / List View: Left card deck, right interactive Leaflet map with colored station pins.
+  * Station Card Buttons:
+    * `View Station Details` (`/stations/[id]`).
+    * `⚡ Book Charging Bay` (`/stations/[id]/book`).
 
 ---
 
-## Page 10: Authentication Pages (`/login` & `/register`)
-
-### Purpose
-Secure traveler onboarding with JWT authentication, refresh token rotation, and 1-click Demo Explorer bypass.
-
-### Components & Controls
-- Clean glassmorphic card with neo-brutalist border.
-- Email & password inputs with validation.
-- `⚡ 1-Click Demo Explorer`: Instantly authenticates as demo traveler without credentials.
+### Page 8: Station Detail & Real-Time Bays (`/stations/[id]`)
+* **Purpose:** Detailed station overview with live bay occupancy, tariff rates, reviews, and amenities.
+* **Components:**
+  * Station Header: Name, operator logo (Tata Power, Jio-bp, Statiq), verified badge, address, and directions link.
+  * Real-Time Bay Status Grid: Each bay displays connector standard, power rating (e.g., 60 kW DC), tariff per kWh, and status badge (`AVAILABLE`, `OCCUPIED`, `RESERVED`).
+  * Amenity Chips: Restrooms, café, Wi-Fi, 24/7 security.
+  * CTA: `Reserve Charging Bay Now` button (links to `/stations/[id]/book`).
 
 ---
 
-## Page 11: Post-Trip Memory Journal & Carbon Analytics (`/trips/[id]/summary`)
+### Page 9: Charging Bay Slot Booking & Pass (`/stations/[id]/book`)
+* **Purpose:** Atomic 30-minute reservation to hold a charging bay and prevent highway queueing.
+* **Components:**
+  * Vehicle Selection dropdown (auto-fills traveler's vehicle).
+  * Time Slot Grid: 30-minute interval buttons with availability state (`Available`, `Booked`, `Selected`).
+  * Energy & Cost Estimator: Real-time estimate of energy delivered (kWh) and total cost (₹).
+  * `Confirm Reservation` Button: Executes atomic reservation (`POST /api/v1/stations/:id/book`).
+  * Confirmation Pass Modal: Displays visual QR booking pass with Booking ID, bay number, and navigation link.
 
-### Purpose
-Comprehensive post-journey debriefing for travelers celebrating atmospheric emissions averted, fuel savings vs ICE, regenerative braking recapture down highway Ghats, and multi-traveler bill settlements.
+---
 
-### Layout & Component Hierarchy
+### Page 10: Predictive Battery Health Diagnostics (`/battery`)
+* **Purpose:** Real-time SOH diagnostics, electrochemical aging breakdown, and battery degradation forecasting.
+* **Components:**
+  * SOH Radial Score Gauge: High-contrast circular dial displaying health (e.g. `96.4% SOH`).
+  * 4 Degradation Factor Meters: Cycle aging, DC fast charging stress, high thermal exposure, calendar dwell.
+  * Recharts 8-Year Warranty Degradation Projection: Shows vehicle degradation curve compared against the 70% warranty threshold.
+  * AI Preservation Coaching Card: Actionable habits (e.g. `Limit DC fast charging above 80% for daily commutes`).
 
-#### 1. Top Navigation Bar (Sticky, Glassmorphic)
-- *Left:* Return button (`<`) + Trip Route Title (`Mumbai BKC ➔ Pune Hinjewadi`) + Certificate ID pill (`SAFAR-ESG-XXXXXXXX`).
-- *Right:* 1-Click `Share Pass` button (Web Share API + clipboard fallback) + `Dashboard` link.
+---
 
-#### 2. Hero ESG Victory Banner (`EsgHeroVictory`)
-- Multi-layered dark emerald gradient canvas (`from-slate-900 via-emerald-950 to-slate-900`) with diffuse particle glow.
-- Large atmospheric carbon eliminated metric (`XX.X kg CO₂ Saved`).
-- Mature tree absorptive capacity equivalent badge (`≈ X.X Trees Annual Offset`).
-- Certified Vanguard tier pill (`🌱 Sapling Scout`, `🌿 Grove Guardian`, `🌲 Forest Champion`, `🌍 Earth Vanguard`).
-- Visual emission avoided percentage dial (`XX% cleaner than petrol`).
+### Page 11: Fleet Battery Health Analytics (`/fleet/battery`)
+* **Purpose:** Aggregate fleet battery health telemetry for commercial operators.
+* **Components:**
+  * Fleet Overview KPIs: Total vehicles, average fleet SOH, vehicles needing battery inspection.
+  * Fleet Degradation Distribution Chart (Recharts).
+  * Vehicle Telemetry Table: VIN, model, current SOC, SOH %, last charged timestamp, and detail CTA.
 
-#### 3. Comparative Savings & Efficiency Grid (2-Column Responsive)
-- **Card 1: Financial Fuel Savings (EV vs Petrol Baseline):**
-  - ICE baseline calculation ($14\text{ km/L} @ ₹104.5/\text{L}$).
-  - Actual EV charging expense ($₹14.5/\text{kWh}$ blended DC fast + AC).
-  - Net wallet savings callout with percentage reduction ($60\% - 75\%$).
-  - Two-tone comparative progress bar.
-- **Card 2: Energy & Regenerative Recovery:**
-  - Total traction energy consumed ($kWh$) and efficiency rate ($kWh/100km$).
-  - Western Ghats downhill regenerative braking energy recovered ($-X.X kWh$).
-  - Topographic ascent/descent summary ($+640m / -580m$) and peak pass altitude indicator.
+---
 
-#### 4. Multi-Traveler Expense Settlement Matrix
-- Total trip expenditure aggregate.
-- Bilateral minimal-transfer settlement cards ("Traveler A pays Traveler B ₹XXX").
-- 1-tap tactile "Mark Settled" check button.
+### Page 12: Station Operations & Management (`/admin/stations`)
+* **Purpose:** Station management console for charging point operators (CPOs).
+* **Components:**
+  * Station Inventory Table: Station name, location, total bays, active sessions, today's revenue.
+  * Operational Actions: Toggle bay maintenance mode, update tariff per kWh, view active charging sessions.
 
-#### 5. Official "Green Traveler Certificate" Journey Pass
-- Printable and exportable neo-brutalist digital passport card.
-- Route corridor, date, vehicle standard, verified checkpoints visited, and SHA-256 integrity hash.
-- 1-Click "Share Journey Story" CTA.
+---
+
+### Page 13: Emergency SOS Recovery Portal (`/sos`)
+* **Purpose:** Instant 24/7 emergency dispatch and roadside assistance on Indian highways.
+* **Components:**
+  * Emergency Category Selector (4 Cards): `0% Battery Depleted`, `Flat Tyre / Mechanical`, `Medical Trauma Emergency`, `Accident / Police Support`.
+  * Dynamic Verified National Helplines Grid (Fetched live from `GET /api/v1/sos/helplines`):
+    * `112`: National Police & Emergency
+    * `1033`: NHAI Highway Patrol & Crane Rescue
+    * `108`: Emergency Medical Ambulance
+    * `1091`: Women Safety Helpline
+  * Location Lock: GPS coordinates + auto-detected highway mile marker + Landmark input.
+  * `DISPATCH EMERGENCY RESCUE VAN (3-MIN SLA)` Button: Submits to `POST /api/v1/sos` with Socket.io broadcast.
+  * Active Ticket Status Tracker: Live 4-step progress banner (`1. Request Received ➔ 2. Unit Assigned ➔ 3. En Route ➔ 4. Assistance Rendered`) + assigned rescue van info + nearest safe haven details.
+  * EV High-Voltage Safety Checklist Card: Crucial guidelines on neutral towing and avoiding high-voltage jump attempts.
+
+---
+
+### Page 14: Authentication Pages (`/login` & `/register`)
+* **Purpose:** Traveler login and registration with 1-Click Demo Explorer.
+* **Components:**
+  * Neo-brutalist glassmorphic card with clean inputs for Email and Password.
+  * `⚡ 1-Click Demo Explorer` Button: Instantly logs in as verified demo traveler with active vehicle and saved trips.
+  * Sign in / Register toggle links.
+
+---
+
+### Page 15: Post-Trip Memory Journal & ESG Carbon Analytics (`/trips/[id]/summary`)
+* **Purpose:** Post-journey celebration debriefing showing emissions saved, money saved vs petrol, regen energy recaptured, and group bill settlement.
+* **Components:**
+  * Hero ESG Victory Banner: Atmospheric carbon eliminated (`XX.X kg CO₂ Saved`), tree equivalence (`≈ X.X Trees`), Vanguard tier badge.
+  * Comparative Financial Savings Card: ₹ saved vs ICE petrol baseline (14 km/L @ ₹104.5/L vs ₹14.5/kWh EV).
+  * Energy & Western Ghats Regen Card: Total kWh consumed, downhill regen recovered ($-X.X\text{ kWh}$), ascent/descent elevation.
+  * Group Bill Settlement Matrix: Minimal-transfer debt settlement cards ("Traveler A pays Traveler B ₹XXX") with `Mark Settled` check button.
+  * Official "Green Traveler Certificate" Journey Pass with SHA-256 integrity hash and 1-Click `Share Journey Story` CTA.
+
+---
+
+## Global Ubiquitous Components
+
+### 1. Global CoPilot AI Assistant
+* **Floating Launcher (`FloatingCoPilotButton.tsx`):** Anchored at `fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40`. Round, glowing button with pulsing radio dot.
+* **Drawer Panel (`AIAssistantDrawer.tsx`):** Slide-out sheet supporting English & Hindi voice/text, Gemini 2.5 Flash Lite synthesis, live sound equalizer wave, and speech playback.
+
+### 2. Mobile Bottom Navigation Dock (`MobileBottomNav.tsx`)
+* Fixed at `fixed bottom-0 inset-x-0 z-30 sm:hidden` with frosted glass backdrop (`backdrop-blur-xl bg-white/90 border-t-2 border-slate-900`).
+* 5 Core Navigation Icons: `Home` (`/`), `Plan` (`/trips/plan`), `Stations` (`/stations`), `Battery` (`/battery`), `SOS` (`/sos`).
+* Minimum 48px touch targets with active indicator glow.
+
+### 3. Smart Expense Tracker (`TripExpenseTracker.tsx`)
+* Slides out from bottom or side drawer.
+* Allows adding expenses (Charging, Food, Tolls, Stays), categorizes spend with charts, and calculates bilateral debts using $O(N \log N)$ algorithm.
