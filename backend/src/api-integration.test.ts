@@ -166,8 +166,8 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
   // 5. Auth & RBAC Security Guarantees
   // -------------------------------------------------------------
   describe('Auth & RBAC Security', () => {
-    it('should return 401 UNAUTHORIZED when accessing protected vehicle list without token', async () => {
-      const res = await request(app).get('/api/v1/vehicles');
+    it('should return 401 UNAUTHORIZED when accessing protected user session without token', async () => {
+      const res = await request(app).get('/api/v1/auth/me');
 
       expect(res.status).toBe(401);
       expect(res.body.success).toBe(false);

@@ -44,7 +44,7 @@ export function decodePolyline(encoded: string): [number, number][] {
 }
 
 export class OlaMapsClient {
-  private static readonly TIMEOUT_MS = 3500;
+  private static readonly TIMEOUT_MS = 5000;
 
   /**
    * Fetches driving route geometry and turn-by-turn steps from Ola Maps Routing API.
@@ -76,7 +76,8 @@ export class OlaMapsClient {
       });
 
       if (!response.ok) {
-        logger.warn({ status: response.status }, 'Ola Maps API responded with non-200 status');
+        const errText = await response.text().catch(() => '');
+        logger.warn({ status: response.status, error: errText }, 'Ola Maps API responded with non-200 status');
         return null;
       }
 
@@ -94,6 +95,8 @@ export class OlaMapsClient {
               start_location?: { lat: number; lng?: number; lon?: number };
               end_location?: { lat: number; lng?: number; lon?: number };
               instruction?: string;
+              instructions?: string;
+              maneuver?: string | { type?: string };
               html_instructions?: string;
               polyline?: { points?: string } | string;
             }>;
@@ -167,10 +170,20 @@ export class OlaMapsClient {
               [st.end_location?.lng ?? st.end_location?.lon ?? destination.longitude, st.end_location?.lat ?? destination.latitude],
             ];
 
-        const instructionText =
+        // Extract human-readable navigation instructions from Ola Maps
+        const rawInstruction =
+          st.instructions ||
           st.instruction ||
-          st.html_instructions?.replace(/<[^>]*>?/gm, '') ||
-          'Highway Segment';
+          st.html_instructions?.replace(/<[^>]*>?/gm, '');
+
+        const instructionText = rawInstruction && rawInstruction.trim() !== ''
+          ? rawInstruction.trim()
+          : 'Highway Segment';
+
+        const rawManeuver =
+          typeof st.maneuver === 'string'
+            ? st.maneuver
+            : (st.maneuver as any)?.type || 'turn';
 
         return {
           distance: stepDist,
@@ -180,7 +193,7 @@ export class OlaMapsClient {
             coordinates: stepCoords,
           },
           maneuver: {
-            type: 'turn',
+            type: rawManeuver,
             location: stepCoords[0] || [origin.longitude, origin.latitude],
             instruction: instructionText,
           },

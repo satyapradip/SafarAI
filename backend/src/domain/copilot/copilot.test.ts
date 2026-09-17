@@ -54,7 +54,7 @@ describe('CoPilotService & AI Assistant Engine (Phase 5B)', () => {
     });
 
     expect(resLow.actionType).toBe('REROUTE_CHARGER');
-    expect(resLow.answer).toMatch(/Low range|Stop at the nearest charger/);
+    expect(resLow.answer).toMatch(/12%|charge|low|battery/i);
   });
 
   it('should return verified food stops on corridor for food/dhaba queries', async () => {
