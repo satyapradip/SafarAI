@@ -94,4 +94,21 @@ describe('CoPilotService & AI Assistant Engine (Phase 5B)', () => {
     expect(Array.isArray(context.scamAlerts)).toBe(true);
     expect(Array.isArray(context.safeHavens)).toBe(true);
   });
+
+  it('should handle custom user corridors (e.g. Kolkata to Goa) without hardcoding', async () => {
+    const kolkataLocation = { latitude: 22.5892, longitude: 88.3433 };
+    const res = await copilotService.processQuery({
+      query: 'Can I reach my destination without charging?',
+      language: 'en',
+      currentLocation: kolkataLocation,
+      originName: 'Kolkata Howrah',
+      destinationName: 'Goa Panaji',
+      routePlanDetails: 'Kolkata Howrah ➔ Goa Panaji Highway Corridor',
+      vehicleMode: 'EV',
+      currentSocPercent: 80,
+    });
+
+    expect(res.answer).toBeDefined();
+    expect(res.answer).not.toContain('Pune');
+  });
 });
