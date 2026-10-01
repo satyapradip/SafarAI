@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/providers/AuthProvider';
 import { useSocket } from '@/providers/SocketProvider';
@@ -15,6 +15,33 @@ import { Button } from '@/components/ui/button';
 export function Navbar() {
   const { user, logout } = useAuth();
   const { isConnected } = useSocket();
+
+  const [activeTrip, setActiveTrip] = useState<{
+    originName: string;
+    destinationName: string;
+    originCoords: [number, number];
+    destCoords: [number, number];
+    tripId?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const syncTrip = () => {
+      if (typeof window === 'undefined') return;
+      try {
+        const stored = localStorage.getItem('safarai_last_active_trip');
+        if (stored) {
+          setActiveTrip(JSON.parse(stored));
+        }
+      } catch {}
+    };
+    syncTrip();
+    window.addEventListener('safarai_active_trip_updated', syncTrip);
+    return () => window.removeEventListener('safarai_active_trip_updated', syncTrip);
+  }, []);
+
+  const liveHudHref = activeTrip?.originCoords
+    ? `/trips/${activeTrip.tripId || 'demo'}/live?originLat=${activeTrip.originCoords[0]}&originLng=${activeTrip.originCoords[1]}&destLat=${activeTrip.destCoords[0]}&destLng=${activeTrip.destCoords[1]}&originName=${encodeURIComponent(activeTrip.originName)}&destName=${encodeURIComponent(activeTrip.destinationName)}`
+    : '/trips/demo/live';
 
   return (
     <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b-2 border-slate-900/10 bg-white/95 backdrop-blur-xl px-4 sm:px-6 shadow-xs">
@@ -42,7 +69,7 @@ export function Navbar() {
       <div className="flex items-center space-x-3 sm:space-x-4">
         {/* Co-Pilot HUD Quick Launch */}
         <Link
-          href="/trips/demo/live"
+          href={liveHudHref}
           className="hidden sm:inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl text-xs font-black bg-slate-900 text-white hover:bg-slate-800 border-2 border-slate-900 shadow-neo-sm hover:shadow-none hover:translate-x-[1px] hover:translate-y-[1px] transition-all"
           title="Launch Live In-Cabin Co-Pilot HUD"
         >
