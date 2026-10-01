@@ -45,12 +45,16 @@ export class CarbonAnalyticsController {
       const durationMinutes = req.query.durationMinutes ? Number(req.query.durationMinutes) : undefined;
       const energyUsedKwh = req.query.energyUsedKwh ? Number(req.query.energyUsedKwh) : undefined;
       const vehicleMode = (req.query.vehicleMode as 'EV' | 'PETROL') || undefined;
+      const originName = (req.query.originName as string) || undefined;
+      const destinationName = (req.query.destName as string) || (req.query.destinationName as string) || undefined;
 
       const summary = await carbonAnalyticsService.getPostTripSummary(tripId, {
         distanceKm,
         durationMinutes,
         energyUsedKwh,
         vehicleMode,
+        originName,
+        destinationName,
       });
 
       const response: ApiResponse<PostTripSummaryDto> = {

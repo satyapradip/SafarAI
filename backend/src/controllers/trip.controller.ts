@@ -197,21 +197,33 @@ export class TripController {
         }
       }
 
-      // 3. Demo Trip fallback (e.g. demo, demo-trip)
-      if (tripId === 'demo' || tripId === 'demo-trip') {
+      // 3. Dynamic / Demo / In-Memory Trip fallback (e.g. demo, demo-trip, itinerary, live, active, or any query params)
+      const q = req.query;
+      const hasQueryParams = Boolean(q.originLat && q.originLng && q.destLat && q.destLng);
+      const isDynamicTripId = ['demo', 'demo-trip', 'itinerary', 'live', 'active', 'custom-intent'].includes(tripId);
+
+      if (hasQueryParams || isDynamicTripId) {
+        const originLat = q.originLat ? Number(q.originLat) : 19.0657;
+        const originLng = q.originLng ? Number(q.originLng) : 72.8688;
+        const destLat = q.destLat ? Number(q.destLat) : 18.5913;
+        const destLng = q.destLng ? Number(q.destLng) : 73.7389;
+        const originName = q.originName ? String(q.originName) : (originLat === 19.0657 ? 'Mumbai BKC' : 'Starting Hub');
+        const destName = q.destName ? String(q.destName) : (destLat === 18.5913 ? 'Pune Hinjewadi' : 'Destination Hub');
+        const durationDays = q.days ? Math.max(1, Number(q.days)) : 2;
+
         const demoInput: PlanItineraryInput = {
           intentSessionId: tripId,
-          origin: { name: 'Mumbai BKC', latitude: 19.0657, longitude: 72.8688 },
-          destination: { name: 'Pune Hinjewadi', latitude: 18.5913, longitude: 73.7389 },
-          mode: 'EV',
-          durationDays: 1,
-          travelerCount: 2,
+          origin: { name: originName, latitude: originLat, longitude: originLng },
+          destination: { name: destName, latitude: destLat, longitude: destLng },
+          mode: (q.mode as any) || 'EV',
+          durationDays,
+          travelerCount: q.travelers ? Number(q.travelers) : 2,
           budgetTier: 'BALANCED',
           dietaryPreferences: ['PURE_VEG'],
           interests: ['SCENIC', 'FOOD'],
-          startingSocPercent: 85,
+          startingSocPercent: q.soc ? Number(q.soc) : 85,
           batteryCapacityKwh: 40.5,
-          vehicleModel: 'Tata Nexon EV Max',
+          vehicleModel: (q.vehicle as string) || 'Tata Nexon EV Max',
         };
         const itinerary = await aiPlanningService.planItinerary(demoInput);
         itinerary.tripId = tripId;
