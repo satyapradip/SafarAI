@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/providers/AuthProvider';
 import { RoleBadge } from '@/components/shared/RoleBadge';
@@ -26,6 +26,60 @@ import { Button } from '@/components/ui/button';
 export default function DashboardPage() {
   const { user } = useAuth();
 
+  const [activeTrip, setActiveTrip] = useState<{
+    originName: string;
+    destinationName: string;
+    corridorName: string;
+    originCoords: [number, number];
+    destCoords: [number, number];
+    tripId?: string;
+    totalDistanceKm?: number;
+    totalDurationMinutes?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const syncTrip = () => {
+      if (typeof window === 'undefined') return;
+      try {
+        const stored = localStorage.getItem('safarai_last_active_trip');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          const origCoords: [number, number] = parsed.originCoords || (parsed.originLat ? [parsed.originLat, parsed.originLng] : [19.0657, 72.8688]);
+          const dstCoords: [number, number] = parsed.destCoords || (parsed.destLat ? [parsed.destLat, parsed.destLng] : [15.4909, 73.8278]);
+          setActiveTrip({
+            originName: parsed.originName || 'Origin Hub',
+            destinationName: parsed.destinationName || parsed.destName || 'Destination Hub',
+            corridorName: parsed.corridorName || `${parsed.originName || 'Origin'} ➔ ${parsed.destinationName || parsed.destName || 'Destination'}`,
+            originCoords: origCoords,
+            destCoords: dstCoords,
+            tripId: parsed.tripId || parsed.id,
+            totalDistanceKm: parsed.totalDistanceKm || parsed.distanceKm,
+            totalDurationMinutes: parsed.totalDurationMinutes || parsed.durationMinutes,
+          });
+        }
+      } catch {}
+    };
+    syncTrip();
+    window.addEventListener('safarai_active_trip_updated', syncTrip);
+    return () => window.removeEventListener('safarai_active_trip_updated', syncTrip);
+  }, []);
+
+  const liveHudHref = activeTrip?.originCoords
+    ? `/trips/${activeTrip.tripId || 'demo'}/live?originLat=${activeTrip.originCoords[0]}&originLng=${activeTrip.originCoords[1]}&destLat=${activeTrip.destCoords[0]}&destLng=${activeTrip.destCoords[1]}&originName=${encodeURIComponent(activeTrip.originName)}&destName=${encodeURIComponent(activeTrip.destinationName)}`
+    : '/trips/demo/live';
+
+  const summaryHref = activeTrip
+    ? `/trips/${activeTrip.tripId || 'demo'}/summary?originName=${encodeURIComponent(activeTrip.originName)}&destName=${encodeURIComponent(activeTrip.destinationName)}&distanceKm=${activeTrip.totalDistanceKm || 164}`
+    : '/trips/demo/summary';
+
+  const itineraryHref = activeTrip?.originCoords
+    ? `/trips/${activeTrip.tripId || 'demo'}?originLat=${activeTrip.originCoords[0]}&originLng=${activeTrip.originCoords[1]}&destLat=${activeTrip.destCoords[0]}&destLng=${activeTrip.destCoords[1]}&originName=${encodeURIComponent(activeTrip.originName)}&destName=${encodeURIComponent(activeTrip.destinationName)}`
+    : '/trips/demo';
+
+  const activeCorridorTitle = activeTrip
+    ? activeTrip.corridorName || `${activeTrip.originName} ➔ ${activeTrip.destinationName}`
+    : 'National Highway Corridor';
+
   return (
     <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Hero Welcome Header with Antigravity Glassmorphism */}
@@ -40,7 +94,7 @@ export default function DashboardPage() {
               </h1>
               {user && <RoleBadge role={user.role} />}
               <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-cyan-50 border border-cyan-200 text-cyan-800">
-                Western Expressway Corridor
+                {activeCorridorTitle}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-2xl">
@@ -49,13 +103,13 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <Link href="/trips/demo/live">
+            <Link href={liveHudHref}>
               <Button className="rounded-2xl gap-2 text-xs font-black bg-slate-950 text-cyan-300 hover:bg-slate-900 border border-cyan-500/50 shadow-lg shadow-cyan-500/20 active:scale-95 transition-all">
                 <Radio className="w-4 h-4 text-cyan-400 animate-pulse" />
                 <span>Launch Live HUD</span>
               </Button>
             </Link>
-            <Link href="/trips/demo/summary">
+            <Link href={summaryHref}>
               <Button className="rounded-2xl gap-2 text-xs font-black bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 shadow-xs active:scale-95 transition-all">
                 <Award className="w-4 h-4 text-emerald-600" />
                 <span>ESG Carbon Pass</span>
@@ -82,7 +136,7 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Action 1: Launch Live HUD */}
           <Link
-            href="/trips/demo/live"
+            href={liveHudHref}
             className="relative overflow-hidden p-5 rounded-3xl bg-[#030712] border-2 border-cyan-500/60 shadow-[0_10px_30px_rgba(6,182,212,0.25)] hover:border-cyan-400 hover:scale-[1.02] transition-all duration-300 group"
           >
             <div className="flex items-center justify-between text-cyan-400 mb-3">
@@ -196,34 +250,42 @@ export default function DashboardPage() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Trip Card 1: Mumbai to Pune */}
+          {/* Trip Card 1: Active Planned Journey or Demo */}
           <div className="p-6 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-4">
             <div className="flex items-start justify-between">
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <span className="text-[10px] uppercase font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                    Active Demo
+                    {activeTrip ? 'Active Planned Trip' : 'Active Demo'}
                   </span>
                   <span className="text-xs text-slate-400">•</span>
-                  <span className="text-xs font-semibold text-slate-500">2 Days • 164 km</span>
+                  <span className="text-xs font-semibold text-slate-500">
+                    {activeTrip ? `${activeTrip.totalDistanceKm || 164} km` : '2 Days • 164 km'}
+                  </span>
                 </div>
                 <h3 className="text-lg font-black text-slate-900 font-display">
-                  Mumbai ➔ Pune Scenic Odyssey
+                  {activeTrip ? `${activeTrip.originName} ➔ ${activeTrip.destinationName}` : 'Mumbai ➔ Pune Scenic Odyssey'}
                 </h3>
                 <p className="text-xs text-slate-600 font-medium mt-0.5">
-                  Western Ghats ascent via Bhor Ghat, Khandala viewpoints & Lonavala rest stop.
+                  {activeTrip
+                    ? `Dynamic expressway corridor with verified charging hubs, scenic stops, and rain telemetry.`
+                    : 'Western Ghats ascent via Bhor Ghat, Khandala viewpoints & Lonavala rest stop.'}
                 </p>
               </div>
               <div className="text-right">
                 <span className="text-xs font-bold text-slate-400 block">Est. Energy</span>
-                <span className="text-sm font-black text-emerald-600">24.5 kWh</span>
+                <span className="text-sm font-black text-emerald-600">
+                  {activeTrip ? `${Math.round((activeTrip.totalDistanceKm || 164) * 0.145 * 10) / 10} kWh` : '24.5 kWh'}
+                </span>
               </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-xs">
               <div className="p-2.5 rounded-2xl bg-slate-50">
                 <span className="text-[10px] text-slate-500 block uppercase">Chargers</span>
-                <span className="font-black text-slate-900">1 Stop (60kW)</span>
+                <span className="font-black text-slate-900">
+                  {activeTrip && (activeTrip.totalDistanceKm || 0) > 300 ? '3+ Fast Hubs' : '1 Stop (60kW)'}
+                </span>
               </div>
               <div className="p-2.5 rounded-2xl bg-slate-50">
                 <span className="text-[10px] text-slate-500 block uppercase">Weather</span>
@@ -239,13 +301,13 @@ export default function DashboardPage() {
 
             <div className="flex items-center justify-between gap-3 pt-2">
               <Link
-                href="/trips/demo"
+                href={itineraryHref}
                 className="flex-1 text-center py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
               >
                 View Itinerary
               </Link>
               <Link
-                href="/trips/demo/live"
+                href={liveHudHref}
                 className="flex-1 text-center py-2.5 rounded-xl bg-slate-950 text-cyan-300 hover:bg-slate-900 border border-cyan-500/40 text-xs font-black shadow-md transition flex items-center justify-center gap-1.5"
               >
                 <Radio className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />

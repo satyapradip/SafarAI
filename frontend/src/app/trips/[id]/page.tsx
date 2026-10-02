@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -51,18 +51,43 @@ function TripItineraryContent() {
   const { data: itinerary, isLoading, error } = useQuery({
     queryKey: ['itinerary', tripId, intentSessionId, originLat, originLng, destLat, destLng],
     queryFn: async () => {
+      // Check stored active trip if URL parameters were not provided
+      let fallbackOrigin = { name: 'Mumbai BKC', latitude: 19.0657, longitude: 72.8688 };
+      let fallbackDest = { name: 'Pune Hinjewadi', latitude: 18.5913, longitude: 73.7389 };
+
+      if (typeof window !== 'undefined') {
+        try {
+          const stored = localStorage.getItem('safarai_last_active_trip');
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (parsed.originCoords && parsed.destCoords) {
+              fallbackOrigin = {
+                name: parsed.originName || 'Origin',
+                latitude: parsed.originCoords[0],
+                longitude: parsed.originCoords[1],
+              };
+              fallbackDest = {
+                name: parsed.destinationName || 'Destination',
+                latitude: parsed.destCoords[0],
+                longitude: parsed.destCoords[1],
+              };
+            }
+          }
+        } catch {}
+      }
+
       // 1. If intentSessionId exists, hydrate intent first or plan directly
       const payload: Record<string, unknown> = {
         intentSessionId: intentSessionId || undefined,
         origin: {
-          name: originName ? decodeURIComponent(originName) : 'Mumbai BKC',
-          latitude: originLat ? Number(originLat) : 19.0657,
-          longitude: originLng ? Number(originLng) : 72.8688,
+          name: originName ? decodeURIComponent(originName) : fallbackOrigin.name,
+          latitude: originLat ? Number(originLat) : fallbackOrigin.latitude,
+          longitude: originLng ? Number(originLng) : fallbackOrigin.longitude,
         },
         destination: {
-          name: destName ? decodeURIComponent(destName) : 'Pune Hinjewadi',
-          latitude: destLat ? Number(destLat) : 18.5913,
-          longitude: destLng ? Number(destLng) : 73.7389,
+          name: destName ? decodeURIComponent(destName) : fallbackDest.name,
+          latitude: destLat ? Number(destLat) : fallbackDest.latitude,
+          longitude: destLng ? Number(destLng) : fallbackDest.longitude,
         },
         mode: modeParam || 'EV',
         durationDays: 2,
@@ -103,6 +128,32 @@ function TripItineraryContent() {
     },
     staleTime: 5 * 60 * 1000,
   });
+
+  // Persist active trip route in localStorage once loaded to keep all UI dynamic
+  useEffect(() => {
+    if (!itinerary || typeof window === 'undefined') return;
+    try {
+      const orig = itinerary.routeGeometry?.coordinates?.[0];
+      const dest = itinerary.routeGeometry?.coordinates?.[itinerary.routeGeometry.coordinates.length - 1];
+      if (orig && dest) {
+        localStorage.setItem(
+          'safarai_last_active_trip',
+          JSON.stringify({
+            originName: itinerary.originName || originName || 'Origin',
+            destinationName: itinerary.destinationName || destName || 'Destination',
+            originCoords: [orig[1], orig[0]], // [lat, lng]
+            destCoords: [dest[1], dest[0]], // [lat, lng]
+            corridorName: `${itinerary.originName || originName || 'Origin'} ➔ ${itinerary.destinationName || destName || 'Destination'}`,
+            tripId,
+            totalDistanceKm: itinerary.totalDistanceKm,
+            totalDurationMinutes: itinerary.totalDurationMinutes,
+            mode: itinerary.mode,
+          })
+        );
+        window.dispatchEvent(new Event('safarai_active_trip_updated'));
+      }
+    } catch {}
+  }, [itinerary, originName, destName, tripId]);
 
   // Extract all itinerary stops across all days for the map
   const mapItineraryStops = React.useMemo(() => {
@@ -145,8 +196,14 @@ function TripItineraryContent() {
     );
   }
 
-  const originCoords = itinerary.routeGeometry.coordinates[0];
-  const destCoords = itinerary.routeGeometry.coordinates[itinerary.routeGeometry.coordinates.length - 1];
+  const originCoords = itinerary.routeGeometry?.coordinates?.[0];
+  const destCoords = itinerary.routeGeometry?.coordinates?.[itinerary.routeGeometry.coordinates.length - 1];
+
+  const liveUrl = originCoords && destCoords
+    ? `/trips/${tripId}/live?originLat=${originCoords[1]}&originLng=${originCoords[0]}&destLat=${destCoords[1]}&destLng=${destCoords[0]}&originName=${encodeURIComponent(itinerary.originName || originName || '')}&destName=${encodeURIComponent(itinerary.destinationName || destName || '')}`
+    : `/trips/${tripId}/live`;
+
+  const summaryUrl = `/trips/${tripId}/summary?distanceKm=${itinerary.totalDistanceKm}&durationMinutes=${itinerary.totalDurationMinutes}&originName=${encodeURIComponent(itinerary.originName || originName || '')}&destName=${encodeURIComponent(itinerary.destinationName || destName || '')}&vehicleMode=${itinerary.mode}`;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-16">
@@ -191,7 +248,7 @@ function TripItineraryContent() {
               Share
             </button>
             <Link
-              href={`/trips/${tripId}/summary`}
+              href={summaryUrl}
               className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-xs font-bold text-emerald-800 hover:bg-emerald-100 shadow-xs transition-colors"
               title="View Post-Trip ESG Carbon Metrics & Certificate"
             >
@@ -199,7 +256,7 @@ function TripItineraryContent() {
               <span>ESG Carbon</span>
             </Link>
             <Link
-              href={`/trips/${tripId}/live`}
+              href={liveUrl}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-500/20 transition-all hover:scale-105"
             >
               <Navigation className="w-4 h-4" />

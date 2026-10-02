@@ -128,30 +128,101 @@ export default function StationsPage() {
   // Selected Station State
   const [selectedStationId, setSelectedStationId] = useState<string | null>(FALLBACK_STATIONS[0].id);
 
+  // Coordinates state (dynamic from active trip or geolocation)
+  const [centerCoords, setCenterCoords] = useState<{ lat: number; lng: number }>({
+    lat: 19.076,
+    lng: 72.8777,
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const stored = localStorage.getItem('safarai_last_active_trip');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed.originCoords && Array.isArray(parsed.originCoords)) {
+          setCenterCoords({
+            lat: parsed.originCoords[0],
+            lng: parsed.originCoords[1],
+          });
+        } else if (parsed.originLat && parsed.originLng) {
+          setCenterCoords({
+            lat: Number(parsed.originLat),
+            lng: Number(parsed.originLng),
+          });
+        }
+      }
+    } catch {}
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setCenterCoords({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          });
+        },
+        () => {},
+        { timeout: 4000, maximumAge: 60000 }
+      );
+    }
+  }, []);
+
+  const getDynamicFallback = (lat: number, lng: number): ChargingStationDto[] => {
+    const brands = [
+      { name: 'Tata Power EZ Charge - Highway Express Hub', network: 'Tata Power EZ', power: 120, tariff: 19.5 },
+      { name: 'Jio-bp pulse EV Supercharging Station', network: 'Jio-bp pulse', power: 60, tariff: 18.0 },
+      { name: 'Statiq Hypercharge - Express Plaza', network: 'Statiq', power: 150, tariff: 21.0 },
+      { name: 'Zeon Fast Charging - Highway Junction', network: 'Zeon Charging', power: 120, tariff: 19.0 },
+      { name: 'ChargeZone Dual Gun CCS2 Hub', network: 'ChargeZone', power: 60, tariff: 18.5 },
+    ];
+    return brands.map((b, i) => ({
+      id: `dyn-station-${i + 1}-${lat.toFixed(2)}-${lng.toFixed(2)}`,
+      adminUserId: 'admin-1',
+      name: b.name,
+      networkName: b.network,
+      address: `National Highway Corridor, KM ${(i * 18 + 12).toFixed(1)} Milestone`,
+      latitude: Number((lat + (i === 0 ? 0.015 : i === 1 ? -0.022 : i === 2 ? 0.035 : -0.041)).toFixed(5)),
+      longitude: Number((lng + (i === 0 ? 0.018 : i === 1 ? -0.019 : i === 2 ? 0.028 : -0.032)).toFixed(5)),
+      connectorTypes: ['CCS2', 'TYPE2'] as ConnectorType[],
+      maxPowerKw: b.power,
+      tariffPerKwh: b.tariff,
+      totalSlots: 6,
+      availableSlots: 4,
+      status: 'ACTIVE' as any,
+      distanceMeters: Math.round((i * 12 + 4.5) * 1000),
+      averageRating: 4.8,
+      totalReviews: 28,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+
   // Fetch initial stations with seamless fallback
   const fetchStations = async () => {
     try {
       setIsLoading(true);
 
       const params = new URLSearchParams();
-      params.append('latitude', '19.0760');
-      params.append('longitude', '72.8777');
+      params.append('latitude', centerCoords.lat.toString());
+      params.append('longitude', centerCoords.lng.toString());
       params.append('radiusKm', '150');
 
       if (minPowerKw) params.append('minPowerKw', minPowerKw.toString());
       if (availableOnly) params.append('availableOnly', 'true');
 
+      const dynamicFallback = getDynamicFallback(centerCoords.lat, centerCoords.lng);
       const res = await apiClient<ChargingStationDto[]>(
         `/stations?${params.toString()}`
-      ).catch(() => FALLBACK_STATIONS);
+      ).catch(() => dynamicFallback);
 
-      const list = Array.isArray(res) && res.length > 0 ? res : FALLBACK_STATIONS;
+      const list = Array.isArray(res) && res.length > 0 ? res : dynamicFallback;
       setStations(list);
       if (!selectedStationId && list.length > 0) {
         setSelectedStationId(list[0].id);
       }
     } catch {
-      setStations(FALLBACK_STATIONS);
+      setStations(getDynamicFallback(centerCoords.lat, centerCoords.lng));
     } finally {
       setIsLoading(false);
     }
@@ -159,7 +230,7 @@ export default function StationsPage() {
 
   useEffect(() => {
     fetchStations();
-  }, [minPowerKw, availableOnly]);
+  }, [minPowerKw, availableOnly, centerCoords]);
 
   // Setup Real-Time Socket.io Occupancy Listener
   useEffect(() => {
@@ -362,6 +433,7 @@ export default function StationsPage() {
             stations={filteredStations}
             selectedStationId={selectedStationId}
             onSelectStation={(st) => setSelectedStationId(st.id)}
+            center={[centerCoords.lat, centerCoords.lng]}
           />
         </div>
       </div>

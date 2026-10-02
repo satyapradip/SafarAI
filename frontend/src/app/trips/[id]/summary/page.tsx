@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { PostTripSummaryDto } from '@safarai/types';
@@ -27,47 +27,96 @@ import { soundCues } from '@/lib/sound-cues';
 
 export default function TripSummaryPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const tripId = (params.id as string) || 'demo-trip';
+
+  const qDistanceKm = searchParams.get('distanceKm');
+  const qDurationMinutes = searchParams.get('durationMinutes');
+  const qOriginName = searchParams.get('originName');
+  const qDestName = searchParams.get('destName');
+  const qVehicleMode = searchParams.get('vehicleMode');
 
   const [copied, setCopied] = useState(false);
   const [settledDebts, setSettledDebts] = useState<Record<string, boolean>>({});
 
+  // Active stored trip fallback from localStorage
+  const [activeStoredTrip, setActiveStoredTrip] = useState<{
+    originName?: string;
+    destinationName?: string;
+    totalDistanceKm?: number;
+    totalDurationMinutes?: number;
+    mode?: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const stored = localStorage.getItem('safarai_last_active_trip');
+      if (stored) {
+        setActiveStoredTrip(JSON.parse(stored));
+      }
+    } catch {}
+  }, []);
+
+  const originName = qOriginName || activeStoredTrip?.originName || 'Origin Hub';
+  const destinationName = qDestName || activeStoredTrip?.destinationName || 'Destination Hub';
+  const distanceKm = qDistanceKm ? Number(qDistanceKm) : (activeStoredTrip?.totalDistanceKm || 164);
+  const durationMinutes = qDurationMinutes ? Number(qDurationMinutes) : (activeStoredTrip?.totalDurationMinutes || Math.round(distanceKm * 1.15));
+  const vehicleMode = (qVehicleMode as 'EV' | 'PETROL') || (activeStoredTrip?.mode as any) || 'EV';
+
   // Fetch summary from backend
   const { data: summary, isLoading } = useQuery<PostTripSummaryDto>({
-    queryKey: ['trip-summary', tripId],
+    queryKey: ['trip-summary', tripId, originName, destinationName, distanceKm],
     queryFn: async () => {
       try {
-        return await apiClient<PostTripSummaryDto>(`/trips/${tripId}/summary`);
+        const queryParams = new URLSearchParams();
+        if (distanceKm) queryParams.set('distanceKm', String(distanceKm));
+        if (durationMinutes) queryParams.set('durationMinutes', String(durationMinutes));
+        if (originName) queryParams.set('originName', originName);
+        if (destinationName) queryParams.set('destName', destinationName);
+        if (vehicleMode) queryParams.set('vehicleMode', vehicleMode);
+
+        const url = `/trips/${tripId}/summary?${queryParams.toString()}`;
+        return await apiClient<PostTripSummaryDto>(url);
       } catch {
-        // Fallback default client-side model if offline
+        // Fallback dynamic client-side model if offline
+        const energyUsed = Number((distanceKm * 0.145).toFixed(1));
+        const regenEnergy = Number((energyUsed * 0.18).toFixed(1));
+        const iceBaseline = Number((distanceKm * 0.192).toFixed(2));
+        const evGrid = Number(((energyUsed - regenEnergy * 0.5) * 0.716).toFixed(2));
+        const co2Saved = Number(Math.max(0, iceBaseline - evGrid).toFixed(2));
+        const iceCost = Math.round((distanceKm / 14) * 104.5);
+        const evCost = Math.round(energyUsed * 14.5);
+        const netSavings = Math.max(0, iceCost - evCost);
+
         return {
           tripId,
-          originName: 'Mumbai BKC',
-          destinationName: 'Pune Hinjewadi',
-          distanceKm: 164,
-          durationMinutes: 185,
+          originName,
+          destinationName,
+          distanceKm,
+          durationMinutes,
           avgSpeedKmh: 64,
-          vehicleMode: 'EV',
+          vehicleMode,
           energyMetrics: {
-            energyUsedKwh: 23.8,
-            regenEnergyKwh: 4.4,
-            elevationGainMeters: 640,
-            elevationLossMeters: 580,
+            energyUsedKwh: energyUsed,
+            regenEnergyKwh: regenEnergy,
+            elevationGainMeters: 550,
+            elevationLossMeters: 480,
             efficiencyKwhPer100Km: 14.5,
           },
           carbonMetrics: {
-            iceBaselineEmissionsKg: 31.49,
-            evGridEmissionsKg: 15.47,
-            co2SavedKg: 16.02,
-            treesEquivalent: 0.74,
-            carbonTierBadge: 'GROVE',
-            carbonTierName: 'Grove Guardian',
+            iceBaselineEmissionsKg: iceBaseline,
+            evGridEmissionsKg: evGrid,
+            co2SavedKg: co2Saved,
+            treesEquivalent: Number((co2Saved / 21.77).toFixed(2)),
+            carbonTierBadge: co2Saved >= 35 ? 'FOREST' : 'GROVE',
+            carbonTierName: co2Saved >= 35 ? 'Forest Champion' : 'Grove Guardian',
           },
           financialSavings: {
-            iceCostBaselineInr: 1224,
-            actualCostIncurredInr: 345,
-            netFinancialSavingsInr: 879,
-            percentageSaved: 72,
+            iceCostBaselineInr: iceCost,
+            actualCostIncurredInr: evCost,
+            netFinancialSavingsInr: netSavings,
+            percentageSaved: Math.round((netSavings / (iceCost || 1)) * 100),
           },
           expenseSettlement: {
             totalSpentInr: 1580,
@@ -80,9 +129,9 @@ export default function TripSummaryPage() {
           milestones: {
             stopsVisitedCount: 3,
             scenicStops: [
-              'Vashi Creek Viewpoint',
-              'Khandala Ghat Elevation Pass (640m)',
-              'Lonavala High-Speed EV Rest Stop',
+              `${originName} Highway Departure Hub`,
+              `${originName} ➔ ${destinationName} High-Speed EV Rest Stop`,
+              `${destinationName} Scenic Gateway`,
             ],
             highestElevationReachedMeters: 640,
             completedAt: new Date().toISOString(),
@@ -95,7 +144,7 @@ export default function TripSummaryPage() {
 
   const handleShare = async () => {
     soundCues.playClick();
-    const shareText = `🌱 I just completed a zero-emission journey with SafarAI! Eliminated ${summary?.carbonMetrics.co2SavedKg || 16.02} kg of CO2 and saved ₹${summary?.financialSavings.netFinancialSavingsInr || 879} across the Western Ghats corridor.`;
+    const shareText = `🌱 I just completed a zero-emission journey with SafarAI! Eliminated ${summary?.carbonMetrics.co2SavedKg || 16.02} kg of CO2 and saved ₹${summary?.financialSavings.netFinancialSavingsInr || 879} across the ${summary?.originName || originName} ➔ ${summary?.destinationName || destinationName} corridor.`;
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({

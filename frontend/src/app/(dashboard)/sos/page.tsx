@@ -36,13 +36,42 @@ export default function SosPage() {
 
   // Selected Issue & Dispatch Form State
   const [selectedIssue, setSelectedIssue] = useState<SosIssueType>('BATTERY_DEPLETED');
-  const [locationAddress, setLocationAddress] = useState('Mumbai-Pune Expressway, KM 48 Near Khalapur Toll Plaza');
-  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number }>({ lat: 18.8415, lng: 73.2872 });
+  const [locationAddress, setLocationAddress] = useState('Highway Corridor (Acquiring Location...)');
+  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number }>({ lat: 19.0657, lng: 72.8688 });
   const [vehicleModel, setVehicleModel] = useState('Tata Nexon EV Max (MH 02 EV 4050)');
   const [driverPhone, setDriverPhone] = useState('+91 98765 43210');
   const [notes, setNotes] = useState('Battery critically low at 3%. Hazard lights activated on shoulder.');
   const [isLocating, setIsLocating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Initialize from active trip or browser geolocation
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const stored = localStorage.getItem('safarai_last_active_trip');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed.originCoords && Array.isArray(parsed.originCoords)) {
+          setGpsCoords({ lat: parsed.originCoords[0], lng: parsed.originCoords[1] });
+          setLocationAddress(`${parsed.corridorName || `${parsed.originName} ➔ ${parsed.destinationName}`} Highway Corridor`);
+        } else if (parsed.originLat && parsed.originLng) {
+          setGpsCoords({ lat: Number(parsed.originLat), lng: Number(parsed.originLng) });
+          setLocationAddress(`${parsed.originName || 'Highway'} Corridor`);
+        }
+      }
+    } catch {}
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setGpsCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+          setLocationAddress(`Highway GPS: ${pos.coords.latitude.toFixed(4)}°N, ${pos.coords.longitude.toFixed(4)}°E`);
+        },
+        () => {},
+        { timeout: 5000, maximumAge: 60000 }
+      );
+    }
+  }, []);
 
   // Live Helplines from backend
   const [helplines, setHelplines] = useState<EmergencyHelplineEntry[]>([]);

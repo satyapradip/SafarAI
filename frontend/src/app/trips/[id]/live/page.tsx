@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import {
@@ -35,61 +35,58 @@ import {
 } from 'lucide-react';
 import { soundCues } from '@/lib/sound-cues';
 
-// Default scenic Mumbai -> Pune expressway route waypoints for fallback simulation
-const DEFAULT_ROUTE_COORDS: [number, number][] = [
-  [72.8688, 19.0657], // Mumbai BKC
-  [72.9342, 19.0521], // Chembur
-  [73.0182, 19.0330], // Vashi Toll
-  [73.1025, 19.0182], // CBD Belapur
-  [73.1812, 18.9950], // Panvel Expressway Start
-  [73.2845, 18.8920], // Khalapur Toll (KM 32)
-  [73.3752, 18.7845], // Khandala Ghat
-  [73.4072, 18.7557], // Lonavala Bypass
-  [73.5350, 18.7180], // Kamshet
-  [73.6520, 18.6820], // Talegaon Toll
-  [73.7389, 18.5913], // Pune Hinjewadi
+// Minimal fallback route (only used when API provides nothing)
+const FALLBACK_ROUTE_COORDS: [number, number][] = [
+  [72.8688, 19.0657],
+  [73.7389, 18.5913],
 ];
 
-const DEFAULT_MANEUVERS: TurnByTurnManeuverDto[] = [
+const FALLBACK_MANEUVERS: TurnByTurnManeuverDto[] = [
   {
-    instruction: 'Continue on Mumbai-Pune Expressway (NH 48)',
+    instruction: 'Continue on highway corridor',
     maneuverType: 'STRAIGHT',
-    distanceMeters: 2400,
-    roadName: 'Mumbai-Pune Expressway',
-    speedLimitKmh: 100,
-  },
-  {
-    instruction: 'Caution: Steep curves ahead in Khandala Ghat',
-    maneuverType: 'TURN_RIGHT',
-    distanceMeters: 850,
-    roadName: 'Bhor Ghat Section',
-    speedLimitKmh: 50,
-  },
-  {
-    instruction: 'Tata Power 60kW DC Fast Charger at Lonavala Food Mall',
-    maneuverType: 'CHARGING_AHEAD',
-    distanceMeters: 3200,
-    roadName: 'Lonavala Rest Stop',
-  },
-  {
-    instruction: 'Pass through Talegaon Toll Plaza • FASTag Lanes 3-6',
-    maneuverType: 'TOLL_AHEAD',
-    distanceMeters: 5100,
-    roadName: 'Talegaon Toll Plaza',
-    speedLimitKmh: 40,
-  },
-  {
-    instruction: 'Take left exit toward Hinjewadi IT Park Phase 1',
-    maneuverType: 'EXIT_RAMP',
-    distanceMeters: 1200,
-    roadName: 'Hinjewadi Flyover',
-    speedLimitKmh: 60,
+    distanceMeters: 5000,
+    roadName: 'Highway',
   },
 ];
 
 export default function LiveTripHudPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const tripId = (params.id as string) || 'demo-trip';
+
+  // Read origin/destination from query params (passed from Route Planner or Itinerary)
+  const qOriginLat = searchParams.get('originLat');
+  const qOriginLng = searchParams.get('originLng');
+  const qDestLat = searchParams.get('destLat');
+  const qDestLng = searchParams.get('destLng');
+  const qOriginName = searchParams.get('originName');
+  const qDestName = searchParams.get('destName');
+
+  // Active stored trip fallback from localStorage if query params are omitted
+  const [activeStoredTrip, setActiveStoredTrip] = useState<{
+    originName?: string;
+    destinationName?: string;
+    originCoords?: [number, number];
+    destCoords?: [number, number];
+  } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const stored = localStorage.getItem('safarai_last_active_trip');
+      if (stored) {
+        setActiveStoredTrip(JSON.parse(stored));
+      }
+    } catch {}
+  }, []);
+
+  const effectiveOriginLat = qOriginLat || (activeStoredTrip?.originCoords ? String(activeStoredTrip.originCoords[0]) : null);
+  const effectiveOriginLng = qOriginLng || (activeStoredTrip?.originCoords ? String(activeStoredTrip.originCoords[1]) : null);
+  const effectiveDestLat = qDestLat || (activeStoredTrip?.destCoords ? String(activeStoredTrip.destCoords[0]) : null);
+  const effectiveDestLng = qDestLng || (activeStoredTrip?.destCoords ? String(activeStoredTrip.destCoords[1]) : null);
+  const effectiveOriginName = qOriginName || activeStoredTrip?.originName || '';
+  const effectiveDestName = qDestName || activeStoredTrip?.destinationName || '';
 
   // HUD and UI state
   const [highContrastMode, setHighContrastMode] = useState(true);
@@ -109,15 +106,25 @@ export default function LiveTripHudPage() {
   const [autoCenterMap, setAutoCenterMap] = useState(true);
   const lastAlertTimeRef = React.useRef<{ overspeed: number; lowBattery: boolean }>({ overspeed: 0, lowBattery: false });
 
-  // Live Vehicle Telemetry
-  const [speedKmh, setSpeedKmh] = useState(88);
-  const [socPercent, setSocPercent] = useState(68);
-  const [powerDrawKw, setPowerDrawKw] = useState(24.5);
+  // Live Vehicle Telemetry (initial values, overridden once itinerary loads)
+  const [speedKmh, setSpeedKmh] = useState(0);
+  const [socPercent, setSocPercent] = useState(85);
+  const [powerDrawKw, setPowerDrawKw] = useState(0);
   const [isRegenActive, setIsRegenActive] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<{ latitude: number; longitude: number }>({
-    latitude: 19.0657,
-    longitude: 72.8688,
+    latitude: effectiveOriginLat ? Number(effectiveOriginLat) : 19.0657,
+    longitude: effectiveOriginLng ? Number(effectiveOriginLng) : 72.8688,
   });
+
+  // Keep initial location synced if stored active trip loads after mount
+  useEffect(() => {
+    if (effectiveOriginLat && effectiveOriginLng && !qOriginLat) {
+      setCurrentLocation({
+        latitude: Number(effectiveOriginLat),
+        longitude: Number(effectiveOriginLng),
+      });
+    }
+  }, [effectiveOriginLat, effectiveOriginLng, qOriginLat]);
 
   const toggleAudio = () => {
     const next = !isAudioMuted;
@@ -128,14 +135,28 @@ export default function LiveTripHudPage() {
     }
   };
 
-  // Fetch Itinerary if real trip exists
+  // Build API URL with query params to pass origin/dest to backend
+  const tripApiUrl = useMemo(() => {
+    const base = `/trips/${tripId}`;
+    if (effectiveOriginLat && effectiveOriginLng && effectiveDestLat && effectiveDestLng) {
+      const params = new URLSearchParams();
+      params.set('originLat', effectiveOriginLat);
+      params.set('originLng', effectiveOriginLng);
+      params.set('destLat', effectiveDestLat);
+      params.set('destLng', effectiveDestLng);
+      if (effectiveOriginName) params.set('originName', effectiveOriginName);
+      if (effectiveDestName) params.set('destName', effectiveDestName);
+      return `${base}?${params.toString()}`;
+    }
+    return base;
+  }, [tripId, effectiveOriginLat, effectiveOriginLng, effectiveDestLat, effectiveDestLng, effectiveOriginName, effectiveDestName]);
+
+  // Fetch Itinerary with dynamic route data
   const { data: itinerary } = useQuery<TripItineraryResponse>({
-    queryKey: ['itinerary', tripId],
+    queryKey: ['itinerary', tripId, effectiveOriginLat, effectiveOriginLng, effectiveDestLat, effectiveDestLng],
     queryFn: async () => {
       try {
-        const res = await apiClient<TripItineraryResponse>(
-          `/trips/${tripId}`
-        );
+        const res = await apiClient<TripItineraryResponse>(tripApiUrl);
         const itineraryData = (res as any)?.data || res;
         return itineraryData;
       } catch {
@@ -145,21 +166,51 @@ export default function LiveTripHudPage() {
     enabled: Boolean(tripId),
   });
 
-  // Extract route coordinates
+  // Initialize SOC and location from itinerary once loaded
+  const [hasInitialized, setHasInitialized] = useState(false);
+  useEffect(() => {
+    if (!itinerary || hasInitialized) return;
+    if (itinerary.startingSocPercent !== undefined) {
+      setSocPercent(itinerary.startingSocPercent);
+    }
+    if (itinerary.routeGeometry?.coordinates?.length > 0) {
+      const firstCoord = itinerary.routeGeometry.coordinates[0];
+      setCurrentLocation({ longitude: firstCoord[0], latitude: firstCoord[1] });
+    }
+    setHasInitialized(true);
+  }, [itinerary, hasInitialized]);
+
+  // Extract route coordinates from itinerary (dynamic, not hardcoded)
   const routeCoords: [number, number][] = useMemo(() => {
-    if (itinerary?.routeGeometry?.coordinates && Array.isArray(itinerary.routeGeometry.coordinates)) {
+    if (itinerary?.routeGeometry?.coordinates && Array.isArray(itinerary.routeGeometry.coordinates) && itinerary.routeGeometry.coordinates.length > 1) {
       return itinerary.routeGeometry.coordinates as [number, number][];
     }
-    return DEFAULT_ROUTE_COORDS;
+    return FALLBACK_ROUTE_COORDS;
   }, [itinerary]);
 
-  // Turn-by-turn maneuvers
+  // Turn-by-turn maneuvers from the API (dynamic, not hardcoded)
   const maneuvers: TurnByTurnManeuverDto[] = useMemo(() => {
-    return DEFAULT_MANEUVERS;
-  }, []);
+    if (itinerary?.turnByTurnManeuvers && itinerary.turnByTurnManeuvers.length > 0) {
+      return itinerary.turnByTurnManeuvers;
+    }
+    return FALLBACK_MANEUVERS;
+  }, [itinerary]);
 
-  const currentManeuver = maneuvers[Math.min(currentCoordIndex % maneuvers.length, maneuvers.length - 1)];
-  const nextManeuver = maneuvers[(currentCoordIndex + 1) % maneuvers.length];
+  // Dynamic origin/destination names from itinerary
+  const originName = itinerary?.originName || effectiveOriginName || 'Origin';
+  const destinationName = itinerary?.destinationName || effectiveDestName || 'Destination';
+  const corridorTitle = `${originName} ➔ ${destinationName}`;
+
+  // Find current/next maneuver based on simulation progress
+  const maneuverIndex = useMemo(() => {
+    if (maneuvers.length === 0 || routeCoords.length === 0) return 0;
+    // Map coord progress to maneuver progress
+    const progress = currentCoordIndex / Math.max(routeCoords.length - 1, 1);
+    return Math.min(Math.floor(progress * maneuvers.length), maneuvers.length - 1);
+  }, [currentCoordIndex, maneuvers.length, routeCoords.length]);
+
+  const currentManeuver = maneuvers[maneuverIndex];
+  const nextManeuver = maneuvers[Math.min(maneuverIndex + 1, maneuvers.length - 1)];
 
   // Estimated range calculation (40.5 kWh battery, ~0.145 kWh/km)
   const estimatedRangeKm = Math.round((socPercent / 100) * 40.5 * 0.92 / 0.145);
@@ -170,7 +221,57 @@ export default function LiveTripHudPage() {
     100
   );
 
-  // ================= SIMULATOR LOOP =================
+  // Dynamic ETA based on remaining distance and total duration
+  const dynamicEta = useMemo(() => {
+    const totalMinutes = itinerary?.totalDurationMinutes || 0;
+    const remainingMinutes = Math.round(totalMinutes * (1 - progressPercent / 100));
+    if (remainingMinutes <= 0) return 'Arrived';
+    if (remainingMinutes >= 60) {
+      const h = Math.floor(remainingMinutes / 60);
+      const m = remainingMinutes % 60;
+      return `${h}h ${m}m`;
+    }
+    return `${remainingMinutes} mins`;
+  }, [itinerary?.totalDurationMinutes, progressPercent]);
+
+  // Dynamic elevation grade from route coordinates
+  const elevationGrade = useMemo(() => {
+    if (routeCoords.length < 3 || currentCoordIndex < 1) return '+0.0% Level';
+    const prevIdx = Math.max(0, currentCoordIndex - 1);
+    const currIdx = Math.min(currentCoordIndex, routeCoords.length - 1);
+    const latDiff = routeCoords[currIdx][1] - routeCoords[prevIdx][1];
+    // Approximate grade from coordinate delta (heuristic for visual display)
+    if (latDiff < -0.02) return '-3.5% Descent';
+    if (latDiff < -0.005) return '-1.2% Gentle Descent';
+    if (latDiff > 0.02) return '+3.8% Climb';
+    if (latDiff > 0.005) return '+1.5% Incline';
+    return '+0.0% Level';
+  }, [routeCoords, currentCoordIndex]);
+
+  // Haversine distance calculator between two GPS coordinates (in km)
+  const calculateDistanceKm = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
+    const R = 6371; // Earth radius in km
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLon = ((lon2 - lon1) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((lat1 * Math.PI) / 180) *
+        Math.cos((lat2 * Math.PI) / 180) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  };
+
+  // Weather from itinerary
+  const weatherDisplay = itinerary?.weatherOverview
+    ? itinerary.weatherOverview.split('.')[0].replace(/\(.*?\)/, '').trim().substring(0, 15)
+    : '—';
+
+  // Last GPS position timestamp for device hardware velocity calculation
+  const lastGpsPosRef = React.useRef<{ lat: number; lng: number; time: number } | null>(null);
+
+  // ================= SIMULATOR LOOP (PHYSICS-BASED, DETERMINISTIC) =================
   useEffect(() => {
     if (gpsMode !== 'SIMULATOR' || !isPlaying) return;
 
@@ -179,31 +280,72 @@ export default function LiveTripHudPage() {
       setCurrentCoordIndex((prev) => {
         const next = prev + 1;
         if (next >= routeCoords.length) {
-          return 0; // Loop or finish
+          return 0; // Loop route
         }
 
+        const prevPoint = routeCoords[prev];
         const nextPoint = routeCoords[next];
         setCurrentLocation({
           longitude: nextPoint[0],
           latitude: nextPoint[1],
         });
 
-        // Dynamic speed variation (Ghat vs Expressway)
-        const isGhat = next >= 5 && next <= 7;
-        const targetSpeed = isGhat
-          ? 45 + Math.floor(Math.random() * 15)
-          : 85 + Math.floor(Math.random() * 25);
-        setSpeedKmh(targetSpeed);
+        // 1. Calculate segment distance
+        const segDistKm = calculateDistanceKm(prevPoint[1], prevPoint[0], nextPoint[1], nextPoint[0]);
 
-        // Regenerative braking on downhill ghats
-        const regen = isGhat && Math.random() > 0.4;
+        // 2. Identify road maneuver context
+        const progress = next / Math.max(routeCoords.length - 1, 1);
+        const mIdx = Math.min(Math.floor(progress * maneuvers.length), maneuvers.length - 1);
+        const activeManeuver = maneuvers[mIdx];
+        const isTurning = activeManeuver && ['LEFT', 'RIGHT', 'U_TURN', 'ROUNDABOUT'].includes(activeManeuver.maneuverType);
+
+        // 3. Deterministic speed profile based on road class and curvature
+        const baseSpeedLimit = activeManeuver?.speedLimitKmh || (isTurning ? 35 : 85);
+        let targetSpeed = isTurning ? Math.min(35, baseSpeedLimit) : baseSpeedLimit;
+
+        // 4. Deterministic slope/grade physics from coordinate trajectory
+        const latDelta = nextPoint[1] - prevPoint[1];
+        const isDescending = latDelta < -0.008;
+        const isClimbing = latDelta > 0.008;
+
+        if (isDescending) {
+          targetSpeed = Math.min(targetSpeed + 5, 100);
+        } else if (isClimbing) {
+          targetSpeed = Math.max(targetSpeed - 10, 45);
+        }
+        setSpeedKmh(Math.round(targetSpeed));
+
+        // 5. Deterministic EV Power Draw & Regenerative Braking
+        // On descents: kinetic regeneration engages (-8 to -16 kW)
+        // On climbs: high power draw (+24 to +36 kW)
+        // On level highway: aerodynamic load curve (P ~ v^2)
+        let powerDraw = 0;
+        let regen = false;
+
+        if (isDescending) {
+          regen = true;
+          powerDraw = -14.2;
+        } else if (isClimbing) {
+          regen = false;
+          powerDraw = 28.5 + (targetSpeed / 100) * 10;
+        } else {
+          regen = false;
+          // Aerodynamic + rolling resistance curve
+          powerDraw = 11.2 + Math.pow(targetSpeed / 100, 2) * 14.8;
+        }
+
         setIsRegenActive(regen);
-        setPowerDrawKw(regen ? -12.4 : 18.5 + (targetSpeed / 100) * 15);
+        setPowerDrawKw(Math.round(powerDraw * 10) / 10);
 
-        // Deplete SOC gradually (or recharge during regen)
+        // 6. Realistic SOC delta per simulation tick (40.5 kWh battery pack)
         setSocPercent((soc) => {
-          if (regen) return Math.min(soc + 0.05, 100);
-          return Math.max(soc - 0.15 * simSpeedMultiplier, 8);
+          if (regen) {
+            return Math.min(soc + 0.03 * simSpeedMultiplier, 100);
+          }
+          // Energy consumed = (powerDraw kW * time hours) / 40.5 kWh * 100
+          const timeHours = (intervalMs / 1000 / 3600) * (targetSpeed > 0 ? (segDistKm / Math.max(targetSpeed, 30)) * 60 : 1);
+          const socDelta = (powerDraw * timeHours / 40.5) * 100 * simSpeedMultiplier;
+          return Math.max(soc - Math.max(socDelta, 0.08 * simSpeedMultiplier), 5);
         });
 
         return next;
@@ -211,9 +353,9 @@ export default function LiveTripHudPage() {
     }, intervalMs);
 
     return () => clearInterval(timer);
-  }, [gpsMode, isPlaying, simSpeedMultiplier, routeCoords]);
+  }, [gpsMode, isPlaying, simSpeedMultiplier, routeCoords, maneuvers]);
 
-  // ================= DEVICE GPS MODE =================
+  // ================= DEVICE GPS MODE (REAL HARDWARE VELOCITY) =================
   useEffect(() => {
     if (gpsMode !== 'DEVICE_GPS' || typeof navigator === 'undefined' || !navigator.geolocation) {
       return;
@@ -221,18 +363,49 @@ export default function LiveTripHudPage() {
 
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
+        const now = Date.now();
+        const currentLat = pos.coords.latitude;
+        const currentLng = pos.coords.longitude;
+
         setCurrentLocation({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
+          latitude: currentLat,
+          longitude: currentLng,
         });
-        if (pos.coords.speed !== null && !isNaN(pos.coords.speed)) {
-          setSpeedKmh(Math.round(pos.coords.speed * 3.6)); // m/s to km/h
+
+        // Compute speed: prioritize hardware GPS velocity, fallback to timestamp/coordinate delta
+        let calculatedSpeedKmh = 0;
+        if (pos.coords.speed !== null && !isNaN(pos.coords.speed) && pos.coords.speed >= 0) {
+          calculatedSpeedKmh = Math.round(pos.coords.speed * 3.6); // m/s to km/h
+        } else if (lastGpsPosRef.current) {
+          const dtSec = (now - lastGpsPosRef.current.time) / 1000;
+          if (dtSec > 0.8) {
+            const distKm = calculateDistanceKm(
+              lastGpsPosRef.current.lat,
+              lastGpsPosRef.current.lng,
+              currentLat,
+              currentLng
+            );
+            calculatedSpeedKmh = Math.round((distKm / dtSec) * 3600);
+          }
+        }
+
+        lastGpsPosRef.current = { lat: currentLat, lng: currentLng, time: now };
+        setSpeedKmh(Math.min(calculatedSpeedKmh, 160));
+
+        // Estimate power draw dynamically based on real hardware speed
+        if (calculatedSpeedKmh > 0) {
+          const power = 10.5 + Math.pow(calculatedSpeedKmh / 100, 2) * 15.0;
+          setPowerDrawKw(Math.round(power * 10) / 10);
+          setIsRegenActive(false);
+        } else {
+          setPowerDrawKw(1.2); // Idle HVAC load
+          setIsRegenActive(false);
         }
       },
       (err) => {
-        console.warn('Device Geolocation error:', err.message);
+        console.warn('Device Geolocation telemetry error:', err.message);
       },
-      { enableHighAccuracy: true, maximumAge: 1000 }
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
@@ -268,7 +441,7 @@ export default function LiveTripHudPage() {
 
   const handleChargerReroute = () => {
     // 1-Click Reroute handler
-    alert('Routing locked to nearest Tata Power 60kW DC Fast Charger (2.4 km ahead).');
+    alert('Routing locked to nearest DC Fast Charger along corridor.');
     setSocPercent(85); // Simulated fast charge refill
   };
 
@@ -297,7 +470,7 @@ export default function LiveTripHudPage() {
               </span>
             </div>
             <p className="text-[11px] text-slate-400 truncate max-w-[200px] sm:max-w-xs">
-              Mumbai ➔ Pune Expressway Corridor
+              {corridorTitle}
             </p>
           </div>
         </div>
@@ -397,7 +570,7 @@ export default function LiveTripHudPage() {
                     LOW BATTERY WARNING ({Math.round(socPercent)}% SOC)
                   </div>
                   <div className="text-xs text-amber-300/80">
-                    Tata Power 60kW DC Charger available 2.4 km ahead at Food Mall
+                    Nearest DC Fast Charger along {corridorTitle} corridor
                   </div>
                 </div>
               </div>
@@ -475,6 +648,7 @@ export default function LiveTripHudPage() {
               <DynamicRouteMap
                 routeCoordinates={routeCoords}
                 followVehicle={autoCenterMap}
+                defaultStyle={highContrastMode ? 'dark' : 'light'}
                 activeItineraryItem={{
                   latitude: currentLocation.latitude,
                   longitude: currentLocation.longitude,
@@ -487,18 +661,18 @@ export default function LiveTripHudPage() {
           {/* Quick HUD Metrics Strip */}
           <div className="grid grid-cols-3 gap-2.5 text-center text-xs font-mono">
             <div className="p-3 rounded-2xl bg-slate-900/80 border border-slate-800">
-              <div className="text-slate-500 text-[10px] uppercase">Ghat Grade</div>
+              <div className="text-slate-500 text-[10px] uppercase">Grade</div>
               <div className="text-base font-bold text-cyan-400">
-                {currentCoordIndex >= 5 && currentCoordIndex <= 7 ? '-4.2% Descent' : '+0.5% Level'}
+                {elevationGrade}
               </div>
             </div>
             <div className="p-3 rounded-2xl bg-slate-900/80 border border-slate-800">
               <div className="text-slate-500 text-[10px] uppercase">Est. Arrival</div>
-              <div className="text-base font-bold text-emerald-400">42 mins</div>
+              <div className="text-base font-bold text-emerald-400">{dynamicEta}</div>
             </div>
             <div className="p-3 rounded-2xl bg-slate-900/80 border border-slate-800">
               <div className="text-slate-500 text-[10px] uppercase">Weather</div>
-              <div className="text-base font-bold text-slate-200">27°C Clear</div>
+              <div className="text-base font-bold text-slate-200">{weatherDisplay}</div>
             </div>
           </div>
         </div>
@@ -545,7 +719,7 @@ export default function LiveTripHudPage() {
                 type="button"
                 onClick={() => {
                   setCurrentCoordIndex(0);
-                  setSocPercent(85);
+                  setSocPercent(itinerary?.startingSocPercent ?? 85);
                 }}
                 className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white"
                 title="Reset simulation"
@@ -584,7 +758,7 @@ export default function LiveTripHudPage() {
 
             {/* Finish & ESG Summary Link */}
             <Link
-              href={`/trips/${tripId}/summary`}
+              href={`/trips/${tripId}/summary?distanceKm=${itinerary?.totalDistanceKm || 164}&originName=${encodeURIComponent(originName)}&destName=${encodeURIComponent(destinationName)}&vehicleMode=${itinerary?.mode || 'EV'}`}
               className="px-3 sm:px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-[0_0_20px_rgba(16,185,129,0.4)] transition active:scale-95"
               title="Finish drive and view ESG carbon analytics"
             >
@@ -604,9 +778,9 @@ export default function LiveTripHudPage() {
         currentSocPercent={socPercent}
         vehicleMode="EV"
         tripId={tripId}
-        originName="Mumbai BKC"
-        destinationName="Pune Hinjewadi"
-        corridorName="Mumbai-Pune Expressway (NH 48) & Bhor Ghat"
+        originName={originName}
+        destinationName={destinationName}
+        corridorName={corridorTitle}
         speedKmh={speedKmh}
         onActionTriggered={(action) => {
           if (action === 'REROUTE_CHARGER') handleChargerReroute();

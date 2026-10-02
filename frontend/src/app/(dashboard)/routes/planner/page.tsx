@@ -47,6 +47,12 @@ interface PresetRoute {
   destination: { latitude: number; longitude: number; name: string };
 }
 
+import {
+  COMPREHENSIVE_INDIAN_HUBS,
+  searchLocationsDynamic,
+  LocationHub,
+} from '@/lib/geocoding';
+
 const PRESET_ROUTES: PresetRoute[] = [
   {
     id: 'mumbai-pune',
@@ -56,11 +62,18 @@ const PRESET_ROUTES: PresetRoute[] = [
     destination: { latitude: 18.5913, longitude: 73.7389, name: 'Hinjewadi Tech Park, Pune' },
   },
   {
-    id: 'mumbai-lonavala',
-    name: 'Mumbai Powai → Lonavala Resort',
-    desc: '85 km • Khandala mountain elevation ascent',
-    origin: { latitude: 19.129, longitude: 72.909, name: 'Powai Lake, Mumbai' },
-    destination: { latitude: 18.7557, longitude: 73.4182, name: 'Lonavala Hill Resort' },
+    id: 'kolkata-goa',
+    name: 'Kolkata Howrah → North Goa Panaji',
+    desc: '2,150 km • Grand East-to-West Coastal & Deccan Expressway Odyssey',
+    origin: { latitude: 22.5892, longitude: 88.3433, name: 'Kolkata Howrah Station' },
+    destination: { latitude: 15.4909, longitude: 73.8278, name: 'Goa Panaji City' },
+  },
+  {
+    id: 'mumbai-goa',
+    name: 'Mumbai BKC → Goa Panaji',
+    desc: '585 km • Scenic NH 66 Coastal Konkan Expressway',
+    origin: { latitude: 19.0657, longitude: 72.8688, name: 'Bandra Kurla Complex, Mumbai' },
+    destination: { latitude: 15.4909, longitude: 73.8278, name: 'Goa Panaji City' },
   },
   {
     id: 'bengaluru-mysuru',
@@ -90,35 +103,16 @@ const PRESET_ROUTES: PresetRoute[] = [
     origin: { latitude: 18.5913, longitude: 73.7389, name: 'Hinjewadi, Pune' },
     destination: { latitude: 15.4909, longitude: 73.8278, name: 'Panaji City, Goa' },
   },
+  {
+    id: 'mumbai-lonavala',
+    name: 'Mumbai Powai → Lonavala Resort',
+    desc: '85 km • Khandala mountain elevation ascent',
+    origin: { latitude: 19.129, longitude: 72.909, name: 'Powai Lake, Mumbai' },
+    destination: { latitude: 18.7557, longitude: 73.4182, name: 'Lonavala Hill Resort' },
+  },
 ];
 
-interface PopularHub {
-  name: string;
-  state: string;
-  latitude: number;
-  longitude: number;
-}
-
-const POPULAR_HUBS: PopularHub[] = [
-  { name: 'Mumbai BKC', state: 'Maharashtra', latitude: 19.0657, longitude: 72.8688 },
-  { name: 'Mumbai Powai', state: 'Maharashtra', latitude: 19.129, longitude: 72.909 },
-  { name: 'Navi Mumbai Vashi', state: 'Maharashtra', latitude: 19.0771, longitude: 72.9986 },
-  { name: 'Lonavala / Khandala', state: 'Maharashtra', latitude: 18.7557, longitude: 73.4182 },
-  { name: 'Pune Hinjewadi', state: 'Maharashtra', latitude: 18.5913, longitude: 73.7389 },
-  { name: 'Pune Shivaji Nagar', state: 'Maharashtra', latitude: 18.5204, longitude: 73.8567 },
-  { name: 'Delhi Connaught Place', state: 'Delhi NCR', latitude: 28.6304, longitude: 77.2177 },
-  { name: 'Delhi Aerocity', state: 'Delhi NCR', latitude: 28.5501, longitude: 77.1215 },
-  { name: 'Agra Taj Mahal', state: 'Uttar Pradesh', latitude: 27.1751, longitude: 78.0421 },
-  { name: 'Jaipur Pink City', state: 'Rajasthan', latitude: 26.9124, longitude: 75.7873 },
-  { name: 'Bengaluru Indiranagar', state: 'Karnataka', latitude: 12.9784, longitude: 77.6408 },
-  { name: 'Bengaluru Electronic City', state: 'Karnataka', latitude: 12.8399, longitude: 77.677 },
-  { name: 'Mysuru Palace', state: 'Karnataka', latitude: 12.3051, longitude: 76.6551 },
-  { name: 'Goa Panaji', state: 'Goa', latitude: 15.4909, longitude: 73.8278 },
-  { name: 'Hyderabad HITEC City', state: 'Telangana', latitude: 17.4435, longitude: 78.3772 },
-  { name: 'Ahmedabad SG Highway', state: 'Gujarat', latitude: 23.0225, longitude: 72.5714 },
-  { name: 'Udaipur Lake Pichola', state: 'Rajasthan', latitude: 24.5854, longitude: 73.7125 },
-  { name: 'Chandigarh Sector 17', state: 'Punjab/Haryana', latitude: 30.7333, longitude: 76.7794 },
-];
+const POPULAR_HUBS = COMPREHENSIVE_INDIAN_HUBS;
 
 interface VehicleOption {
   id: string;
@@ -176,6 +170,62 @@ function RoutePlannerContent() {
   const [originQuery, setOriginQuery] = useState<string>(PRESET_ROUTES[0].origin.name);
   const [destQuery, setDestQuery] = useState<string>(PRESET_ROUTES[0].destination.name);
   const [activeDropdown, setActiveDropdown] = useState<'origin' | 'destination' | null>(null);
+
+  // Dynamic geocoding search results
+  const [originResults, setOriginResults] = useState<LocationHub[]>(COMPREHENSIVE_INDIAN_HUBS.slice(0, 15));
+  const [destResults, setDestResults] = useState<LocationHub[]>(COMPREHENSIVE_INDIAN_HUBS.slice(0, 15));
+  const [isSearchingOrigin, setIsSearchingOrigin] = useState(false);
+  const [isSearchingDest, setIsSearchingDest] = useState(false);
+
+  // Debounced dynamic location search for Origin
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    setIsSearchingOrigin(true);
+
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchLocationsDynamic(originQuery, controller.signal);
+        if (active) {
+          setOriginResults(results);
+          setIsSearchingOrigin(false);
+        }
+      } catch {
+        if (active) setIsSearchingOrigin(false);
+      }
+    }, 200);
+
+    return () => {
+      active = false;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [originQuery]);
+
+  // Debounced dynamic location search for Destination
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    setIsSearchingDest(true);
+
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchLocationsDynamic(destQuery, controller.signal);
+        if (active) {
+          setDestResults(results);
+          setIsSearchingDest(false);
+        }
+      } catch {
+        if (active) setIsSearchingDest(false);
+      }
+    }, 200);
+
+    return () => {
+      active = false;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [destQuery]);
 
   // Vehicle state
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>(DEFAULT_VEHICLES[0].id);
@@ -274,6 +324,31 @@ function RoutePlannerContent() {
         body: JSON.stringify(payload),
       });
     },
+    onSuccess: (data) => {
+      try {
+        localStorage.setItem(
+          'safarai_last_active_trip',
+          JSON.stringify({
+            originName: origin.name,
+            destinationName: destination.name,
+            destName: destination.name,
+            originCoords: [origin.latitude, origin.longitude],
+            destCoords: [destination.latitude, destination.longitude],
+            originLat: origin.latitude,
+            originLng: origin.longitude,
+            destLat: destination.latitude,
+            destLng: destination.longitude,
+            corridorName: `${origin.name} ➔ ${destination.name}`,
+            totalDistanceKm: data.totalDistanceKm,
+            distanceKm: data.totalDistanceKm,
+            totalDurationMinutes: data.totalDurationMinutes,
+            durationMinutes: data.totalDurationMinutes,
+            mode: 'EV',
+          })
+        );
+        window.dispatchEvent(new Event('safarai_active_trip_updated'));
+      } catch {}
+    },
   });
 
   // Save Trip Mutation
@@ -303,8 +378,30 @@ function RoutePlannerContent() {
         }),
       });
     },
-    onSuccess: () => {
+    onSuccess: (res: any) => {
       setTripSavedMessage('Trip successfully saved to your Journey History!');
+      try {
+        const savedId = res?.data?.id || res?.id;
+        localStorage.setItem(
+          'safarai_last_active_trip',
+          JSON.stringify({
+            id: savedId,
+            tripId: savedId,
+            originName: origin.name,
+            destinationName: destination.name,
+            destName: destination.name,
+            originCoords: [origin.latitude, origin.longitude],
+            destCoords: [destination.latitude, destination.longitude],
+            originLat: origin.latitude,
+            originLng: origin.longitude,
+            destLat: destination.latitude,
+            destLng: destination.longitude,
+            corridorName: `${origin.name} ➔ ${destination.name}`,
+            mode: 'EV',
+          })
+        );
+        window.dispatchEvent(new Event('safarai_active_trip_updated'));
+      } catch {}
       setTimeout(() => setTripSavedMessage(null), 4000);
     },
   });
@@ -368,7 +465,7 @@ function RoutePlannerContent() {
     setSelectedPresetId('');
   };
 
-  const handleSelectCity = (type: 'origin' | 'destination', hub: PopularHub) => {
+  const handleSelectCity = (type: 'origin' | 'destination', hub: LocationHub) => {
     const point = {
       latitude: hub.latitude,
       longitude: hub.longitude,
@@ -383,6 +480,36 @@ function RoutePlannerContent() {
     }
     setActiveDropdown(null);
     setSelectedPresetId('');
+  };
+
+  const handleOriginKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && originResults.length > 0) {
+      e.preventDefault();
+      handleSelectCity('origin', originResults[0]);
+    }
+  };
+
+  const handleDestKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && destResults.length > 0) {
+      e.preventDefault();
+      handleSelectCity('destination', destResults[0]);
+    }
+  };
+
+  const handleOriginBlur = () => {
+    setTimeout(() => {
+      if (originQuery && originQuery.trim() !== origin.name && originResults.length > 0) {
+        handleSelectCity('origin', originResults[0]);
+      }
+    }, 250);
+  };
+
+  const handleDestBlur = () => {
+    setTimeout(() => {
+      if (destQuery && destQuery.trim() !== destination.name && destResults.length > 0) {
+        handleSelectCity('destination', destResults[0]);
+      }
+    }, 250);
   };
 
   const handleSelectPoint = (
@@ -554,7 +681,9 @@ function RoutePlannerContent() {
                   setActiveDropdown('origin');
                 }}
                 onFocus={() => setActiveDropdown('origin')}
-                placeholder="Search starting city (e.g. Mumbai, Delhi, Bengaluru)..."
+                onKeyDown={handleOriginKeyDown}
+                onBlur={handleOriginBlur}
+                placeholder="Search any Indian city, airport, landmark (e.g. Kolkata, Mumbai)..."
                 className="w-full h-12 pl-10 pr-9 rounded-2xl bg-slate-50 border-2 border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all shadow-xs"
               />
               {originQuery && (
@@ -574,28 +703,35 @@ function RoutePlannerContent() {
             {/* Origin Autocomplete Dropdown */}
             {activeDropdown === 'origin' && (
               <div className="absolute z-50 left-0 right-0 mt-2 bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl shadow-xl overflow-hidden max-h-60 overflow-y-auto">
-                <div className="p-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                  Select Starting Hub
+                <div className="p-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100 flex items-center justify-between">
+                  <span>Select Starting Point</span>
+                  {isSearchingOrigin && <span className="text-emerald-600 animate-pulse text-[9px]">Searching...</span>}
                 </div>
-                {POPULAR_HUBS.filter(
-                  (h) =>
-                    !originQuery ||
-                    h.name.toLowerCase().includes(originQuery.toLowerCase()) ||
-                    h.state.toLowerCase().includes(originQuery.toLowerCase())
-                ).map((hub) => (
-                  <button
-                    key={`origin-${hub.name}`}
-                    type="button"
-                    onClick={() => handleSelectCity('origin', hub)}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-slate-800 hover:bg-emerald-50 hover:text-emerald-900 flex items-center justify-between transition-colors min-h-[44px]"
-                  >
-                    <span className="flex items-center gap-2">
-                      <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                      {hub.name}
-                    </span>
-                    <span className="text-[10px] text-slate-400 font-medium">{hub.state}</span>
-                  </button>
-                ))}
+                {originResults.length > 0 ? (
+                  originResults.map((hub) => (
+                    <button
+                      key={`origin-${hub.name}-${hub.latitude}`}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelectCity('origin', hub);
+                      }}
+                      className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-slate-800 hover:bg-emerald-50 hover:text-emerald-900 flex items-center justify-between transition-colors min-h-[44px]"
+                    >
+                      <span className="flex items-center gap-2">
+                        <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span className="truncate">{hub.name}</span>
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-medium shrink-0 ml-2">
+                        {hub.isGeocoded ? '📍 Pinpoint' : hub.state}
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <div className="p-3 text-xs text-slate-400 text-center">
+                    Type location name and press Enter to pinpoint
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -627,7 +763,9 @@ function RoutePlannerContent() {
                   setActiveDropdown('destination');
                 }}
                 onFocus={() => setActiveDropdown('destination')}
-                placeholder="Search destination city (e.g. Pune, Agra, Goa)..."
+                onKeyDown={handleDestKeyDown}
+                onBlur={handleDestBlur}
+                placeholder="Search destination city (e.g. Goa, Pune, Agra)..."
                 className="w-full h-12 pl-10 pr-9 rounded-2xl bg-slate-50 border-2 border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-azure-500 focus:bg-white transition-all shadow-xs"
               />
               {destQuery && (
@@ -647,28 +785,35 @@ function RoutePlannerContent() {
             {/* Destination Autocomplete Dropdown */}
             {activeDropdown === 'destination' && (
               <div className="absolute z-50 left-0 right-0 mt-2 bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl shadow-xl overflow-hidden max-h-60 overflow-y-auto">
-                <div className="p-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                  Select Destination Hub
+                <div className="p-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100 flex items-center justify-between">
+                  <span>Select Destination Point</span>
+                  {isSearchingDest && <span className="text-azure-600 animate-pulse text-[9px]">Searching...</span>}
                 </div>
-                {POPULAR_HUBS.filter(
-                  (h) =>
-                    !destQuery ||
-                    h.name.toLowerCase().includes(destQuery.toLowerCase()) ||
-                    h.state.toLowerCase().includes(destQuery.toLowerCase())
-                ).map((hub) => (
-                  <button
-                    key={`dest-${hub.name}`}
-                    type="button"
-                    onClick={() => handleSelectCity('destination', hub)}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-slate-800 hover:bg-azure-50 hover:text-azure-900 flex items-center justify-between transition-colors min-h-[44px]"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Flag className="w-3.5 h-3.5 text-azure-600" />
-                      {hub.name}
-                    </span>
-                    <span className="text-[10px] text-slate-400 font-medium">{hub.state}</span>
-                  </button>
-                ))}
+                {destResults.length > 0 ? (
+                  destResults.map((hub) => (
+                    <button
+                      key={`dest-${hub.name}-${hub.latitude}`}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelectCity('destination', hub);
+                      }}
+                      className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-slate-800 hover:bg-azure-50 hover:text-azure-900 flex items-center justify-between transition-colors min-h-[44px]"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Flag className="w-3.5 h-3.5 text-azure-600 shrink-0" />
+                        <span className="truncate">{hub.name}</span>
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-medium shrink-0 ml-2">
+                        {hub.isGeocoded ? '📍 Pinpoint' : hub.state}
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <div className="p-3 text-xs text-slate-400 text-center">
+                    Type location name and press Enter to pinpoint
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1008,7 +1153,7 @@ function RoutePlannerContent() {
               </div>
 
               <Link
-                href={`/trips/itinerary?intentSession=${intentSessionId || ''}&originLat=${origin.latitude}&originLng=${origin.longitude}&destLat=${destination.latitude}&destLng=${destination.longitude}&originName=${encodeURIComponent(origin.name)}&destName=${encodeURIComponent(destination.name)}`}
+                href={`/trips/${intentSessionId || 'plan-corridor'}?intentSession=${intentSessionId || ''}&originLat=${origin.latitude}&originLng=${origin.longitude}&destLat=${destination.latitude}&destLng=${destination.longitude}&originName=${encodeURIComponent(origin.name)}&destName=${encodeURIComponent(destination.name)}`}
                 className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 active:scale-95 transition-all shrink-0 w-full sm:w-auto"
               >
                 <Calendar className="w-4 h-4" />
@@ -1055,6 +1200,14 @@ function RoutePlannerContent() {
                   <BookmarkPlus className="w-4 h-4 text-emerald-400" />
                   {saveTripMutation.isPending ? 'Saving...' : 'Save Trip Plan'}
                 </button>
+
+                <Link
+                  href={`/trips/${intentSessionId || 'active'}/live?originLat=${origin.latitude}&originLng=${origin.longitude}&destLat=${destination.latitude}&destLng=${destination.longitude}&originName=${encodeURIComponent(origin.name)}&destName=${encodeURIComponent(destination.name)}&totalDistanceKm=${plan.totalDistanceKm}&totalDurationMinutes=${plan.totalDurationMinutes}`}
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white font-black text-xs shadow-lg shadow-cyan-600/25 transition-all active:scale-95"
+                >
+                  <Navigation className="w-4 h-4" />
+                  Start Live Navigation ➔
+                </Link>
               </div>
             </div>
           )}
