@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -17,13 +17,55 @@ import {
 export function Sidebar() {
   const pathname = usePathname();
 
+  const [activeTrip, setActiveTrip] = useState<{
+    originName: string;
+    destinationName: string;
+    originCoords: [number, number];
+    destCoords: [number, number];
+    tripId?: string;
+    totalDistanceKm?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const syncTrip = () => {
+      if (typeof window === 'undefined') return;
+      try {
+        const stored = localStorage.getItem('safarai_last_active_trip');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          const origCoords: [number, number] = parsed.originCoords || (parsed.originLat ? [parsed.originLat, parsed.originLng] : [19.0657, 72.8688]);
+          const dstCoords: [number, number] = parsed.destCoords || (parsed.destLat ? [parsed.destLat, parsed.destLng] : [15.4909, 73.8278]);
+          setActiveTrip({
+            originName: parsed.originName || 'Origin Hub',
+            destinationName: parsed.destinationName || parsed.destName || 'Destination Hub',
+            originCoords: origCoords,
+            destCoords: dstCoords,
+            tripId: parsed.tripId || parsed.id,
+            totalDistanceKm: parsed.totalDistanceKm || parsed.distanceKm,
+          });
+        }
+      } catch {}
+    };
+    syncTrip();
+    window.addEventListener('safarai_active_trip_updated', syncTrip);
+    return () => window.removeEventListener('safarai_active_trip_updated', syncTrip);
+  }, []);
+
+  const liveHudHref = activeTrip?.originCoords
+    ? `/trips/${activeTrip.tripId || 'demo'}/live?originLat=${activeTrip.originCoords[0]}&originLng=${activeTrip.originCoords[1]}&destLat=${activeTrip.destCoords[0]}&destLng=${activeTrip.destCoords[1]}&originName=${encodeURIComponent(activeTrip.originName)}&destName=${encodeURIComponent(activeTrip.destinationName)}`
+    : '/trips/demo/live';
+
+  const summaryHref = activeTrip
+    ? `/trips/${activeTrip.tripId || 'demo'}/summary?originName=${encodeURIComponent(activeTrip.originName)}&destName=${encodeURIComponent(activeTrip.destinationName)}&distanceKm=${activeTrip.totalDistanceKm || 164}`
+    : '/trips/demo/summary';
+
   const navSections = [
     {
       title: 'Journey & Planning',
       items: [
         { href: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-        { href: '/trips/demo/live', label: 'Live Co-Pilot HUD', icon: <Radio className="w-4 h-4 text-cyan-500 animate-pulse" /> },
-        { href: '/trips/demo/summary', label: 'ESG Carbon Pass', icon: <Award className="w-4 h-4 text-emerald-500" /> },
+        { href: liveHudHref, label: 'Live Co-Pilot HUD', icon: <Radio className="w-4 h-4 text-cyan-500 animate-pulse" /> },
+        { href: summaryHref, label: 'ESG Carbon Pass', icon: <Award className="w-4 h-4 text-emerald-500" /> },
         { href: '/trips/plan', label: 'Trip Setup Wizard', icon: <Navigation className="w-4 h-4 text-emerald-600" /> },
         { href: '/routes/planner', label: 'Route & Range Planner', icon: <Navigation className="w-4 h-4 text-azure-600" /> },
         { href: '/stations', label: 'Charging Stations', icon: <MapPin className="w-4 h-4 text-amber-500" /> },
