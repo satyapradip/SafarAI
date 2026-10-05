@@ -8,10 +8,56 @@ import { AIAssistantDrawer } from './AIAssistantDrawer';
 export function FloatingCoPilotButton() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
+  const [activeTrip, setActiveTrip] = useState<{
+    originName: string;
+    destinationName: string;
+    corridorName: string;
+    originCoords: [number, number];
+    destCoords: [number, number];
+    tripId?: string;
+    mode?: 'EV' | 'PETROL';
+  } | null>(null);
+
   const [currentLocation, setCurrentLocation] = useState<{ latitude: number; longitude: number }>({
     latitude: 19.0657,
     longitude: 72.8688,
   });
+
+  // Load active trip from localStorage and listen to updates
+  useEffect(() => {
+    const syncActiveTrip = () => {
+      if (typeof window === 'undefined') return;
+      try {
+        const stored = localStorage.getItem('safarai_last_active_trip');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          const origCoords: [number, number] = parsed.originCoords || (parsed.originLat ? [parsed.originLat, parsed.originLng] : [19.0657, 72.8688]);
+          const dstCoords: [number, number] = parsed.destCoords || (parsed.destLat ? [parsed.destLat, parsed.destLng] : [15.4909, 73.8278]);
+          setActiveTrip({
+            originName: parsed.originName || 'Origin Hub',
+            destinationName: parsed.destinationName || parsed.destName || 'Destination Hub',
+            corridorName: parsed.corridorName || `${parsed.originName || 'Origin'} ➔ ${parsed.destinationName || parsed.destName || 'Destination'}`,
+            originCoords: origCoords,
+            destCoords: dstCoords,
+            tripId: parsed.tripId || parsed.id,
+            mode: parsed.mode || 'EV',
+          });
+          setCurrentLocation({
+            latitude: origCoords[0],
+            longitude: origCoords[1],
+          });
+        }
+      } catch {}
+    };
+
+    syncActiveTrip();
+    window.addEventListener('safarai_active_trip_updated', syncActiveTrip);
+    window.addEventListener('storage', syncActiveTrip);
+    return () => {
+      window.removeEventListener('safarai_active_trip_updated', syncActiveTrip);
+      window.removeEventListener('storage', syncActiveTrip);
+    };
+  }, []);
 
   // Try retrieving user's active coordinates if Geolocation is permitted
   useEffect(() => {
@@ -24,7 +70,7 @@ export function FloatingCoPilotButton() {
           });
         },
         () => {
-          // Keep default Mumbai-Pune corridor coordinate fallback
+          // Keep current/active trip coordinate fallback
         },
         { timeout: 5000, maximumAge: 60000 }
       );
@@ -35,6 +81,10 @@ export function FloatingCoPilotButton() {
   if (pathname && pathname.includes('/live')) {
     return null;
   }
+
+  const originName = activeTrip?.originName || 'Origin Hub';
+  const destinationName = activeTrip?.destinationName || 'Destination Hub';
+  const corridorName = activeTrip?.corridorName || `${originName} ➔ ${destinationName}`;
 
   return (
     <>
@@ -60,7 +110,9 @@ export function FloatingCoPilotButton() {
             <ClaudeInspiredIcon className="w-4 h-4 text-[#D97757]" />
             <div className="text-left">
               <div className="text-xs font-black text-stone-100 font-display">Ask SafarAI CoPilot</div>
-              <div className="text-[10px] text-stone-400 font-medium">Gemini 3.5 • Full Journey Intelligence</div>
+              <div className="text-[10px] text-stone-400 font-medium">
+                {activeTrip ? `${originName} ➔ ${destinationName}` : 'Gemini 3.5 • Full Journey Intelligence'}
+              </div>
             </div>
           </div>
         </button>
@@ -71,11 +123,12 @@ export function FloatingCoPilotButton() {
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         currentLocation={currentLocation}
-        vehicleMode="EV"
+        vehicleMode={(activeTrip?.mode as any) || 'EV'}
         currentSocPercent={80}
-        originName="Mumbai BKC"
-        destinationName="Pune Hinjewadi"
-        corridorName="Mumbai-Pune Expressway (NH 48) & Western Ghats"
+        tripId={activeTrip?.tripId}
+        originName={originName}
+        destinationName={destinationName}
+        corridorName={corridorName}
       />
     </>
   );
