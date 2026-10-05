@@ -48,9 +48,9 @@ export function AIAssistantDrawer({
   currentSocPercent = 80,
   vehicleMode = 'EV',
   tripId,
-  originName = 'Mumbai BKC',
-  destinationName = 'Pune Hinjewadi',
-  corridorName = 'Mumbai-Pune Expressway (NH 48) & Western Ghats',
+  originName = 'Origin',
+  destinationName = 'Destination',
+  corridorName = 'Active Highway Corridor',
   routePlanDetails,
   speedKmh,
   onActionTriggered,
@@ -67,8 +67,8 @@ export function AIAssistantDrawer({
       sender: 'assistant',
       text:
         language === 'hi'
-          ? 'नमस्ते! मैं SafarAI CoPilot हूँ। मुझसे पास के स्वच्छ शौचालय, शुद्ध शाकाहारी ढाबे, या चार्जिंग की स्थिति पूछें।'
-          : "Hello! I'm SafarAI CoPilot. Ask me anything about your journey—avoiding traffic, clean washrooms, EV charging, or ghat safety.",
+          ? `नमस्ते! मैं SafarAI CoPilot हूँ। मुझसे ${destinationName ? `${destinationName} के रास्ते में ` : ''}पास के स्वच्छ शौचालय, शुद्ध शाकाहारी ढाबे, या चार्जिंग की स्थिति पूछें।`
+          : `Hello! I'm SafarAI CoPilot. Ask me anything about your journey to ${destinationName || 'your destination'}—avoiding traffic, clean washrooms, EV charging, or safety advisories.`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -82,16 +82,16 @@ export function AIAssistantDrawer({
       ? [
           { label: '🚦 ट्रैफिक कैसे टालें?', query: 'आगे का ट्रैफिक कैसे टालें?' },
           { label: '🚽 स्वच्छ शौचालय कहाँ है?', query: 'पास में स्वच्छ शौचालय कहाँ है?' },
-          { label: '⚡ क्या बिना चार्ज पहुँचेगा?', query: 'क्या मैं बिना चार्ज किए पुणे पहुँच सकता हूँ?' },
+          { label: '⚡ क्या बिना चार्ज पहुँचेगा?', query: destinationName ? `क्या मैं बिना चार्ज किए ${destinationName} पहुँच सकता हूँ?` : 'क्या मैं बिना चार्ज किए गंतव्य पहुँच सकता हूँ?' },
           { label: '🍲 शुद्ध शाकाहारी ढाबा', query: '20 किमी में शुद्ध शाकाहारी ढाबा दिखाओ' },
-          { label: '⚠️ घाट में सावधानी', query: 'इस घाट में क्या सावधानी बरतें?' },
+          { label: '⚠️ हाईवे सावधानी', query: 'इस रास्ते में क्या सुरक्षा सावधानी बरतें?' },
         ]
       : [
           { label: '🚦 Avoid Traffic Ahead', query: 'How to avoid traffic ahead?' },
           { label: '🚽 Clean Restroom Ahead', query: 'Where is the nearest clean restroom?' },
-          { label: '⚡ Range to Next Stop', query: 'Can I reach destination without charging?' },
+          { label: '⚡ Range to Destination', query: destinationName ? `Can I reach ${destinationName} without charging?` : 'Can I reach my destination without charging?' },
           { label: '🍲 Veg Dhabas in 20km', query: 'Show pure veg dhabas within 20 km' },
-          { label: '⚠️ Ghat Safety Advice', query: 'What precautions should I take on the ghat section?' },
+          { label: '⚠️ Corridor Safety Advice', query: 'What precautions should I take on this highway section?' },
         ];
 
   // Auto-scroll chat to bottom
@@ -210,8 +210,8 @@ export function AIAssistantDrawer({
         sender: 'assistant',
         text:
           language === 'hi'
-            ? 'नेटवर्क विलंब हुआ। आपके मार्ग पर 12 किमी आगे फ़ूड मॉल और चार्जिंग स्टेशन उपलब्ध है।'
-            : 'Temporary connectivity delay. Keep cruising on NH48; a major food plaza and charging hub is located ~12 km ahead.',
+            ? `नेटवर्क विलंब हुआ। ${destinationName ? `${destinationName} के ` : ''}मार्ग पर लगभग 12 किमी आगे फ़ूड प्लाज़ा और चार्जिंग स्टेशन उपलब्ध है।`
+            : `Temporary connectivity delay. Keep cruising towards ${destinationName || 'your destination'}; a major highway food plaza and charging hub is located ~12 km ahead.`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, fallbackMsg]);
