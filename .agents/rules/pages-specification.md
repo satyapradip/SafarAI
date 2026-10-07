@@ -1,13 +1,15 @@
-# SafarAI — Strict Adherence to PAGES_SPECIFICATION.md
+# SafarAI — Page Specification Rule (Interim)
+
+> **Updated 2026-10-07:** `DOCS/PAGES.md` does not exist yet, so `PAGES_SPECIFICATION.md` is only an **interim** reference for layout, tokens and existing route names. It is not authoritative where it conflicts with `DOCS/DESIGN.md` or `DOCS/ARCHITECTURE.md` (demo access, "guaranteed" reservations, "verified"/"safe" claims, simulated GPS, navigation model). Open conflicts are listed in `DOCS/PAGES-MIGRATION-REPORT.md`. Do not rename, add or delete pages until they are resolved.
 
 This rule mandates that all frontend and backend UI engineering across SafarAI MUST strictly conform to the specifications set out in `PAGES_SPECIFICATION.md`.
 
 ---
 
 ## 1. Ground Truth Specification
-- **Reference Document:** [PAGES_SPECIFICATION.md](file:///e:/SafarAI/PAGES_SPECIFICATION.md) is the single source of truth for all page layouts, components, button placements, responsive behavior, typography, colors, and routing.
+- **Reference Document:** [PAGES_SPECIFICATION.md](file:///e:/SafarAI/PAGES_SPECIFICATION.md) is the interim reference for page layouts, components, button placements, responsive behavior, typography, colors, and routing.
 - **Continuous Audit:** Before implementing or modifying any page or component, verify the exact layout, buttons, navbars, links, texts, and positions described in `PAGES_SPECIFICATION.md`.
-- **Divergence Resolution:** If any existing code deviates from `PAGES_SPECIFICATION.md`, immediately identify the mismatch and align the code with the specification.
+- **Divergence Resolution:** If any existing code deviates from `PAGES_SPECIFICATION.md`, report the mismatch. Align the code only within the scope of an approved task, and never against the master documents in `DOCS/`.
 
 ---
 

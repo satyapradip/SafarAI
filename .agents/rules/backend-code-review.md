@@ -75,4 +75,6 @@ res.status(200).json({
 ## 4. Resilience & Fallback Hierarchy
 
 * **Database / Redis Decoupling:** Transient network issues or redis server restarts must not crash the API. In-memory fallback caches (e.g. `ResilientRedisClient`) and resilient routing fallbacks (e.g. `TopographicSynthesizer`) must keep core services operable.
+
+> **Superseded in part (2026-10-07), per `DOCS/ARCHITECTURE.md` §7, §33 and `DOCS/RULES.md`:** failures must degrade to cache, stale-with-explicit-status or an explicit error. A fabricated or synthesized route, elevation, weather or station record must never be served as real data in production (`TopographicSynthesizer` output is not valid navigation). An in-memory Redis fallback is acceptable only in development, because per-process state breaks token-replay protection and coordination across replicas.
 * **Atomic Database Operations:** State mutations that involve concurrency (e.g. charging slot reservations, inventory decrements) must use `prisma.$transaction` to guarantee isolation and prevent double-booking.

@@ -1,3 +1,17 @@
+> ## ⚠️ HISTORICAL / UNVERIFIED — READ FIRST (added 2026-10-07)
+>
+> This report was written before the SafarAI Master Architecture migration. Its status claims (for example "Phase 0 through Phase 6 completed", "100% operational", "85/85 backend tests passing", "zero runtime errors", "zero TypeScript errors", "guaranteed" charging reservations) are **historical and unverified**. They were not re-run or confirmed by the Master Architecture Migration Audit and must not be treated as the current implementation status.
+>
+> **Current baseline:** the Master Architecture Migration Audit (2026-10-07, read-only; full text in [`DOCS/MIGRATION-AUDIT.md`](MIGRATION-AUDIT.md)) measured the repository against `DOCS/ARCHITECTURE.md` v3.0.0. Its findings supersede this report. Authoritative documents: `DOCS/ARCHITECTURE.md`, `DOCS/PRD.md`, `DOCS/PHASES.md`, `DOCS/DESIGN.md`, `DOCS/RULES.md`. Pre-migration versions are preserved in `DOCS/legacy/`.
+>
+> **Audit-verified findings relevant to this report (file references; no new status is claimed):**
+> - 🔴 **HIGH PRIORITY SECURITY BLOCKER:** `frontend/src/lib/olamaps.ts` contains a hardcoded fallback provider API credential in client code. It must be removed and the credential rotated; provider calls from the browser must move behind the SafarAI backend. (The credential value is intentionally not reproduced in documentation.)
+> - Charging station discovery, availability and booking include fabricated/synthesized data paths (`backend/src/services/station.service.ts`). A local booking is not a provider-confirmed reservation.
+> - Route geometry, elevation and weather fall back to synthesized data (`backend/src/domain/routing/topographic-synthesizer.ts`, `backend/src/services/weather.service.ts`) without being flagged to the client.
+> - Several routes (vehicles, battery, SOS) and the Socket.IO server lack authentication or ownership checks; rate limiting is not applied.
+> - SOS incidents are held in process memory and no external dispatch provider is integrated (`backend/src/services/sos.service.ts`).
+> - Test counts and type-check state in this report were not re-run during the audit. Test files referenced below as `soh-estimator.test.ts`, `places.service.test.ts` and `safety.service.test.ts` under `services/` do not exist at those paths.
+
 # ⚡ SafarAI — Comprehensive Project Status Report
 
 **Report Date:** September 17, 2026  

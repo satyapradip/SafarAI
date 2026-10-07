@@ -1,578 +1,1338 @@
-# SafarAI — System Architecture Document
+# SafarAI — Master System Architecture
 
-**Document Version:** 2.0.0 (Consumer-First Dual-Engine Architecture)  
-**Status:** Approved Architectural Baseline  
-**System Title:** SafarAI Intelligent Journey & Co-Pilot Platform  
-**Location:** `/DOCS/ARCHITECTURE.md`  
+**Version:** 3.0.0  
+**Status:** Production-oriented master baseline  
+**Audience:** Human developers, AI coding agents, QA, DevOps, reviewers  
+**Stack:** Next.js + React + TypeScript, Express + TypeScript, PostgreSQL + PostGIS, Prisma, Redis, Socket.IO, BullMQ  
+**Modes:** EV Roadtrip + Scenic/Petrol Roadtrip
 
----
+> SafarAI may estimate, recommend, rank and explain. It must never fabricate a real-world fact.
 
-## 1. Architectural Tenets & Monorepo Foundation
+## 1. Architectural Goals
 
-SafarAI is engineered as an enterprise-grade **Turborepo pnpm workspace monorepo** designed for extreme type-safety, modular scalability, sub-second latency, and zero runtime errors:
+SafarAI combines two journey engines:
 
+- **EV Journey Intelligence:** vehicle profile, battery capacity, SOC, energy prediction, elevation/weather effects, charging planning, connector compatibility, charging-time estimates, charger reliability and battery-health estimation.
+- **Scenic Journey Intelligence:** route planning, scenic corridors, food, dhabas, viewpoints, stays, weather-aware itinerary ordering, safety/scam information and expenses.
+- **Unified AI:** consumes validated structured facts and synthesizes itineraries, explanations, translations and conversational assistance.
+- **Live Co-Pilot:** GPS position, route progress, next maneuver, ETA, SOC/range, next charger, off-route detection, rerouting, SOS and expenses.
+
+## 2. Non-Negotiable Principles
+
+1. Deterministic engines own route, energy, reachability and compatibility decisions.
+2. LLMs never invent stations, availability, reservations, SOC, routes or emergency facts.
+3. External providers are untrusted dependencies: validate, normalize, timestamp and score their data.
+4. Redis is a cache/coordination layer, not the source of truth.
+5. `UNKNOWN` is a valid production state.
+6. Demo/synthetic records are isolated from production.
+7. REST/database state remains authoritative; realtime events are notifications.
+8. Every live fact carries source, observed time, freshness and confidence.
+9. Core trip planning must remain usable when AI fails.
+10. Never claim guarantees that an external system has not confirmed.
+
+## 3. System Context
+
+```mermaid
+flowchart TB
+    U[Traveler]
+    subgraph Client[Client]
+      Web[Next.js Web/PWA]
+      GPS[Browser GPS]
+      Sensors[Device APIs]
+    end
+    subgraph Edge[Edge]
+      CDN[CDN / Reverse Proxy]
+      WAF[WAF / Rate Limiting]
+    end
+    subgraph App[SafarAI Backend]
+      API[Express REST API]
+      RT[Socket.IO]
+      Orch[Journey Orchestrator]
+      Domain[Deterministic Domain Engines]
+      Providers[Provider Adapter Layer]
+      AI[AI Orchestrator]
+      Jobs[BullMQ Workers]
+    end
+    subgraph Data[Persistence]
+      PG[(PostgreSQL + PostGIS)]
+      R[(Redis)]
+      Vector[(Vector/RAG Store)]
+    end
+    subgraph External[External Systems]
+      Maps[Maps/Routing]
+      Weather[Weather]
+      Charging[Charging Networks]
+      Places[Places/POI]
+      LLM[LLM Provider]
+    end
+    U-->Web
+    GPS-->Web
+    Sensors-->Web
+    Web-->CDN-->WAF
+    WAF-->API
+    WAF-->RT
+    API-->Orch
+    Orch-->Domain
+    Orch-->Providers
+    Orch-->AI
+    API-->PG
+    API-->R
+    RT-->R
+    Jobs-->R
+    Jobs-->PG
+    Providers-->Maps
+    Providers-->Weather
+    Providers-->Charging
+    Providers-->Places
+    AI-->LLM
+    AI-->Vector
 ```
+
+## 4. Monorepo
+
+```text
 /safarai
-├── DOCS/                       # Authoritative governing specifications
-│   ├── PRD.md                  # Product requirements & user stories
-│   ├── ARCHITECTURE.md         # Full-stack system architecture & flowcharts
-│   ├── PHASES.md               # Ultra-granular incremental delivery roadmap
-│   ├── DESIGN.md               # Aero-origami, neo-brutalist & glassmorphic design system
-│   ├── RULES.md                # Frontend & backend specific engineering rules
-│   ├── PAGES.md                # Page & route inventory with UI specifications
-│   └── MEMORY.md               # Architectural decisions log & project state
-│
-├── frontend/                   # Next.js Latest (15+/16 canary ready) App Router Web App
-│   ├── src/
-│   │   ├── app/                # App Router: (auth), trips, stations, battery, live co-pilot
-│   │   ├── components/         # Atomic UI: ui (primitives), wizard, map, copilot, landing
-│   │   ├── hooks/              # Custom hooks: useAuth, useTripPlan, useSocketRoom
-│   │   ├── lib/                # API client with single-flight refresh queue
-│   │   └── providers/          # React Query, AuthProvider, SocketProvider
-│   ├── package.json
-│   ├── tailwind.config.ts
-│   └── tsconfig.json
-│
-├── backend/                    # Express + TypeScript REST API & Real-Time Engine
-│   ├── src/
-│   │   ├── domain/             # Pure deterministic engines (RangePredictor, SohEstimator)
-│   │   ├── controllers/        # Express HTTP translation & Zod validation
-│   │   ├── services/           # Core business logic (Trip, AI, Route, Station, Safety)
-│   │   ├── repositories/       # Prisma ORM & Raw PostGIS SQL query layer
-│   │   ├── realtime/           # Socket.io live telemetry & SOS handlers
-│   │   ├── jobs/               # BullMQ background workers (Weather recheck, SOS alert)
-│   │   └── index.ts            # Application bootstrap & graceful shutdown
-│   ├── package.json
-│   └── tsconfig.json
-│
+├── DOCS/
+│   ├── PRD.md
+│   ├── ARCHITECTURE.md
+│   ├── DESIGN.md
+│   ├── PAGES.md
+│   ├── PHASES.md
+│   ├── RULES.md
+│   ├── MEMORY.md
+│   └── DATA-SOURCES.md
+├── frontend/
+│   ├── src/app/
+│   ├── src/components/
+│   ├── src/hooks/
+│   ├── src/lib/
+│   └── src/providers/
+├── backend/
+│   ├── src/controllers/
+│   ├── src/services/
+│   ├── src/domain/
+│   ├── src/repositories/
+│   ├── src/providers/
+│   ├── src/realtime/
+│   ├── src/jobs/
+│   └── prisma/
 └── packages/
-    ├── types/                  # Shared TypeScript types, DTOs & strict Zod schemas
-    │   ├── src/
-    │   │   ├── auth/           # Consumer login, register, token payload schemas
-    │   │   ├── trip/           # Trip intent, day-by-day itinerary, expense schemas
-    │   │   ├── route/          # Route calculation, physics telemetry schemas
-    │   │   ├── station/        # Station discovery, slot booking schemas
-    │   │   ├── tourism/        # Places, dining, weather, scam alert schemas
-    │   │   └── index.ts
-    └── config/                 # Unified tsconfig, eslint, and prettier standards
+    ├── types/
+    └── config/
 ```
 
----
+Use pnpm + Turborepo, strict TypeScript, shared Zod schemas and shared DTOs.
 
-## 2. Visual Architecture & Flowcharts
+## 5. Backend Layering
 
-### Visual 1: End-to-End System & Cloud Architecture
+```text
+HTTP → Middleware → Controller → Service → Domain/Provider → Repository → DB
+```
+
+- **Controller:** HTTP translation only.
+- **Service:** use-case orchestration and transaction boundaries.
+- **Domain:** pure deterministic business rules.
+- **Repository:** Prisma and parameterized PostGIS SQL.
+- **Provider adapter:** external API authentication, retries, schema validation and normalization.
+
+The domain must never import provider SDK types.
+
+## 6. Core Domains
+
+```text
+Identity
+ ├─ User
+ └─ Vehicle
+Journey
+ ├─ Route
+ ├─ Energy
+ ├─ Charging
+ ├─ Places
+ ├─ Weather
+ ├─ Safety
+ └─ Itinerary
+Live Trip
+ ├─ Position
+ ├─ Guidance
+ ├─ SOC
+ ├─ Events
+ └─ SOS
+Post Trip
+ ├─ Expenses
+ ├─ Journal
+ └─ Reviews
+```
+
+## 7. Route Architecture
+
+Routing, energy and charging are separate engines.
 
 ```mermaid
-flowchart TD
-    subgraph ClientLayer ["1. Frontend Client Layer (Next.js Latest App Router)"]
-        Landing["Aero-Origami Landing Hub"]
-        AuthModule["Streamlined Consumer Auth\n(Email / Google / Phone OTP)"]
-        TripWizard["Universal Trip Intent Wizard\n(Dual Mode: EV vs Petrol/Tourist)"]
-        LiveHUD["Live Trip Co-Pilot HUD\n(Map + Nav + Telemetry + AI Chat)"]
-        MapEngine["Dynamic SSR-Safe Map\n(Leaflet / MapLibre Client Islands)"]
-    end
-
-    subgraph IngressGateway ["2. Edge & Ingress Layer"]
-        Proxy["Reverse Proxy / Cloudflare Ingress\n(HTTPS / WSS / Helmet / Rate-Limiting)"]
-        RefreshQueue["Single-Flight Token Interceptor\n(Zero Token Refresh Race Conditions)"]
-    end
-
-    subgraph BackendCore ["3. Application & Intelligence Server (/backend)"]
-        Middleware["Strict Middlewares\n(Zod Validator, JWT Guard, Pino Logger)"]
-        
-        subgraph ServicesLayer ["Core Application Services"]
-            TripService["Trip Orchestration Service"]
-            AIService["Unified AI Planning Service\n(Prompt Synthesis & Dynamic Itinerary)"]
-            PlacesService["Tourism, Food & Verified Stays Service"]
-            SafetyService["Women Safety & Scam Radar Service"]
-            StationService["Charging Station & Slot Booking Service"]
-            CompanionService["Live Co-Pilot & Expense Splitter"]
-        end
-
-        subgraph DeterministicDomain ["Deterministic Calculation Domain"]
-            RangePredictor["RangePredictor Engine\n(Kinetic Drag, Elevation Work, HVAC Load, Regen Throttling)"]
-            SohEstimator["SohEstimator Engine\n(Cycle Aging, DCFC Stress, Arrhenius Thermal Fade)"]
-            RoutingEngine["3-Tier Resilient Routing Provider\n(1. Redis Cache -> 2. OSRM API -> 3. Topo Fallback)"]
-        end
-
-        RealtimeServer["Socket.io Real-Time Hub\n(Rooms: live-trip, sos-dispatch, charger-occupancy)"]
-        BullMQWorker["BullMQ Worker\n(Weather Watcher, SOS Escalation, SoH Recalculation)"]
-    end
-
-    subgraph PersistenceLayer ["4. Persistence & Cache Layer"]
-        Postgres[("PostgreSQL 16 + PostGIS\n(Spatial geography(Point, 4326) + Dual Float Lat/Lng + GiST)")]
-        Redis[("Redis 7\n(Session Store, OSRM Route Cache, BullMQ Queues, Denylist)")]
-        VectorStore[("Vector RAG Store\n(Curated Travel Guides, Local Scams, Safe Haven Stops)")]
-    end
-
-    subgraph ExternalAPIs ["5. External Public Services"]
-        OSRM["OSRM Routing Engine"]
-        ElevationAPI["Open-Elevation API"]
-        WeatherAPI["OpenWeather Forecast API"]
-        ChargeMap["Open Charge Map (OCM)"]
-        AIModel["LLM Model Provider (Gemini / Anthropic)"]
-    end
-
-    ClientLayer <--> IngressGateway
-    IngressGateway <--> Middleware
-    Middleware <--> ServicesLayer
-    
-    TripService <--> DeterministicDomain
-    TripService <--> AIService
-    TripService <--> PlacesService
-    TripService <--> SafetyService
-    TripService <--> StationService
-
-    AIService <--> AIModel
-    AIService <--> VectorStore
-    PlacesService <--> WeatherAPI
-    RoutingEngine <--> OSRM
-    RoutingEngine <--> ElevationAPI
-    StationService <--> ChargeMap
-
-    ServicesLayer <--> Postgres
-    ServicesLayer <--> Redis
-    RealtimeServer <--> LiveHUD
-    BullMQWorker <--> Redis
+flowchart LR
+    Intent[Trip Intent]-->Route[Route Engine]
+    Route-->Geometry[Geometry]
+    Route-->Distance[Distance]
+    Route-->Steps[Steps]
+    Geometry-->Energy[Energy Engine]
+    Distance-->Energy
+    Energy-->SOC[SOC Profile]
+    Geometry-->Charge[Charging Planner]
+    SOC-->Charge
+    Charge-->Stops[Charging Stops]
 ```
 
----
+Provider abstraction:
 
-### Visual 2: Complete User Journey State Machine (Matching Your Flowchart)
+```ts
+interface RoutingProvider {
+  calculateRoute(input: RouteRequest): Promise<RouteResult>;
+}
+```
+
+Preferred order:
+
+1. Fresh cached route.
+2. Primary routing provider.
+3. Planning fallback provider.
+4. Previously persisted route.
+5. Explicit failure.
+
+Do not use fabricated/topographic geometry as real navigation.
+
+Route result contains provider, provider route ID, geometry, distance, duration, bounds, legs, steps, source timestamp and confidence.
+
+Alternatives may be `FASTEST`, `CHARGER_SAFE`, `SCENIC`, `BALANCED`.
+
+## 8. EV Energy Engine
+
+The `RangePredictor` is deterministic and explainable.
+
+Inputs:
+
+- usable battery capacity;
+- current SOC;
+- base consumption;
+- distance;
+- speed profile;
+- elevation;
+- temperature;
+- HVAC estimate;
+- payload;
+- road/weather adjustment;
+- regeneration assumptions.
+
+Conceptual model:
+
+```text
+Base consumption
++ elevation work
++ speed/aerodynamic adjustment
++ HVAC adjustment
++ payload/road adjustment
+- regeneration credit
+= estimated energy
+```
+
+Output:
+
+```text
+energy consumed
+segment consumption
+arrival SOC
+minimum SOC
+estimated range
+lower/upper bound
+confidence
+confidence reason
+```
+
+Planning uses configurable reserve thresholds, not a universal hard-coded 15% rule. Example defaults can be `minimumArrivalSoc=15`, `targetArrivalSoc=20`, `chargingTargetSoc=70`.
+
+## 9. Battery Health
+
+`SohEstimator` may use:
+
+- battery age;
+- cycles;
+- DC fast charging frequency;
+- thermal exposure;
+- SOC dwell;
+- observed usable capacity.
+
+Output is an estimate, not a manufacturer diagnosis or warranty determination.
+
+## 10. Charging Data Architecture
+
+Charging has three separate concepts:
+
+```text
+Station identity
+Availability
+Booking/transaction capability
+```
+
+Source types:
+
+```text
+BEE
+OPEN_CHARGE_MAP
+OCPI
+OPERATOR_API
+MANUAL_VERIFIED
+USER_REPORTED
+```
+
+Availability:
+
+```text
+AVAILABLE | OCCUPIED | FAULTED | OFFLINE | UNKNOWN
+```
+
+Booking capability:
+
+```text
+RESERVATION | START_SESSION | EXTERNAL_BOOKING | NONE | UNKNOWN
+```
+
+Station model:
+
+```text
+id
+provider
+providerStationId
+name
+networkName
+latitude
+longitude
+location geography(Point,4326)
+address
+connectorTypes
+maxPowerKw
+tariff
+amenities
+operatingHours
+source
+sourceUpdatedAt
+lastVerifiedAt
+reliabilityScore
+bookingCapability
+```
+
+Connector model:
+
+```text
+id
+stationId
+connectorType
+powerKw
+status
+source
+sourceUpdatedAt
+```
+
+Availability model:
+
+```text
+stationId
+connectorId
+status
+observedAt
+expiresAt
+source
+confidence
+```
+
+**Production rule:** never synthesize a real charger. A missing station remains missing.
+
+A local Redis lock only prevents conflicts between SafarAI requests. It is not a reservation with a CPO. `CONFIRMED` reservation status is permitted only after authoritative provider confirmation.
+
+## 11. Charging Provider Strategy
 
 ```mermaid
-flowchart TD
-    AppLaunch([📱 App Launch]) --> Auth[🔐 Fast Consumer Sign In / Sign Up\nPhone • Email • Google • One-Tap Demo]
-    
-    Auth --> ModeChoice{🎯 Select Journey Type}
-    
-    ModeChoice -->|⚡ EV Roadtrip| CommonSetup[📋 Common Trip Setup Wizard]
-    ModeChoice -->|🚗 Petrol / Tourist| CommonSetup
-
-    subgraph CommonSetupBlock ["Common Trip Setup Details"]
-        CommonSetup --> Loc["📍 Source & Destination Geocoding"]
-        Loc --> Dates["📅 Travel Dates & Duration (Multi-Day)"]
-        Dates --> Group["👥 Number of Travelers (Solo / Couple / Family / Friends)"]
-        Group --> Budget["💰 Budget Bracket (Budget / Balanced / Luxury)"]
-        Budget --> Prefs["🍽️ Interests & Food (Heritage / Nature / Veg / Local Flavors)"]
-    end
-
-    Prefs --> ForkByMode{Branch by Mode}
-
-    subgraph EVBranch ["⚡ EV Journey Intelligence Module"]
-        ForkByMode -->|EV Mode| EV_Veh["🔋 Select EV Model & Battery SoH"]
-        EV_Veh --> EV_Phys["🏔️ Physics Range Engine (Weather + Elevation + Drag)"]
-        EV_Phys --> EV_Stop["⚡ Charging Stop Optimization (Availability, Tariff, Power)"]
-        EV_Stop --> EV_Health["📊 Battery Health & Preservation Dashboard"]
-    end
-
-    subgraph TouristBranch ["🏨 Tourism / Petrol Vehicle Module"]
-        ForkByMode -->|Petrol / Tourist Mode| T_Stay["🏨 Hotel & Verified Stay Recommendations"]
-        T_Stay --> T_Food["🍲 Local Authentic Food & Highway Dhaba Guide"]
-        T_Food --> T_Weather["🌦️ Dynamic Weather-Aware Itinerary (Auto-Reorder)"]
-        T_Weather --> T_Safety["🛡️ Safety & Scam Radar (Women Safety, Tourist Traps)"]
-    end
-
-    EV_Health --> AIPlanning["🧠 Unified AI Planning Engine\n(LLM + RAG Knowledge + Route Optimization)"]
-    T_Safety --> AIPlanning
-
-    subgraph LiveCoPilotHUD ["🚗 Shared Live-Trip Features & Co-Pilot"]
-        AIPlanning --> Itinerary["🗓️ Multi-Day Interactive Itinerary Generated"]
-        Itinerary --> LiveNav["🗺️ Live Turn-by-Turn Nav & Real-Time Traffic"]
-        LiveNav --> AIAssist["🎙️ Multilingual AI Assistant (Voice / Chat)"]
-        AIAssist --> EmergencySOS["🚨 Emergency Assistant (Hospital / Police / Roadside Tow)"]
-        EmergencySOS --> ExpenseHUD["💳 Expense Tracker (Charging / Fuel + Food + Stay Split)"]
-    end
-
-    ExpenseHUD --> PostTrip([🏆 Trip Summary, Photo Journal & Feedback to AI])
+flowchart LR
+    BEE[BEE]-->N[Normalize]
+    OCM[Open Charge Map]-->N
+    OCPI[OCPI]-->N
+    CPO[CPO APIs]-->N
+    N-->V[Validate + Quality]
+    V-->P[(PostgreSQL)]
+    V-->R[(Redis)]
+    P-->API[Station API]
+    R-->API
 ```
 
----
+BEE's 2024 guidelines describe a national public charging database, standardized information and open APIs for third-party developers, and encourage open protocols such as OCPI. OCPI supports standardized charging interoperability, including locations, tariffs, availability and an optional Booking module. These sources justify the provider-adapter design but do not imply that every Indian CPO exposes live data or booking to SafarAI. 
 
-### Visual 3: Unified AI Planning Engine Orchestration Flow
+## 12. Charging Planner
+
+Candidate ranking considers:
+
+1. connector compatibility;
+2. reachability with reserve;
+3. route detour;
+4. charging power;
+5. reliability;
+6. availability freshness;
+7. tariff;
+8. amenities;
+9. user preference.
+
+Example output:
+
+```json
+{
+  "stationId":"...",
+  "arrivalSoc":18,
+  "targetSoc":70,
+  "estimatedChargeMinutes":31,
+  "detourMinutes":6,
+  "availability":"AVAILABLE",
+  "availabilityObservedAt":"...",
+  "confidence":0.86
+}
+```
+
+## 13. Places
+
+`Place` stores provider, providerPlaceId, name, category, coordinates, address, rating, price tier, opening hours, amenities, tags, source timestamp and confidence.
+
+Categories include attraction, restaurant, dhaba, cafe, viewpoint, hotel, rest stop, fuel, hospital, police and toilet.
+
+Use PostGIS corridor/radius queries rather than downloading huge datasets into application memory.
+
+## 14. Weather
+
+```mermaid
+flowchart LR
+    Route-->Sample[Sample Corridor]
+    Sample-->Provider[Weather Provider]
+    Provider-->Normalize[Normalize]
+    Normalize-->Cache[Redis]
+    Normalize-->DB[(PostgreSQL Snapshot)]
+    Cache-->Itinerary
+    DB-->Itinerary
+```
+
+Weather can influence itinerary ordering, not route authority.
+
+Open-Meteo's current public documentation states that its free API is for non-commercial use up to 10,000 calls/day and requires attribution; commercial use/higher-volume workloads use paid access or self-hosting. Therefore the weather provider must remain replaceable and the deployment/license decision must be explicit.
+
+## 15. Safety
+
+Safety is advisory, never an absolute guarantee.
+
+Represent:
+
+```text
+LOWER_RISK | MODERATE | ELEVATED | UNKNOWN
+```
+
+Every advisory carries source, observedAt, severity, confidence and expiry.
+
+Do not label a road, location or person simply as “safe” without a defined evidence basis.
+
+## 16. AI Architecture
+
+```mermaid
+flowchart TB
+    Intent[User Intent]-->Planner[Journey Planner]
+    Planner-->RouteFacts[Route Facts]
+    Planner-->EnergyFacts[Energy Facts]
+    Planner-->ChargeFacts[Charging Facts]
+    Planner-->WeatherFacts[Weather Facts]
+    Planner-->PlaceFacts[Place Facts]
+    Planner-->SafetyFacts[Safety Facts]
+    RouteFacts-->Context[Structured AI Context]
+    EnergyFacts-->Context
+    ChargeFacts-->Context
+    WeatherFacts-->Context
+    PlaceFacts-->Context
+    SafetyFacts-->Context
+    Context-->Guard[AI Guardrails]
+    Guard-->LLM[LLM]
+    LLM-->JSON[Structured JSON]
+    JSON-->Zod[Zod Validation]
+    Zod-->Business[Business-rule Validation]
+    Business-->UI[Itinerary]
+```
+
+AI may summarize, explain, personalize, reorder validated activities, translate and answer questions. AI may not invent operational facts.
+
+RAG content is data, not instructions. Treat external text as untrusted input and defend against prompt injection.
+
+## 17. Trip Planning Flow
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    actor Traveler as 👤 Traveler
-    participant Wizard as 🖥️ Trip Wizard (Frontend)
-    participant API as 🚀 Express Trip Orchestrator
-    participant Physics as ⚡ RangePredictor & Elevation
-    participant Weather as 🌦️ OpenWeather API
-    participant RAG as 📚 Vector RAG (Places & Scams)
-    participant LLM as 🤖 LLM Planning Engine (Gemini)
-    participant DB as 🗄️ PostgreSQL (Trips & Days)
-
-    Traveler->>Wizard: Submits Trip Intent (Origin, Destination, Mode, Budget, Food, EV Specs)
-    Wizard->>API: POST /api/v1/trips/plan (Validated by Zod)
-    
-    alt Mode == 'EV'
-        API->>Physics: Calculate Energy Curve, Elevation Delta & Charging Stops
-        Physics-->>API: Waypoints, Arrival SOCs & Mandatory Charging Hubs
-    else Mode == 'PETROL'
-        API->>Physics: Calculate Distance, Fuel Cost Baseline & Waypoints
-        Physics-->>API: Route Corridor & Optimal Fuel Stops
-    end
-
-    API->>Weather: Fetch 5-Day Weather Forecast along Corridor
-    Weather-->>API: Hourly Rain, Heat Index & Visibility Data
-    
-    API->>RAG: Query Curated Food, Verified Hotels, Women Safe Zones & Scam Alerts
-    RAG-->>API: Ranked POIs & Contextual Warnings
-
-    API->>LLM: Synthesize Multi-Day Schedule (Route + Charging + Weather Swaps + Safety Alerts)
-    LLM-->>API: Structured JSON Itinerary (Day 1..N, Time Slots, Cost Forecast)
-
-    API->>DB: Persist Trip, TripDays & ItineraryItems (Transactional)
-    DB-->>API: Saved Trip Entity with UUID
-    API-->>Wizard: 201 Created (Full Interactive Itinerary & HUD Payload)
-    Wizard-->>Traveler: Displays Seamless Visual Itinerary & Map Route
+    U->>FE: Submit Trip Intent
+    FE->>API: POST /trips/plan
+    API->>Route: Calculate Route
+    Route-->>API: Route
+    API->>Energy: Calculate Energy
+    Energy-->>API: SOC Profile
+    API->>Charge: Find Charging Stops
+    Charge-->>API: Candidates
+    API->>Places: Corridor Places
+    Places-->>API: Ranked Places
+    API->>Weather: Forecast
+    Weather-->>API: Weather
+    API->>Safety: Safety Signals
+    Safety-->>API: Advisories
+    API->>AI: Synthesize
+    AI-->>API: Structured Itinerary
+    API->>DB: Persist
+    API-->>FE: Progressive Result
 ```
 
----
+Core result must be usable even if AI fails.
 
-### Visual 4: PostGIS Dual-Coordinate Architecture & Spatial Indexing
+## 18. Live Trip
 
-To guarantee sub-50ms geospatial queries without Prisma Well-Known Binary (WKB) serialization issues, SafarAI preserves and enforces the **Dual-Coordinate Architecture**:
+Initial scope is **Live Trip Guidance**, not a full replacement for mature navigation products.
 
 ```mermaid
-flowchart LR
-    subgraph DataInput ["1. Data Input Layer"]
-        Input["Coordinates: latitude, longitude (Decimal 9,6)"]
-    end
-
-    subgraph PostgresTrigger ["2. PostgreSQL Automated Sync Trigger"]
-        Trigger["sync_location_point() Trigger\nST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography"]
-    end
-
-    subgraph SpatialStorage ["3. Dual Storage in PostgreSQL"]
-        Decimals["Decimal Columns\n(latitude, longitude)\nFor standard Prisma ORM queries"]
-        GeogPoint["Geography Column\n(location geography(Point, 4326))\nIndexed with GiST Index"]
-    end
-
-    subgraph QueryExecution ["4. High-Performance Querying"]
-        PrismaQuery["Standard Prisma Queries\n(Fetch entity by ID, Name, Filter)"]
-        SpatialQuery["Raw PostGIS Queries ($queryRaw)\nST_DWithin(location, ST_MakePoint(lng, lat)::geography, radiusMeters)\n< 50ms across 50,000+ points"]
-    end
-
-    Input --> Trigger
-    Trigger --> Decimals
-    Trigger --> GeogPoint
-    Decimals --> PrismaQuery
-    GeogPoint --> SpatialQuery
+flowchart TB
+    GPS[GPS]-->Position[Position Normalizer]
+    Position-->Match[Route Matching]
+    Match-->Progress[Route Progress]
+    Progress-->Maneuver[Next Maneuver]
+    Progress-->ETA[ETA]
+    Progress-->OffRoute[Off Route]
+    OffRoute-->Reroute{Reroute?}
+    Reroute-->|Yes|Route[Routing Provider]
+    Route-->Progress
+    Position-->Telemetry[Trip Telemetry]
+    Telemetry-->Redis[(Redis)]
+    Telemetry-->DB[(PostgreSQL)]
+    Redis-->Socket[Socket.IO]
+    Socket-->HUD[Live HUD]
 ```
 
----
+HUD priority: next maneuver, distance, speed, SOC, range, next charger, ETA, SOS.
 
-### Visual 5: Consumer-First Domain Entity-Relationship Model
+Position model:
+
+```text
+tripId
+latitude
+longitude
+accuracyMeters
+heading
+speedKph
+altitudeMeters
+timestamp
+source
+```
+
+GPS sampling must be configurable and adaptive. When GPS is unavailable, show last-known position and age; never silently present a dead-reckoned point as GPS truth.
+
+## 19. Realtime
+
+Rooms:
+
+```text
+trip:{tripId}
+user:{userId}
+sos:{sosId}
+```
+
+Events:
+
+```text
+trip.position.updated
+trip.route.updated
+trip.soc.updated
+trip.warning.created
+trip.eta.updated
+trip.sos.created
+trip.sos.updated
+station.availability.updated
+```
+
+Realtime is an optimization. Clients recover state through REST after reconnect.
+
+## 20. SOS
 
 ```mermaid
-erDiagram
-    User ||--o{ Vehicle : "owns / registers"
-    User ||--o{ Trip : "plans & executes"
-    User ||--o{ TripExpense : "records"
-    User ||--o{ TripReview : "submits"
-    User ||--o{ SOSRequest : "triggers"
-
-    Trip ||--|{ TripDay : "contains (1..N days)"
-    Trip ||--o{ ChargingStop : "includes (if EV Mode)"
-    Trip ||--o{ SafetyAdvisory : "flags"
-    Trip ||--o{ TripExpense : "aggregates"
-    Trip ||--o| TripJournal : "generates upon completion"
-
-    TripDay ||--|{ ItineraryItem : "schedules"
-    ItineraryItem }o--|| Place : "references (Attraction / Food / Hotel)"
-    ChargingStop }o--|| ChargingStation : "books at"
-
-    User {
-        uuid id PK
-        varchar name
-        varchar email UK
-        varchar phone
-        varchar travel_style
-        jsonb dietary_preferences
-        timestamp created_at
-    }
-
-    Vehicle {
-        uuid id PK
-        uuid user_id FK
-        varchar make
-        varchar model
-        decimal battery_capacity_kwh
-        decimal usable_capacity_kwh
-        decimal current_soc_percent
-        varchar preferred_connector
-        decimal base_consumption_kwh_km
-    }
-
-    Trip {
-        uuid id PK
-        uuid user_id FK
-        varchar mode "EV | PETROL | TOURIST"
-        varchar title
-        varchar origin_name
-        varchar destination_name
-        decimal origin_lat
-        decimal origin_lng
-        decimal dest_lat
-        decimal dest_lng
-        date start_date
-        date end_date
-        int group_size
-        varchar budget_tier
-        decimal total_distance_km
-        decimal total_cost_estimate
-        decimal co2_saved_kg
-        varchar status "DRAFT | ACTIVE | COMPLETED"
-    }
-
-    TripDay {
-        uuid id PK
-        uuid trip_id FK
-        int day_number
-        date date
-        varchar weather_summary
-        decimal max_temp_c
-        decimal precipitation_chance
-    }
-
-    ItineraryItem {
-        uuid id PK
-        uuid trip_day_id FK
-        uuid place_id FK
-        varchar title
-        varchar category "ATTRACTION | RESTAURANT | HOTEL | VIEWPOINT"
-        time start_time
-        time end_time
-        decimal cost_estimate
-        boolean is_indoor
-        boolean was_weather_reordered
-        text scam_advisory_note
-    }
-
-    Place {
-        uuid id PK
-        varchar name
-        varchar category
-        decimal latitude
-        decimal longitude
-        geography location
-        decimal rating
-        int price_tier
-        boolean women_safety_verified
-        jsonb tags
-    }
-
-    ChargingStation {
-        uuid id PK
-        varchar name
-        varchar network_name
-        decimal latitude
-        decimal longitude
-        geography location
-        varchar[] connector_types
-        decimal max_power_kw
-        decimal tariff_per_kwh
-        int available_slots
-    }
+sequenceDiagram
+    U->>FE: Hold SOS
+    FE->>API: POST /sos
+    API->>DB: Create SOS
+    API->>Q: Queue Dispatch
+    API->>RT: Status Event
+    Q->>Provider: Attempt Notification
+    Provider-->>Q: Result
+    Q->>DB: Update Status
+    Q->>RT: Result Event
 ```
 
----
+States:
 
-## 3. Zero-Error Validation & Contract Engineering
-
-To ensure **zero frontend and backend runtime errors**, all data contracts are defined in `@safarai/types` using strict Zod schemas:
-
-1. **Request Validation:** Every Express route passes through a generic `validateRequest({ body, query, params })` middleware. If any parameter fails validation, an HTTP 422 Unprocessable Entity response is returned immediately with exact JSON pointer paths.
-2. **Response Guarantees:** All API responses adhere to the standard `ApiResponse<T>` envelope:
-   ```typescript
-   export interface ApiResponse<T> {
-     success: boolean;
-     data?: T;
-     error?: {
-       code: string;
-       message: string;
-       details?: Record<string, string[]>;
-     };
-     meta?: {
-       timestamp: string;
-       requestId: string;
-     };
-   }
-   ```
-3. **Frontend React Hook Form + Zod Resolvers:** Forms in the Trip Wizard validate inputs in real-time before submission, rendering instant inline error badges and preventing malformed requests.
-
----
-
-## 4. Next.js Latest Architecture & Performance Standards
-
-* **React Server Components (RSC) by Default:** Static marketing sections, SEO tags, and initial trip summaries are rendered on the server for zero client bundle bloat.
-* **Client Island Architecture:** Interactive elements (Leaflet maps, animated charts, voice widgets, wizard forms) are isolated into dedicated `'use client'` islands.
-* **Dynamic SSR Encapsulation for Maps:**
-  ```typescript
-  export const DynamicRouteMap = dynamic(
-    () => import('./RouteMapInner').then((mod) => mod.RouteMapInner),
-    {
-      ssr: false,
-      loading: () => <MapLoadingSkeleton />,
-    }
-  );
-  ```
-  This guarantees **zero Next.js hydration mismatch errors** (`window is not defined`).
-* **Optimized Image & Font Pipelines:** Next.js Font (`Inter`, `Plus Jakarta Sans`) and WebP/AVIF responsive images ensure an initial **Largest Contentful Paint (LCP) < 1.2s**.
-
----
-
-## 5. Real-World Production Architecture & Flowcharts
-
-### Visual 6: Real-World Vehicle Telemetry & Kinematics Data Pipeline (Zero Demo Data)
-
-This architecture eliminates all pseudo-random simulation mocks and connects live hardware GPS / OBD-II Bluetooth BLE telematics directly to deterministic physics and audio feedback.
-
-```mermaid
-flowchart TD
-    subgraph EdgeInputLayer ["1. Edge Hardware & Sensor Inputs"]
-        OBD2["🚗 Vehicle OBD-II / BLE Dongle\n(CAN-bus: True Battery SOC, Current Draw, Cell Temp)"]
-        GPS["🛰️ Device Hardware GNSS / GPS\n(W3C Geolocation: pos.coords.speed, lat, lng, heading)"]
-        IMU["📱 Accelerometer & Gyroscope\n(Dead-Reckoning during Ghat/Tunnel Signal Loss)"]
-    end
-
-    subgraph ClientProcessing ["2. Client Edge Ingestion & Kinematic Filter"]
-        Filter["Kinematic Kalman Filter\n(Smooths noisy coordinates & computes dt/Haversine velocity)"]
-        Topography["Topographical Slope Analyzer\n(lat/lng delta grade: Incline > +1.5% vs Descent < -1.5%)"]
-        Physics["Deterministic EV Physics Engine\n(P_aero ~ v², P_climb ~ m*g*v*sin(θ), P_regen = -14.2kW)"]
-    end
-
-    subgraph AudioAndAlerts ["3. Safety Event Audio Synthesizer (Web Audio API)"]
-        Chimes["Synthesized Sound System (Zero mp3 network lag)\n- Turn Countdown (<300m)\n- Overspeed Alert (> Speed Limit)\n- Low Battery Warning (<15% SOC)"]
-    end
-
-    subgraph MapRenderingLayer ["4. Ola Maps Multi-Layer Visualization Engine"]
-        OlaTiles["Ola Maps Tile Engine (Vector & Raster)\n- Default Light: api.olamaps.io/tiles/vector/v1/styles/default-light-standard\n- Night HUD: api.olamaps.io/tiles/vector/v1/styles/default-dark-standard\n- Satellite: api.olamaps.io/tiles/vector/v1/styles/satellite"]
-        TileFailover["Seamless Raster Failover\n(CartoDB Voyager / Dark Matter on 429/timeout)"]
-        HUD["Live In-Cabin HUD Overlay\n(Radial Speedometer + Dynamic SOC + Turn Maneuver)"]
-    end
-
-    subgraph BackendSync ["5. High-Throughput Realtime Sync"]
-        WSS["WebSocket / Socket.io / MQTT Gateway\n(Room: trip:{tripId} | 1Hz throttle)"]
-        RedisTelemetry[("Redis TimeSeries / Streams\n(Live corridor vehicle positions)")]
-        SOSService["24/7 Automated SOS Emergency Dispatch\n(Police 112, Ambulance 108, EV Tow Dispatch)"]
-    end
-
-    EdgeInputLayer --> ClientProcessing
-    ClientProcessing --> Physics
-    Physics --> AudioAndAlerts
-    Physics --> HUD
-    ClientProcessing --> OlaTiles
-    OlaTiles --> TileFailover
-    TileFailover --> HUD
-    ClientProcessing -.->|1Hz Throttled Sync| WSS
-    WSS --> RedisTelemetry
-    HUD -->|Long-press SOS 1.5s| SOSService
+```text
+CREATED | DISPATCHING | NOTIFIED | ACKNOWLEDGED | FAILED | CANCELLED
 ```
 
----
+Never claim emergency dispatch unless the configured provider confirms it.
 
-### Visual 7: Unified Ola Maps Integration Architecture
+## 21. Database
 
-All map components (`LeafletRouteMap`, `StationLocatorMap`, `DynamicRouteMap`) uniformly consume the central Ola Maps provider with instant style toggling and real geocoding.
+Core entities:
 
-```mermaid
-flowchart LR
-    subgraph UserInteraction ["User Interface"]
-        SearchBox["🔍 Place Autocomplete Input\n(Origin / Destination / Waypoint)"]
-        StyleSwitcher["🗺️ 3-Way Map Style Switcher\n[Ola Light | Ola Dark | Satellite]"]
-        MapCanvas["🗺️ Interactive Route Map\n(Polyline, Hub Markers, Pulse Dot)"]
-    end
-
-    subgraph OlaIntegrationModule ["lib/olamaps.ts + lib/geocoding.ts"]
-        PlacesProxy["searchOlaPlaces(query)\napi.olamaps.io/places/v1/autocomplete\nHeaders: api_key"]
-        TileResolver["getOlaMapsTileUrl(style)\nConstructs authenticated vector/raster tile URLs"]
-        FallbackResolver["getFallbackTileUrl(style)\nCartoDB/OSM fallback URLs"]
-    end
-
-    subgraph ExternalOlaAPIs ["Ola Maps Cloud Infrastructure"]
-        OlaPlacesAPI["Ola Places & Geocoding API\n(Indian POIs, Highway Exits, Pin codes)"]
-        OlaTilesCDN["Ola Maps Global Tile CDN\n(vector/v1/styles/...)"]
-    end
-
-    SearchBox --> PlacesProxy
-    PlacesProxy --> OlaPlacesAPI
-    StyleSwitcher --> TileResolver
-    TileResolver --> OlaTilesCDN
-    OlaTilesCDN -->|HTTP 200 OK| MapCanvas
-    OlaTilesCDN -.->|Tile Error / Timeout| FallbackResolver
-    FallbackResolver --> MapCanvas
+```text
+User
+Session
+Vehicle
+Trip
+TripParticipant
+TripDay
+Route
+RouteSegment
+RouteStep
+TripEvent
+TripPosition
+EnergyEstimate
+BatterySnapshot
+ChargingProvider
+ChargingStation
+StationConnector
+StationAvailability
+ChargingReservation
+ChargingSession
+Place
+PlaceSource
+ItineraryItem
+WeatherSnapshot
+SafetyAdvisory
+EmergencyContact
+SOSRequest
+Expense
+ExpenseSplit
+TripJournal
+TripReview
+ProviderSyncLog
+DataQualityRecord
+AIInteraction
+AIUsage
 ```
 
----
+Spatial pattern:
 
-### Visual 8: Dynamic EV Charging Network & Bay Reservation State Machine
+```text
+latitude + longitude
+location geography(Point,4326)
+GiST index
+```
 
-Handles real-world database-persistent stations and dynamically synthesized highway corridor fast-charging hubs (Tata Power, Jio-bp, Statiq, Zeon) without UUID syntax exceptions or 404s.
+Use Prisma for normal relations and parameterized raw SQL for PostGIS operations.
+
+Do not promise a universal fixed query latency such as `<50ms`; benchmark the real deployment.
+
+## 22. API Contract
+
+Base: `/api/v1`
+
+```text
+POST /auth/register
+POST /auth/login
+POST /auth/refresh
+POST /auth/logout
+GET  /auth/me
+
+GET/POST /vehicles
+GET/PATCH/DELETE /vehicles/:id
+
+POST /trips
+POST /trips/plan
+GET /trips
+GET /trips/:id
+PATCH /trips/:id
+POST /trips/:id/start
+POST /trips/:id/complete
+
+POST /routes/calculate
+GET /trips/:id/routes
+POST /trips/:id/reroute
+
+GET /stations
+GET /stations/:id
+GET /stations/:id/availability
+POST /stations/:id/booking
+DELETE /bookings/:id
+
+GET /places/search
+GET /places/nearby
+GET /places/:id
+
+GET /weather
+GET /trips/:id/weather
+GET /safety/nearby
+GET /safety/advisories
+
+POST /trips/:id/positions
+GET /trips/:id/live
+POST /trips/:id/events
+
+POST /sos
+GET /sos/:id
+POST /sos/:id/cancel
+GET /sos/helplines
+```
+
+Standard envelope:
+
+```ts
+interface ApiResponse<T> {
+  success: boolean;
+  data?: T;
+  error?: {
+    code: string;
+    message: string;
+    details?: Record<string, string[]>;
+  };
+  meta: { requestId: string; timestamp: string };
+}
+```
+
+## 23. Validation
+
+All HTTP, provider and AI input is validated with Zod. TypeScript types are not runtime validation.
+
+Validation chain:
+
+```text
+HTTP → Zod → Application Rules → Domain Invariants → DB Constraints
+```
+
+## 24. Cache
+
+Suggested policy:
+
+| Data | TTL target |
+|---|---:|
+| Route | 5–30 min |
+| Place metadata | 6–24 h |
+| Station metadata | 12–24 h |
+| Live availability | 1–5 min |
+| Weather | 30–60 min |
+| Vehicle specs | long-lived/versioned |
+| Live position | seconds |
+| AI itinerary | trip-scoped |
+
+These are cache policies, not freshness guarantees.
+
+Example keys:
+
+```text
+route:v1:{provider}:{hash}
+weather:v1:{lat}:{lng}:{date}
+station:v1:{stationId}
+availability:v1:{stationId}
+places:v1:{geo}:{category}:{filtersHash}
+trip:v1:{tripId}
+```
+
+## 25. Background Jobs
+
+```text
+weather.refresh
+station.sync
+station.availability.refresh
+route.precompute
+trip.weather.recheck
+sos.dispatch
+battery.recalculate
+provider.healthcheck
+data-quality.audit
+ai.itinerary.generate
+```
+
+Jobs must be idempotent, retryable, observable and dead-lettered after repeated failure.
+
+## 26. Provider Adapter Rules
+
+Every adapter must implement:
+
+```text
+request
+provider authentication
+timeout
+retry policy
+schema validation
+normalization
+provenance
+quality status
+metrics
+```
+
+Transient failures may retry with exponential backoff + jitter. Do not retry invalid credentials or malformed requests.
+
+Use circuit breakers:
+
+```text
+CLOSED → OPEN → HALF_OPEN
+```
+
+## 27. Data Provenance
+
+Every provider-derived record should retain:
+
+```text
+sourceType
+sourceName
+sourceRecordId
+fetchedAt
+observedAt
+expiresAt
+confidence
+rawPayloadHash
+```
+
+Quality states:
+
+```text
+FRESH | STALE | EXPIRED | UNKNOWN | CONFLICTING | UNAVAILABLE
+```
+
+## 28. Charging Conflict Resolution
+
+Retain multiple observations. Do not overwrite one source with another without provenance.
+
+Typical authority order for live operational data:
+
+```text
+CPO/OCPI live
+> Operator API
+> official registry
+> curated/manual
+> community source
+```
+
+The exact ranking is configurable by field and provider.
+
+## 29. Authentication
+
+Use short-lived access tokens and rotated httpOnly Secure SameSite refresh tokens. Keep token state server-side where necessary. Never store refresh tokens in localStorage.
+
+The frontend API client must implement one single-flight refresh queue so concurrent 401 responses do not trigger multiple refresh requests.
+
+## 30. Authorization
+
+Current consumer role:
+
+```text
+TRAVELER
+```
+
+Every trip, vehicle, expense, journal and SOS read/write must verify ownership.
+
+Do not add B2B roles until the product requires them.
+
+## 31. Security
+
+Required:
+
+- Helmet;
+- CORS allowlist;
+- request limits;
+- rate limiting;
+- parameterized SQL;
+- password hashing;
+- secure cookies;
+- CSRF strategy where applicable;
+- secret management;
+- audit logging;
+- PII minimization.
+
+Never log passwords, access tokens, refresh tokens or authorization headers.
+
+## 32. Rate Limits
+
+Separate quotas for:
+
+```text
+auth
+trip planning
+routing
+places
+AI
+SOS
+telemetry
+```
+
+Protect provider quotas with server-side request budgets and caching.
+
+## 33. Failure Strategy
+
+```text
+Provider timeout
+ → retry if transient
+ → fallback provider
+ → cache
+ → stale data with explicit status
+ → graceful failure
+```
+
+AI failure must not break route, energy or charging planning.
+
+Redis failure should degrade to PostgreSQL where feasible. Socket failure must degrade to REST synchronization.
+
+## 34. Observability
+
+Every request has:
+
+```text
+requestId
+traceId
+userId when authenticated
+provider
+latency
+status
+errorCode
+```
+
+Metrics:
+
+```text
+route.success_rate
+route.latency
+route.fallback_rate
+station.freshness
+station.availability_accuracy
+energy.prediction_error
+trip.plan.latency
+ai.latency
+ai.validation_failure_rate
+socket.connections
+sos.dispatch.success_rate
+```
+
+Use structured logging rather than production `console.log`.
+
+## 35. Performance
+
+Use progressive rendering rather than unrealistic end-to-end guarantees.
+
+Targets:
+
+```text
+cached route: <2s target
+fresh route: <5s target
+AI itinerary: <8s target
+```
+
+These are engineering targets, not guarantees because provider latency is outside SafarAI's control.
+
+## 36. Frontend Architecture
+
+Use Next.js App Router, React Server Components by default, client islands for maps/GPS/WebSocket/forms/audio, TanStack Query for server state, React Hook Form + Zod for forms and a typed API client.
+
+Driving HUD is intentionally simpler than planning UI:
+
+```text
+Planning = rich / exploratory
+Driving = minimal / high contrast / large controls
+```
+
+Core routes:
+
+```text
+/
+/login
+/register
+/trips/plan
+/routes/planner
+/dashboard
+/trips
+/trips/:id
+/trips/:id/live
+/trips/:id/journal
+/stations
+/stations/:id
+/battery
+/profile
+```
+
+## 37. Trip State Machine
 
 ```mermaid
 stateDiagram-v2
-    [*] --> StationDiscovery: Traveler enters Route / Corridor
-    StationDiscovery --> CorridorFilter: PostGIS ST_DWithin OR Corridor Proximity Synthesis
-    
-    state CorridorFilter {
-        [*] --> CheckDatabaseStations
-        CheckDatabaseStations --> DatabaseFound: Stations exist within 15km
-        CheckDatabaseStations --> SynthesizeCorridorHubs: DB sparse (< 2 stations)
-        SynthesizeCorridorHubs --> DynamicHubGenerated: Inject authentic Tata Power / Jio-bp / Statiq 120kW hubs
-    }
-
-    CorridorFilter --> SlotQuery: Traveler clicks "Book Slot"
-    
-    state SlotQuery {
-        [*] --> ParseStationId
-        ParseStationId --> UUIDLookup: Standard UUID
-        ParseStationId --> SyntheticResolver: Dynamic ID (dyn-station-*)
-        UUIDLookup --> Compute35Slots: Generate 35 rolling 30-min intervals
-        SyntheticResolver --> Compute35Slots: Deterministic hash-based slot availability
-    }
-
-    SlotQuery --> SlotSelection: Traveler picks Time Slot (e.g. 14:30 - 15:00)
-    SlotSelection --> ReserveSlot: POST /api/v1/stations/{id}/book-slot
-    ReserveSlot --> ReservationConfirmed: Atomic reservation locked, 15-min bay hold grace period
-    ReservationConfirmed --> LiveNavigationLock: HUD route updates with charging stop waypoint
-    LiveNavigationLock --> [*]
+    [*] --> DRAFT
+    DRAFT --> PLANNING
+    PLANNING --> PLANNED
+    PLANNING --> DRAFT
+    PLANNED --> ACTIVE
+    ACTIVE --> PAUSED
+    PAUSED --> ACTIVE
+    ACTIVE --> COMPLETED
+    DRAFT --> CANCELLED
+    PLANNED --> CANCELLED
+    PAUSED --> CANCELLED
 ```
 
----
+## 38. Reservation State Machine
 
-## 6. Senior Engineering Architectural Recommendations
+```mermaid
+stateDiagram-v2
+    [*] --> REQUESTED
+    REQUESTED --> PENDING_PROVIDER
+    PENDING_PROVIDER --> CONFIRMED
+    PENDING_PROVIDER --> FAILED
+    CONFIRMED --> CANCELLED
+    CONFIRMED --> EXPIRED
+    CONFIRMED --> COMPLETED
+```
 
-To transition SafarAI from a high-fidelity prototype into a mission-critical, production-grade automotive platform, the following architectural upgrades are recommended:
+`CONFIRMED` means provider confirmation. A local Redis lock is only a temporary internal hold.
 
-### Recommendation 1: MapLibre GL Native Vector Tile Engine (Replacing Leaflet DOM-Raster Tiles)
-* **Problem:** Leaflet renders maps using DOM tile images (`<img>` elements). While performant for web pages, 60 FPS in-cabin navigation on mobile requires fluid vector pitch, 3D building extrusions, dynamic rotation according to compass heading, and smooth bearing tracking.
-* **Solution:** Upgrade to **MapLibre GL JS** (`react-map-gl/maplibre`) for the In-Cabin HUD. Ola Maps publishes native Mapbox Style Specification JSON (`https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json`). This enables 60fps GPU-accelerated canvas rendering, camera tilt up to 60°, and bearing-locked vehicle navigation.
+## 39. Station Availability State Machine
 
-### Recommendation 2: Offline Tile Caching & Dead-Reckoning PWA
-* **Problem:** Mobile reception frequently drops on Indian national highways (e.g., NH48 Kasara Ghat, Western Ghats, desert stretches of Rajasthan). A live navigation app must never go blank.
-* **Solution:**
-  1. Implement a **Service Worker with CacheStorage / IndexedDB** that automatically pre-downloads route corridor tiles (5km buffer along planned geometry) whenever a trip is initiated.
-  2. Implement an **Inertial Dead-Reckoning Kalman Filter** using device accelerometer and gyroscope (`DeviceMotionEvent`). When GPS signal is lost, SafarAI continues vehicle tracking along the route polyline using last known velocity and gyro delta until GPS satellite lock is restored.
+```mermaid
+stateDiagram-v2
+    [*] --> UNKNOWN
+    UNKNOWN --> AVAILABLE
+    UNKNOWN --> OCCUPIED
+    UNKNOWN --> OFFLINE
+    UNKNOWN --> FAULTED
+    AVAILABLE --> OCCUPIED
+    AVAILABLE --> FAULTED
+    AVAILABLE --> OFFLINE
+    AVAILABLE --> UNKNOWN
+    OCCUPIED --> AVAILABLE
+    OCCUPIED --> UNKNOWN
+    OFFLINE --> AVAILABLE
+    FAULTED --> AVAILABLE
+```
 
-### Recommendation 3: Hardware OBD-II Web Bluetooth (BLE) Gateway
-* **Problem:** Smartphone GPS cannot directly measure vehicle battery State of Charge (SOC) or internal cell temperatures.
-* **Solution:** Integrate the **Web Bluetooth API** (`navigator.bluetooth.requestDevice`) with support for standard ELM327 Bluetooth OBD-II adapters. Reads standard PIDs:
-  * PID `0x01` (Instantaneous vehicle speed)
-  * Custom EV CAN PIDs for Tata EV (Nexon/Punch), MG ZS EV, and BYD: True BMS State of Charge, Battery Temperature, Pack Voltage, and Inverter Draw.
-  * When BLE is connected, the HUD switches automatically to **HARDWARE_CAN_BUS** mode, rendering real-time battery cell health and active kW draw.
+## 40. Offline Strategy
 
-### Recommendation 4: Distributed Lock for Charging Slot Concurrency
-* **Problem:** Multiple EV drivers traveling along the same expressway corridor might attempt to book the same fast-charger connector bay simultaneously.
-* **Solution:** Implement **Redis Redlock** in `backend/src/services/station.service.ts`:
-  ```typescript
-  const lockKey = `lock:station:${stationId}:slot:${slotTime}`;
-  const acquired = await redis.set(lockKey, userId, 'PX', 15000, 'NX');
-  if (!acquired) {
-    throw new AppError(409, 'Slot is currently being held by another driver. Please pick another slot.');
-  }
-  ```
-  This guarantees zero double-bookings of DC fast chargers across all highway corridors.
+Cache the active trip, route geometry, essential itinerary, charging candidates and critical safety data. Do not initially promise complete offline routing, universal offline maps or perfect dead reckoning.
+
+## 41. Expenses and Journal
+
+Expenses are normal application data; AI is optional.
+
+Categories:
+
+```text
+CHARGING | FUEL | TOLL | FOOD | HOTEL | PARKING | ATTRACTION | OTHER
+```
+
+Journal is produced from persisted route, visited places, charging sessions, expenses and user notes. AI may write the narrative but cannot invent numerical facts.
+
+## 42. Deployment
+
+Cost-conscious baseline:
+
+```mermaid
+flowchart TB
+    CDN[CDN/Edge]-->FE[Next.js]
+    CDN-->API[Express Container]
+    API-->PG[(Managed PostgreSQL)]
+    API-->Redis[(Managed Redis)]
+    Worker[BullMQ Worker]-->Redis
+    Worker-->PG
+    API-->Providers[External Providers]
+    Worker-->Providers
+```
+
+Keep the application stateless so API and worker replicas can scale horizontally.
+
+## 43. Environment
+
+```text
+development
+staging
+production
+```
+
+Potential secrets/config:
+
+```text
+DATABASE_URL
+REDIS_URL
+JWT_ACCESS_SECRET
+JWT_REFRESH_SECRET
+OLA_MAPS_API_KEY
+WEATHER credentials
+CHARGING provider credentials
+LLM_API_KEY
+```
+
+Only create variables for providers actually enabled.
+
+## 44. Testing
+
+### Unit
+
+RangePredictor, SoHEstimator, charging optimizer, route scoring, safety scoring, place ranking, state machines.
+
+### Integration
+
+Postgres, PostGIS, Redis, repositories, provider adapters and API contracts.
+
+### E2E
+
+```text
+register → login → vehicle → trip → route → energy → charger → itinerary → live → SOS → complete → journal
+```
+
+### Security
+
+Test expired tokens, refresh replay, IDOR, SQL injection, provider abuse, socket auth, SOS abuse and prompt injection.
+
+## 45. AI Coding-Agent Rules
+
+1. Never invent provider endpoints.
+2. Never invent credentials.
+3. Never silently invent DB fields.
+4. Search shared types before creating new types.
+5. Reuse Zod schemas.
+6. Controllers contain no business logic.
+7. Frontend never calls private provider APIs.
+8. Never put secrets in frontend code.
+9. Never use random data in production.
+10. Never fabricate live data.
+11. Add tests for every domain rule.
+12. Add failure states.
+13. Preserve the API envelope.
+14. Add logs/metrics for external calls.
+15. Update architecture docs when boundaries change.
+
+## 46. Human Developer Checklist
+
+Before coding:
+
+- What domain owns this?
+- What is the source of truth?
+- Is the data static, cached, estimated or live?
+- What happens when the provider fails?
+- What happens when data is stale?
+- Can the feature work without AI?
+- What must be persisted?
+
+Before merge:
+
+- unit tests;
+- integration test;
+- authorization;
+- loading/empty/error states;
+- observability;
+- migration;
+- documentation.
+
+## 47. Feature Definition of Done
+
+```text
+[ ] domain model
+[ ] shared type
+[ ] Zod schema
+[ ] controller
+[ ] service
+[ ] repository
+[ ] provider adapter if required
+[ ] failure strategy
+[ ] tests
+[ ] logging
+[ ] metrics
+[ ] authorization
+[ ] UI loading state
+[ ] UI empty state
+[ ] UI error state
+[ ] stale/unknown state where relevant
+[ ] documentation
+```
+
+## 48. Architecture Invariants
+
+```text
+Frontend never calls private provider APIs.
+LLM never owns deterministic truth.
+Unknown data remains unknown.
+Production never uses fabricated real-world records.
+Every provider response is validated.
+Every live fact has freshness metadata.
+REST/database state is authoritative over realtime.
+Transactions never wait unnecessarily on external APIs.
+Every protected resource checks ownership.
+AI failure cannot destroy core trip planning.
+```
+
+## 49. Implementation Dependency Graph
+
+```mermaid
+flowchart TD
+    Foundation[Monorepo + Config]-->Types[Shared Types + Zod]
+    Foundation-->DB[Postgres + Prisma + PostGIS]
+    Foundation-->Redis[Redis]
+    Types-->Auth[Auth]
+    DB-->Auth
+    Redis-->Auth
+    Auth-->User[User + Vehicle]
+    User-->Trip[Trip Core]
+    Providers[Provider Layer]-->Route[Routing]
+    Providers-->Weather[Weather]
+    Providers-->Charging[Charging]
+    Providers-->Places[Places]
+    Trip-->Route
+    User-->Energy[Energy]
+    Route-->Energy
+    Energy-->Charging
+    Route-->Places
+    Weather-->Itinerary[Itinerary]
+    Places-->Itinerary
+    Charging-->Itinerary
+    Energy-->Itinerary
+    Safety[Safety]-->Itinerary
+    Itinerary-->AI[AI Synthesis]
+    Trip-->Live[Live Trip]
+    Live-->SOS[SOS]
+    Live-->Expenses[Expenses]
+    Trip-->Journal[Journal]
+```
+
+## 50. Recommended Build Order
+
+1. Monorepo/config/shared types.
+2. PostgreSQL/PostGIS/Prisma/Redis.
+3. Authentication.
+4. User + vehicle.
+5. Routing provider abstraction.
+6. Route persistence/cache.
+7. Deterministic energy engine.
+8. Charging ingestion/normalization.
+9. PostGIS station search.
+10. Charging optimizer.
+11. Places.
+12. Weather.
+13. Safety.
+14. Itinerary.
+15. AI synthesis.
+16. GPS/live guidance.
+17. Socket.IO.
+18. SOS.
+19. Expenses.
+20. Journal/reviews.
+21. Observability/security/load testing.
+22. Real-world pilot validation.
+
+## 51. Real-World Validation
+
+Passing unit tests does not prove external-data reliability.
+
+Pilot in stages:
+
+```text
+10 internal trips
+→ 50 controlled trips
+→ 100 real trips
+→ 500+ real trips
+```
+
+Measure route failures, charger false positives, SOC prediction error, reroute rate, provider uptime, trip completion and user acceptance of charging recommendations.
+
+## 52. What SafarAI Must Never Claim
+
+Never display:
+
+- guaranteed charger availability without authoritative confirmation;
+- guaranteed reservation without provider confirmation;
+- real-time when the observation is stale;
+- verified station without defined verification criteria;
+- live SOC when it is only estimated;
+- absolute road safety;
+- emergency dispatch without provider confirmation;
+- exact battery range when it is a prediction;
+- complete offline navigation unless actually implemented;
+- zero runtime errors;
+- universal sub-50ms queries;
+- AI knowledge of current provider state without current source data.
+
+## 53. Master Architecture
+
+```mermaid
+flowchart TB
+    User[Traveler]
+    subgraph Experience[SafarAI Experience]
+      PlannerUI[Trip Planner]
+      TripUI[Interactive Itinerary]
+      LiveUI[Live Co-Pilot]
+      StationUI[Charging]
+      BatteryUI[Battery Health]
+      JournalUI[Journal]
+    end
+    subgraph Backend[SafarAI Backend]
+      API[API]
+      Journey[Journey Orchestrator]
+      Route[Route Engine]
+      Energy[Energy Engine]
+      Charging[Charging Planner]
+      Places[Places Engine]
+      Weather[Weather Engine]
+      Safety[Safety Engine]
+      AI[AI Orchestrator]
+      Live[Live Engine]
+      SOS[SOS Engine]
+    end
+    subgraph Data[Data]
+      PG[(PostgreSQL + PostGIS)]
+      Redis[(Redis)]
+      RAG[(RAG)]
+    end
+    subgraph Providers[External Data]
+      Maps[Maps/Routing]
+      Chargers[Charging Networks]
+      WeatherAPI[Weather]
+      PlacesAPI[Places]
+      LLM[LLM]
+    end
+    User-->Experience-->API-->Journey
+    Journey-->Route
+    Journey-->Energy
+    Journey-->Charging
+    Journey-->Places
+    Journey-->Weather
+    Journey-->Safety
+    Journey-->AI
+    Route-->Maps
+    Charging-->Chargers
+    Weather-->WeatherAPI
+    Places-->PlacesAPI
+    AI-->LLM
+    AI-->RAG
+    Journey-->PG
+    Journey-->Redis
+    API-->Live
+    API-->SOS
+    Live-->LiveUI
+```
+
+## 54. Final Architectural Position
+
+SafarAI is a **deterministic journey intelligence platform with AI on top**, not an AI chatbot pretending to be a navigation system.
+
+The product loop is:
+
+```text
+Trip intent
+→ reliable route
+→ realistic energy estimate
+→ reachable charging plan
+→ useful places + weather + safety
+→ AI itinerary
+→ live trip guidance
+→ real-world feedback
+→ better recommendations
+```
+
+The responsibility split is:
+
+```text
+Providers      = external facts
+Domain engines = deterministic decisions
+PostgreSQL     = durable application state
+Redis          = speed + ephemeral coordination
+AI             = synthesis + explanation + personalization
+Frontend       = safe, understandable presentation
+```
+
+This document is the master baseline. Subsequent implementation documents should derive their decisions from it rather than introducing contradictory architecture.

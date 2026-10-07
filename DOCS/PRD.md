@@ -1,144 +1,1119 @@
-# SafarAI — Product Requirements Document (PRD)
+# SafarAI — Product Requirements Document
 
-**Document Version:** 2.0.0 (Consumer-First Dual-Engine Travel Platform)  
-**Status:** Approved Architectural Baseline  
-**Project Title:** SafarAI — Intelligent Journey & Road-Trip Platform  
-**Target Release:** v2.0 Consumer MVP & Prosumer Scale  
-**Location:** `/DOCS/PRD.md`  
+**Document Version:** 3.0.0  
+**Status:** Master Product Requirements Baseline  
+**Product:** SafarAI — Intelligent Journey & Road-Trip Platform  
+**Audience:** Product owner, developers, AI coding agents, QA, designers, DevOps  
+**Primary Market:** India-first  
+**Primary Modes:** EV Roadtrip + Scenic Roadtrip  
+**Architecture Reference:** `DOCS/ARCHITECTURE.md`
 
 ---
 
-## 1. Executive Summary & Vision
+# 1. Product Definition
 
-Modern road travel is plagued by two distinct, painful problems:
-1. **The EV Traveler Dilemma:** Severe range anxiety, inaccurate vehicle dashboard estimators ("Guess-O-Meters") that ignore mountainous elevation (like Western Ghats / Bhor Ghats) or high AC load in 40°C heat, broken chargers, and queuing friction.
-2. **The General Tourist Dilemma:** Fragmented travel planning across 6+ apps (Google Maps, TripAdvisor, weather apps, scam forums, split-wise expense sheets). Unexpected rain ruins outdoor attractions, drivers fall for local tourist scams or unhygienic highway food, and women/solo travelers lack trustworthy route safety intelligence.
+SafarAI is a consumer-first intelligent journey platform that combines:
 
-### The SafarAI Vision
-**SafarAI** is the world’s first **Dual-Engine AI Journey Intelligence Platform**. It unites:
-* **The Precision of EV Physics:** Deterministic range calculations, elevation profiles, and guaranteed charging reservations.
-* **The Delight of Curated Tourism:** Authentic highway food, weather-adaptive multi-day itineraries, verified boutique stays, and a proactive women safety & scam radar.
-* **A Unified Live Co-Pilot:** An in-trip companion featuring an interactive itinerary, multilingual voice/chat assistant, instant emergency SOS, and smart expense splitting.
+1. reliable route planning;
+2. EV-specific energy and charging intelligence;
+3. tourism and road-trip discovery;
+4. weather-aware itinerary planning;
+5. safety and tourist-scam information;
+6. AI-powered itinerary synthesis;
+7. live trip guidance;
+8. battery health intelligence;
+9. expenses and trip journaling.
 
+SafarAI is **not** intended to replace mature navigation products at launch.
+
+Its differentiation is the combination of:
+
+```text
+Route
++
+Energy
++
+Charging
++
+Places
++
+Weather
++
+Safety
++
+AI
++
+Live Journey Context
 ```
-+-------------------------------------------------------------------------------------------------------+
-|                                        SafarAI Travel Platform                                        |
-+---------------------------------------------------+---------------------------------------------------+
-|               ⚡ Mode A: EV Roadtripper            |          🚗 Mode B: Scenic Tourist & Petrol        |
-+---------------------------------------------------+---------------------------------------------------+
-| • Vehicle Battery Profile & Health (SoH)          | • Fuel Budget & Scenic Corridors                  |
-| • Physics Range Engine (Weather + Drag + Slopes)  | • Handpicked Local Food & Hidden Gems             |
-| • Guaranteed Charging Bay Reservation             | • Dynamic Weather-Aware Itinerary Reordering      |
-| • Real-time Charger Occupancy & Health            | • Women Safety Score & Local Tourist Scam Radar   |
-+---------------------------------------------------+---------------------------------------------------+
-|                                  🧠 UNIFIED AI PLANNING ENGINE                                        |
-|                          (LLM Synthesizer + RAG + Route Heuristics)                                   |
-+-------------------------------------------------------------------------------------------------------+
-|                                    🚗 SHARED LIVE-TRIP HUD                                            |
-|        [ Multi-Day Itinerary ]  •  [ Live Nav & Traffic ]  •  [ Multilingual AI Voice Assistant ]     |
-|                   [ Emergency SOS Quick Dispatch ]  •  [ Smart Expense Splitter ]                     |
-+-------------------------------------------------------------------------------------------------------+
-|                                 🏆 POST-TRIP MEMORY & JOURNAL                                         |
-|                   [ Photo & Story Journal ]  •  [ Carbon & Cost Savings Benchmark ]                   |
-+-------------------------------------------------------------------------------------------------------+
+
+---
+
+# 2. Product Vision
+
+> **Make every road journey easier to plan, safer to execute, and more intelligent to experience.**
+
+For EV travelers, SafarAI should reduce:
+
+- range anxiety;
+- charger uncertainty;
+- charging-stop planning effort;
+- battery-health confusion.
+
+For general road travelers, SafarAI should reduce:
+
+- fragmented planning across multiple apps;
+- weather-related itinerary problems;
+- difficulty discovering useful stops;
+- uncertainty around local tourist risks;
+- expense-management friction.
+
+---
+
+# 3. Core Product Loop
+
+The central product loop is:
+
+```text
+Traveler Intent
+      ↓
+Route
+      ↓
+Energy Estimate
+      ↓
+Charging Plan
+      ↓
+Places + Weather + Safety
+      ↓
+AI Itinerary
+      ↓
+Live Trip Guidance
+      ↓
+Trip Feedback
+      ↓
+Better Future Recommendations
+```
+
+The product should optimize this loop before adding secondary features.
+
+---
+
+# 4. Product Principles
+
+## 4.1 Trust before intelligence
+
+SafarAI must never fabricate a real-world fact.
+
+The following must always be source-aware:
+
+- charging station;
+- charger availability;
+- reservation;
+- weather;
+- route;
+- place information;
+- emergency information;
+- safety advisory.
+
+Unknown information must remain:
+
+```text
+UNKNOWN
+```
+
+rather than being guessed.
+
+## 4.2 Deterministic systems own numerical truth
+
+Code/domain engines calculate:
+
+- distance;
+- route;
+- ETA;
+- energy;
+- SOC;
+- charger reachability;
+- connector compatibility;
+- charging time.
+
+AI explains and personalizes these results.
+
+## 4.3 AI is optional
+
+If the LLM is unavailable, the core trip must remain usable.
+
+## 4.4 Live means genuinely live
+
+A UI must not label cached or stale information as live.
+
+## 4.5 Progressive experience
+
+Users should receive useful information as soon as each subsystem is ready.
+
+## 4.6 Demo data is never production truth
+
+Seeded or synthetic records are allowed only in development/demo environments and must be clearly separated.
+
+---
+
+# 5. Target Users
+
+## 5.1 EV Roadtripper
+
+Needs:
+
+- realistic range estimate;
+- charging stops;
+- compatible connectors;
+- charger power;
+- availability where supported;
+- charging duration;
+- battery-health guidance.
+
+Primary success metric:
+
+> Can the traveler confidently complete the route without unexpected charging uncertainty?
+
+## 5.2 Scenic / Petrol Roadtripper
+
+Needs:
+
+- scenic routes;
+- local food;
+- viewpoints;
+- stays;
+- attractions;
+- weather-aware scheduling;
+- road-trip convenience.
+
+## 5.3 Family Traveler
+
+Needs:
+
+- predictable stops;
+- food;
+- toilets;
+- stays;
+- weather alternatives;
+- safety information.
+
+## 5.4 Solo Traveler
+
+Needs:
+
+- route confidence;
+- safe stops;
+- emergency information;
+- scam advisories;
+- live guidance.
+
+## 5.5 Future User Types
+
+Potential future personas:
+
+- fleet traveler;
+- corporate road traveler;
+- EV fleet manager;
+- charging operator;
+- tourism partner.
+
+These are outside the initial consumer product scope.
+
+---
+
+# 6. Product Modes
+
+## 6.1 EV Roadtrip
+
+Inputs:
+
+```text
+origin
+destination
+dates
+group size
+budget
+preferences
+vehicle
+battery/SOC
+connector
+```
+
+Outputs:
+
+```text
+route
+energy estimate
+SOC curve
+charging stops
+charging duration
+station reliability
+availability status
+tourism stops
+weather
+safety
+AI itinerary
+live trip guidance
+```
+
+## 6.2 Scenic Roadtrip
+
+Inputs:
+
+```text
+origin
+destination
+dates
+group size
+budget
+interests
+food preferences
+travel style
+```
+
+Outputs:
+
+```text
+route
+scenic alternatives
+places
+food
+stays
+weather
+safety
+AI itinerary
+live trip guidance
+expenses
+journal
 ```
 
 ---
 
-## 2. Target Personas (Consumer-First)
+# 7. MVP Definition
 
-Instead of confusing everyday travelers with back-office B2B roles, SafarAI focuses 100% on travelers:
+The MVP must deliver one complete reliable loop:
 
-### 2.1 Persona 1: The Modern EV Roadtripper (Aarav, 31)
-* **Profile:** Drives a Tata Nexon EV Max / MG ZS EV / Hyundai Ioniq 5. Loves tech, values sustainability, travels on weekends.
-* **Core Pain Points:** Range anxiety on highways; fear of reaching a charger that is broken, unverified, or occupied; battery degradation worries from fast charging in extreme summer heat.
-* **Needs from SafarAI:** Accurate battery arrival SOC predictions taking into account mountain ghats, reserved charging slots, and battery longevity tips.
+```text
+Create account
+ ↓
+Create vehicle/profile
+ ↓
+Enter origin/destination
+ ↓
+Generate route
+ ↓
+For EV: calculate energy
+ ↓
+For EV: find compatible charging stations
+ ↓
+Add useful places
+ ↓
+Show weather
+ ↓
+Generate itinerary
+ ↓
+Save trip
+ ↓
+Start trip
+ ↓
+Receive live position/progress
+```
 
-### 2.2 Persona 2: The Family & Weekend Tourist (Priya & Vikram, 36)
-* **Profile:** Married couple traveling with an 8-year-old child in an ICE (Petrol/Diesel) SUV or Hybrid car.
-* **Core Pain Points:** Kids getting fussy if travel delays occur; unhygienic roadside washrooms; outdoor plans ruined by sudden rainfall; scams by unmetered local operators.
-* **Needs from SafarAI:** Reliable, hygienic highway restaurant recommendations, clean amenities, child-friendly stops, and automated schedule adjustments when weather turns bad.
-
-### 2.3 Persona 3: The Solo & Women Explorer (Ananya, 26)
-* **Profile:** Independent traveler exploring coastal corridors and heritage routes solo or with friends.
-* **Core Pain Points:** Personal safety on isolated highway stretches at night; touts and deceptive taxi/guide fees; anxiety during vehicle breakdown or flat tire.
-* **Needs from SafarAI:** Real-time Women Safety corridor ratings, verified safe-haven stops, local scam alerts, and one-tap emergency SOS broadcasting live GPS coordinates.
-
----
-
-## 3. Product User Journey & Core Functional Modules
-
-### Module 1: Streamlined Onboarding & Auth
-* **FR-AUTH-01 (Clean Consumer Auth):** Sign-in and sign-up with Email/Password, Google OAuth, or Phone OTP. Zero enterprise/role selector prompts for standard travelers.
-* **FR-AUTH-02 (Traveler Profile):** Manage home base, dietary preferences (Pure Veg, Jain, Halal, Vegan), vehicle garage (EV model or Petrol mileage), and travel style (Budget, Balanced, Luxury).
-* **FR-AUTH-03 (Instant Demo Explorer):** 1-click demo access for first-time visitors to explore the entire trip planner and live HUD with zero friction.
-
-### Module 2: The Universal Trip Intent Wizard
-* **FR-WIZ-01 (Journey Type Toggle):** Prominent choice between `⚡ Electric Odyssey (EV)` and `🚗 Scenic Explorer (Petrol / Tourist)`.
-* **FR-WIZ-02 (Common Trip Setup):**
-  * Origin & Destination with fuzzy geocoding search.
-  * Travel Dates & Duration (Single-day or multi-day trip calendar).
-  * Travel Party configuration (Solo, Couple, Family with Kids, Group of Friends).
-  * Budget bracket (Backpacker/Budget, Comfort/Balanced, Luxury/Boutique).
-  * Interests (Heritage & Culture, Nature & Hiking, Food & Cafes, Photography, Nightlife).
-* **FR-WIZ-03 (EV-Specific Step):** Select vehicle from garage or preset library (e.g. Nexon EV, ZS EV, Ioniq 5, Tiago EV), current Starting SOC (0–100%), and AC comfort level.
-* **FR-WIZ-04 (Tourist-Specific Step):** Vehicle fuel type/mileage, preferred pace (Relaxed vs Fast-paced), and scenic preference (Coastal routes, Mountain passes, Expressways).
-
-### Module 3: EV Journey Intelligence Engine
-* **FR-EV-01 (Deterministic Physics Range Engine):** Energy consumption modeled per segment considering:
-  * Kinetic aerodynamic drag ($F_{drag} = 0.5 \rho C_d A v^2$).
-  * Gravitational elevation changes from topographic elevation APIs ($\Delta E = m g \Delta h$).
-  * Rolling resistance and road friction.
-  * Regenerative braking efficiency throttled at high SOC (>90%).
-  * Ambient temperature HVAC penalty curves (Arrhenius & thermal cabin load).
-* **FR-EV-02 (Corridor Charging Stop Optimizer):** Automatically inserts verified charging stops along the route when arrival SOC is projected below 15%. Prioritizes high-speed DCFC (>50 kW) with amenities (cafes, clean washrooms).
-* **FR-EV-03 (Atomic Slot Reservation):** Reserve 30-minute charging slots at supported networks with transaction isolation preventing double-booking.
-* **FR-EV-04 (Battery Health & Longevity Coaching):** State of Health (SoH) diagnostics, fast-charge degradation trends, and actionable preservation recommendations.
-
-### Module 4: Tourism & Petrol Vehicle Module
-* **FR-TOUR-01 (Curated Local Food & Highway Dhabas):** Highly rated, hygiene-inspected dining spots (e.g. authentic highway food, clean vegetarian eateries, specialty coastal cafes).
-* **FR-TOUR-02 (Verified Stays & Hotels):** Strategic overnight stop recommendations synchronized with vehicle charging or journey checkpoints.
-* **FR-TOUR-03 (Dynamic Weather-Aware Itinerary Reordering):** Continuously monitors weather forecast APIs. If heavy rain or extreme heat is predicted for an outdoor attraction time-slot, dynamically swaps it with an indoor museum, art gallery, or café.
-* **FR-TOUR-04 (Safety & Scam Radar):**
-  * **Women Safety Index:** Corridor illumination, 24/7 emergency response proximity, and verified safe stops.
-  * **Tourist Scam Advisory:** Real-time localized alerts (e.g., *"Unmetered taxi touts active near fort entrance; use official prepaid booth"* or *"Counterfeit toll booths reported on state highway detour"*).
-
-### Module 5: Unified AI Planning Engine
-* **FR-AI-01 (Multi-Day Itinerary Synthesis):** Orchestrates route geometry, energy stops, dining, attractions, and accommodations into a coherent day-by-day schedule with estimated start/end times and budgets.
-* **FR-AI-02 (RAG-Powered Local Intelligence):** Leverages specialized knowledge bases to enrich itineraries with cultural context, best photography times (golden hour), and dress codes for historic/spiritual sites.
-* **FR-AI-03 (Interactive Customization):** Drag-and-drop itinerary reordering, 1-click alternative stop swaps, and custom personal notes.
-
-### Module 6: Shared Live-Trip Companion & Co-Pilot HUD
-* **FR-LIVE-01 (Live Navigation & Segment Telemetry):** Dynamic Leaflet/MapLibre map with turn-by-turn guidance, speed warnings, and real-time remaining battery SOC vs elevation profile.
-* **FR-LIVE-02 (Multilingual Travel Assistant):** Voice and text AI assistant supporting English, Hindi, and regional languages for conversational queries (*"Where is the next clean restroom?"*, *"Can I reach Pune without charging?"*).
-* **FR-LIVE-03 (One-Tap Emergency SOS):** Instant panic trigger that broadcasts live GPS coordinates, vehicle telemetry, and battery level to emergency contacts, local police, and nearest roadside towing/boost van.
-* **FR-LIVE-04 (Smart Trip Expense Splitter):** Real-time expense logging categorized by Charging/Fuel, Food, Stay, Tolls, and Activities, with instant multi-traveler bill splitting.
-
-### Module 7: Post-Trip Memory & Feedback Loop
-* **FR-POST-01 (Trip Journal & Memory Reel):** Automatically summarizes completed journey with total km traveled, photo pins on route map, and downloadable story card.
-* **FR-POST-02 (Carbon & Financial Savings Benchmark):** Computes exact money saved and kg of CO2 avoided compared to standard ICE vehicle baselines.
-* **FR-POST-03 (Continuous AI Feedback Loop):** Travelers rate charging stations, restaurants, and safety ratings, feeding back into the AI scoring model for future travelers.
+The MVP does not require every advanced feature to be complete.
 
 ---
 
-## 4. Non-Functional Requirements (NFR)
+# 8. Functional Requirements
 
-* **NFR-PERF-01 (Speed & Responsiveness):** Initial page load (LCP) `< 1.2s`. Route generation with AI itinerary in `< 2.8s`. Instant UI transitions with zero stutter.
-* **NFR-PERF-02 (Zero-Error Code Quality):** 100% strict TypeScript, zero `any`, strict Zod schema validation across all API requests and responses. Zero unhandled exceptions.
-* **NFR-PERF-03 (Dynamic SSR Encapsulation):** All Leaflet and interactive map widgets strictly dynamically imported with `ssr: false` to guarantee zero Next.js hydration errors.
-* **NFR-SEC-01 (Data Privacy & Security):** Argon2id password hashing, httpOnly secure SameSite cookies for refresh tokens, Redis token rotation denylist, and strict rate-limiting.
-* **NFR-MOB-01 (Mobile-First Ergonomics):** 100% responsive design with bottom navigation bars, swipeable drawers, and touch-friendly controls for in-car and smartphone usage.
+# FR-01 — Authentication
+
+Users must be able to:
+
+- register;
+- log in;
+- refresh session;
+- log out;
+- view profile;
+- maintain secure session state.
+
+Requirements:
+
+- secure password storage;
+- short-lived access token;
+- secure refresh mechanism;
+- authorization on protected resources.
 
 ---
 
-## 5. What Makes SafarAI Truly Unique in the Global Market?
+# FR-02 — Traveler Profile
 
-If SafarAI were just Google Maps, users wouldn't need it. If it were just an EV charger finder (like PlugShare), it would be boring.
+Users can configure:
 
-The unique product moat is the synthesis of three worlds:
+- name;
+- contact information;
+- travel style;
+- dietary preferences;
+- preferred activities;
+- budget preference.
 
-1. **The EV Physics Precision:** Google Maps doesn't know battery SoC, uphill gradient consumption (Western Ghats / Bhor Ghats climb), or AC thermal load in 42°C Indian heat. SafarAI models deterministic physics ($F_{drag}$, $m g \Delta h$, HVAC heat curves, high-SOC regen throttling) to predict exact arrival battery states.
-2. **Weather-Adaptive Intelligence:** Static itineraries break when it rains or heats up. SafarAI dynamically monitors forecasts and reshuffles stops so the traveler never has a ruined day (e.g. swapping outdoor viewpoints for indoor art cafes when rain is predicted).
-3. **Safety & Scam Intelligence (Especially Women & Family Safety):** Road tripping in developing tourism markets has real friction (touts, unverified dark highway stops, broken chargers). Having a built-in safety radar (corridor illumination, verified safe havens, scam advisories, and 1-tap SOS) makes SafarAI indispensable.
-4. **Zero Penalty for Non-EV Users:** Families traveling in hybrid or petrol cars can still use SafarAI for the best AI-curated road trips without feeling excluded. Mode B (`🚗 Scenic Explorer`) delivers curated dhabas, boutique stays, scenic corridors, and safety intelligence with zero battery overhead.
+---
+
+# FR-03 — Vehicle Garage
+
+EV users can store:
+
+- make;
+- model;
+- variant;
+- battery capacity;
+- usable battery capacity;
+- connector types;
+- charging power;
+- base consumption;
+- current SOC.
+
+Every vehicle property should have a source classification where applicable:
+
+```text
+MANUFACTURER_SPEC
+USER_ENTERED
+OBSERVED
+ESTIMATED
+```
+
+---
+
+# FR-04 — Trip Creation
+
+The trip wizard must collect:
+
+### Step 1
+Journey mode.
+
+### Step 2
+Origin and destination.
+
+### Step 3
+Travel dates/duration.
+
+### Step 4
+Travelers, budget and preferences.
+
+### Step 5
+Vehicle details for EV mode.
+
+---
+
+# FR-05 — Route Planning
+
+The system must provide:
+
+- route geometry;
+- distance;
+- estimated duration;
+- route legs;
+- navigation steps;
+- route alternatives.
+
+Route alternatives may include:
+
+```text
+FASTEST
+BALANCED
+CHARGER_SAFE
+SCENIC
+```
+
+The route provider must be abstracted behind a provider interface.
+
+---
+
+# FR-06 — EV Energy Planning
+
+For EV mode, SafarAI must calculate:
+
+- estimated energy consumption;
+- segment energy;
+- arrival SOC;
+- minimum SOC;
+- estimated range;
+- confidence;
+- lower/upper estimate where possible.
+
+Inputs may include:
+
+- battery capacity;
+- vehicle consumption;
+- distance;
+- elevation;
+- temperature;
+- HVAC assumptions;
+- speed;
+- payload;
+- regeneration assumptions.
+
+The output must clearly be labelled as an estimate.
+
+---
+
+# FR-07 — Charging Discovery
+
+SafarAI must discover charging stations from supported sources.
+
+Potential sources:
+
+```text
+BEE
+Open Charge Map
+OCPI
+CPO/operator APIs
+curated/manual data
+```
+
+Station data must include provenance and freshness.
+
+---
+
+# FR-08 — Charging Compatibility
+
+A charging recommendation must consider:
+
+- connector compatibility;
+- power requirements;
+- vehicle charging limits;
+- route reachability;
+- battery reserve;
+- detour.
+
+A station must not be recommended solely because it is geographically nearby.
+
+---
+
+# FR-09 — Charging Availability
+
+Availability states:
+
+```text
+AVAILABLE
+OCCUPIED
+FAULTED
+OFFLINE
+UNKNOWN
+```
+
+If no authoritative live data exists:
+
+```text
+UNKNOWN
+```
+
+must be shown.
+
+---
+
+# FR-10 — Charging Reservation
+
+Reservations must distinguish:
+
+```text
+RESERVATION
+START_SESSION
+EXTERNAL_BOOKING
+NONE
+UNKNOWN
+```
+
+A SafarAI-local lock is not a real charger reservation.
+
+The UI may only display a confirmed reservation after the authoritative provider confirms it.
+
+---
+
+# FR-11 — Charging Recommendation Ranking
+
+Candidates should be ranked using:
+
+- reachability;
+- detour;
+- power;
+- reliability;
+- availability confidence;
+- tariff;
+- amenities;
+- user preferences.
+
+---
+
+# FR-12 — Places Discovery
+
+Users must be able to discover:
+
+- attractions;
+- restaurants;
+- dhabas;
+- cafés;
+- viewpoints;
+- hotels;
+- rest stops;
+- fuel stations;
+- hospitals;
+- police;
+- toilets.
+
+Places should be searchable by:
+
+- location;
+- category;
+- route corridor;
+- preferences.
+
+---
+
+# FR-13 — Corridor Places
+
+The route planner should surface relevant places around the route.
+
+Filters can include:
+
+```text
+All
+Food
+Dhabas
+Stays
+Viewpoints
+Attractions
+```
+
+Users can add a place as a waypoint.
+
+---
+
+# FR-14 — Weather Intelligence
+
+SafarAI should retrieve weather forecasts along the journey.
+
+Relevant signals:
+
+- temperature;
+- precipitation probability;
+- rain;
+- visibility;
+- wind;
+- extreme heat.
+
+Weather can influence itinerary ordering.
+
+---
+
+# FR-15 — Weather-Aware Itinerary
+
+If a forecast creates a meaningful problem, SafarAI may suggest:
+
+```text
+Outdoor attraction
+→ indoor alternative
+```
+
+The system must explain the reason:
+
+```text
+"Rain probability is high between 14:00–16:00."
+```
+
+---
+
+# FR-16 — Safety Intelligence
+
+SafarAI may show:
+
+- safety advisories;
+- safe havens;
+- emergency facilities;
+- tourist scam information;
+- route warnings.
+
+Safety information must include:
+
+- source;
+- severity;
+- timestamp;
+- confidence;
+- expiry where applicable.
+
+SafarAI must not make absolute claims such as:
+
+```text
+"This road is completely safe."
+```
+
+---
+
+# FR-17 — AI Itinerary
+
+The AI may synthesize:
+
+- route;
+- charging stops;
+- places;
+- weather;
+- safety;
+- user preferences.
+
+The output should contain:
+
+- day;
+- time;
+- activity;
+- location;
+- estimated cost;
+- reason;
+- warnings.
+
+AI output must be validated with Zod.
+
+---
+
+# FR-18 — AI Assistant
+
+The assistant may answer:
+
+- travel questions;
+- trip questions;
+- charger questions using current structured data;
+- itinerary questions;
+- language/translation questions.
+
+It must not invent current information.
+
+---
+
+# FR-19 — Live Trip
+
+Users should be able to start an active trip and see:
+
+- current GPS position;
+- route progress;
+- next maneuver;
+- distance to maneuver;
+- ETA;
+- speed;
+- SOC if available;
+- estimated range;
+- next charging stop;
+- warnings.
+
+---
+
+# FR-20 — GPS Position
+
+The system should store/reconcile:
+
+```text
+latitude
+longitude
+accuracy
+heading
+speed
+altitude
+timestamp
+source
+```
+
+Telemetry frequency must be configurable.
+
+---
+
+# FR-21 — Off-Route Detection
+
+SafarAI should detect when the traveler moves significantly away from the planned route.
+
+The system may:
+
+```text
+warn
+request recalculation
+automatically request reroute
+```
+
+depending on configuration.
+
+---
+
+# FR-22 — Re-Routing
+
+If rerouting is triggered:
+
+```text
+current position
++
+destination
++
+remaining waypoints
++
+EV energy state
+```
+
+should be used to create a new route.
+
+For EV journeys, charging feasibility must be recalculated.
+
+---
+
+# FR-23 — SOS
+
+Users must be able to trigger SOS.
+
+SOS should capture:
+
+- trip;
+- user;
+- current position;
+- timestamp;
+- emergency contacts;
+- dispatch state.
+
+States:
+
+```text
+CREATED
+DISPATCHING
+NOTIFIED
+ACKNOWLEDGED
+FAILED
+CANCELLED
+```
+
+---
+
+# FR-24 — Expenses
+
+Users can record:
+
+- charging;
+- fuel;
+- toll;
+- food;
+- hotel;
+- parking;
+- attraction;
+- other.
+
+Expenses can be split among trip participants in future iterations.
+
+---
+
+# FR-25 — Trip Journal
+
+After trip completion, SafarAI should generate a trip memory containing:
+
+- route;
+- distance;
+- stops;
+- expenses;
+- charging;
+- notes;
+- reviews;
+- user photos if implemented.
+
+AI can generate narrative text from stored facts.
+
+---
+
+# FR-26 — Reviews / Feedback
+
+Users can review:
+
+- charging stations;
+- food stops;
+- places.
+
+Charging feedback should optionally include:
+
+- station existed;
+- charger operational;
+- connector compatible;
+- price accuracy;
+- availability accuracy;
+- waiting time.
+
+User reports are clearly labelled as user-reported data.
+
+---
+
+# FR-27 — Battery Health
+
+EV users can view:
+
+- estimated SoH;
+- degradation trend;
+- projected degradation;
+- fast-charging impact;
+- thermal exposure;
+- battery-preservation recommendations.
+
+Battery health is an estimate, not a manufacturer diagnostic.
+
+---
+
+# 9. Non-Functional Requirements
+
+## NFR-01 — Type Safety
+
+All application code uses strict TypeScript.
+
+## NFR-02 — Runtime Validation
+
+All external inputs use runtime schemas.
+
+## NFR-03 — Availability
+
+Core trip planning should degrade gracefully when optional providers fail.
+
+## NFR-04 — Performance
+
+Use progressive rendering.
+
+Targets:
+
+```text
+cached route: <2s target
+fresh route: <5s target
+AI itinerary: <8s target
+```
+
+These are targets, not hard guarantees.
+
+## NFR-05 — Security
+
+Sensitive data must be encrypted in transit and securely handled at rest.
+
+## NFR-06 — Scalability
+
+Backend services should remain horizontally scalable.
+
+## NFR-07 — Observability
+
+All critical workflows must emit logs and metrics.
+
+## NFR-08 — Accessibility
+
+Driving mode should use large, high-contrast controls.
+
+## NFR-09 — Data Freshness
+
+External live data must expose observation time/freshness.
+
+## NFR-10 — Resilience
+
+Provider failure must not automatically become application failure.
+
+---
+
+# 10. Product Data Freshness
+
+| Data | Typical Freshness Policy |
+|---|---|
+| Live charger availability | 1–5 min target |
+| Weather | 30–60 min |
+| Station metadata | 12–24 h |
+| Places metadata | 6–24 h |
+| Vehicle specifications | Versioned/long-lived |
+| Route | Trip-scoped + cache |
+| Safety advisory | Source-defined expiry |
+| GPS | Seconds |
+
+These values are configurable and must not be treated as universal guarantees.
+
+---
+
+# 11. Trust & Data Provenance
+
+Every external fact should expose:
+
+```text
+source
+sourceRecordId
+observedAt
+fetchedAt
+expiresAt
+confidence
+status
+```
+
+Example:
+
+```json
+{
+  "status": "AVAILABLE",
+  "source": "OCPI",
+  "observedAt": "2026-10-05T12:10:00Z",
+  "confidence": 0.93
+}
+```
+
+---
+
+# 12. Explicit Product Boundaries
+
+SafarAI does NOT promise:
+
+- universal live charger occupancy;
+- universal charger reservations;
+- universal live EV SOC;
+- guaranteed traffic accuracy;
+- perfect offline navigation;
+- exact battery range;
+- absolute safety;
+- emergency dispatch without a real provider;
+- fabricated charger availability.
+
+---
+
+# 13. Success Metrics
+
+## Activation
+
+- account creation;
+- first trip plan;
+- vehicle registration.
+
+## Planning
+
+- trip plans created;
+- plan completion rate;
+- route generation success;
+- charging recommendation acceptance.
+
+## Live Journey
+
+- trips started;
+- trip completion;
+- reroute frequency;
+- GPS/session stability.
+
+## Charging
+
+- station detail views;
+- station recommendation acceptance;
+- successful charging feedback;
+- availability accuracy.
+
+## AI
+
+- itinerary acceptance;
+- regeneration rate;
+- AI failure rate;
+- response latency;
+- token cost.
+
+## Retention
+
+- completed trips;
+- repeat trip rate;
+- saved trip count.
+
+---
+
+# 14. Critical Product Metric
+
+The primary product question is:
+
+> **Can SafarAI reliably help a traveler complete a journey with fewer planning decisions and less uncertainty?**
+
+Everything else is secondary until this works.
+
+---
+
+# 15. MVP Acceptance Criteria
+
+A release candidate must pass:
+
+### Authentication
+
+- [ ] Register
+- [ ] Login
+- [ ] Refresh
+- [ ] Logout
+- [ ] Protected routes
+
+### Trip
+
+- [ ] Create trip
+- [ ] Save trip
+- [ ] Retrieve trip
+- [ ] Update trip
+- [ ] Start/complete trip
+
+### Route
+
+- [ ] Valid route
+- [ ] Distance
+- [ ] Duration
+- [ ] Geometry
+- [ ] Fallback
+- [ ] Error handling
+
+### EV
+
+- [ ] Vehicle
+- [ ] SOC
+- [ ] Energy estimate
+- [ ] Charging candidates
+- [ ] Connector compatibility
+- [ ] Confidence
+
+### Tourism
+
+- [ ] Places
+- [ ] Corridor search
+- [ ] Weather
+- [ ] Safety
+
+### AI
+
+- [ ] Structured context
+- [ ] Structured output
+- [ ] Zod validation
+- [ ] Failure fallback
+
+### Live
+
+- [ ] GPS
+- [ ] Progress
+- [ ] ETA
+- [ ] Off-route detection
+- [ ] Recalculation
+
+---
+
+# 16. Future Product Expansion
+
+After core reliability:
+
+- OEM vehicle integrations;
+- OBD/BLE;
+- richer live battery telemetry;
+- charging session integrations;
+- payments;
+- deeper hotel inventory;
+- booking partnerships;
+- voice-first navigation;
+- mobile native applications;
+- fleet features;
+- international expansion.
+
+These should not become MVP blockers.
+
+---
+
+# 17. Product Decision
+
+SafarAI's competitive advantage is not:
+
+> "It has AI."
+
+It is:
+
+> **It combines deterministic journey intelligence, EV energy reasoning, real charging data, tourism context, and AI into one journey workflow.**
+
+AI is the interface layer over trustworthy systems.
 
