@@ -3,13 +3,18 @@ import { z } from 'zod';
 
 dotenv.config();
 
+const DEV_DATABASE_URL =
+  'postgresql://safarai_user:safarai_password@localhost:5432/safarai_db?schema=public';
+const DEV_JWT_SECRET = 'safarai-super-secret-access-token-jwt-key-2026';
+const DEV_JWT_REFRESH_SECRET = 'safarai-super-secret-refresh-token-jwt-key-2026';
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(5000),
-  DATABASE_URL: z.string().default('postgresql://safarai_user:safarai_password@localhost:5432/safarai_db?schema=public'),
+  DATABASE_URL: z.string().default(DEV_DATABASE_URL),
   REDIS_URL: z.string().default('redis://localhost:6379'),
-  JWT_SECRET: z.string().min(16).default('safarai-super-secret-access-token-jwt-key-2026'),
-  JWT_REFRESH_SECRET: z.string().min(16).default('safarai-super-secret-refresh-token-jwt-key-2026'),
+  JWT_SECRET: z.string().min(16).default(DEV_JWT_SECRET),
+  JWT_REFRESH_SECRET: z.string().min(16).default(DEV_JWT_REFRESH_SECRET),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
@@ -25,11 +30,56 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 });
 
-const parsed = envSchema.safeParse(process.env);
+export type AppConfig = z.infer<typeof envSchema>;
 
-if (!parsed.success) {
-  console.error('❌ Invalid environment variables configuration:', parsed.error.format());
+const isPlaceholder = (value: string): boolean => value.toLowerCase().startsWith('change-me');
+
+/**
+ * Returns the names (never the values) of settings that are not allowed in production
+ * because they are the known development defaults or documentation placeholders.
+ */
+export function findInsecureProductionSettings(cfg: AppConfig): string[] {
+  if (cfg.NODE_ENV !== 'production') return [];
+  const insecure: string[] = [];
+  if (cfg.JWT_SECRET === DEV_JWT_SECRET || isPlaceholder(cfg.JWT_SECRET)) {
+    insecure.push('JWT_SECRET');
+  }
+  if (cfg.JWT_REFRESH_SECRET === DEV_JWT_REFRESH_SECRET || isPlaceholder(cfg.JWT_REFRESH_SECRET)) {
+    insecure.push('JWT_REFRESH_SECRET');
+  }
+  if (cfg.DATABASE_URL === DEV_DATABASE_URL) {
+    insecure.push('DATABASE_URL');
+  }
+  return insecure;
+}
+
+export type LoadConfigResult =
+  { success: true; config: AppConfig } | { success: false; message: string };
+
+export function loadConfig(env: NodeJS.ProcessEnv): LoadConfigResult {
+  const parsed = envSchema.safeParse(env);
+  if (!parsed.success) {
+    const names = [...new Set(parsed.error.issues.map((issue) => issue.path.join('.')))];
+    return {
+      success: false,
+      message: `Invalid environment variables configuration: ${names.join(', ')}`,
+    };
+  }
+  const insecure = findInsecureProductionSettings(parsed.data);
+  if (insecure.length > 0) {
+    return {
+      success: false,
+      message: `Refusing to start in production with default or placeholder values for: ${insecure.join(', ')}`,
+    };
+  }
+  return { success: true, config: parsed.data };
+}
+
+const loaded = loadConfig(process.env);
+
+if (!loaded.success) {
+  console.error(`❌ ${loaded.message}`);
   process.exit(1);
 }
 
-export const config = parsed.data;
+export const config = loaded.config;

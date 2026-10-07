@@ -12,9 +12,14 @@
     "clean": "turbo run clean && rimraf node_modules",
     "db:generate": "pnpm --filter @safarai/backend db:generate",
     "db:push": "pnpm --filter @safarai/backend db:push",
-    "seed": "pnpm --filter @safarai/backend seed"
+    "seed": "pnpm --filter @safarai/backend seed",
+    "format:check": "prettier --check \"{backend,frontend,packages}/**/*.{ts,tsx,js,cjs,mjs,json}\""
   },
   "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
+    "eslint": "^8.57.1",
+    "prettier": "^3.9.9",
     "rimraf": "^5.0.5",
     "turbo": "^2.0.0",
     "typescript": "^5.4.5"
