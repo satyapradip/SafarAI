@@ -140,6 +140,11 @@ export class SosService {
       { name: 'Yamuna Expressway (KM 50-120)', minLat: 27.3, maxLat: 28.5, minLng: 77.3, maxLng: 78.1 },
       { name: 'NH 48 Delhi-Jaipur Corridor', minLat: 26.5, maxLat: 28.7, minLng: 75.5, maxLng: 77.2 },
       { name: 'NH 66 Coastal Highway, Goa-Karnataka', minLat: 14.5, maxLat: 15.8, minLng: 73.5, maxLng: 74.3 },
+      { name: 'NH 748 Belagavi-Goa Ghat Pass', minLat: 15.2, maxLat: 15.9, minLng: 73.8, maxLng: 74.6 },
+      { name: 'NH 16 Kolkata-Kharagpur-Bhubaneswar Corridor', minLat: 20.0, maxLat: 22.6, minLng: 85.5, maxLng: 88.4 },
+      { name: 'NH 19 Kolkata-Durgapur-Dhanbad Expressway', minLat: 22.5, maxLat: 24.0, minLng: 86.2, maxLng: 88.5 },
+      { name: 'NH 65 Hyderabad-Vijayawada Highway', minLat: 16.4, maxLat: 17.5, minLng: 78.4, maxLng: 80.7 },
+      { name: 'NH 44 Hyderabad-Bengaluru Corridor', minLat: 12.9, maxLat: 17.4, minLng: 77.4, maxLng: 78.6 },
       { name: 'Chennai-Bangalore Expressway', minLat: 12.5, maxLat: 13.2, minLng: 77.3, maxLng: 80.3 },
     ];
 

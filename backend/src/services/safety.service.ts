@@ -127,7 +127,16 @@ export class SafetyService {
     if (lat >= 27.1 && lat <= 27.3 && lng >= 77.9 && lng <= 78.2) return 'Agra';
     if (lat >= 12.8 && lat <= 13.1 && lng >= 77.4 && lng <= 77.8) return 'Bengaluru';
     if (lat >= 12.2 && lat <= 12.4 && lng >= 76.5 && lng <= 76.8) return 'Mysuru';
-    if (lat >= 15.2 && lat <= 15.7 && lng >= 73.7 && lng <= 74.2) return 'Goa';
+    if (lat >= 15.0 && lat <= 15.8 && lng >= 73.6 && lng <= 74.3) return 'Goa';
+    if (lat >= 22.4 && lat <= 22.7 && lng >= 88.2 && lng <= 88.5) return 'Kolkata';
+    if (lat >= 12.9 && lat <= 13.2 && lng >= 80.1 && lng <= 80.4) return 'Chennai';
+    if (lat >= 17.2 && lat <= 17.6 && lng >= 78.2 && lng <= 78.6) return 'Hyderabad';
+    if (lat >= 22.9 && lat <= 23.2 && lng >= 72.4 && lng <= 72.7) return 'Ahmedabad';
+    if (lat >= 26.7 && lat <= 27.0 && lng >= 80.8 && lng <= 81.1) return 'Lucknow';
+    if (lat >= 25.2 && lat <= 25.4 && lng >= 82.9 && lng <= 83.1) return 'Varanasi';
+    if (lat >= 20.2 && lat <= 20.4 && lng >= 85.7 && lng <= 85.9) return 'Bhubaneswar';
+    if (lat >= 9.8 && lat <= 10.1 && lng >= 76.2 && lng <= 76.4) return 'Kochi';
+    if (lat >= 30.6 && lat <= 30.8 && lng >= 76.6 && lng <= 76.9) return 'Chandigarh';
     return 'Highway';
   }
 

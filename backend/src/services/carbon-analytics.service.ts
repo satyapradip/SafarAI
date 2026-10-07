@@ -10,6 +10,7 @@ import {
   JourneyMilestonesDto,
 } from '@safarai/types';
 import { prisma } from '../db/prisma.js';
+import { redis } from '../db/redis.js';
 import { expenseService } from './expense.service.js';
 import { logger } from '../middleware/error.middleware.js';
 
@@ -162,17 +163,42 @@ export class CarbonAnalyticsService {
     const cached = this.inMemorySummaries.get(tripId);
     if (cached) return cached;
 
-    // Default corridor baseline (Mumbai -> Pune Western Ghats corridor)
-    const distanceKm = params?.distanceKm ?? 164;
-    const durationMinutes = params?.durationMinutes ?? 185;
+    let distanceKm = params?.distanceKm;
+    let durationMinutes = params?.durationMinutes;
+    let originName = params?.originName;
+    let destinationName = params?.destinationName;
+    let scenicStops = params?.scenicStops;
+
+    // Check Redis for cached trip itinerary if parameters are missing
+    if (!distanceKm || !originName || !destinationName) {
+      try {
+        const cachedItineraryStr = await redis.get(`trip_itinerary:${tripId}`);
+        if (cachedItineraryStr) {
+          const it = JSON.parse(cachedItineraryStr);
+          distanceKm = distanceKm ?? it.totalDistanceKm;
+          durationMinutes = durationMinutes ?? it.totalDurationMinutes;
+          originName = originName ?? it.originName;
+          destinationName = destinationName ?? it.destinationName;
+          if (it.days && Array.isArray(it.days) && !scenicStops) {
+            const stops = it.days
+              .flatMap((d: any) => d.items.map((i: any) => i.title))
+              .slice(0, 4);
+            if (stops.length > 0) scenicStops = stops;
+          }
+        }
+      } catch {}
+    }
+
+    const finalDistanceKm = distanceKm ?? 164;
+    const finalDurationMinutes = durationMinutes ?? Math.round(finalDistanceKm * 1.15);
     const avgSpeedKmh = params?.avgSpeedKmh ?? 64;
     const vehicleMode = params?.vehicleMode ?? 'EV';
-    const originName = params?.originName ?? 'Mumbai BKC';
-    const destinationName = params?.destinationName ?? 'Pune Hinjewadi';
+    const finalOriginName = originName ?? 'Origin';
+    const finalDestinationName = destinationName ?? 'Destination';
 
     // 1. Energy Metrics
     const energyMetrics = this.calculateEnergyMetrics(
-      distanceKm,
+      finalDistanceKm,
       params?.energyUsedKwh,
       params?.regenEnergyKwh,
       params?.elevationGainMeters,
@@ -181,7 +207,7 @@ export class CarbonAnalyticsService {
 
     // 2. Carbon / ESG Metrics
     const carbonMetrics = this.calculateEsgBenchmark(
-      distanceKm,
+      finalDistanceKm,
       energyMetrics.energyUsedKwh,
       vehicleMode,
       energyMetrics.regenEnergyKwh
@@ -189,7 +215,7 @@ export class CarbonAnalyticsService {
 
     // 3. Financial Savings
     const financialSavings = this.calculateFinancialSavings(
-      distanceKm,
+      finalDistanceKm,
       params?.actualCostIncurredInr,
       vehicleMode,
       energyMetrics.energyUsedKwh
@@ -214,29 +240,33 @@ export class CarbonAnalyticsService {
     // 5. Journey Milestones & Verification Certificate
     const certHash = crypto
       .createHash('sha256')
-      .update(`${tripId}-${distanceKm}-${carbonMetrics.co2SavedKg}-${Date.now()}`)
+      .update(`${tripId}-${finalDistanceKm}-${carbonMetrics.co2SavedKg}-${Date.now()}`)
       .digest('hex')
       .substring(0, 12)
       .toUpperCase();
 
+    const dynamicScenicStops = scenicStops && scenicStops.length > 0
+      ? scenicStops
+      : [
+          `${finalOriginName} Expressway Departure Gate`,
+          `${finalOriginName} ➔ ${finalDestinationName} Midway Highway Hub`,
+          `${finalDestinationName} Arrival Terminal`,
+        ];
+
     const milestones: JourneyMilestonesDto = {
-      stopsVisitedCount: params?.stopsVisitedCount ?? 3,
-      scenicStops: params?.scenicStops ?? [
-        'Vashi Creek Viewpoint',
-        'Khandala Ghat Elevation Pass (640m)',
-        'Lonavala High-Speed EV Rest Stop',
-      ],
-      highestElevationReachedMeters: 640,
+      stopsVisitedCount: params?.stopsVisitedCount ?? dynamicScenicStops.length,
+      scenicStops: dynamicScenicStops,
+      highestElevationReachedMeters: params?.elevationGainMeters ?? 550,
       completedAt: new Date().toISOString(),
       certificateId: `SAFAR-ESG-${certHash}`,
     };
 
     const summary: PostTripSummaryDto = {
       tripId,
-      originName,
-      destinationName,
-      distanceKm,
-      durationMinutes,
+      originName: finalOriginName,
+      destinationName: finalDestinationName,
+      distanceKm: finalDistanceKm,
+      durationMinutes: finalDurationMinutes,
       avgSpeedKmh,
       vehicleMode,
       energyMetrics,

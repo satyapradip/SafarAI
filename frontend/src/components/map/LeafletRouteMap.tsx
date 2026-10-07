@@ -4,7 +4,13 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { ChargingStopRecommendation } from '@safarai/types';
-import { MapPin, Flag, MousePointerClick } from 'lucide-react';
+import { MapPin, Flag, MousePointerClick, Sun, Moon, Globe } from 'lucide-react';
+import {
+  getOlaMapsTileUrl,
+  getFallbackTileUrl,
+  OLA_MAPS_ATTRIBUTION,
+  OlaMapStyle,
+} from '@/lib/olamaps';
 
 export interface ItineraryMapStop {
   id?: string;
@@ -27,6 +33,7 @@ interface LeafletRouteMapProps {
   itineraryStops?: ItineraryMapStop[];
   activeItineraryItem?: { latitude: number; longitude: number; title?: string } | null;
   followVehicle?: boolean;
+  defaultStyle?: OlaMapStyle;
 }
 
 // Map Click Listener component
@@ -181,6 +188,7 @@ export default function LeafletRouteMap({
   itineraryStops = [],
   activeItineraryItem,
   followVehicle = true,
+  defaultStyle = 'light',
 }: LeafletRouteMapProps) {
   // Pin placement interaction mode: 'origin' | 'destination' | null
   const [pinMode, setPinMode] = useState<'origin' | 'destination' | null>(null);
@@ -240,9 +248,14 @@ export default function LeafletRouteMap({
     return '#10b981'; // Healthy green
   }, [arrivalSocPercent]);
 
+  const [mapStyle, setMapStyle] = useState<OlaMapStyle>(defaultStyle);
+  const [tileErrorOccurred, setTileErrorOccurred] = useState(false);
+
   const defaultCenter: [number, number] = origin
     ? [origin.latitude, origin.longitude]
-    : [19.076, 72.8777]; // Default Mumbai Center
+    : [19.076, 72.8777]; // Default Center
+
+  const activeTileUrl = tileErrorOccurred ? getFallbackTileUrl(mapStyle) : getOlaMapsTileUrl(mapStyle);
 
   return (
     <div className={`w-full h-full min-h-[460px] relative rounded-3xl overflow-hidden border border-slate-700/80 shadow-2xl bg-slate-950 ${pinMode ? 'cursor-crosshair' : ''}`}>
@@ -284,6 +297,43 @@ export default function LeafletRouteMap({
         </div>
       )}
 
+      {/* Ola Maps Layer Style Switcher (Light / Dark HUD / Satellite) */}
+      <div className="absolute top-4 right-4 z-[1000] flex items-center gap-1 p-1 bg-slate-900/90 backdrop-blur-md rounded-2xl border border-slate-700/80 shadow-2xl">
+        <button
+          type="button"
+          onClick={() => { setMapStyle('light'); setTileErrorOccurred(false); }}
+          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-all ${
+            mapStyle === 'light' ? 'bg-azure-600 text-white shadow-xs' : 'text-slate-400 hover:text-slate-200'
+          }`}
+          title="Ola Maps Standard Light"
+        >
+          <Sun className="w-3 h-3 text-amber-300" />
+          <span>Ola Light</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setMapStyle('dark'); setTileErrorOccurred(false); }}
+          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-all ${
+            mapStyle === 'dark' ? 'bg-slate-800 text-cyan-300 shadow-xs border border-cyan-500/40' : 'text-slate-400 hover:text-slate-200'
+          }`}
+          title="Ola Maps Dark Night HUD"
+        >
+          <Moon className="w-3 h-3 text-cyan-400" />
+          <span>Ola Dark</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setMapStyle('satellite'); setTileErrorOccurred(false); }}
+          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-all ${
+            mapStyle === 'satellite' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-400 hover:text-slate-200'
+          }`}
+          title="Ola Maps Satellite"
+        >
+          <Globe className="w-3 h-3 text-emerald-300" />
+          <span>Satellite</span>
+        </button>
+      </div>
+
       <MapContainer
         id={mapContainerId}
         key={mapContainerId}
@@ -295,11 +345,20 @@ export default function LeafletRouteMap({
       >
         <MapClickHandler onMapClick={handleMapClick} />
 
-        {/* OpenStreetMap Basemap — 100% Reliable & Watermark Free */}
+        {/* Ola Maps Native Tile Layer with 3-Way Style Switcher */}
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          key={`${mapStyle}-${tileErrorOccurred ? 'fallback' : 'ola'}`}
+          attribution={OLA_MAPS_ATTRIBUTION}
+          url={activeTileUrl}
           maxZoom={19}
+          eventHandlers={{
+            tileerror: () => {
+              if (!tileErrorOccurred) {
+                console.warn('Ola Maps tile error; falling back to secondary high-resolution basemap.');
+                setTileErrorOccurred(true);
+              }
+            },
+          }}
         />
 
         <MapBoundsAdjuster

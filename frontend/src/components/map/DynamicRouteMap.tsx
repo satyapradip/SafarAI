@@ -17,6 +17,7 @@ interface DynamicRouteMapProps {
   itineraryStops?: ItineraryMapStop[];
   activeItineraryItem?: { latitude: number; longitude: number; title?: string } | null;
   followVehicle?: boolean;
+  defaultStyle?: 'light' | 'dark' | 'satellite';
 }
 
 const DynamicLeafletRouteMap = dynamic(

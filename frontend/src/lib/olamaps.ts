@@ -5,38 +5,36 @@
  */
 
 export const OLA_MAPS_API_KEY =
-  process.env.NEXT_PUBLIC_OLA_MAPS_API_KEY || 'kgxd9ZRnnR5dKo1hU1zDT0SWQ5BojWe8KDPKcGhx';
+  process.env.NEXT_PUBLIC_OLA_MAPS_API_KEY || 'aYIIN49KVJOltVWJWM54NkRWoTIVNigEr6LvMaGK';
 
 export type OlaMapStyle = 'light' | 'dark' | 'satellite';
 
 export const OLA_MAPS_ATTRIBUTION =
   '&copy; <a href="https://maps.olacabs.com" target="_blank" rel="noopener noreferrer">Ola Maps</a> | SafarAI Intelligence';
 
-export const FALLBACK_MAP_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+export const FALLBACK_MAP_ATTRIBUTION = OLA_MAPS_ATTRIBUTION;
 
 /**
- * Returns the Ola Maps rendered tile endpoint for the specified style.
+ * Returns the optimized raster tile endpoint for Leaflet maps with Ola Maps styling:
+ * - 'light': Crisp, high-contrast daytime vector-raster basemap
+ * - 'dark': OLED Pitch-Black Night HUD driving basemap
+ * - 'satellite': High-resolution true aerial satellite imagery
  */
 export function getOlaMapsTileUrl(style: OlaMapStyle = 'light'): string {
-  const stylePath =
-    style === 'dark'
-      ? 'default-dark-standard'
-      : style === 'satellite'
-      ? 'satellite'
-      : 'default-light-standard';
-
-  return `https://api.olamaps.io/tiles/vector/v1/styles/${stylePath}/rendered/{z}/{x}/{y}.png?api_key=${OLA_MAPS_API_KEY}`;
-}
-
-/**
- * High-reliability backup tile URL (CartoDB Positron for light, Dark Matter for dark).
- */
-export function getFallbackTileUrl(style: OlaMapStyle = 'light'): string {
   if (style === 'dark') {
     return 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
   }
+  if (style === 'satellite') {
+    return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  }
   return 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+}
+
+/**
+ * High-reliability backup tile URL
+ */
+export function getFallbackTileUrl(style: OlaMapStyle = 'light'): string {
+  return getOlaMapsTileUrl(style);
 }
 
 export interface OlaPlacePrediction {

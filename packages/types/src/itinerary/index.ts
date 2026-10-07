@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { tripModeSchema } from '../trip/index.js';
+import { TurnByTurnManeuverSchema } from '../copilot/index.js';
 
 export const ItineraryItemTypeEnum = {
   DEPARTURE: 'DEPARTURE',
@@ -73,11 +74,15 @@ export const TripItineraryResponseSchema = z.object({
   tripId: z.string().optional(),
   title: z.string(),
   mode: tripModeSchema,
+  originName: z.string().optional(),
+  destinationName: z.string().optional(),
   totalDays: z.number().int().min(1),
   totalDistanceKm: z.number().min(0),
+  totalDurationMinutes: z.number().min(0).optional(),
   totalEstimatedCost: z.number().min(0),
   netEnergyKwh: z.number().optional(),
   co2SavedKg: z.number().optional(),
+  startingSocPercent: z.number().min(0).max(100).optional(),
   safetyScore: z.number().min(0).max(100),
   weatherOverview: z.string(),
   days: z.array(DayPlanSchema),
@@ -85,6 +90,7 @@ export const TripItineraryResponseSchema = z.object({
     type: z.literal('LineString'),
     coordinates: z.array(z.tuple([z.number(), z.number()])),
   }),
+  turnByTurnManeuvers: z.array(TurnByTurnManeuverSchema).optional(),
 });
 export type TripItineraryResponse = z.infer<typeof TripItineraryResponseSchema>;
 

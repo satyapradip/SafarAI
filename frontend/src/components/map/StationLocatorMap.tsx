@@ -6,6 +6,13 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { ChargingStationDto } from '@safarai/types';
 import Link from 'next/link';
+import { Sun, Moon, Globe } from 'lucide-react';
+import {
+  getOlaMapsTileUrl,
+  getFallbackTileUrl,
+  OLA_MAPS_ATTRIBUTION,
+  OlaMapStyle,
+} from '@/lib/olamaps';
 
 interface StationLocatorMapProps {
   stations: ChargingStationDto[];
@@ -114,8 +121,50 @@ export function StationLocatorMap({
     [stations, selectedStationId]
   );
 
+  const [mapStyle, setMapStyle] = useState<OlaMapStyle>('light');
+  const [tileErrorOccurred, setTileErrorOccurred] = useState(false);
+
+  const activeTileUrl = tileErrorOccurred ? getFallbackTileUrl(mapStyle) : getOlaMapsTileUrl(mapStyle);
+
   return (
     <div className="w-full h-full min-h-[460px] rounded-3xl overflow-hidden shadow-soft-float border border-slate-200/90 relative bg-slate-100">
+      {/* Ola Maps Layer Style Switcher */}
+      <div className="absolute top-4 right-4 z-[400] flex items-center gap-1 p-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-neo-sm">
+        <button
+          type="button"
+          onClick={() => { setMapStyle('light'); setTileErrorOccurred(false); }}
+          className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-all ${
+            mapStyle === 'light' ? 'bg-azure-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+          title="Ola Maps Standard Light"
+        >
+          <Sun className="w-3 h-3 text-amber-500" />
+          <span>Ola Light</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setMapStyle('dark'); setTileErrorOccurred(false); }}
+          className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-all ${
+            mapStyle === 'dark' ? 'bg-slate-900 text-cyan-300 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+          title="Ola Maps Dark Night HUD"
+        >
+          <Moon className="w-3 h-3 text-cyan-500" />
+          <span>Ola Dark</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setMapStyle('satellite'); setTileErrorOccurred(false); }}
+          className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 transition-all ${
+            mapStyle === 'satellite' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }`}
+          title="Ola Maps Satellite"
+        >
+          <Globe className="w-3 h-3 text-emerald-500" />
+          <span>Satellite</span>
+        </button>
+      </div>
+
       <MapContainer
         id={mapContainerId}
         key={mapContainerId}
@@ -126,9 +175,15 @@ export function StationLocatorMap({
         style={{ minHeight: '460px', width: '100%', height: '100%' }}
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          key={`${mapStyle}-${tileErrorOccurred ? 'fallback' : 'ola'}`}
+          attribution={OLA_MAPS_ATTRIBUTION}
+          url={activeTileUrl}
           maxZoom={19}
+          eventHandlers={{
+            tileerror: () => {
+              if (!tileErrorOccurred) setTileErrorOccurred(true);
+            },
+          }}
         />
 
         <MapRecenter center={center} zoom={zoom} selectedStation={selectedStation} />
