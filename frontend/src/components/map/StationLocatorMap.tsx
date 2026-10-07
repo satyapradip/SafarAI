@@ -49,7 +49,7 @@ function MapRecenter({
 
 // Custom DivIcons for crisp styling
 function createStationMarkerIcon(st: ChargingStationDto, isSelected: boolean) {
-  const isAvailable = st.availableSlots > 0;
+  const isAvailable = (st.availableSlots ?? 0) > 0;
   const color = isSelected
     ? '#2563eb' // Azure Blue selected
     : isAvailable
@@ -78,7 +78,7 @@ function createStationMarkerIcon(st: ChargingStationDto, isSelected: boolean) {
           <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
         </svg>
         <span style="font-size: ${isSelected ? '10px' : '8px'}; font-weight: 900; line-height: 1; margin-top: 1px;">
-          ${st.availableSlots}/${st.totalSlots}
+          ${st.availableSlots === null || st.totalSlots === null ? '?' : `${st.availableSlots}/${st.totalSlots}`}
         </span>
       </div>
     `,
@@ -159,9 +159,9 @@ export function StationLocatorMap({
                   </p>
 
                   <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-100 text-xs">
-                    <span className="font-black text-slate-900">⚡ {st.maxPowerKw} kW</span>
+                    <span className="font-black text-slate-900">⚡ {st.maxPowerKw === null ? 'Power unknown' : `${st.maxPowerKw} kW`}</span>
                     <span className="font-bold text-emerald-600">
-                      {st.availableSlots} / {st.totalSlots} Free
+                      {st.availableSlots === null || st.totalSlots === null ? 'Availability unknown' : `${st.availableSlots} / ${st.totalSlots} Free`}
                     </span>
                   </div>
 

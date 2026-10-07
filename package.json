@@ -12,7 +12,7 @@
     "clean": "turbo run clean && rimraf node_modules",
     "db:generate": "pnpm --filter @safarai/backend db:generate",
     "db:push": "pnpm --filter @safarai/backend db:push",
-    "seed": "pnpm --filter @safarai/backend seed",
+    "seed:demo": "pnpm --filter @safarai/backend seed:demo",
     "format:check": "prettier --check \"{backend,frontend,packages}/**/*.{ts,tsx,js,cjs,mjs,json}\""
   },
   "devDependencies": {

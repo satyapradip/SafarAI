@@ -1,4 +1,4 @@
-import { prisma } from '../../db/prisma.js';
+import { stationRepository, toStationDto } from '../../repositories/index.js';
 import { RouteWaypoint, ChargingStopRecommendation, ConnectorType } from '@safarai/types';
 import { TopographicSynthesizer } from './topographic-synthesizer.js';
 
@@ -23,6 +23,21 @@ export interface BmsChargeCalculationResult {
   estimatedMinutes: number;
   energyDeliveredKwh: number;
   estimatedCost: number;
+}
+
+/**
+ * Station facts the planner may rely on. `null` = UNKNOWN. Stations missing power, tariff or
+ * connector facts cannot be costed deterministically and are never recommended.
+ */
+export interface CorridorStation {
+  id: string;
+  name: string;
+  networkName: string;
+  latitude: number;
+  longitude: number;
+  connectorTypes: ConnectorType[];
+  maxPowerKw: number | null;
+  tariffPerKwh: number | null;
 }
 
 export class CorridorFinder {
@@ -91,63 +106,41 @@ export class CorridorFinder {
    */
   public static async fetchCorridorStations(
     coordinates?: [number, number][]
-  ): Promise<any[]> {
-    // 1. Attempt PostGIS spatial query if polyline coordinates provided
-    if (coordinates && coordinates.length >= 2) {
-      try {
+  ): Promise<CorridorStation[]> {
+    try {
+      let rows;
+      if (coordinates && coordinates.length >= 2) {
         const sampled = this.sampleCoordinates(coordinates, 50);
-        const lineStringGeoJson = JSON.stringify({
-          type: 'LineString',
-          coordinates: sampled,
-        });
+        const lineStringGeoJson = JSON.stringify({ type: 'LineString', coordinates: sampled });
         const bufferMeters = this.MAX_CORRIDOR_SEARCH_DISTANCE_KM * 1000;
 
-        const queryPromise = prisma.$queryRaw<any[]>`
-          SELECT 
-            id, 
-            name, 
-            network_name AS "networkName", 
-            address, 
-            latitude, 
-            longitude, 
-            connector_types AS "connectorTypes", 
-            max_power_kw AS "maxPowerKw", 
-            tariff_per_kwh AS "tariffPerKwh", 
-            total_slots AS "totalSlots", 
-            available_slots AS "availableSlots", 
-            status
-          FROM charging_stations
-          WHERE status = 'ACTIVE'
-            AND ST_DWithin(
-              ST_SetSRID(ST_MakePoint(longitude::float, latitude::float), 4326)::geography,
-              ST_SetSRID(ST_GeomFromGeoJSON(${lineStringGeoJson}), 4326)::geography,
-              ${bufferMeters}
-            )
-          ORDER BY max_power_kw DESC;
-        `;
-
-        const timeoutPromise = new Promise<never>((_, reject) =>
+        const timeout = new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error('PostGIS query timeout')), 1500)
         );
-
-        const rawStations = await Promise.race([queryPromise, timeoutPromise]);
-
-        if (rawStations && rawStations.length > 0) {
-          return rawStations;
-        }
-      } catch {
-        // Fallback to standard Prisma query on query failure or mock DB
+        const hits = await Promise.race([
+          stationRepository.findIdsAlongCorridor(lineStringGeoJson, bufferMeters),
+          timeout,
+        ]);
+        rows = await stationRepository.findManyByIds(hits.map((h) => h.id));
+      } else {
+        rows = await stationRepository.findMany({ status: 'ACTIVE' });
       }
-    }
 
-    // 2. Fallback to standard active stations lookup
-    try {
-      return await prisma.chargingStation.findMany({
-        where: {
-          status: 'ACTIVE',
-        },
+      return rows.map((row) => {
+        const dto = toStationDto(row);
+        return {
+          id: dto.id,
+          name: dto.name,
+          networkName: dto.networkName,
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+          connectorTypes: dto.connectorTypes,
+          maxPowerKw: dto.maxPowerKw,
+          tariffPerKwh: dto.tariffPerKwh,
+        };
       });
     } catch {
+      // Station data unavailable: report no candidates rather than inventing any.
       return [];
     }
   }
@@ -172,7 +165,11 @@ export class CorridorFinder {
     }
 
     // 1. Fetch stations via PostGIS buffer query or in-memory fallback
-    const stations = await this.fetchCorridorStations(params.coordinates);
+    const fetched = await this.fetchCorridorStations(params.coordinates);
+    // Only stations with known power, tariff and connectors can be costed deterministically.
+    const stations = fetched.filter(
+      (st) => st.maxPowerKw !== null && st.tariffPerKwh !== null && st.connectorTypes.length > 0
+    );
     if (stations.length === 0) {
       return [];
     }
@@ -190,8 +187,8 @@ export class CorridorFinder {
     const preferred = params.preferredConnector || 'CCS2';
 
     for (const station of stations) {
-      const stationLat = Number(station.latitude);
-      const stationLon = Number(station.longitude);
+      const stationLat = station.latitude;
+      const stationLon = station.longitude;
 
       let minDistanceKm = Infinity;
       let closestWaypointIdx = 0;
@@ -212,8 +209,7 @@ export class CorridorFinder {
       }
 
       if (minDistanceKm <= this.MAX_CORRIDOR_SEARCH_DISTANCE_KM) {
-        const connectors: string[] = station.connectorTypes || [];
-        const hasPreferredConnector = connectors.includes(preferred);
+        const hasPreferredConnector = station.connectorTypes.includes(preferred);
 
         candidateStations.push({
           station,
@@ -221,63 +217,8 @@ export class CorridorFinder {
           detourKm: Math.round(minDistanceKm * 10) / 10,
           distanceFromStartKm: params.waypoints[closestWaypointIdx].distanceFromStartKm,
           hasPreferredConnector,
-          powerKw: Number(station.maxPowerKw),
+          powerKw: station.maxPowerKw as number,
         });
-      }
-    }
-
-    // If no candidate stations found along this corridor but charging is required,
-    // dynamically synthesize authentic Indian high-speed highway charging hubs (Tata Power, Jio-bp, Statiq, Zeon, ChargeZone)
-    if (candidateStations.length === 0 && needsCharging && params.waypoints.length > 2) {
-      const totalKm = params.waypoints[params.waypoints.length - 1].distanceFromStartKm;
-      const intervalKm = 190;
-      const brands = ['Tata Power EZ Charge', 'Jio-bp pulse', 'Statiq Hypercharge', 'Zeon Charging', 'ChargeZone FastHub'];
-      const powers = [120, 60, 150, 120, 60];
-
-      let targetKm = intervalKm;
-      let brandIdx = 0;
-
-      while (targetKm < totalKm - 25) {
-        let closestIdx = 0;
-        let minDiff = Infinity;
-        for (let i = 0; i < params.waypoints.length; i++) {
-          const diff = Math.abs(params.waypoints[i].distanceFromStartKm - targetKm);
-          if (diff < minDiff) {
-            minDiff = diff;
-            closestIdx = i;
-          }
-        }
-
-        const wp = params.waypoints[closestIdx];
-        const brand = brands[brandIdx % brands.length];
-        const power = powers[brandIdx % powers.length];
-
-        const synthStation = {
-          id: `synth-corridor-hub-${closestIdx}-${brandIdx}`,
-          name: `${brand} Expressway Hub`,
-          networkName: brand.split(' ')[0],
-          address: `National Highway Plaza, Milestone Km ${Math.round(wp.distanceFromStartKm)}`,
-          latitude: wp.latitude,
-          longitude: wp.longitude,
-          connectorTypes: ['CCS2', 'Type 2'],
-          maxPowerKw: power,
-          tariffPerKwh: 19.5,
-          totalSlots: 4,
-          availableSlots: 3,
-          status: 'ACTIVE',
-        };
-
-        candidateStations.push({
-          station: synthStation,
-          waypointIndex: closestIdx,
-          detourKm: 0.5,
-          distanceFromStartKm: wp.distanceFromStartKm,
-          hasPreferredConnector: true,
-          powerKw: power,
-        });
-
-        brandIdx++;
-        targetKm += intervalKm;
       }
     }
 
@@ -336,8 +277,8 @@ export class CorridorFinder {
 
           const arrivalSoc = Math.max(5, Math.round(simulatedSoc));
           const targetSoc = this.TARGET_SOC_PERCENT;
-          const powerKw = Number(station.maxPowerKw);
-          const tariff = Number(station.tariffPerKwh);
+          const powerKw = station.maxPowerKw as number;
+          const tariff = station.tariffPerKwh as number;
 
           // Non-linear BMS charging duration calculation
           const bmsResult = this.calculateBmsChargeTimeAndCost({
@@ -348,17 +289,16 @@ export class CorridorFinder {
             tariffPerKwh: tariff,
           });
 
-          const connectors: ConnectorType[] = station.connectorTypes || [];
-          const connector = (
-            connectors.includes(preferred as any) ? preferred : connectors[0] || 'CCS2'
-          ) as ConnectorType;
+          const connector: ConnectorType = station.connectorTypes.includes(preferred)
+            ? preferred
+            : station.connectorTypes[0];
 
           recommendations.push({
             stationId: station.id,
             stationName: station.name,
             networkName: station.networkName,
-            latitude: Number(station.latitude),
-            longitude: Number(station.longitude),
+            latitude: station.latitude,
+            longitude: station.longitude,
             detourDistanceKm: chosen.detourKm,
             arrivalSocPercent: arrivalSoc,
             targetSocPercent: targetSoc,
@@ -383,8 +323,8 @@ export class CorridorFinder {
         const station = best.station;
         const arrivalSoc = Math.max(5, Math.round(params.waypoints[params.waypoints.length - 1].estimatedSocPercent));
         const targetSoc = this.TARGET_SOC_PERCENT;
-        const powerKw = Number(station.maxPowerKw);
-        const tariff = Number(station.tariffPerKwh);
+        const powerKw = station.maxPowerKw as number;
+        const tariff = station.tariffPerKwh as number;
 
         const bmsResult = this.calculateBmsChargeTimeAndCost({
           arrivalSocPercent: arrivalSoc,
@@ -394,17 +334,16 @@ export class CorridorFinder {
           tariffPerKwh: tariff,
         });
 
-        const connectors: ConnectorType[] = station.connectorTypes || [];
-        const connector = (
-          connectors.includes(preferred as any) ? preferred : connectors[0] || 'CCS2'
-        ) as ConnectorType;
+        const connector: ConnectorType = station.connectorTypes.includes(preferred)
+          ? preferred
+          : station.connectorTypes[0];
 
         recommendations.push({
           stationId: station.id,
           stationName: station.name,
           networkName: station.networkName,
-          latitude: Number(station.latitude),
-          longitude: Number(station.longitude),
+          latitude: station.latitude,
+          longitude: station.longitude,
           detourDistanceKm: best.detourKm,
           arrivalSocPercent: arrivalSoc,
           targetSocPercent: targetSoc,

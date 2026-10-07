@@ -17,6 +17,7 @@
     "dev": "tsc --watch",
     "clean": "rimraf dist tsconfig.tsbuildinfo",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "lint": "eslint src --ext .ts"
   },
   "dependencies": {
@@ -26,6 +27,7 @@
     "@safarai/config": "workspace:*",
     "@types/node": "^20.14.9",
     "rimraf": "^5.0.5",
-    "typescript": "^5.4.5"
+    "typescript": "^5.4.5",
+    "vitest": "1.6.0"
   }
 }

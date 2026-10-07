@@ -23,6 +23,15 @@ export function StationCard({ station, isSelected, onSelect }: StationCardProps)
       );
     }
 
+    if (station.availableSlots === null) {
+      return (
+        <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-300">
+          <span className="w-2 h-2 rounded-full bg-slate-400" />
+          <span>Availability unknown</span>
+        </span>
+      );
+    }
+
     if (station.availableSlots >= 3) {
       return (
         <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 text-[11px] font-black border border-emerald-300 shadow-xs">
@@ -96,7 +105,7 @@ export function StationCard({ station, isSelected, onSelect }: StationCardProps)
             <span className="text-[10px] text-slate-500 font-bold uppercase">Max Power</span>
             <div className="flex items-center space-x-1 text-slate-900 font-black text-sm mt-0.5">
               <Zap className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span>{station.maxPowerKw} kW</span>
+              <span>{station.maxPowerKw === null ? 'Power unknown' : `${station.maxPowerKw} kW`}</span>
             </div>
           </div>
 
@@ -104,7 +113,7 @@ export function StationCard({ station, isSelected, onSelect }: StationCardProps)
           <div className="p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col items-start">
             <span className="text-[10px] text-slate-500 font-bold uppercase">Tariff</span>
             <div className="text-slate-900 font-black text-sm mt-0.5">
-              ₹{station.tariffPerKwh}<span className="text-[10px] text-slate-500 font-normal">/kWh</span>
+              {station.tariffPerKwh === null ? 'Tariff unknown' : <>₹{station.tariffPerKwh}<span className="text-[10px] text-slate-500 font-normal">/kWh</span></>}
             </div>
           </div>
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ConnectorType } from '../enums.js';
+import { provenanceSchema } from '../provenance/index.js';
 
 export const routePlanRequestSchema = z.object({
   origin: z.object({
@@ -94,3 +95,20 @@ export interface VehicleDto {
   createdAt?: string;
   updatedAt?: string;
 }
+
+/** Persisted route record (Phase 1 contract). Geometry and metrics are provider/engine output only. */
+export const persistedRouteSchema = z.object({
+  id: z.string().uuid(),
+  tripId: z.string().uuid(),
+  provider: z.string().min(1),
+  providerRouteId: z.string().nullable().optional(),
+  origin: z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }),
+  destination: z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }),
+  distanceMeters: z.number().int().nonnegative(),
+  durationSeconds: z.number().int().nonnegative(),
+  encodedPolyline: z.string().nullable().optional(),
+  isSelected: z.boolean(),
+  provenance: provenanceSchema,
+  createdAt: z.string().datetime(),
+});
+export type PersistedRoute = z.infer<typeof persistedRouteSchema>;

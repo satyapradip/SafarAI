@@ -11,7 +11,18 @@ import { DynamicStationMap } from '@/components/map/DynamicStationMap';
 import { Zap, MapPin, Radio } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-const FALLBACK_STATIONS: ChargingStationDto[] = [
+// DEMO ONLY: legacy fabricated fallback stations. They carry no connector, availability or
+// provenance facts (all UNKNOWN) and are tagged DEMO_FIXTURE_NOT_REAL_DATA. Removal is tracked for a later frontend phase.
+type MockStation = Omit<ChargingStationDto, 'connectors' | 'availability' | 'bookingCapability' | 'provenance'>;
+const asDemoStation = (s: MockStation): ChargingStationDto => ({
+  ...s,
+  connectors: [],
+  availability: { state: 'UNKNOWN', availableCount: null, totalCount: null, freshness: 'UNKNOWN', provenance: null },
+  bookingCapability: 'UNKNOWN',
+  provenance: { sourceType: 'USER_REPORTED', sourceName: 'DEMO_FIXTURE_NOT_REAL_DATA', fetchedAt: s.createdAt },
+});
+
+const FALLBACK_STATIONS: ChargingStationDto[] = ([
   {
     id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
     adminUserId: 'admin-1',
@@ -112,7 +123,7 @@ const FALLBACK_STATIONS: ChargingStationDto[] = [
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   },
-];
+] as MockStation[]).map(asDemoStation);
 
 export default function StationsPage() {
   const [stations, setStations] = useState<ChargingStationDto[]>(FALLBACK_STATIONS);
@@ -195,7 +206,7 @@ export default function StationsPage() {
       totalReviews: 28,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-    }));
+    })).map(asDemoStation);
   };
 
   // Fetch initial stations with seamless fallback
@@ -245,7 +256,7 @@ export default function StationsPage() {
 
     socket.on(
       'station:occupancy_changed',
-      (payload: { stationId: string; availableSlots: number; status: string }) => {
+      (payload: { stationId: string; availableSlots: number | null; status: string }) => {
         setStations((prev) =>
           prev.map((st) =>
             st.id === payload.stationId
@@ -299,12 +310,12 @@ export default function StationsPage() {
         }
 
         // Min Power filter
-        if (minPowerKw && st.maxPowerKw < minPowerKw) {
+        if (minPowerKw && (st.maxPowerKw ?? 0) < minPowerKw) {
           return false;
         }
 
         // Available Only
-        if (availableOnly && (st.availableSlots === 0 || st.status !== 'ACTIVE')) {
+        if (availableOnly && ((st.availableSlots ?? 0) === 0 || st.status !== 'ACTIVE')) {
           return false;
         }
 
@@ -315,9 +326,12 @@ export default function StationsPage() {
           return (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0);
         }
         if (sortBy === 'power') {
-          return b.maxPowerKw - a.maxPowerKw;
+          return (b.maxPowerKw ?? 0) - (a.maxPowerKw ?? 0);
         }
         if (sortBy === 'tariff') {
+          // UNKNOWN tariffs sort last
+          if (a.tariffPerKwh === null) return b.tariffPerKwh === null ? 0 : 1;
+          if (b.tariffPerKwh === null) return -1;
           return a.tariffPerKwh - b.tariffPerKwh;
         }
         if (sortBy === 'rating') {
@@ -352,7 +366,7 @@ export default function StationsPage() {
             </div>
             <div className="text-left">
               <div className="text-xs font-black text-slate-900">
-                {stations.reduce((acc, s) => acc + s.availableSlots, 0)} Free Bays
+                {stations.reduce((acc, s) => acc + (s.availableSlots ?? 0), 0)} Known Free Bays
               </div>
               <div className="text-[10px] text-slate-500 font-bold uppercase">Across Network</div>
             </div>

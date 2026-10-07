@@ -1,7 +1,61 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CorridorFinder } from './corridor-finder.js';
 import { RouteWaypoint } from '@safarai/types';
-import { prisma } from '../../db/prisma.js';
+import { stationRepository, type StationRow } from '../../repositories/index.js';
+
+// Deterministic test fixture (NOT real station data): builds a repository row from connector facts.
+function stationRowFixture(f: {
+  id: string;
+  name: string;
+  networkName: string;
+  latitude: number;
+  longitude: number;
+  connectorTypes: Array<'CCS2' | 'TYPE2'>;
+  maxPowerKw: number | null;
+  tariffPerKwh: number | null;
+}): StationRow {
+  const now = new Date('2026-01-01T00:00:00.000Z');
+  return {
+    id: f.id,
+    adminUserId: null,
+    provider: null,
+    providerStationId: null,
+    name: f.name,
+    networkName: f.networkName,
+    address: 'test fixture',
+    latitude: f.latitude,
+    longitude: f.longitude,
+    location: null,
+    maxPowerKw: f.maxPowerKw,
+    status: 'ACTIVE',
+    bookingCapability: 'UNKNOWN',
+    sourceType: 'USER_REPORTED',
+    sourceName: 'unit-test-fixture',
+    fetchedAt: now,
+    sourceUpdatedAt: null,
+    lastVerifiedAt: null,
+    expiresAt: null,
+    reliabilityScore: null,
+    createdAt: now,
+    updatedAt: now,
+    connectors: f.connectorTypes.map((connectorType, i) => ({
+      id: `${f.id}-c${i}`,
+      stationId: f.id,
+      connectorType,
+      powerKw: f.maxPowerKw,
+      tariffPerKwh: f.tariffPerKwh,
+      quantity: null,
+      sourceType: 'USER_REPORTED',
+      sourceName: 'unit-test-fixture',
+      fetchedAt: now,
+      sourceUpdatedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    })),
+    availabilities: [],
+    reviews: [],
+  } as unknown as StationRow;
+}
 
 describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
   beforeEach(() => {
@@ -155,23 +209,19 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
 
     it('should insert candidate charging stop before battery depletes below safety margin', async () => {
       // Mock DB charging station near Khandala / Lonavala
-      const mockStation = {
+      const mockStation = stationRowFixture({
         id: 'station-khandala-1',
         name: 'Tata Power Khandala Fast Hub',
         networkName: 'Tata Power EZ Charge',
-        address: 'Mumbai-Pune Expressway, Khandala',
         latitude: 18.755,
         longitude: 73.380,
         connectorTypes: ['CCS2', 'TYPE2'],
         maxPowerKw: 60,
         tariffPerKwh: 21,
-        totalSlots: 4,
-        availableSlots: 2,
-        status: 'ACTIVE',
-      };
+      });
 
-      vi.spyOn(prisma, '$queryRaw').mockResolvedValueOnce([mockStation as any]);
-      vi.spyOn(prisma.chargingStation, 'findMany').mockResolvedValueOnce([mockStation as any]);
+      vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockResolvedValueOnce([{ id: mockStation.id }]);
+      vi.spyOn(stationRepository, 'findManyByIds').mockResolvedValueOnce([mockStation]);
 
       const stops = await CorridorFinder.findChargingStops({
         waypoints: mockWaypoints,
@@ -201,36 +251,29 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
     });
 
     it('should prioritize stations with preferred connector and higher power', async () => {
-      const slowStation = {
+      const slowStation = stationRowFixture({
         id: 'station-slow',
         name: 'Slow AC Station',
         networkName: 'Local AC',
-        address: 'Highway Side',
         latitude: 18.790,
         longitude: 73.310,
         connectorTypes: ['TYPE2'],
         maxPowerKw: 22,
         tariffPerKwh: 15,
-        status: 'ACTIVE',
-      };
+      });
 
-      const fastStation = {
+      const fastStation = stationRowFixture({
         id: 'station-fast',
-        name: 'Jio-bp Pulse Supercharger',
-        networkName: 'Jio-bp Pulse',
-        address: 'Expressway Food Plaza',
+        name: 'Fast CCS2 Fixture Station',
+        networkName: 'Fixture Net',
         latitude: 18.790,
         longitude: 73.310,
         connectorTypes: ['CCS2', 'TYPE2'],
         maxPowerKw: 120,
         tariffPerKwh: 24,
-        status: 'ACTIVE',
-      };
+      });
 
-      vi.spyOn(prisma.chargingStation, 'findMany').mockResolvedValueOnce([
-        slowStation as any,
-        fastStation as any,
-      ]);
+      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([slowStation, fastStation]);
 
       const stops = await CorridorFinder.findChargingStops({
         waypoints: mockWaypoints,
@@ -245,6 +288,65 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
       expect(stops[0].stationId).toBe('station-fast');
       expect(stops[0].connectorType).toBe('CCS2');
       expect(stops[0].chargerPowerKw).toBe(120);
+    });
+
+    it('never recommends stations whose power or tariff is UNKNOWN', async () => {
+      const unknownTariff = stationRowFixture({
+        id: 'station-unknown-tariff',
+        name: 'Unknown Tariff',
+        networkName: 'Fixture Net',
+        latitude: 18.790,
+        longitude: 73.310,
+        connectorTypes: ['CCS2'],
+        maxPowerKw: 60,
+        tariffPerKwh: null,
+      });
+      const unknownPower = stationRowFixture({
+        id: 'station-unknown-power',
+        name: 'Unknown Power',
+        networkName: 'Fixture Net',
+        latitude: 18.790,
+        longitude: 73.310,
+        connectorTypes: ['CCS2'],
+        maxPowerKw: null,
+        tariffPerKwh: 20,
+      });
+      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([unknownTariff, unknownPower]);
+
+      const stops = await CorridorFinder.findChargingStops({
+        waypoints: mockWaypoints,
+        usableBatteryCapacityKwh: 60,
+        safetyMarginPercent: 15,
+        isChargingRequired: true,
+      });
+
+      expect(stops).toEqual([]);
+    });
+
+    it('does not synthesize stations when no real station exists on the corridor', async () => {
+      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([]);
+
+      const stops = await CorridorFinder.findChargingStops({
+        waypoints: mockWaypoints,
+        usableBatteryCapacityKwh: 60,
+        safetyMarginPercent: 15,
+        isChargingRequired: true,
+      });
+
+      expect(stops).toEqual([]);
+    });
+
+    it('returns no stops when station data is unavailable (repository failure)', async () => {
+      vi.spyOn(stationRepository, 'findMany').mockRejectedValueOnce(new Error('db down'));
+
+      const stops = await CorridorFinder.findChargingStops({
+        waypoints: mockWaypoints,
+        usableBatteryCapacityKwh: 60,
+        safetyMarginPercent: 15,
+        isChargingRequired: true,
+      });
+
+      expect(stops).toEqual([]);
     });
   });
 });

@@ -1,4 +1,10 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
+import {
+  stationRepository,
+  toStationDto,
+  type NewConnectorInput,
+} from '../repositories/index.js';
 import { socketService } from '../realtime/socket.js';
 import {
   StationFilterQuery,
@@ -55,14 +61,10 @@ export class StationService {
       search,
     } = query;
 
-    const where: any = {};
+    const where: Prisma.ChargingStationWhereInput = {};
 
     if (status) {
       where.status = status;
-    }
-
-    if (availableOnly) {
-      where.availableSlots = { gt: 0 };
     }
 
     if (minPowerKw) {
@@ -70,12 +72,15 @@ export class StationService {
     }
 
     if (maxTariff) {
-      where.tariffPerKwh = { lte: maxTariff };
+      where.connectors = { some: { tariffPerKwh: { lte: maxTariff } } };
     }
 
     if (connectorTypes && connectorTypes.length > 0) {
-      where.connectorTypes = {
-        hasSome: connectorTypes as ConnectorType[],
+      where.connectors = {
+        some: {
+          ...(maxTariff ? { tariffPerKwh: { lte: maxTariff } } : {}),
+          connectorType: { in: connectorTypes as ConnectorType[] },
+        },
       };
     }
 
@@ -88,53 +93,23 @@ export class StationService {
       ];
     }
 
-    const stations = await prisma.chargingStation.findMany({
-      where,
-      include: {
-        reviews: {
-          select: { rating: true },
-        },
-      },
-      orderBy: { name: 'asc' },
-    });
+    const stations = await stationRepository.findMany(where);
+    const now = new Date();
 
-    // Map stations with computed distances and rating stats
-    const stationDtos: ChargingStationDto[] = stations.map((st) => {
-      const lat = Number(st.latitude);
-      const lon = Number(st.longitude);
-
-      let distanceMeters: number | undefined = undefined;
+    let stationDtos: ChargingStationDto[] = stations.map((st) => {
+      const dto = toStationDto(st, now);
       if (latitude !== undefined && longitude !== undefined) {
-        distanceMeters = calculateDistanceMeters(latitude, longitude, lat, lon);
+        dto.distanceMeters = calculateDistanceMeters(latitude, longitude, dto.latitude, dto.longitude);
       }
-
-      const totalReviews = st.reviews.length;
-      const averageRating =
-        totalReviews > 0
-          ? Number((st.reviews.reduce((acc, r) => acc + r.rating, 0) / totalReviews).toFixed(1))
-          : 4.8; // Default initial positive rating for seed stations
-
-      return {
-        id: st.id,
-        adminUserId: st.adminUserId,
-        name: st.name,
-        networkName: st.networkName,
-        address: st.address,
-        latitude: lat,
-        longitude: lon,
-        connectorTypes: st.connectorTypes as ConnectorType[],
-        maxPowerKw: Number(st.maxPowerKw),
-        tariffPerKwh: Number(st.tariffPerKwh),
-        totalSlots: st.totalSlots,
-        availableSlots: st.availableSlots,
-        status: st.status as StationStatus,
-        distanceMeters,
-        averageRating,
-        totalReviews: totalReviews || 12,
-        createdAt: st.createdAt.toISOString(),
-        updatedAt: st.updatedAt.toISOString(),
-      };
+      return dto;
     });
+
+    // Unknown availability never satisfies an "available only" filter.
+    if (availableOnly) {
+      stationDtos = stationDtos.filter(
+        (st) => st.availability.state === 'AVAILABLE' || (st.availableSlots ?? 0) > 0
+      );
+    }
 
     // Apply radius filtering and sort by distance if coordinates provided
     if (latitude !== undefined && longitude !== undefined) {
@@ -151,48 +126,13 @@ export class StationService {
    * Retrieve a single charging station by ID.
    */
   public async getStationById(id: string): Promise<ChargingStationDto> {
-    const st = await prisma.chargingStation.findUnique({
-      where: { id },
-      include: {
-        reviews: {
-          include: {
-            user: { select: { name: true } },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 10,
-        },
-      },
-    });
+    const st = await stationRepository.findById(id);
 
     if (!st) {
       throw new NotFoundError('Charging station', id);
     }
 
-    const totalReviews = st.reviews.length;
-    const averageRating =
-      totalReviews > 0
-        ? Number((st.reviews.reduce((acc, r) => acc + r.rating, 0) / totalReviews).toFixed(1))
-        : 4.9;
-
-    return {
-      id: st.id,
-      adminUserId: st.adminUserId,
-      name: st.name,
-      networkName: st.networkName,
-      address: st.address,
-      latitude: Number(st.latitude),
-      longitude: Number(st.longitude),
-      connectorTypes: st.connectorTypes as ConnectorType[],
-      maxPowerKw: Number(st.maxPowerKw),
-      tariffPerKwh: Number(st.tariffPerKwh),
-      totalSlots: st.totalSlots,
-      availableSlots: st.availableSlots,
-      status: st.status as StationStatus,
-      averageRating,
-      totalReviews: totalReviews || 18,
-      createdAt: st.createdAt.toISOString(),
-      updatedAt: st.updatedAt.toISOString(),
-    };
+    return toStationDto(st);
   }
 
   /**
@@ -204,22 +144,22 @@ export class StationService {
   ): Promise<{
     date: string;
     stationId: string;
-    totalSlots: number;
+    /** null = capacity UNKNOWN; per-slot availability is then UNKNOWN too. */
+    totalSlots: number | null;
     slots: Array<{
       startTime: string;
       endTime: string;
       bookedCount: number;
-      availableCount: number;
-      isAvailable: boolean;
+      availableCount: number | null;
+      isAvailable: boolean | null;
     }>;
   }> {
-    const station = await prisma.chargingStation.findUnique({
-      where: { id: stationId },
-    });
+    const stationRow = await stationRepository.findById(stationId);
 
-    if (!station) {
+    if (!stationRow) {
       throw new NotFoundError('Charging station', stationId);
     }
+    const station = toStationDto(stationRow);
 
     const targetDate = new Date(dateString);
     const startOfDay = new Date(targetDate);
@@ -246,8 +186,8 @@ export class StationService {
       startTime: string;
       endTime: string;
       bookedCount: number;
-      availableCount: number;
-      isAvailable: boolean;
+      availableCount: number | null;
+      isAvailable: boolean | null;
     }> = [];
 
     // Generate 30-minute time intervals between 06:00 and 23:30 (35 slots)
@@ -264,8 +204,10 @@ export class StationService {
           (s) => s.slotStartTime < slotEnd && s.slotEndTime > slotStart
         ).length;
 
-        const availableCount = Math.max(0, station.totalSlots - bookedCount);
-        const isAvailable = availableCount > 0 && station.status === 'ACTIVE';
+        const availableCount =
+          station.totalSlots === null ? null : Math.max(0, station.totalSlots - bookedCount);
+        const isAvailable =
+          availableCount === null ? null : availableCount > 0 && station.status === 'ACTIVE';
 
         slots.push({
           startTime: slotStart.toISOString(),
@@ -306,16 +248,22 @@ export class StationService {
     // Execute within atomic database transaction
     const session = await prisma.$transaction(async (tx) => {
       // 1. Check Station
-      const station = await tx.chargingStation.findUnique({
-        where: { id: stationId },
-      });
+      const stationRow = await stationRepository.findById(stationId);
 
-      if (!station) {
+      if (!stationRow) {
         throw new NotFoundError('Charging station', stationId);
       }
+      const station = toStationDto(stationRow);
 
       if (station.status !== 'ACTIVE') {
         throw new ConflictError(`Station is currently ${station.status} and cannot accept reservations.`);
+      }
+
+      // A local booking needs a known capacity; UNKNOWN is never treated as "plenty" or "zero".
+      if (station.totalSlots === null) {
+        throw new ConflictError(
+          'Station capacity is UNKNOWN, so a local booking cannot be recorded. This is not a charger reservation.'
+        );
       }
 
       // 2. Check Vehicle
@@ -339,18 +287,18 @@ export class StationService {
 
       if (overlappingBookingsCount >= station.totalSlots) {
         throw new ConflictError(
-          `No available charging slots between ${startDateTime.toLocaleTimeString()} and ${endDateTime.toLocaleTimeString()}. All ${station.totalSlots} bays are reserved.`
+          `No available charging slots between ${startDateTime.toLocaleTimeString()} and ${endDateTime.toLocaleTimeString()}. All ${station.totalSlots} bays are booked locally.`
         );
       }
 
-      // 4. Calculate estimated energy delivered and cost
+      // 4. Estimates only when the inputs are known; otherwise they stay UNKNOWN (null).
       const durationHours = durationMinutes / 60;
-      const estimatedEnergyKwh = Number(
-        (Number(station.maxPowerKw) * durationHours * 0.85).toFixed(2)
-      );
-      const totalCost = Number(
-        (estimatedEnergyKwh * Number(station.tariffPerKwh)).toFixed(2)
-      );
+      const estimatedEnergyKwh =
+        station.maxPowerKw === null ? null : Number((station.maxPowerKw * durationHours * 0.85).toFixed(2));
+      const totalCost =
+        estimatedEnergyKwh === null || station.tariffPerKwh === null
+          ? null
+          : Number((estimatedEnergyKwh * station.tariffPerKwh).toFixed(2));
 
       // 5. Create Charging Session
       const createdSession = await tx.chargingSession.create({
@@ -370,22 +318,11 @@ export class StationService {
         },
       });
 
-      // 6. Compute new available slots count
-      const newAvailable = Math.max(0, station.totalSlots - (overlappingBookingsCount + 1));
-      await tx.chargingStation.update({
-        where: { id: stationId },
-        data: { availableSlots: newAvailable },
-      });
-
-      return { createdSession, newAvailable, stationStatus: station.status };
+      return { createdSession, stationStatus: station.status };
     });
 
-    // 7. Emit Real-Time Socket.io Occupancy Broadcast
-    socketService.emitStationOccupancyChanged(
-      stationId,
-      session.newAvailable,
-      session.stationStatus
-    );
+    // 6. Realtime: a local booking is not a charger availability observation, so slots stay UNKNOWN.
+    socketService.emitStationOccupancyChanged(stationId, null, session.stationStatus);
 
     return {
       id: session.createdSession.id,
@@ -396,8 +333,10 @@ export class StationService {
       vehicleModel: `${session.createdSession.vehicle.make} ${session.createdSession.vehicle.model}`,
       slotStartTime: session.createdSession.slotStartTime.toISOString(),
       slotEndTime: session.createdSession.slotEndTime.toISOString(),
-      energyDeliveredKwh: Number(session.createdSession.energyDeliveredKwh),
-      totalCost: Number(session.createdSession.totalCost),
+      energyDeliveredKwh: session.createdSession.energyDeliveredKwh
+        ? Number(session.createdSession.energyDeliveredKwh)
+        : null,
+      totalCost: session.createdSession.totalCost ? Number(session.createdSession.totalCost) : null,
       status: session.createdSession.status as any,
       createdAt: session.createdSession.createdAt.toISOString(),
       updatedAt: session.createdSession.updatedAt.toISOString(),
@@ -430,20 +369,12 @@ export class StationService {
       data: { status: 'CANCELLED' },
     });
 
-    // Increment available slots
-    const updatedStation = await prisma.chargingStation.update({
+    // Local booking cancelled; charger availability is only changed by availability observations.
+    const station = await prisma.chargingStation.findUnique({
       where: { id: session.stationId },
-      data: {
-        availableSlots: Math.min(session.station.totalSlots, session.station.availableSlots + 1),
-      },
+      select: { status: true },
     });
-
-    // Emit Socket.io update
-    socketService.emitStationOccupancyChanged(
-      session.stationId,
-      updatedStation.availableSlots,
-      updatedStation.status
-    );
+    socketService.emitStationOccupancyChanged(session.stationId, null, station?.status ?? session.station.status);
 
     return { success: true, message: 'Charging slot reservation successfully cancelled.' };
   }
@@ -480,78 +411,52 @@ export class StationService {
 
   // --- Station Admin / CPO Management Operations ---
 
-  public async getAdminStations(adminUserId: string): Promise<ChargingStationDto[]> {
-    const stations = await prisma.chargingStation.findMany({
-      where: { adminUserId },
-      include: {
-        reviews: { select: { rating: true } },
-        sessions: {
-          where: { status: { in: ['BOOKED', 'ACTIVE'] } },
-          select: { id: true },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+  private static readonly ADMIN_SOURCE = {
+    sourceType: 'USER_REPORTED' as const,
+    sourceName: 'station-admin-portal',
+  };
 
-    return stations.map((st) => ({
-      id: st.id,
-      adminUserId: st.adminUserId,
-      name: st.name,
-      networkName: st.networkName,
-      address: st.address,
-      latitude: Number(st.latitude),
-      longitude: Number(st.longitude),
-      connectorTypes: st.connectorTypes as ConnectorType[],
-      maxPowerKw: Number(st.maxPowerKw),
-      tariffPerKwh: Number(st.tariffPerKwh),
-      totalSlots: st.totalSlots,
-      availableSlots: st.availableSlots,
-      status: st.status as StationStatus,
-      averageRating: 4.9,
-      totalReviews: st.reviews.length,
-      createdAt: st.createdAt.toISOString(),
-      updatedAt: st.updatedAt.toISOString(),
+  private static buildConnectors(
+    connectorTypes: ConnectorType[],
+    maxPowerKw: number | null | undefined,
+    tariffPerKwh: number | null | undefined
+  ): NewConnectorInput[] {
+    return connectorTypes.map((connectorType) => ({
+      connectorType,
+      powerKw: maxPowerKw ?? null,
+      tariffPerKwh: tariffPerKwh ?? null,
     }));
+  }
+
+  public async getAdminStations(adminUserId: string): Promise<ChargingStationDto[]> {
+    const stations = await stationRepository.findByAdmin(adminUserId);
+    const now = new Date();
+    return stations.map((st) => toStationDto(st, now));
   }
 
   public async createStation(
     adminUserId: string,
     data: CreateStationRequest
   ): Promise<ChargingStationDto> {
-    const station = await prisma.chargingStation.create({
-      data: {
-        adminUserId,
-        name: data.name,
-        networkName: data.networkName,
-        address: data.address,
-        latitude: data.latitude,
-        longitude: data.longitude,
-        connectorTypes: data.connectorTypes as ConnectorType[],
-        maxPowerKw: data.maxPowerKw,
-        tariffPerKwh: data.tariffPerKwh,
-        totalSlots: data.totalSlots,
-        availableSlots: data.totalSlots,
-        status: (data.status as StationStatus) || 'ACTIVE',
-      },
+    const station = await stationRepository.create({
+      adminUserId,
+      name: data.name,
+      networkName: data.networkName,
+      address: data.address,
+      latitude: data.latitude,
+      longitude: data.longitude,
+      maxPowerKw: data.maxPowerKw,
+      status: (data.status as StationStatus) || 'ACTIVE',
+      ...StationService.ADMIN_SOURCE,
+      connectors: StationService.buildConnectors(
+        data.connectorTypes as ConnectorType[],
+        data.maxPowerKw,
+        data.tariffPerKwh
+      ),
+      reportedTotalSlots: data.totalSlots,
     });
 
-    return {
-      id: station.id,
-      adminUserId: station.adminUserId,
-      name: station.name,
-      networkName: station.networkName,
-      address: station.address,
-      latitude: Number(station.latitude),
-      longitude: Number(station.longitude),
-      connectorTypes: station.connectorTypes as ConnectorType[],
-      maxPowerKw: Number(station.maxPowerKw),
-      tariffPerKwh: Number(station.tariffPerKwh),
-      totalSlots: station.totalSlots,
-      availableSlots: station.availableSlots,
-      status: station.status as StationStatus,
-      createdAt: station.createdAt.toISOString(),
-      updatedAt: station.updatedAt.toISOString(),
-    };
+    return toStationDto(station);
   }
 
   public async updateStation(
@@ -559,9 +464,7 @@ export class StationService {
     stationId: string,
     data: UpdateStationRequest
   ): Promise<ChargingStationDto> {
-    const existing = await prisma.chargingStation.findUnique({
-      where: { id: stationId },
-    });
+    const existing = await stationRepository.findById(stationId);
 
     if (!existing) {
       throw new NotFoundError('Charging station', stationId);
@@ -571,46 +474,53 @@ export class StationService {
       throw new ForbiddenError('Unauthorized to modify this charging station.');
     }
 
-    const updated = await prisma.chargingStation.update({
-      where: { id: stationId },
-      data: {
-        name: data.name,
-        networkName: data.networkName,
-        address: data.address,
-        latitude: data.latitude,
-        longitude: data.longitude,
-        connectorTypes: data.connectorTypes as ConnectorType[] | undefined,
-        maxPowerKw: data.maxPowerKw,
-        tariffPerKwh: data.tariffPerKwh,
-        totalSlots: data.totalSlots,
-        status: data.status as StationStatus | undefined,
-      },
+    const current = toStationDto(existing);
+
+    await stationRepository.update(stationId, {
+      name: data.name,
+      networkName: data.networkName,
+      address: data.address,
+      latitude: data.latitude,
+      longitude: data.longitude,
+      maxPowerKw: data.maxPowerKw,
+      status: data.status as StationStatus | undefined,
     });
 
-    // Emit live update
-    socketService.emitStationOccupancyChanged(
-      stationId,
-      updated.availableSlots,
-      updated.status
-    );
+    if (
+      data.connectorTypes !== undefined ||
+      data.tariffPerKwh !== undefined ||
+      data.maxPowerKw !== undefined
+    ) {
+      await stationRepository.replaceConnectors(
+        stationId,
+        StationService.buildConnectors(
+          (data.connectorTypes as ConnectorType[] | undefined) ?? current.connectorTypes,
+          data.maxPowerKw ?? current.maxPowerKw,
+          data.tariffPerKwh ?? current.tariffPerKwh
+        ),
+        StationService.ADMIN_SOURCE
+      );
+    }
 
-    return {
-      id: updated.id,
-      adminUserId: updated.adminUserId,
-      name: updated.name,
-      networkName: updated.networkName,
-      address: updated.address,
-      latitude: Number(updated.latitude),
-      longitude: Number(updated.longitude),
-      connectorTypes: updated.connectorTypes as ConnectorType[],
-      maxPowerKw: Number(updated.maxPowerKw),
-      tariffPerKwh: Number(updated.tariffPerKwh),
-      totalSlots: updated.totalSlots,
-      availableSlots: updated.availableSlots,
-      status: updated.status as StationStatus,
-      createdAt: updated.createdAt.toISOString(),
-      updatedAt: updated.updatedAt.toISOString(),
-    };
+    if (data.totalSlots !== undefined) {
+      const now = new Date();
+      await stationRepository.appendAvailability({
+        stationId,
+        state: 'UNKNOWN',
+        totalCount: data.totalSlots,
+        ...StationService.ADMIN_SOURCE,
+        fetchedAt: now,
+        observedAt: now,
+      });
+    }
+
+    const updatedRow = await stationRepository.findById(stationId);
+    const updated = toStationDto(updatedRow!);
+
+    // Emit live update (availableSlots stays null/UNKNOWN unless an observation says otherwise)
+    socketService.emitStationOccupancyChanged(stationId, updated.availableSlots, updated.status);
+
+    return updated;
   }
 
   public async updateStationStatus(
@@ -618,9 +528,7 @@ export class StationService {
     stationId: string,
     status: StationStatus
   ): Promise<ChargingStationDto> {
-    const existing = await prisma.chargingStation.findUnique({
-      where: { id: stationId },
-    });
+    const existing = await stationRepository.findById(stationId);
 
     if (!existing) {
       throw new NotFoundError('Charging station', stationId);
@@ -630,34 +538,11 @@ export class StationService {
       throw new ForbiddenError('Unauthorized to modify this charging station.');
     }
 
-    const updated = await prisma.chargingStation.update({
-      where: { id: stationId },
-      data: { status },
-    });
+    const updated = toStationDto(await stationRepository.update(stationId, { status }));
 
-    socketService.emitStationOccupancyChanged(
-      stationId,
-      updated.availableSlots,
-      updated.status
-    );
+    socketService.emitStationOccupancyChanged(stationId, updated.availableSlots, updated.status);
 
-    return {
-      id: updated.id,
-      adminUserId: updated.adminUserId,
-      name: updated.name,
-      networkName: updated.networkName,
-      address: updated.address,
-      latitude: Number(updated.latitude),
-      longitude: Number(updated.longitude),
-      connectorTypes: updated.connectorTypes as ConnectorType[],
-      maxPowerKw: Number(updated.maxPowerKw),
-      tariffPerKwh: Number(updated.tariffPerKwh),
-      totalSlots: updated.totalSlots,
-      availableSlots: updated.availableSlots,
-      status: updated.status as StationStatus,
-      createdAt: updated.createdAt.toISOString(),
-      updatedAt: updated.updatedAt.toISOString(),
-    };
+    return updated;
   }
 }
 

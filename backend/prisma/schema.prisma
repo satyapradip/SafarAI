@@ -31,6 +31,31 @@ enum StationStatus {
   OFFLINE
 }
 
+enum ProviderSourceType {
+  BEE
+  OPEN_CHARGE_MAP
+  OCPI
+  OPERATOR_API
+  MANUAL_VERIFIED
+  USER_REPORTED
+}
+
+enum AvailabilityState {
+  AVAILABLE
+  OCCUPIED
+  FAULTED
+  OFFLINE
+  UNKNOWN
+}
+
+enum BookingCapability {
+  RESERVATION
+  START_SESSION
+  EXTERNAL_BOOKING
+  NONE
+  UNKNOWN
+}
+
 enum SessionStatus {
   BOOKED
   ACTIVE
@@ -82,10 +107,28 @@ model User {
   driverSosRequests    SosRequest[]      @relation("DriverSos")
   assignedSosRequests  SosRequest[]      @relation("AssignedStaffSos")
   administeredStations ChargingStation[] @relation("AdminStation")
+  sessions             Session[]
 
   @@index([fleetId])
   @@index([email])
   @@map("users")
+}
+
+/// Server-side refresh-token session. Only a hash of the refresh token is stored.
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @unique @map("refresh_token_hash") @db.VarChar(255)
+  userAgent        String?   @map("user_agent") @db.VarChar(255)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  lastUsedAt       DateTime? @map("last_used_at") @db.Timestamptz()
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz()
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz()
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
 }
 
 model Vehicle {
@@ -115,29 +158,145 @@ model Vehicle {
   @@map("vehicles")
 }
 
+/// Station identity only. Connectors, tariff and availability live in their own tables
+/// so every dynamic fact carries provenance. `location` is maintained by a DB trigger
+/// from latitude/longitude (see migration 0001) and is never written by the application.
 model ChargingStation {
-  id             String            @id @default(uuid()) @db.Uuid
-  adminUserId    String?           @map("admin_user_id") @db.Uuid
-  adminUser      User?             @relation("AdminStation", fields: [adminUserId], references: [id], onDelete: SetNull)
-  name           String            @db.VarChar(150)
-  networkName    String            @map("network_name") @db.VarChar(100)
-  address        String            @db.Text
-  latitude       Decimal           @db.Decimal(9, 6)
-  longitude      Decimal           @db.Decimal(9, 6)
-  connectorTypes ConnectorType[]   @map("connector_types")
-  maxPowerKw     Decimal           @map("max_power_kw") @db.Decimal(6, 2)
-  tariffPerKwh   Decimal           @map("tariff_per_kwh") @db.Decimal(6, 2)
-  totalSlots     Int               @map("total_slots")
-  availableSlots Int               @map("available_slots")
-  status         StationStatus     @default(ACTIVE)
-  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
-  sessions       ChargingSession[]
-  reviews        StationReview[]
+  id                String                                @id @default(uuid()) @db.Uuid
+  adminUserId       String?                               @map("admin_user_id") @db.Uuid
+  adminUser         User?                                 @relation("AdminStation", fields: [adminUserId], references: [id], onDelete: SetNull)
+  provider          String?                               @db.VarChar(50)
+  providerStationId String?                               @map("provider_station_id") @db.VarChar(100)
+  name              String                                @db.VarChar(150)
+  networkName       String                                @map("network_name") @db.VarChar(100)
+  address           String                                @db.Text
+  latitude          Decimal                               @db.Decimal(9, 6)
+  longitude         Decimal                               @db.Decimal(9, 6)
+  location          Unsupported("geography(Point,4326)")?
+  maxPowerKw        Decimal?                              @map("max_power_kw") @db.Decimal(6, 2)
+  status            StationStatus                         @default(ACTIVE)
+  bookingCapability BookingCapability                     @default(UNKNOWN) @map("booking_capability")
+  // provenance
+  sourceType        ProviderSourceType                    @map("source_type")
+  sourceName        String                                @map("source_name") @db.VarChar(100)
+  fetchedAt         DateTime                              @default(now()) @map("fetched_at") @db.Timestamptz()
+  sourceUpdatedAt   DateTime?                             @map("source_updated_at") @db.Timestamptz()
+  lastVerifiedAt    DateTime?                             @map("last_verified_at") @db.Timestamptz()
+  expiresAt         DateTime?                             @map("expires_at") @db.Timestamptz()
+  reliabilityScore  Decimal?                              @map("reliability_score") @db.Decimal(3, 2)
+  createdAt         DateTime                              @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime                              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  connectors        StationConnector[]
+  availabilities    StationAvailability[]
+  sessions          ChargingSession[]
+  reviews           StationReview[]
 
+  @@unique([provider, providerStationId])
+  @@index([location], type: Gist)
   @@index([adminUserId])
   @@index([status])
   @@map("charging_stations")
+}
+
+model StationConnector {
+  id              String                @id @default(uuid()) @db.Uuid
+  stationId       String                @map("station_id") @db.Uuid
+  station         ChargingStation       @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  connectorType   ConnectorType         @map("connector_type")
+  powerKw         Decimal?              @map("power_kw") @db.Decimal(6, 2)
+  tariffPerKwh    Decimal?              @map("tariff_per_kwh") @db.Decimal(6, 2)
+  quantity        Int?
+  sourceType      ProviderSourceType    @map("source_type")
+  sourceName      String                @map("source_name") @db.VarChar(100)
+  fetchedAt       DateTime              @default(now()) @map("fetched_at") @db.Timestamptz()
+  sourceUpdatedAt DateTime?             @map("source_updated_at") @db.Timestamptz()
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  availabilities  StationAvailability[]
+
+  @@index([stationId])
+  @@map("station_connectors")
+}
+
+/// Append-only availability observations. Multiple observations are retained; the
+/// reader picks the freshest non-expired one and reports UNKNOWN when none exists.
+model StationAvailability {
+  id             String             @id @default(uuid()) @db.Uuid
+  stationId      String             @map("station_id") @db.Uuid
+  station        ChargingStation    @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  connectorId    String?            @map("connector_id") @db.Uuid
+  connector      StationConnector?  @relation(fields: [connectorId], references: [id], onDelete: SetNull)
+  state          AvailabilityState  @default(UNKNOWN)
+  availableCount Int?               @map("available_count")
+  totalCount     Int?               @map("total_count")
+  sourceType     ProviderSourceType @map("source_type")
+  sourceName     String             @map("source_name") @db.VarChar(100)
+  sourceRecordId String?            @map("source_record_id") @db.VarChar(100)
+  fetchedAt      DateTime           @default(now()) @map("fetched_at") @db.Timestamptz()
+  observedAt     DateTime           @map("observed_at") @db.Timestamptz()
+  expiresAt      DateTime?          @map("expires_at") @db.Timestamptz()
+  confidence     Decimal?           @db.Decimal(3, 2)
+  rawPayloadHash String?            @map("raw_payload_hash") @db.VarChar(128)
+
+  @@index([stationId, observedAt(sort: Desc)])
+  @@index([connectorId])
+  @@map("station_availabilities")
+}
+
+/// A route computed or supplied by a routing provider for a trip. Geometry is provider output only.
+model Route {
+  id              String                                     @id @default(uuid()) @db.Uuid
+  tripId          String                                     @map("trip_id") @db.Uuid
+  trip            Trip                                       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  provider        String                                     @db.VarChar(50)
+  providerRouteId String?                                    @map("provider_route_id") @db.VarChar(100)
+  originLatitude  Decimal                                    @map("origin_latitude") @db.Decimal(9, 6)
+  originLongitude Decimal                                    @map("origin_longitude") @db.Decimal(9, 6)
+  destLatitude    Decimal                                    @map("dest_latitude") @db.Decimal(9, 6)
+  destLongitude   Decimal                                    @map("dest_longitude") @db.Decimal(9, 6)
+  distanceMeters  Int                                        @map("distance_meters")
+  durationSeconds Int                                        @map("duration_seconds")
+  encodedPolyline String?                                    @map("encoded_polyline") @db.Text
+  geometry        Unsupported("geography(LineString,4326)")?
+  isSelected      Boolean                                    @default(false) @map("is_selected")
+  sourceType      ProviderSourceType?                        @map("source_type")
+  sourceName      String                                     @map("source_name") @db.VarChar(100)
+  fetchedAt       DateTime                                   @default(now()) @map("fetched_at") @db.Timestamptz()
+  observedAt      DateTime?                                  @map("observed_at") @db.Timestamptz()
+  expiresAt       DateTime?                                  @map("expires_at") @db.Timestamptz()
+  confidence      Decimal?                                   @db.Decimal(3, 2)
+  rawPayloadHash  String?                                    @map("raw_payload_hash") @db.VarChar(128)
+  createdAt       DateTime                                   @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([tripId])
+  @@index([geometry], type: Gist)
+  @@map("routes")
+}
+
+model Place {
+  id              String                                @id @default(uuid()) @db.Uuid
+  provider        String                                @db.VarChar(50)
+  providerPlaceId String                                @map("provider_place_id") @db.VarChar(150)
+  name            String                                @db.VarChar(200)
+  category        String                                @db.VarChar(50)
+  address         String?                               @db.Text
+  latitude        Decimal                               @db.Decimal(9, 6)
+  longitude       Decimal                               @db.Decimal(9, 6)
+  location        Unsupported("geography(Point,4326)")?
+  sourceType      ProviderSourceType                    @map("source_type")
+  sourceName      String                                @map("source_name") @db.VarChar(100)
+  fetchedAt       DateTime                              @default(now()) @map("fetched_at") @db.Timestamptz()
+  observedAt      DateTime?                             @map("observed_at") @db.Timestamptz()
+  expiresAt       DateTime?                             @map("expires_at") @db.Timestamptz()
+  confidence      Decimal?                              @db.Decimal(3, 2)
+  rawPayloadHash  String?                               @map("raw_payload_hash") @db.VarChar(128)
+  createdAt       DateTime                              @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime                              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@unique([provider, providerPlaceId])
+  @@index([location], type: Gist)
+  @@index([category])
+  @@map("places")
 }
 
 model ChargingSession {
@@ -163,25 +322,26 @@ model ChargingSession {
 }
 
 model Trip {
-  id                 String   @id @default(uuid()) @db.Uuid
-  userId             String   @map("user_id") @db.Uuid
-  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  vehicleId          String   @map("vehicle_id") @db.Uuid
-  vehicle            Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
-  startLocationName  String   @map("start_location_name") @db.VarChar(200)
-  endLocationName    String   @map("end_location_name") @db.VarChar(200)
-  startLatitude      Decimal  @map("start_latitude") @db.Decimal(9, 6)
-  startLongitude     Decimal  @map("start_longitude") @db.Decimal(9, 6)
-  endLatitude        Decimal  @map("end_latitude") @db.Decimal(9, 6)
-  endLongitude       Decimal  @map("end_longitude") @db.Decimal(9, 6)
-  distanceKm         Decimal  @map("distance_km") @db.Decimal(8, 2)
-  durationMinutes    Int      @map("duration_minutes")
-  energyUsedKwh      Decimal  @map("energy_used_kwh") @db.Decimal(6, 2)
-  avgSpeedKmh        Decimal  @map("avg_speed_kmh") @db.Decimal(5, 2)
-  costIncurred       Decimal  @map("cost_incurred") @db.Decimal(8, 2)
-  iceCostBaseline    Decimal  @map("ice_cost_baseline") @db.Decimal(8, 2)
-  co2SavedKg         Decimal  @map("co2_saved_kg") @db.Decimal(8, 2)
-  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicleId         String   @map("vehicle_id") @db.Uuid
+  vehicle           Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  startLocationName String   @map("start_location_name") @db.VarChar(200)
+  endLocationName   String   @map("end_location_name") @db.VarChar(200)
+  startLatitude     Decimal  @map("start_latitude") @db.Decimal(9, 6)
+  startLongitude    Decimal  @map("start_longitude") @db.Decimal(9, 6)
+  endLatitude       Decimal  @map("end_latitude") @db.Decimal(9, 6)
+  endLongitude      Decimal  @map("end_longitude") @db.Decimal(9, 6)
+  distanceKm        Decimal  @map("distance_km") @db.Decimal(8, 2)
+  durationMinutes   Int      @map("duration_minutes")
+  energyUsedKwh     Decimal  @map("energy_used_kwh") @db.Decimal(6, 2)
+  avgSpeedKmh       Decimal  @map("avg_speed_kmh") @db.Decimal(5, 2)
+  costIncurred      Decimal  @map("cost_incurred") @db.Decimal(8, 2)
+  iceCostBaseline   Decimal  @map("ice_cost_baseline") @db.Decimal(8, 2)
+  co2SavedKg        Decimal  @map("co2_saved_kg") @db.Decimal(8, 2)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  routes            Route[]
 
   @@index([userId, createdAt])
   @@index([vehicleId])

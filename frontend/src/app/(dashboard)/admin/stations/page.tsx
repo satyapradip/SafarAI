@@ -66,9 +66,9 @@ export default function StationAdminPage() {
     }
   };
 
-  const totalBays = stations.reduce((acc, s) => acc + s.totalSlots, 0);
-  const activeBays = stations.reduce((acc, s) => acc + s.availableSlots, 0);
-  const totalPower = stations.reduce((acc, s) => acc + s.maxPowerKw, 0);
+  const totalBays = stations.reduce((acc, s) => acc + (s.totalSlots ?? 0), 0);
+  const activeBays = stations.reduce((acc, s) => acc + (s.availableSlots ?? 0), 0);
+  const totalPower = stations.reduce((acc, s) => acc + (s.maxPowerKw ?? 0), 0);
 
   if (isLoading && stations.length === 0) {
     return <AdminTableSkeleton />;
@@ -215,7 +215,7 @@ export default function StationAdminPage() {
                     <td className="py-4 px-4">
                       <span
                         className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-extrabold ${
-                          st.availableSlots > 0
+                          (st.availableSlots ?? 0) > 0
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                             : 'bg-rose-50 text-rose-700 border border-rose-200'
                         }`}

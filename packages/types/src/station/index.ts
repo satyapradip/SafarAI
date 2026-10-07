@@ -3,10 +3,37 @@ import {
   ConnectorType,
   StationStatus,
   SessionStatus,
+  BookingCapability,
   connectorTypeSchema,
   stationStatusSchema,
+  availabilityStateSchema,
+  freshnessStateSchema,
 } from '../enums.js';
+import { Provenance, provenanceSchema } from '../provenance/index.js';
 
+export const stationConnectorSchema = z.object({
+  id: z.string().uuid(),
+  connectorType: connectorTypeSchema,
+  powerKw: z.number().positive().nullable(),
+  tariffPerKwh: z.number().nonnegative().nullable(),
+  quantity: z.number().int().positive().nullable(),
+});
+export type StationConnectorDto = z.infer<typeof stationConnectorSchema>;
+
+/** Latest usable availability observation. `state: 'UNKNOWN'` when none exists or it has expired. */
+export const stationAvailabilitySchema = z.object({
+  state: availabilityStateSchema,
+  availableCount: z.number().int().nonnegative().nullable(),
+  totalCount: z.number().int().nonnegative().nullable(),
+  freshness: freshnessStateSchema,
+  provenance: provenanceSchema.nullable(),
+});
+export type StationAvailabilityDto = z.infer<typeof stationAvailabilitySchema>;
+
+/**
+ * Station view model. Connector / tariff / slot fields are DERIVED from StationConnector and
+ * StationAvailability rows; `null` means UNKNOWN and must not be rendered or computed as 0.
+ */
 export interface ChargingStationDto {
   id: string;
   adminUserId?: string | null;
@@ -15,14 +42,20 @@ export interface ChargingStationDto {
   address: string;
   latitude: number;
   longitude: number;
+  connectors: StationConnectorDto[];
+  /** Derived from `connectors`; empty array means no connector facts are known. */
   connectorTypes: ConnectorType[];
-  maxPowerKw: number;
-  tariffPerKwh: number;
-  totalSlots: number;
-  availableSlots: number;
+  maxPowerKw: number | null;
+  /** Lowest known connector tariff; null when no tariff is known. */
+  tariffPerKwh: number | null;
+  totalSlots: number | null;
+  availableSlots: number | null;
+  availability: StationAvailabilityDto;
+  bookingCapability: BookingCapability;
   status: StationStatus;
+  provenance: Provenance;
   distanceMeters?: number;
-  averageRating?: number;
+  averageRating?: number | null;
   totalReviews?: number;
   createdAt: string;
   updatedAt: string;

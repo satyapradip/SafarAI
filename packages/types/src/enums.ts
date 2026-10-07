@@ -60,3 +60,49 @@ export const SosStatusEnum = {
 
 export type SosStatus = (typeof SosStatusEnum)[keyof typeof SosStatusEnum];
 export const sosStatusSchema = z.nativeEnum(SosStatusEnum);
+
+export const ProviderSourceTypeEnum = {
+  BEE: 'BEE',
+  OPEN_CHARGE_MAP: 'OPEN_CHARGE_MAP',
+  OCPI: 'OCPI',
+  OPERATOR_API: 'OPERATOR_API',
+  MANUAL_VERIFIED: 'MANUAL_VERIFIED',
+  USER_REPORTED: 'USER_REPORTED',
+} as const;
+
+export type ProviderSourceType = (typeof ProviderSourceTypeEnum)[keyof typeof ProviderSourceTypeEnum];
+export const providerSourceTypeSchema = z.nativeEnum(ProviderSourceTypeEnum);
+
+export const AvailabilityStateEnum = {
+  AVAILABLE: 'AVAILABLE',
+  OCCUPIED: 'OCCUPIED',
+  FAULTED: 'FAULTED',
+  OFFLINE: 'OFFLINE',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+export type AvailabilityState = (typeof AvailabilityStateEnum)[keyof typeof AvailabilityStateEnum];
+export const availabilityStateSchema = z.nativeEnum(AvailabilityStateEnum);
+
+export const BookingCapabilityEnum = {
+  RESERVATION: 'RESERVATION',
+  START_SESSION: 'START_SESSION',
+  EXTERNAL_BOOKING: 'EXTERNAL_BOOKING',
+  NONE: 'NONE',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+export type BookingCapability = (typeof BookingCapabilityEnum)[keyof typeof BookingCapabilityEnum];
+export const bookingCapabilitySchema = z.nativeEnum(BookingCapabilityEnum);
+
+export const FreshnessStateEnum = {
+  FRESH: 'FRESH',
+  STALE: 'STALE',
+  EXPIRED: 'EXPIRED',
+  UNKNOWN: 'UNKNOWN',
+  CONFLICTING: 'CONFLICTING',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+export type FreshnessState = (typeof FreshnessStateEnum)[keyof typeof FreshnessStateEnum];
+export const freshnessStateSchema = z.nativeEnum(FreshnessStateEnum);

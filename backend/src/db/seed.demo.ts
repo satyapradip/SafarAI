@@ -1,7 +1,21 @@
+/**
+ * DEMO / TEST ONLY - NOT REAL DATA.
+ *
+ * Every station, user, vehicle, log and credential created here is fabricated for local
+ * development. It must never run against a production database and is NOT part of any
+ * automatic setup path (see `pnpm seed:demo`). Station rows are tagged with
+ * sourceName 'DEMO_FIXTURE_NOT_REAL_DATA' and carry no availability observations.
+ */
 import argon2 from 'argon2';
 import { prisma } from './prisma.js';
 
 async function seed() {
+  if (process.env.NODE_ENV === 'production' || process.env.ALLOW_DEMO_SEED !== 'true') {
+    throw new Error(
+      'Refusing to run DEMO seed: it inserts fabricated data and known passwords. ' +
+        'Set ALLOW_DEMO_SEED=true on a NON-production database to proceed.'
+    );
+  }
   console.log('🌱 Starting SafarAI Deterministic Database Seeding...');
 
   const passwordHash = await argon2.hash('Password123!', {
@@ -238,12 +252,19 @@ async function seed() {
         address: st.address,
         latitude: st.latitude,
         longitude: st.longitude,
-        connectorTypes: [...st.connectorTypes],
         maxPowerKw: st.maxPowerKw,
-        tariffPerKwh: st.tariffPerKwh,
-        totalSlots: st.totalSlots,
-        availableSlots: st.availableSlots,
         status: st.status,
+        sourceType: 'USER_REPORTED',
+        sourceName: 'DEMO_FIXTURE_NOT_REAL_DATA',
+        // Connectors only: no tariff, no slot counts, no availability are invented.
+        connectors: {
+          create: st.connectorTypes.map((connectorType) => ({
+            connectorType,
+            powerKw: st.maxPowerKw,
+            sourceType: 'USER_REPORTED' as const,
+            sourceName: 'DEMO_FIXTURE_NOT_REAL_DATA',
+          })),
+        },
       },
     });
   }

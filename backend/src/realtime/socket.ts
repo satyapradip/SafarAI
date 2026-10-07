@@ -97,7 +97,7 @@ export class SocketService {
     );
   }
 
-  public emitStationOccupancyChanged(stationId: string, availableSlots: number, status: string): void {
+  public emitStationOccupancyChanged(stationId: string, availableSlots: number | null, status: string): void {
     if (!this.io) return;
     this.io.to('stations').emit('station:occupancy_changed', {
       stationId,

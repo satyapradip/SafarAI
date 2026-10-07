@@ -110,7 +110,8 @@ export default function BookSlotPage() {
   }, [stationId, selectedDate]);
 
   // Dynamic Cost Calculation
-  const estimatedKwh = station
+  // UNKNOWN power/tariff => UNKNOWN estimate (null), never 0
+  const estimatedKwh = station && station.maxPowerKw !== null
     ? Number(
         (
           Number(station.maxPowerKw) *
@@ -118,11 +119,12 @@ export default function BookSlotPage() {
           0.85
         ).toFixed(1)
       )
-    : 0;
+    : null;
 
-  const estimatedCost = station
-    ? Math.round(estimatedKwh * Number(station.tariffPerKwh))
-    : 0;
+  const estimatedCost =
+    station && estimatedKwh !== null && station.tariffPerKwh !== null
+      ? Math.round(estimatedKwh * station.tariffPerKwh)
+      : null;
 
   const handleConfirmBooking = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -323,13 +325,13 @@ export default function BookSlotPage() {
               Estimated Energy & Cost
             </span>
             <div className="flex items-baseline space-x-2 mt-0.5">
-              <span className="text-2xl font-extrabold text-slate-900">₹{estimatedCost}</span>
+              <span className="text-2xl font-extrabold text-slate-900">{estimatedCost === null ? 'Cost unknown' : `₹${estimatedCost}`}</span>
               <span className="text-xs font-bold text-emerald-600">
-                (~{estimatedKwh} kWh at {station.maxPowerKw} kW)
+                {estimatedKwh === null ? '(power unknown)' : `(~${estimatedKwh} kWh at ${station.maxPowerKw} kW)`}
               </span>
             </div>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Tariff: ₹{station.tariffPerKwh}/kWh • Billed upon completion
+              Tariff: {station.tariffPerKwh === null ? 'unknown' : `₹${station.tariffPerKwh}/kWh`} • Billed upon completion
             </p>
           </div>
 

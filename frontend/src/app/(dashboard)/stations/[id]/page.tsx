@@ -74,7 +74,9 @@ export default function StationDetailsPage() {
   }
 
   const occupancyRatio =
-    station.totalSlots > 0 ? (station.availableSlots / station.totalSlots) * 100 : 0;
+    station.totalSlots && station.availableSlots !== null
+      ? (station.availableSlots / station.totalSlots) * 100
+      : null; // null = availability UNKNOWN
 
   const amenities = [
     { icon: <Coffee className="w-4 h-4 text-amber-600" />, label: 'Café & Refreshments' },
@@ -128,13 +130,13 @@ export default function StationDetailsPage() {
           {/* Primary Lock Slot CTA */}
           <div className="shrink-0 flex flex-col sm:items-end space-y-2">
             <div className="text-2xl font-extrabold text-azure-600 leading-none">
-              ₹{station.tariffPerKwh}{' '}
+              {station.tariffPerKwh === null ? 'Tariff unknown' : `₹${station.tariffPerKwh}`}{' '}
               <span className="text-xs text-slate-400 font-bold uppercase">/ kWh</span>
             </div>
             <Link href={`/stations/${station.id}/book`}>
               <Button
                 className="py-6 px-8 rounded-2xl bg-gradient-to-r from-azure-600 to-sky-600 hover:from-azure-700 hover:to-sky-700 text-white font-extrabold shadow-lg shadow-azure-600/30 gap-2 transform hover:scale-[1.02] active:scale-[0.98] transition-all"
-                disabled={station.availableSlots === 0 || station.status !== 'ACTIVE'}
+                disabled={station.availableSlots === 0 || station.totalSlots === null || station.status !== 'ACTIVE'}
               >
                 <CalendarCheck className="w-4 h-4" />
                 <span>Reserve 30-Min Slot</span>
@@ -153,16 +155,17 @@ export default function StationDetailsPage() {
               </span>
             </div>
             <span className="text-xs font-extrabold text-emerald-600">
-              {station.availableSlots} of {station.totalSlots} Bays Free (
-              {Math.round(occupancyRatio)}% available)
+              {occupancyRatio === null
+                ? 'Availability unknown'
+                : `${station.availableSlots} of ${station.totalSlots} Bays Free (${Math.round(occupancyRatio)}% available)`}
             </span>
           </div>
 
           <Progress
-            value={occupancyRatio}
+            value={occupancyRatio ?? 0}
             className="h-3"
             indicatorClassName={
-              station.availableSlots >= 3
+              (station.availableSlots ?? 0) >= 3
                 ? 'bg-gradient-to-r from-emerald-500 to-teal-500'
                 : 'bg-gradient-to-r from-amber-500 to-orange-500'
             }
