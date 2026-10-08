@@ -77,17 +77,19 @@ export function DayTimeline({
             </h3>
           </div>
 
-          {/* Weather summary pill */}
-          <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm border border-white/10 px-3 py-1.5 rounded-xl text-xs">
-            {activeDay.weatherSummary.rainWarning ? (
-              <CloudRain className="w-4 h-4 text-cyan-300" />
-            ) : (
-              <Sun className="w-4 h-4 text-amber-300" />
-            )}
-            <span>
-              {activeDay.weatherSummary.condition} • {activeDay.weatherSummary.avgTempC}°C
-            </span>
-          </div>
+          {/* Weather summary pill (omitted when weather data is unavailable) */}
+          {activeDay.weatherSummary && (
+            <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm border border-white/10 px-3 py-1.5 rounded-xl text-xs">
+              {activeDay.weatherSummary.rainWarning ? (
+                <CloudRain className="w-4 h-4 text-cyan-300" />
+              ) : (
+                <Sun className="w-4 h-4 text-amber-300" />
+              )}
+              <span>
+                {activeDay.weatherSummary.condition} • {activeDay.weatherSummary.avgTempC}°C
+              </span>
+            </div>
+          )}
         </div>
 
         <p className="text-xs sm:text-sm text-slate-300 leading-relaxed mb-4">
@@ -95,7 +97,7 @@ export function DayTimeline({
         </p>
 
         {/* Rain warning alert bar if active */}
-        {activeDay.weatherSummary.rainWarning && (
+        {activeDay.weatherSummary?.rainWarning && (
           <div className="mb-4 flex items-center gap-2 rounded-xl bg-cyan-950/60 border border-cyan-500/30 p-2.5 text-xs text-cyan-200">
             <AlertCircle className="w-4 h-4 text-cyan-400 shrink-0" />
             <span>

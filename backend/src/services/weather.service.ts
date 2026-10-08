@@ -14,16 +14,30 @@ export interface WeatherCheckpoint {
   rainVolumeMm3h?: number;
   timestamp: string;
   isAdverse: boolean; // Rain > 60% or severe weather
+  /** Where this checkpoint came from. DEMO_SEASONAL only exists when DEMO_MODE is explicitly enabled. */
+  source: 'OPENWEATHER' | 'DEMO_SEASONAL';
 }
 
-export interface CorridorWeatherReport {
-  checkpoints: WeatherCheckpoint[];
-  overallCondition: string;
-  avgTempC: number;
-  maxRainProbabilityPercent: number;
-  hasRainWarning: boolean;
-  weatherAdvisory?: string;
-}
+/**
+ * Corridor weather. When no checkpoint could be fetched the report is UNAVAILABLE and carries no
+ * condition/temperature/rain values at all: missing weather is never presented as good weather.
+ */
+export type CorridorWeatherReport =
+  | {
+      status: 'AVAILABLE';
+      checkpoints: WeatherCheckpoint[];
+      /** Sampled points for which no forecast could be obtained. */
+      unavailableCheckpointCount: number;
+      overallCondition: string;
+      avgTempC: number;
+      maxRainProbabilityPercent: number;
+      hasRainWarning: boolean;
+      weatherAdvisory?: string;
+    }
+  | {
+      status: 'UNAVAILABLE';
+      reason: 'NO_COORDINATES' | 'PROVIDER_UNAVAILABLE';
+    };
 
 interface CacheEntry {
   data: WeatherCheckpoint;
@@ -35,23 +49,32 @@ export class WeatherService {
   private readonly CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes in-memory cache
 
   /**
-   * Samples coordinates along a travel corridor (max 5 checkpoints) and fetches
-   * or synthesizes the 5-day forecast for each point.
+   * Samples coordinates along a travel corridor (max 5 checkpoints) and fetches the forecast
+   * for each point. Points without a forecast are counted, never invented.
    */
   public async getCorridorWeather(
     coordinates: Array<{ latitude: number; longitude: number; name?: string }>,
     targetDate?: string
   ): Promise<CorridorWeatherReport> {
     if (!coordinates || coordinates.length === 0) {
-      return this.getEmptyReport();
+      return { status: 'UNAVAILABLE', reason: 'NO_COORDINATES' };
     }
 
     const sampledPoints = this.sampleCheckpoints(coordinates, 5);
     const checkpoints: WeatherCheckpoint[] = [];
+    let unavailableCheckpointCount = 0;
 
     for (const pt of sampledPoints) {
       const forecast = await this.getPointForecast(pt.latitude, pt.longitude, pt.name, targetDate);
-      checkpoints.push(forecast);
+      if (forecast) {
+        checkpoints.push(forecast);
+      } else {
+        unavailableCheckpointCount++;
+      }
+    }
+
+    if (checkpoints.length === 0) {
+      return { status: 'UNAVAILABLE', reason: 'PROVIDER_UNAVAILABLE' };
     }
 
     const avgTempC =
@@ -76,11 +99,13 @@ export class WeatherService {
     let weatherAdvisory: string | undefined;
     if (hasRainWarning) {
       weatherAdvisory =
-        'High precipitation probability (>60%) detected along corridor segments. Automated rain-swap logic enabled for open viewpoints.';
+        'High precipitation probability (>60%) detected along corridor segments. Check conditions before outdoor stops.';
     }
 
     return {
+      status: 'AVAILABLE',
       checkpoints,
+      unavailableCheckpointCount,
       overallCondition,
       avgTempC,
       maxRainProbabilityPercent: maxRainProbability,
@@ -90,15 +115,16 @@ export class WeatherService {
   }
 
   /**
-   * Fetches weather for a single coordinate using OpenWeather API with in-memory caching
-   * and fallback simulation.
+   * Fetches weather for a single coordinate using OpenWeather API with in-memory caching.
+   * Returns null (UNKNOWN) when the provider is unconfigured or fails. Seasonal demo weather is
+   * used only when DEMO_MODE is explicitly enabled.
    */
   public async getPointForecast(
     latitude: number,
     longitude: number,
     name?: string,
     targetDate?: string
-  ): Promise<WeatherCheckpoint> {
+  ): Promise<WeatherCheckpoint | null> {
     const cacheKey = `${latitude.toFixed(2)},${longitude.toFixed(2)},${targetDate || 'default'}`;
     const cached = this.cache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
@@ -111,12 +137,16 @@ export class WeatherService {
       try {
         result = await this.fetchFromOpenWeather(latitude, longitude, name, targetDate);
       } catch (err) {
-        logger.warn({ err, latitude, longitude }, 'OpenWeather API call failed, using seasonal fallback');
+        logger.warn({ err, latitude, longitude }, 'OpenWeather API call failed; weather UNKNOWN for this point');
       }
     }
 
-    if (!result) {
+    if (!result && config.DEMO_MODE) {
       result = this.generateSeasonalFallback(latitude, longitude, name, targetDate);
+    }
+
+    if (!result) {
+      return null;
     }
 
     this.cache.set(cacheKey, {
@@ -129,6 +159,7 @@ export class WeatherService {
 
   /**
    * Checks if an outdoor location at a given time is subject to rain or adverse weather.
+   * Returns null when weather is UNKNOWN.
    */
   public async checkRainAlert(
     latitude: number,
@@ -139,8 +170,9 @@ export class WeatherService {
     rainProbabilityPercent: number;
     condition: string;
     advisory?: string;
-  }> {
+  } | null> {
     const checkpoint = await this.getPointForecast(latitude, longitude, undefined, targetDateTime);
+    if (!checkpoint) return null;
     const willRain = checkpoint.rainProbabilityPercent > 60 || checkpoint.condition === 'Rain' || checkpoint.condition === 'Thunderstorm';
 
     return {
@@ -227,12 +259,13 @@ export class WeatherService {
       rainVolumeMm3h: selected.rain?.['3h'] || 0,
       timestamp: selected.dt_txt,
       isAdverse,
+      source: 'OPENWEATHER',
     };
   }
 
   /**
-   * Deterministic seasonal weather synthesizer for Indian highways
-   * Gives realistic variations depending on elevation, coastal proximity, and terrain.
+   * DEMO ONLY: deterministic seasonal weather for Indian highways. Never real data; only reachable
+   * through getPointForecast when DEMO_MODE is enabled, and labelled source DEMO_SEASONAL.
    */
   public generateSeasonalFallback(
     lat: number,
@@ -288,16 +321,7 @@ export class WeatherService {
       rainVolumeMm3h: isAdverse ? 12.5 : 0,
       timestamp: targetDate ? `${targetDate} 12:00:00` : new Date().toISOString(),
       isAdverse,
-    };
-  }
-
-  private getEmptyReport(): CorridorWeatherReport {
-    return {
-      checkpoints: [],
-      overallCondition: 'Clear',
-      avgTempC: 25,
-      maxRainProbabilityPercent: 0,
-      hasRainWarning: false,
+      source: 'DEMO_SEASONAL',
     };
   }
 }

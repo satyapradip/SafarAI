@@ -88,7 +88,7 @@ export class OsrmClient {
       };
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : String(err);
-      logger.warn({ err: errorMessage }, 'OSRM API request timed out or failed; falling back to resilient synthesizer');
+      logger.warn({ err: errorMessage }, 'OSRM API request timed out or failed');
       return null;
     } finally {
       clearTimeout(timer);

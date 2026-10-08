@@ -11,6 +11,8 @@ export default defineConfig({
       GEMINI_API_KEY: '',
       OPENWEATHER_API_KEY: '',
       OLA_MAPS_API_KEY: '',
+      // Demo/synthetic behaviour must never leak into tests from a local .env.
+      DEMO_MODE: 'false',
     },
   },
 });

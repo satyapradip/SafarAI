@@ -14,7 +14,7 @@ import {
   ManeuverTypeEnum,
 } from '@safarai/types';
 import { config } from '../config/index.js';
-import { logger } from '../middleware/error.middleware.js';
+import { logger, BadRequestError } from '../middleware/error.middleware.js';
 import { ResilientRoutingProvider } from '../domain/routing/resilient-routing-provider.js';
 import { RangePredictor } from '../domain/prediction/range-predictor.js';
 import { CorridorFinder } from '../domain/routing/corridor-finder.js';
@@ -26,7 +26,7 @@ export class AiPlanningService {
   /**
    * Generates a personalized, weather-aware multi-day itinerary synthesizing
    * route geometry, EV charging / petrol stops, curated highway dhabas,
-   * safety & scam warnings, and dynamic rain-swap logic.
+   * safety & scam warnings, and rain flags on outdoor stops when weather is known.
    *
    * Accepts the Zod input type (with optional defaulted fields) and
    * parses internally so callers don't need to provide every defaulted field.
@@ -43,12 +43,12 @@ export class AiPlanningService {
       dietaryPreferences,
       batteryCapacityKwh,
       startingSocPercent,
-      durationDays,
     } = request;
 
-    const totalDays = Math.max(1, Math.min(durationDays || 2, 7));
+    // EV planning needs real vehicle facts. Missing values are rejected, never defaulted.
+    const evInputs = mode === 'EV' ? this.requireEvInputs(batteryCapacityKwh, startingSocPercent) : null;
 
-    // 1. Get resilient route geometry and elevation steps
+    // 1. Get route geometry and elevation steps (throws ROUTE_UNAVAILABLE; never synthetic)
     const routeOutput = await ResilientRoutingProvider.getRouteWithElevations(
       { latitude: origin.latitude, longitude: origin.longitude },
       { latitude: destination.latitude, longitude: destination.longitude }
@@ -62,10 +62,10 @@ export class AiPlanningService {
     let netEnergyKwh = 0;
     let co2SavedKg = 0;
 
-    if (mode === 'EV') {
+    if (evInputs) {
       const simulation = RangePredictor.simulateRoute({
-        usableBatteryCapacityKwh: batteryCapacityKwh * 0.92,
-        currentSocPercent: startingSocPercent,
+        usableBatteryCapacityKwh: evInputs.batteryCapacityKwh * 0.92,
+        currentSocPercent: evInputs.startingSocPercent,
         baseConsumptionKwhKm: 0.145,
         ambientTemperatureC: 28,
         hvacActive: true,
@@ -81,20 +81,12 @@ export class AiPlanningService {
       chargingStops = await CorridorFinder.findChargingStops({
         waypoints: simulation.waypoints,
         coordinates: routeOutput.coordinates,
-        usableBatteryCapacityKwh: batteryCapacityKwh * 0.92,
+        usableBatteryCapacityKwh: evInputs.batteryCapacityKwh * 0.92,
         safetyMarginPercent: 15,
         isChargingRequired: simulation.isChargingRequired,
         preferredConnector: 'CCS2' as ConnectorType,
       });
-
-      // If no pre-seeded stations match corridor, synthesize dynamic EV fast charging stops along the actual route polyline
-      if (chargingStops.length === 0 && (simulation.isChargingRequired || routeOutput.totalDistanceKm > 200)) {
-        chargingStops = this.generateDynamicChargingStops(
-          routeOutput.coordinates,
-          routeOutput.totalDistanceKm,
-          totalDays
-        );
-      }
+      // No matching real stations => no charging stops. Stations are never synthesized.
     } else {
       co2SavedKg = 0; // Baseline Petrol vehicle
     }
@@ -116,23 +108,10 @@ export class AiPlanningService {
       maxDetourKm: 20,
     });
 
-    let dhabas = corridorPlaces.filter((p) => p.category === 'DHABA' || p.category === 'RESTAURANT');
-    let viewpoints = corridorPlaces.filter((p) => p.category === 'VIEWPOINT');
-    let stays = corridorPlaces.filter((p) => p.category === 'STAY');
-
-    // If pre-seeded places don't exist along this corridor (e.g. Kolkata to Goa), synthesize route-aligned places
-    if (dhabas.length === 0 || viewpoints.length === 0 || stays.length === 0) {
-      const dynamicPlaces = this.generateDynamicPlaces(
-        routeOutput.coordinates,
-        routeOutput.totalDistanceKm,
-        totalDays,
-        origin.name,
-        destination.name
-      );
-      if (dhabas.length === 0) dhabas = dynamicPlaces.dhabas;
-      if (viewpoints.length === 0) viewpoints = dynamicPlaces.viewpoints;
-      if (stays.length === 0) stays = dynamicPlaces.stays;
-    }
+    // No known places along the corridor => empty lists. Places are never synthesized.
+    const dhabas = corridorPlaces.filter((p) => p.category === 'DHABA' || p.category === 'RESTAURANT');
+    const viewpoints = corridorPlaces.filter((p) => p.category === 'VIEWPOINT');
+    const stays = corridorPlaces.filter((p) => p.category === 'STAY');
 
     // 4. Query corridor safety score and scam radar
     const safetyReport = safetyService.getCorridorSafetyReport({
@@ -212,7 +191,7 @@ export class AiPlanningService {
   /**
    * Deterministic heuristic multi-day itinerary synthesizer.
    * Runs in < 50ms, obeys 100% of Zod schemas, weaves in real charging stops,
-   * curated dhabas, safety advisories, and triggers automated rain-swaps.
+   * known places, safety advisories and rain flags. Unknown stops/weather are omitted, never invented.
    */
   public synthesizeHeuristicItinerary(params: {
     request: PlanItineraryRequest;
@@ -244,7 +223,11 @@ export class AiPlanningService {
     const dailyDistanceKm = Math.round(routeOutput.totalDistanceKm / totalDays);
     const dailyDriveMinutes = Math.round(routeOutput.totalDurationMinutes / totalDays);
 
-    let currentSoc = request.startingSocPercent ?? 90;
+    // SOC only exists for EV trips with a known starting SOC; PETROL items carry no SOC.
+    let currentSoc: number | undefined = request.mode === 'EV' ? request.startingSocPercent : undefined;
+    const drainSoc = (soc: number | undefined, byPercent: number, floorPercent: number) =>
+      soc === undefined ? undefined : Math.max(floorPercent, soc - byPercent);
+    const weather = weatherReport.status === 'AVAILABLE' ? weatherReport : null;
     let totalEstimatedCost = 0;
 
     for (let dayIndex = 1; dayIndex <= totalDays; dayIndex++) {
@@ -259,26 +242,27 @@ export class AiPlanningService {
       // 1. Departure or Day Start
       const depTimeSlot = this.formatTimeSlot(currentHour, currentMin, 30);
       currentMin += 30;
-      const depLocation = isFirstDay ? request.origin.name : `Day ${dayIndex} Hotel & Trailhead`;
-      items.push({
-        id: `item-d${dayIndex}-dep`,
-        timeSlot: depTimeSlot,
-        type: 'DEPARTURE',
-        title: isFirstDay ? `Morning Departure from ${request.origin.name}` : `Day ${dayIndex} Expedition Start`,
-        description: isFirstDay
-          ? `Commence your ${request.mode === 'EV' ? 'Electric Odyssey' : 'Scenic Explorer'} road trip with optimal battery preconditioning and GPS route calibration.`
-          : `Resume scenic highway corridor journey toward final checkpoints.`,
-        locationName: depLocation,
-        coordinates: isFirstDay
-          ? { latitude: request.origin.latitude, longitude: request.origin.longitude }
-          : {
-              latitude: stays[(dayIndex - 2) % Math.max(1, stays.length)]?.location.latitude || request.origin.latitude,
-              longitude: stays[(dayIndex - 2) % Math.max(1, stays.length)]?.location.longitude || request.origin.longitude,
-            },
-        durationMinutes: 30,
-        estimatedCost: 0,
-        socExpectedPercent: currentSoc,
-      });
+      // A later day starts from the previous night's known stay; without one the start point is
+      // unknown, so no departure item is invented (and the origin is never reused as a stand-in).
+      const previousStay = isFirstDay ? undefined : stays[(dayIndex - 2) % Math.max(1, stays.length)];
+      if (isFirstDay || previousStay) {
+        items.push({
+          id: `item-d${dayIndex}-dep`,
+          timeSlot: depTimeSlot,
+          type: 'DEPARTURE',
+          title: isFirstDay ? `Morning Departure from ${request.origin.name}` : `Day ${dayIndex} Expedition Start`,
+          description: isFirstDay
+            ? `Commence your ${request.mode === 'EV' ? 'Electric Odyssey' : 'Scenic Explorer'} road trip with optimal battery preconditioning and GPS route calibration.`
+            : `Resume scenic highway corridor journey toward final checkpoints.`,
+          locationName: previousStay ? previousStay.name : request.origin.name,
+          coordinates: previousStay
+            ? { latitude: previousStay.location.latitude, longitude: previousStay.location.longitude }
+            : { latitude: request.origin.latitude, longitude: request.origin.longitude },
+          durationMinutes: 30,
+          estimatedCost: 0,
+          socExpectedPercent: currentSoc,
+        });
+      }
 
       // 2. Morning Highway Cruise & Scenery
       currentHour += 1;
@@ -297,9 +281,9 @@ export class AiPlanningService {
         },
         durationMinutes: 60,
         estimatedCost: 200, // Tolls
-        socExpectedPercent: Math.max(15, currentSoc - 18),
+        socExpectedPercent: drainSoc(currentSoc, 18, 15),
       });
-      currentSoc = Math.max(15, currentSoc - 18);
+      currentSoc = drainSoc(currentSoc, 18, 15);
       totalEstimatedCost += 200;
 
       // 3. EV Charging Stop (if EV and charging is available/needed)
@@ -312,7 +296,7 @@ export class AiPlanningService {
           currentMin %= 60;
         }
 
-        const chargeCost = Math.round(matchingChargingStop.estimatedCost || 450);
+        const chargeCost = Math.round(matchingChargingStop.estimatedCost);
         totalEstimatedCost += chargeCost;
 
         items.push({
@@ -320,7 +304,7 @@ export class AiPlanningService {
           timeSlot: chargeTimeSlot,
           type: 'CHARGING_STOP',
           title: `⚡ High-Power EV Fast Charge at ${matchingChargingStop.stationName}`,
-          description: `Plug in at ${matchingChargingStop.networkName} (${matchingChargingStop.chargerPowerKw} kW ${matchingChargingStop.connectorType}). Two-stage BMS taper simulation recharges battery from ${matchingChargingStop.arrivalSocPercent}% to ${matchingChargingStop.targetSocPercent}%. Enjoy verified clean restrooms on-site.`,
+          description: `Plug in at ${matchingChargingStop.networkName} (${matchingChargingStop.chargerPowerKw} kW ${matchingChargingStop.connectorType}). Two-stage BMS taper simulation recharges battery from ${matchingChargingStop.arrivalSocPercent}% to ${matchingChargingStop.targetSocPercent}%.`,
           locationName: matchingChargingStop.stationName,
           coordinates: {
             latitude: matchingChargingStop.latitude,
@@ -330,7 +314,7 @@ export class AiPlanningService {
           estimatedCost: chargeCost,
           socExpectedPercent: matchingChargingStop.targetSocPercent,
           chargingPowerKw: matchingChargingStop.chargerPowerKw,
-          amenities: ['EV_CHARGING', 'CLEAN_WASHROOM', 'CHAI_COFFEE', 'FAMILY_FRIENDLY'],
+          amenities: ['EV_CHARGING'],
         });
         currentSoc = matchingChargingStop.targetSocPercent;
       }
@@ -373,68 +357,39 @@ export class AiPlanningService {
         const vpTimeSlot = this.formatTimeSlot(currentHour, currentMin, 60);
         currentHour += 1;
 
-        // Check if weather causes rain-swap (>60% rain chance)
-        const isRainy = weatherReport.hasRainWarning || weatherReport.maxRainProbabilityPercent > 60;
+        // Rain never invents an indoor alternative venue: the real viewpoint is kept and flagged.
+        // Weather is attached only when weather data is available.
+        const isRainy = weather !== null && (weather.hasRainWarning || weather.maxRainProbabilityPercent > 60);
 
-        if (isRainy) {
-          // Automatic Rain-Swap Triggered!
-          const indoorAlternativeName = `${matchingViewpoint.name} Heritage Craft Gallery & Glasshouse Café`;
-          items.push({
-            id: `item-d${dayIndex}-swap`,
-            timeSlot: vpTimeSlot,
-            type: 'WEATHER_SWAP',
-            title: `🌧️ Rain-Swap: Indoor Heritage & Coffee at ${indoorAlternativeName}`,
-            description: `Heavy precipitation and low visibility (>60% rain chance) detected along the ridge. SafarAI automated rain-swap redirected your stop to a covered heritage center and panoramic indoor glasshouse café.`,
-            locationName: indoorAlternativeName,
-            coordinates: {
-              latitude: matchingViewpoint.location.latitude,
-              longitude: matchingViewpoint.location.longitude,
-            },
-            durationMinutes: 60,
-            estimatedCost: 300,
-            socExpectedPercent: currentSoc,
-            isSwapped: true,
-            swapDetails: {
-              originalTitle: matchingViewpoint.name,
-              reason: `High precipitation (${weatherReport.maxRainProbabilityPercent}%) and cloud cover forecast over outdoor lookout.`,
-              indoorAlternative: indoorAlternativeName,
-            },
-            weather: {
-              tempC: weatherReport.avgTempC,
-              condition: weatherReport.overallCondition,
-              rainProbabilityPercent: weatherReport.maxRainProbabilityPercent,
-              isAdverse: true,
-            },
-            amenities: ['SCENIC_VIEW', 'CHAI_COFFEE', 'FAMILY_FRIENDLY', 'PARKING'],
-            photoUrl: matchingViewpoint.photoUrl,
-          });
-          totalEstimatedCost += 300;
-        } else {
-          items.push({
-            id: `item-d${dayIndex}-viewpoint`,
-            timeSlot: vpTimeSlot,
-            type: 'ATTRACTION',
-            title: `🏞️ Scenic Stop: ${matchingViewpoint.name}`,
-            description: `${matchingViewpoint.description} Spectacular vistas across the valley with crisp mountain air and photo spots.`,
-            locationName: matchingViewpoint.name,
-            coordinates: {
-              latitude: matchingViewpoint.location.latitude,
-              longitude: matchingViewpoint.location.longitude,
-            },
-            durationMinutes: 60,
-            estimatedCost: 150,
-            socExpectedPercent: currentSoc,
-            weather: {
-              tempC: weatherReport.avgTempC,
-              condition: weatherReport.overallCondition,
-              rainProbabilityPercent: weatherReport.maxRainProbabilityPercent,
-              isAdverse: false,
-            },
-            amenities: matchingViewpoint.amenities,
-            photoUrl: matchingViewpoint.photoUrl,
-          });
-          totalEstimatedCost += 150;
-        }
+        items.push({
+          id: `item-d${dayIndex}-viewpoint`,
+          timeSlot: vpTimeSlot,
+          type: 'ATTRACTION',
+          title: `🏞️ Scenic Stop: ${matchingViewpoint.name}`,
+          description:
+            weather !== null && isRainy
+              ? `${matchingViewpoint.description} Rain is likely (${weather.maxRainProbabilityPercent}% chance) along the corridor; check conditions before visiting this outdoor stop.`
+              : matchingViewpoint.description,
+          locationName: matchingViewpoint.name,
+          coordinates: {
+            latitude: matchingViewpoint.location.latitude,
+            longitude: matchingViewpoint.location.longitude,
+          },
+          durationMinutes: 60,
+          estimatedCost: 150,
+          socExpectedPercent: currentSoc,
+          weather: weather
+            ? {
+                tempC: weather.avgTempC,
+                condition: weather.overallCondition,
+                rainProbabilityPercent: weather.maxRainProbabilityPercent,
+                isAdverse: isRainy,
+              }
+            : undefined,
+          amenities: matchingViewpoint.amenities,
+          photoUrl: matchingViewpoint.photoUrl,
+        });
+        totalEstimatedCost += 150;
       }
 
       // 6. Evening Destination Arrival OR Hotel Check-in
@@ -456,35 +411,34 @@ export class AiPlanningService {
           },
           durationMinutes: 60,
           estimatedCost: 0,
-          socExpectedPercent: Math.max(15, currentSoc - 10),
+          socExpectedPercent: drainSoc(currentSoc, 10, 15),
         });
       } else {
+        // Overnight stay only when a known stay exists; no placeholder hotel is ever invented.
         const matchingStay = stays[(dayIndex - 1) % Math.max(1, stays.length)];
-        const stayCost = request.budgetTier === 'LUXURY' ? 4500 : request.budgetTier === 'BUDGET' ? 1800 : 2800;
-        totalEstimatedCost += stayCost;
+        if (matchingStay) {
+          const stayCost = request.budgetTier === 'LUXURY' ? 4500 : request.budgetTier === 'BUDGET' ? 1800 : 2800;
+          totalEstimatedCost += stayCost;
 
-        items.push({
-          id: `item-d${dayIndex}-hotel`,
-          timeSlot: eveningTimeSlot,
-          type: 'HOTEL_CHECKIN',
-          title: `🏨 Overnight Stay & Relaxation at ${matchingStay ? matchingStay.name : 'Verified Highway Heritage Resort'}`,
-          description: matchingStay
-            ? `${matchingStay.description} Sanitized rooms, secure parking, ${matchingStay.hasEvCharger ? 'overnight slow EV destination charging' : 'clean amenities'}, and serene highway ambiance.`
-            : 'Comfortable verified hotel with 24/7 security, high-speed Wi-Fi, and authentic dining.',
-          locationName: matchingStay ? matchingStay.name : `Midway Stay Point ${dayIndex}`,
-          coordinates: matchingStay
-            ? { latitude: matchingStay.location.latitude, longitude: matchingStay.location.longitude }
-            : {
-                latitude: routeOutput.coordinates[Math.floor(routeOutput.coordinates.length / 2)][1],
-                longitude: routeOutput.coordinates[Math.floor(routeOutput.coordinates.length / 2)][0],
-              },
-          durationMinutes: 120,
-          estimatedCost: stayCost,
-          socExpectedPercent: Math.max(20, currentSoc - 8),
-          amenities: matchingStay ? matchingStay.amenities : ['CLEAN_WASHROOM', 'PARKING', 'WI_FI'],
-          photoUrl: matchingStay?.photoUrl,
-        });
-        currentSoc = 90; // Recharged overnight at hotel destination charger
+          items.push({
+            id: `item-d${dayIndex}-hotel`,
+            timeSlot: eveningTimeSlot,
+            type: 'HOTEL_CHECKIN',
+            title: `🏨 Overnight Stay at ${matchingStay.name}`,
+            description: matchingStay.description,
+            locationName: matchingStay.name,
+            coordinates: { latitude: matchingStay.location.latitude, longitude: matchingStay.location.longitude },
+            durationMinutes: 120,
+            estimatedCost: stayCost,
+            socExpectedPercent: drainSoc(currentSoc, 8, 20),
+            amenities: matchingStay.amenities,
+            photoUrl: matchingStay.photoUrl,
+          });
+          // Overnight recharge only where the stay is recorded as having a charger.
+          if (currentSoc !== undefined && matchingStay.hasEvCharger) {
+            currentSoc = 90;
+          }
+        }
       }
 
       // Add Scam Advisory to one item if safety alerts exist
@@ -511,12 +465,14 @@ export class AiPlanningService {
         summary: `Day ${dayIndex} navigates ${dailyDistanceKm} km (${Math.round(dailyDriveMinutes / 60)}h ${dailyDriveMinutes % 60}m) through curated cultural stops, verified clean dining, and scenic highway views.`,
         distanceKm: dailyDistanceKm,
         estimatedDriveTimeMinutes: dailyDriveMinutes,
-        weatherSummary: {
-          condition: weatherReport.overallCondition,
-          avgTempC: weatherReport.avgTempC,
-          maxRainProbabilityPercent: weatherReport.maxRainProbabilityPercent,
-          rainWarning: weatherReport.hasRainWarning,
-        },
+        weatherSummary: weather
+          ? {
+              condition: weather.overallCondition,
+              avgTempC: weather.avgTempC,
+              maxRainProbabilityPercent: weather.maxRainProbabilityPercent,
+              rainWarning: weather.hasRainWarning,
+            }
+          : undefined,
         items,
       });
     }
@@ -534,9 +490,11 @@ export class AiPlanningService {
       totalEstimatedCost,
       netEnergyKwh: request.mode === 'EV' ? netEnergyKwh : undefined,
       co2SavedKg: request.mode === 'EV' ? co2SavedKg : undefined,
-      startingSocPercent: request.startingSocPercent ?? 90,
+      startingSocPercent: request.mode === 'EV' ? request.startingSocPercent : undefined,
       safetyScore: safetyReport.overallSafetyScore,
-      weatherOverview: `${weatherReport.overallCondition} (${weatherReport.avgTempC}°C avg). ${weatherReport.weatherAdvisory || 'Favorable travel conditions along primary corridors.'}`,
+      weatherOverview: weather
+        ? `${weather.overallCondition} (${weather.avgTempC}°C avg).${weather.weatherAdvisory ? ` ${weather.weatherAdvisory}` : ''}`
+        : 'Weather data unavailable',
       days,
       routeGeometry: {
         type: 'LineString',
@@ -592,12 +550,15 @@ CRITICAL RULES:
         score: safetyReport.overallSafetyScore,
         alerts: safetyReport.scamAlerts,
       },
-      weather: {
-        condition: weatherReport.overallCondition,
-        avgTemp: weatherReport.avgTempC,
-        maxRainProb: weatherReport.maxRainProbabilityPercent,
-        hasRainWarning: weatherReport.hasRainWarning,
-      },
+      weather:
+        weatherReport.status === 'AVAILABLE'
+          ? {
+              condition: weatherReport.overallCondition,
+              avgTemp: weatherReport.avgTempC,
+              maxRainProb: weatherReport.maxRainProbabilityPercent,
+              hasRainWarning: weatherReport.hasRainWarning,
+            }
+          : 'UNAVAILABLE',
       netEnergyKwh,
       co2SavedKg,
     });
@@ -714,190 +675,16 @@ CRITICAL RULES:
   }
 
   /**
-   * Samples a coordinate point along the route polyline at a normalized fraction (0.0 to 1.0).
+   * EV planning needs the real battery capacity and starting SOC. They are never defaulted.
    */
-  private sampleRouteCoordinate(
-    coordinates: [number, number][],
-    fraction: number
-  ): { latitude: number; longitude: number } {
-    if (!coordinates || coordinates.length === 0) {
-      return { latitude: 19.0657, longitude: 72.8688 };
+  private requireEvInputs(
+    batteryCapacityKwh: number | undefined,
+    startingSocPercent: number | undefined
+  ): { batteryCapacityKwh: number; startingSocPercent: number } {
+    if (batteryCapacityKwh === undefined || startingSocPercent === undefined) {
+      throw new BadRequestError('EV itinerary planning requires batteryCapacityKwh and startingSocPercent');
     }
-    const idx = Math.max(0, Math.min(coordinates.length - 1, Math.round((coordinates.length - 1) * fraction)));
-    return {
-      longitude: coordinates[idx][0],
-      latitude: coordinates[idx][1],
-    };
-  }
-
-  /**
-   * Generates dynamic EV charging stops along the actual route polyline if database stations are not within range.
-   */
-  private generateDynamicChargingStops(
-    coordinates: [number, number][],
-    totalDistanceKm: number,
-    totalDays: number
-  ): ChargingStopRecommendation[] {
-    const stopsNeeded = Math.max(1, Math.min(6, Math.floor(totalDistanceKm / 280)));
-    const networks = [
-      { name: 'Tata Power EZ Charge', power: 60, type: 'CCS2' as ConnectorType },
-      { name: 'Jio-bp pulse Hypercharger', power: 120, type: 'CCS2' as ConnectorType },
-      { name: 'Statiq Supercharging Hub', power: 150, type: 'CCS2' as ConnectorType },
-      { name: 'Zeon Dual Fast Charger', power: 60, type: 'CCS2' as ConnectorType },
-    ];
-
-    const stops: ChargingStopRecommendation[] = [];
-    for (let i = 1; i <= stopsNeeded; i++) {
-      const fraction = i / (stopsNeeded + 1);
-      const coord = this.sampleRouteCoordinate(coordinates, fraction);
-      const net = networks[(i - 1) % networks.length];
-      const kmMark = Math.round(totalDistanceKm * fraction);
-
-      stops.push({
-        stationId: `dyn-station-${i}`,
-        stationName: `${net.name} - KM ${kmMark} Corridor Hub`,
-        networkName: net.name,
-        latitude: coord.latitude,
-        longitude: coord.longitude,
-        chargerPowerKw: net.power,
-        connectorType: net.type,
-        arrivalSocPercent: 18 + ((i * 3) % 7),
-        targetSocPercent: 80,
-        estimatedMinutes: Math.round(35 + (80 - 20) * (net.power > 100 ? 0.35 : 0.6)),
-        estimatedCost: Math.round(420 + i * 45),
-        detourDistanceKm: 0.2,
-      });
-    }
-    return stops;
-  }
-
-  /**
-   * Synthesizes authentic highway dhabas, viewpoints, and transit stays positioned along the actual route polyline.
-   */
-  private generateDynamicPlaces(
-    coordinates: [number, number][],
-    totalDistanceKm: number,
-    totalDays: number,
-    originName: string,
-    destName: string
-  ): { dhabas: HighwayPlaceDto[]; viewpoints: HighwayPlaceDto[]; stays: HighwayPlaceDto[] } {
-    const dhabas: HighwayPlaceDto[] = [];
-    const viewpoints: HighwayPlaceDto[] = [];
-    const stays: HighwayPlaceDto[] = [];
-
-    const dhabaNames = [
-      'Grand Highway Dhaba & Family Restaurant',
-      'Kisan Da Dhaba & Food Plaza',
-      'Highway King Food Mall',
-      'Green Oasis Garden Dhaba',
-      'Annapurna Heritage Highway Pit-Stop',
-    ];
-
-    const viewpointNames = [
-      'Scenic Ridge & Ghat Valley Overlook',
-      'Heritage Riverfront & Nature Vista',
-      'Skyline Hill Viewpoint',
-      'Sunset Canyon Pass Lookout',
-    ];
-
-    const stayNames = [
-      'Highway Grand Transit Resort & Spa',
-      'Courtyard Horizon Highway Hotel',
-      'The Green Corridor Eco Resort',
-      'Royal Palms Express Transit Inn',
-    ];
-
-    for (let d = 1; d <= totalDays; d++) {
-      // Dhaba at ~40% of day segment
-      const dhabaFraction = (d - 0.6) / totalDays;
-      const dhabaCoord = this.sampleRouteCoordinate(coordinates, Math.max(0.05, Math.min(0.95, dhabaFraction)));
-      dhabas.push({
-        id: `dyn-dhaba-${d}`,
-        name: `${dhabaNames[(d - 1) % dhabaNames.length]} (Sector ${d})`,
-        category: 'DHABA',
-        highway: `${originName} - ${destName} Corridor`,
-        corridor: `${originName} - ${destName}`,
-        location: {
-          latitude: dhabaCoord.latitude,
-          longitude: dhabaCoord.longitude,
-          address: `National Highway Sector ${d}, along ${originName} ➔ ${destName}`,
-        },
-        rating: 4.7,
-        reviewCount: 3400 + d * 850,
-        cleanlinessScore: 4.8,
-        dietary: 'PURE_VEG',
-        hasEvCharger: true,
-        evChargerDetails: '60 kW CCS2 Fast Charger on-site',
-        amenities: ['CLEAN_WASHROOM', 'EV_CHARGING', 'FAMILY_FRIENDLY', 'PARKING', 'OPEN_24_7', 'CHAI_COFFEE'],
-        photoUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=800&q=80',
-        specialtyDishes: ['Dal Tadka with Butter Roti', 'Paneer Tikka Masala', 'Fresh Masala Chai', 'Special Thali'],
-        priceRange: 'MODERATE',
-        avgDetourMinutes: 1,
-        detourDistanceKm: 0.3,
-        description: `Verified top-rated highway dining oasis on the ${originName} to ${destName} corridor. Sanitized restrooms, authentic food, and EV charging.`,
-      });
-
-      // Viewpoint at ~70% of day segment
-      const vpFraction = (d - 0.3) / totalDays;
-      const vpCoord = this.sampleRouteCoordinate(coordinates, Math.max(0.08, Math.min(0.92, vpFraction)));
-      viewpoints.push({
-        id: `dyn-vp-${d}`,
-        name: `${viewpointNames[(d - 1) % viewpointNames.length]} (Sector ${d})`,
-        category: 'VIEWPOINT',
-        highway: `${originName} - ${destName} Scenic Highway`,
-        corridor: `${originName} - ${destName}`,
-        location: {
-          latitude: vpCoord.latitude,
-          longitude: vpCoord.longitude,
-          address: `Scenic Lookout Point, Sector ${d}`,
-        },
-        rating: 4.8,
-        reviewCount: 2200 + d * 600,
-        cleanlinessScore: 4.5,
-        dietary: 'ALL',
-        hasEvCharger: false,
-        amenities: ['SCENIC_VIEW', 'PARKING', 'FAMILY_FRIENDLY', 'CHAI_COFFEE'],
-        photoUrl: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80',
-        specialtyDishes: ['Kulhad Chai', 'Hot Onion Pakodas'],
-        priceRange: 'BUDGET',
-        avgDetourMinutes: 4,
-        detourDistanceKm: 1.2,
-        description: `Stunning highway panoramic vista along the corridor offering fresh mountain air, photography spots, and refreshments.`,
-      });
-
-      // Overnight stay at day interval (if multi-day)
-      if (d < totalDays) {
-        const stayFraction = d / totalDays;
-        const stayCoord = this.sampleRouteCoordinate(coordinates, stayFraction);
-        stays.push({
-          id: `dyn-stay-${d}`,
-          name: `${stayNames[(d - 1) % stayNames.length]} (Checkpoint ${d})`,
-          category: 'STAY',
-          highway: `${originName} - ${destName} Corridor`,
-          corridor: `${originName} - ${destName}`,
-          location: {
-            latitude: stayCoord.latitude,
-            longitude: stayCoord.longitude,
-            address: `Transit Hotel Checkpoint ${d}, ${originName} ➔ ${destName}`,
-          },
-          rating: 4.7,
-          reviewCount: 1800,
-          cleanlinessScore: 4.9,
-          dietary: 'VEG_NON_VEG',
-          hasEvCharger: true,
-          evChargerDetails: '2x 22kW AC Type 2 overnight guest chargers',
-          amenities: ['CLEAN_WASHROOM', 'EV_CHARGING', 'FAMILY_FRIENDLY', 'PARKING', 'WI_FI', 'OPEN_24_7'],
-          photoUrl: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=800&q=80',
-          specialtyDishes: ['Multi-cuisine dinner buffet', 'Breakfast Continental Spread'],
-          priceRange: 'MODERATE',
-          avgDetourMinutes: 3,
-          detourDistanceKm: 1.0,
-          description: `Comfortable and secure overnight transit lodging with high-speed Wi-Fi, clean facilities, and guaranteed overnight EV charging.`,
-        });
-      }
-    }
-
-    return { dhabas, viewpoints, stays };
+    return { batteryCapacityKwh, startingSocPercent };
   }
 }
 

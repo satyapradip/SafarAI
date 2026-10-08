@@ -1,12 +1,36 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { weatherService } from '../../services/weather.service.js';
+import { config } from '../../config/index.js';
 
-describe('WeatherService & Corridor Forecast (Phase 4A)', () => {
-  beforeEach(() => {
-    weatherService.clearCache();
-  });
+const original = { key: config.OPENWEATHER_API_KEY, demo: config.DEMO_MODE };
 
-  it('should sample corridor checkpoints efficiently to prevent API flooding', () => {
+/** Minimal OpenWeather /forecast payload (test fixture). */
+const openWeatherPayload = {
+  city: { name: 'Fixture City' },
+  list: [
+    {
+      dt_txt: '2026-10-10 12:00:00',
+      main: { temp: 21.4, humidity: 81 },
+      weather: [{ main: 'Rain', description: 'moderate rain' }],
+      wind: { speed: 5 },
+      pop: 0.82,
+      rain: { '3h': 4.2 },
+    },
+  ],
+};
+
+beforeEach(() => {
+  weatherService.clearCache();
+});
+
+afterEach(() => {
+  config.OPENWEATHER_API_KEY = original.key;
+  config.DEMO_MODE = original.demo;
+  vi.restoreAllMocks();
+});
+
+describe('WeatherService containment (unknown weather stays unknown)', () => {
+  it('samples corridor checkpoints to prevent API flooding', () => {
     const rawCoordinates = Array.from({ length: 50 }, (_, i) => ({
       latitude: 19.0 + i * 0.01,
       longitude: 72.8 + i * 0.01,
@@ -20,57 +44,75 @@ describe('WeatherService & Corridor Forecast (Phase 4A)', () => {
     expect(sampled[sampled.length - 1].latitude).toBe(rawCoordinates[rawCoordinates.length - 1].latitude);
   });
 
-  it('should generate realistic seasonal fallback for Western Ghats corridor with elevated rain probability', async () => {
-    // Lonavala Western Ghats coordinates
-    const ghatsLat = 18.75;
-    const ghatsLng = 73.41;
+  it('returns UNKNOWN (null) for a point when no provider is configured and demo mode is off', async () => {
+    config.OPENWEATHER_API_KEY = '';
+    config.DEMO_MODE = false;
 
-    const forecast = await weatherService.getPointForecast(ghatsLat, ghatsLng, 'Lonavala Ghats');
-
-    expect(forecast).toBeDefined();
-    expect(forecast.tempC).toBeGreaterThan(15);
-    expect(forecast.tempC).toBeLessThan(35);
-    expect(forecast.humidityPercent).toBeGreaterThan(60);
-    // Ghats section around 18.7 has rain probability > 60% in fallback simulation
-    expect(forecast.rainProbabilityPercent).toBeGreaterThanOrEqual(70);
-    expect(forecast.isAdverse).toBe(true);
+    expect(await weatherService.getPointForecast(18.75, 73.41, 'Lonavala Ghats')).toBeNull();
+    expect(await weatherService.checkRainAlert(18.75, 73.41)).toBeNull();
   });
 
-  it('should cache forecasts for 30 minutes and avoid redundant computations', async () => {
-    const lat = 28.63;
-    const lng = 77.21;
+  it('reports the corridor as UNAVAILABLE with no condition, temperature or rain values', async () => {
+    config.OPENWEATHER_API_KEY = '';
+    config.DEMO_MODE = false;
 
-    const first = await weatherService.getPointForecast(lat, lng, 'Delhi CP');
-    const second = await weatherService.getPointForecast(lat, lng, 'Delhi CP');
+    const report = await weatherService.getCorridorWeather([
+      { latitude: 19.076, longitude: 72.877, name: 'Mumbai' },
+      { latitude: 18.52, longitude: 73.856, name: 'Pune' },
+    ]);
+
+    expect(report).toEqual({ status: 'UNAVAILABLE', reason: 'PROVIDER_UNAVAILABLE' });
+    expect(report).not.toHaveProperty('overallCondition');
+    expect(report).not.toHaveProperty('avgTempC');
+    expect(report).not.toHaveProperty('maxRainProbabilityPercent');
+  });
+
+  it('reports UNAVAILABLE (not "Clear, 25°C, 0% rain") for an empty corridor', async () => {
+    expect(await weatherService.getCorridorWeather([])).toEqual({ status: 'UNAVAILABLE', reason: 'NO_COORDINATES' });
+  });
+
+  it('treats a provider failure as UNKNOWN and does not cache the failure', async () => {
+    config.OPENWEATHER_API_KEY = 'test-key';
+    config.DEMO_MODE = false;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network down'));
+
+    expect(await weatherService.getPointForecast(28.63, 77.21)).toBeNull();
+    expect(await weatherService.getPointForecast(28.63, 77.21)).toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses and caches real provider data, labelled with its source', async () => {
+    config.OPENWEATHER_API_KEY = 'test-key';
+    config.DEMO_MODE = false;
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response(JSON.stringify(openWeatherPayload), { status: 200 }));
+
+    const first = await weatherService.getPointForecast(28.63, 77.21, 'Delhi CP');
+    const second = await weatherService.getPointForecast(28.63, 77.21, 'Delhi CP');
 
     expect(first).toEqual(second);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(first?.source).toBe('OPENWEATHER');
+    expect(first?.tempC).toBe(21.4);
+    expect(first?.rainProbabilityPercent).toBe(82);
+
+    const report = await weatherService.getCorridorWeather([{ latitude: 28.63, longitude: 77.21, name: 'Delhi CP' }]);
+    expect(report.status).toBe('AVAILABLE');
+    if (report.status !== 'AVAILABLE') return;
+    expect(report.hasRainWarning).toBe(true);
+    expect(report.unavailableCheckpointCount).toBe(0);
   });
 
-  it('should trigger rain alert when rain probability exceeds 60%', async () => {
-    const ghatsLat = 18.73;
-    const ghatsLng = 73.44;
+  it('uses seasonal weather only when DEMO_MODE is explicitly enabled, labelled DEMO_SEASONAL', async () => {
+    config.OPENWEATHER_API_KEY = '';
+    config.DEMO_MODE = true;
 
-    const alert = await weatherService.checkRainAlert(ghatsLat, ghatsLng);
+    const forecast = await weatherService.getPointForecast(18.75, 73.41, 'Lonavala Ghats');
+    expect(forecast?.source).toBe('DEMO_SEASONAL');
+    expect(forecast?.isAdverse).toBe(true);
 
-    expect(alert.willRain).toBe(true);
-    expect(alert.rainProbabilityPercent).toBeGreaterThan(60);
-    expect(alert.advisory).toBeDefined();
-    expect(alert.advisory).toContain('Swap to indoor activity recommended');
-  });
-
-  it('should synthesize corridor-wide weather report with overall condition and max rain probability', async () => {
-    const corridor = [
-      { latitude: 19.076, longitude: 72.877, name: 'Mumbai' },
-      { latitude: 18.755, longitude: 73.418, name: 'Lonavala' },
-      { latitude: 18.52, longitude: 73.856, name: 'Pune' },
-    ];
-
-    const report = await weatherService.getCorridorWeather(corridor);
-
-    expect(report.checkpoints.length).toBe(3);
-    expect(report.avgTempC).toBeGreaterThan(18);
-    expect(report.maxRainProbabilityPercent).toBeGreaterThanOrEqual(0);
-    expect(report.hasRainWarning).toBe(true); // Due to Lonavala Ghats rain
-    expect(report.weatherAdvisory).toBeDefined();
+    const alert = await weatherService.checkRainAlert(18.73, 73.44);
+    expect(alert?.willRain).toBe(true);
   });
 });

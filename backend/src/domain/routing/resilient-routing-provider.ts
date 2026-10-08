@@ -1,5 +1,5 @@
 import { redis } from '../../db/redis.js';
-import { logger } from '../../middleware/error.middleware.js';
+import { logger, ServiceUnavailableError } from '../../middleware/error.middleware.js';
 import { RouteStepInput } from '../prediction/range-predictor.js';
 import { OsrmClient } from './osrm-client.js';
 import { OlaMapsClient } from './ola-maps-client.js';
@@ -11,17 +11,17 @@ export interface ResilientRouteOutput {
   totalDurationMinutes: number;
   coordinates: [number, number][]; // [lon, lat]
   steps: RouteStepInput[];
-  tierUsed: 'CACHE' | 'LIVE_API' | 'SYNTHESIZER';
+  tierUsed: 'CACHE' | 'LIVE_API';
 }
 
 export class ResilientRoutingProvider {
   private static readonly ROUTE_CACHE_TTL_SECONDS = 86400; // 24 Hours
 
   /**
-   * Orchestrates the 3-Tier resilient route and elevation fetch pipeline:
-   * Tier 1: Redis Geohash Key Cache Hit
+   * Route and elevation fetch pipeline:
+   * Tier 1: Redis cache of a previously fetched LIVE provider route
    * Tier 2: Live Routing (Ola Maps -> OSRM) + Open-Elevation (with 3.5s timeout)
-   * Tier 3: Topographic Synthesizer Fallback (Deterministic Haversine & Topography)
+   * Otherwise: explicit ROUTE_UNAVAILABLE failure. No synthetic geometry is ever returned or cached.
    */
   public static async getRouteWithElevations(
     origin: { latitude: number; longitude: number },
@@ -35,8 +35,12 @@ export class ResilientRoutingProvider {
     try {
       const cached = await redis.get(cacheKey);
       if (cached) {
-        const parsed: ResilientRouteOutput = JSON.parse(cached);
-        return { ...parsed, tierUsed: 'CACHE' };
+        const parsed: Omit<ResilientRouteOutput, 'tierUsed'> & { tierUsed?: string } = JSON.parse(cached);
+        // Only routes that came from a live provider may be served from cache. Entries written by the
+        // removed synthetic fallback (tierUsed 'SYNTHESIZER') are ignored.
+        if (parsed.tierUsed === 'LIVE_API') {
+          return { ...parsed, tierUsed: 'CACHE' };
+        }
       }
     } catch (cacheErr) {
       logger.warn({ cacheErr }, 'Redis cache read error in ResilientRoutingProvider; proceeding to live fetch');
@@ -72,27 +76,12 @@ export class ResilientRoutingProvider {
         await this.cacheRoute(cacheKey, result);
         return result;
       } catch (err) {
-        logger.warn({ err }, 'Error processing live OSRM/Elevation response; falling back to synthesizer');
+        logger.warn({ err }, 'Error processing live routing/elevation response');
       }
     }
 
-    // ==========================================
-    // Tier 3: Offline Topographic Synthesizer
-    // ==========================================
-    logger.info({ origin, destination }, 'Invoking Tier 3 Topographic Synthesizer for route');
-    const synthResult = TopographicSynthesizer.generateSyntheticRoute(origin, destination);
-
-    const fallbackResult: ResilientRouteOutput = {
-      totalDistanceKm: synthResult.totalDistanceKm,
-      totalDurationMinutes: synthResult.totalDurationMinutes,
-      coordinates: synthResult.coordinates,
-      steps: synthResult.steps,
-      tierUsed: 'SYNTHESIZER',
-    };
-
-    // Cache fallback result so subsequent requests are fast
-    await this.cacheRoute(cacheKey, fallbackResult);
-    return fallbackResult;
+    // No live provider produced a usable route: fail explicitly rather than fabricating geometry.
+    throw new ServiceUnavailableError('ROUTE_UNAVAILABLE', 'No routing provider returned a usable route');
   }
 
   private static convertOsrmToRouteSteps(
@@ -143,6 +132,10 @@ export class ResilientRoutingProvider {
         });
       }
     } else {
+      const providerAvgSpeedKmh = (osrm.distanceMeters / 1000) / (osrm.durationSeconds / 3600);
+      if (!Number.isFinite(providerAvgSpeedKmh) || providerAvgSpeedKmh <= 0) {
+        throw new Error('Provider route has no usable distance/duration');
+      }
       // If OSRM returned geometry without granular steps, segment coordinates into chunks
       const segmentSize = Math.max(2, Math.floor(osrm.coordinates.length / 20));
       for (let i = 0; i < osrm.coordinates.length - 1; i += segmentSize) {
@@ -157,13 +150,14 @@ export class ResilientRoutingProvider {
           endCoord[0]
         );
 
-        const avgSpeed = 65;
+        // Provider gave geometry without steps: use the provider's own average speed for the route.
+        const avgSpeed = providerAvgSpeedKmh;
         const durMin = (distKm / avgSpeed) * 60;
 
         routeSteps.push({
           distanceKm: Math.round(distKm * 100) / 100,
           durationMinutes: Math.round(durMin * 10) / 10,
-          averageSpeedKmh: avgSpeed,
+          averageSpeedKmh: Math.round(avgSpeed * 10) / 10,
           startElevationMeters: elevations[i] ?? 15,
           endElevationMeters: elevations[endIdx] ?? 15,
           startCoordinate: startCoord,
@@ -172,15 +166,10 @@ export class ResilientRoutingProvider {
       }
     }
 
-    return routeSteps.length > 0
-      ? routeSteps
-      : TopographicSynthesizer.generateSyntheticRoute(
-          { latitude: osrm.coordinates[0][1], longitude: osrm.coordinates[0][0] },
-          {
-            latitude: osrm.coordinates[osrm.coordinates.length - 1][1],
-            longitude: osrm.coordinates[osrm.coordinates.length - 1][0],
-          }
-        ).steps;
+    if (routeSteps.length === 0) {
+      throw new Error('Provider route produced no steps');
+    }
+    return routeSteps;
   }
 
   private static generateCacheKey(

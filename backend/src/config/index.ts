@@ -28,6 +28,12 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  // Explicit opt-in for demo/synthetic behaviour (demo trip ids, seasonal demo weather).
+  // OFF by default and refused in production.
+  DEMO_MODE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;
@@ -64,6 +70,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): LoadConfigResult {
       success: false,
       message: `Invalid environment variables configuration: ${names.join(', ')}`,
     };
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.DEMO_MODE) {
+    return { success: false, message: 'Refusing to start in production with DEMO_MODE enabled' };
   }
   const insecure = findInsecureProductionSettings(parsed.data);
   if (insecure.length > 0) {

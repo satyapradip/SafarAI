@@ -11,6 +11,7 @@ import {
 import { tripService } from '../services/trip.service.js';
 import { aiPlanningService } from '../services/ai-planning.service.js';
 import { redis } from '../db/redis.js';
+import { config } from '../config/index.js';
 import { UnauthorizedError, BadRequestError, NotFoundError } from '../middleware/error.middleware.js';
 
 function calculateEstimatedRoadDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -183,9 +184,10 @@ export class TripController {
             budgetTier: intent.budgetTier || 'BALANCED',
             dietaryPreferences: intent.dietaryPreferences || ['PURE_VEG'],
             interests: intent.interests || ['NATURE'],
-            startingSocPercent: intent.evParams?.startingSocPercent ?? 85,
-            batteryCapacityKwh: intent.evParams?.batteryCapacityKwh ?? 40.5,
-            vehicleModel: intent.evParams?.vehicleModel ?? 'Tata Nexon EV Max',
+            // Vehicle facts come only from the intent; EV planning rejects missing values.
+            startingSocPercent: intent.evParams?.startingSocPercent,
+            batteryCapacityKwh: intent.evParams?.batteryCapacityKwh,
+            vehicleModel: intent.evParams?.vehicleModel,
           };
 
           const itinerary = await aiPlanningService.planItinerary(planInput);
@@ -197,12 +199,14 @@ export class TripController {
         }
       }
 
-      // 3. Dynamic / Demo / In-Memory Trip fallback (e.g. demo, demo-trip, itinerary, live, active, or any query params)
+      // 3. DEMO ONLY: demo trip ids or ad-hoc query-param trips with a hardcoded demo vehicle.
+      // Disabled unless DEMO_MODE is explicitly enabled, so production never treats an arbitrary
+      // trip id as a demo trip.
       const q = req.query;
       const hasQueryParams = Boolean(q.originLat && q.originLng && q.destLat && q.destLng);
       const isDynamicTripId = ['demo', 'demo-trip', 'itinerary', 'live', 'active', 'custom-intent'].includes(tripId);
 
-      if (hasQueryParams || isDynamicTripId) {
+      if (config.DEMO_MODE && (hasQueryParams || isDynamicTripId)) {
         const originLat = q.originLat ? Number(q.originLat) : 19.0657;
         const originLng = q.originLng ? Number(q.originLng) : 72.8688;
         const destLat = q.destLat ? Number(q.destLat) : 18.5913;
@@ -231,38 +235,9 @@ export class TripController {
         return;
       }
 
-      // 4. Saved Trip from Database
-      const dbTrip = await tripService.getTripById(tripId);
-      if (dbTrip) {
-        const tripInput: PlanItineraryInput = {
-          intentSessionId: tripId,
-          origin: {
-            name: dbTrip.startLocationName,
-            latitude: dbTrip.startLatitude,
-            longitude: dbTrip.startLongitude,
-          },
-          destination: {
-            name: dbTrip.endLocationName,
-            latitude: dbTrip.endLatitude,
-            longitude: dbTrip.endLongitude,
-          },
-          mode: 'EV',
-          durationDays: Math.max(1, Math.round(dbTrip.durationMinutes / 480)),
-          travelerCount: 2,
-          budgetTier: 'BALANCED',
-          dietaryPreferences: ['PURE_VEG'],
-          interests: ['SCENIC'],
-          startingSocPercent: 90,
-          batteryCapacityKwh: 40.5,
-          vehicleModel: dbTrip.vehicleModel,
-        };
-        const itinerary = await aiPlanningService.planItinerary(tripInput);
-        itinerary.tripId = tripId;
-        res.status(200).json({ success: true, data: itinerary });
-        return;
-      }
-
-      throw new NotFoundError('Trip or Itinerary', tripId);
+      // Saved trip-log rows (DEC-045) are completed logs, not plans: they have no itinerary and are
+      // not re-planned with an assumed vehicle/SOC.
+      throw new NotFoundError('Trip itinerary', tripId);
     } catch (err) {
       next(err);
     }

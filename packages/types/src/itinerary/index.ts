@@ -59,12 +59,15 @@ export const DayPlanSchema = z.object({
   summary: z.string(),
   distanceKm: z.number().min(0),
   estimatedDriveTimeMinutes: z.number().min(0),
-  weatherSummary: z.object({
-    condition: z.string(),
-    avgTempC: z.number(),
-    maxRainProbabilityPercent: z.number().min(0).max(100),
-    rainWarning: z.boolean(),
-  }),
+  // Omitted when weather data is unavailable (UNKNOWN). Never filled with placeholder weather.
+  weatherSummary: z
+    .object({
+      condition: z.string(),
+      avgTempC: z.number(),
+      maxRainProbabilityPercent: z.number().min(0).max(100),
+      rainWarning: z.boolean(),
+    })
+    .optional(),
   items: z.array(ItineraryItemSchema),
 });
 export type DayPlanDto = z.infer<typeof DayPlanSchema>;
@@ -107,9 +110,10 @@ export const PlanItineraryRequestSchema = z.object({
   budgetTier: z.enum(['BUDGET', 'BALANCED', 'LUXURY']).default('BALANCED'),
   dietaryPreferences: z.array(z.string()).default(['LOCAL_FLAVORS']),
   interests: z.array(z.string()).default(['NATURE', 'FOOD']),
-  batteryCapacityKwh: z.number().optional().default(40.5),
-  startingSocPercent: z.number().optional().default(90),
-  vehicleModel: z.string().optional().default('Tata Nexon EV Max'),
+  // Vehicle facts have no defaults: unknown stays unknown. EV planning requires the first two.
+  batteryCapacityKwh: z.number().optional(),
+  startingSocPercent: z.number().optional(),
+  vehicleModel: z.string().optional(),
 });
 export type PlanItineraryRequest = z.infer<typeof PlanItineraryRequestSchema>;
 export type PlanItineraryInput = z.input<typeof PlanItineraryRequestSchema>;

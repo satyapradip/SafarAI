@@ -1,5 +1,8 @@
-import { RouteStepInput } from '../prediction/range-predictor.js';
-
+/**
+ * Geodesic distance helper and the heuristic elevation estimate still used when the elevation
+ * provider is unavailable (deferred: unknown elevation needs the EnergyResult contract).
+ * It no longer generates route geometry: synthetic routes are never returned as navigation.
+ */
 export class TopographicSynthesizer {
   private static readonly EARTH_RADIUS_KM = 6371;
 
@@ -58,89 +61,6 @@ export class TopographicSynthesizer {
     // Add deterministic micro-relief variation based on coordinate hash
     const microWave = Math.sin(lat * 100) * 12 + Math.cos(lon * 100) * 8;
     return Math.max(5, Math.round(elevation + microWave));
-  }
-
-  /**
-   * Generates a realistic synthetic route geometry and step inputs between two points
-   */
-  public static generateSyntheticRoute(
-    origin: { latitude: number; longitude: number },
-    destination: { latitude: number; longitude: number }
-  ): {
-    totalDistanceKm: number;
-    totalDurationMinutes: number;
-    coordinates: [number, number][]; // [lon, lat]
-    steps: RouteStepInput[];
-  } {
-    const directDistanceKm = this.calculateHaversineDistanceKm(
-      origin.latitude,
-      origin.longitude,
-      destination.latitude,
-      destination.longitude
-    );
-
-    // Road winding factor (real driving distance is typically 1.2x - 1.35x crow-flies)
-    const roadWindingFactor = 1.25;
-    const totalDistanceKm = Math.round(directDistanceKm * roadWindingFactor * 100) / 100;
-
-    // Determine number of segments (~3 to 5 km per segment, minimum 6 segments)
-    const segmentCount = Math.max(6, Math.min(40, Math.ceil(totalDistanceKm / 4)));
-    const coordinates: [number, number][] = [];
-    const steps: RouteStepInput[] = [];
-
-    const startElev = this.synthesizeElevationMeters(origin.latitude, origin.longitude);
-    const endElev = this.synthesizeElevationMeters(destination.latitude, destination.longitude);
-
-    let prevCoord: [number, number] = [origin.longitude, origin.latitude];
-    let prevElev = startElev;
-    coordinates.push(prevCoord);
-
-    for (let i = 1; i <= segmentCount; i++) {
-      const fraction = i / segmentCount;
-
-      // Add a slight realistic bezier curve perpendicular to direct line
-      const curvature = Math.sin(fraction * Math.PI) * 0.015;
-      const interpLat = origin.latitude + (destination.latitude - origin.latitude) * fraction + curvature;
-      const interpLon = origin.longitude + (destination.longitude - origin.longitude) * fraction + curvature * 0.5;
-
-      const currentCoord: [number, number] = [
-        Math.round(interpLon * 100000) / 100000,
-        Math.round(interpLat * 100000) / 100000,
-      ];
-      coordinates.push(currentCoord);
-
-      const segmentDistanceKm = totalDistanceKm / segmentCount;
-      // Synthesize realistic speeds: 45 km/h in city/ghat, 85 km/h on expressways
-      const segmentSpeedKmh = fraction > 0.2 && fraction < 0.8 ? 80 : 50;
-      const segmentDurationMinutes = (segmentDistanceKm / segmentSpeedKmh) * 60;
-
-      const currentElev =
-        i === segmentCount
-          ? endElev
-          : this.synthesizeElevationMeters(currentCoord[1], currentCoord[0]);
-
-      steps.push({
-        distanceKm: Math.round(segmentDistanceKm * 100) / 100,
-        durationMinutes: Math.round(segmentDurationMinutes * 10) / 10,
-        averageSpeedKmh: segmentSpeedKmh,
-        startElevationMeters: prevElev,
-        endElevationMeters: currentElev,
-        startCoordinate: prevCoord,
-        endCoordinate: currentCoord,
-      });
-
-      prevCoord = currentCoord;
-      prevElev = currentElev;
-    }
-
-    const totalDurationMinutes = steps.reduce((sum, s) => sum + s.durationMinutes, 0);
-
-    return {
-      totalDistanceKm,
-      totalDurationMinutes: Math.round(totalDurationMinutes),
-      coordinates,
-      steps,
-    };
   }
 
   private static toRadians(degrees: number): number {

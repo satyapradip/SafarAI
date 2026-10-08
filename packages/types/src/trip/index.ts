@@ -148,9 +148,10 @@ export const waypointSchema = z.object({
 export type Waypoint = z.infer<typeof waypointSchema>;
 
 export const evParamsSchema = z.object({
-  vehicleModel: z.string().default('Tata Nexon EV Max'),
-  batteryCapacityKwh: z.number().positive().default(40.5),
-  startingSocPercent: z.number().min(5).max(100).default(90),
+  // Vehicle facts have no defaults: a missing value is a validation error, never a stand-in vehicle.
+  vehicleModel: z.string(),
+  batteryCapacityKwh: z.number().positive(),
+  startingSocPercent: z.number().min(5).max(100),
   targetArrivalSocPercent: z.number().min(10).max(50).default(15),
   acComfortLevel: z.enum(['ECO', 'NORMAL', 'MAX']).default('NORMAL'),
 });

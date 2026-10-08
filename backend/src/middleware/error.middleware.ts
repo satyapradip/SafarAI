@@ -60,6 +60,13 @@ export class ConflictError extends AppError {
   }
 }
 
+/** A required upstream provider produced no usable data. Never replaced with synthetic data. */
+export class ServiceUnavailableError extends AppError {
+  constructor(code: string, message: string) {
+    super(code, 503, message);
+  }
+}
+
 export function errorHandler(
   err: Error,
   req: Request,

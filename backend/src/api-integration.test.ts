@@ -329,7 +329,7 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
       expect(res.body.data.routeGeometry).toBeDefined();
     }, 15000);
 
-    it('GET /api/v1/itinerary/weather should return corridor forecast report', async () => {
+    it('GET /api/v1/itinerary/weather reports UNAVAILABLE (no invented weather) without a provider', async () => {
       const res = await request(app)
         .get('/api/v1/itinerary/weather')
         .query({
@@ -341,9 +341,42 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      expect(res.body.data.checkpoints).toBeInstanceOf(Array);
-      expect(res.body.data.checkpoints.length).toBeGreaterThan(0);
-      expect(res.body.data.avgTempC).toBeDefined();
+      expect(res.body.data.status).toBe('UNAVAILABLE');
+      expect(res.body.data.avgTempC).toBeUndefined();
+      expect(res.body.data.overallCondition).toBeUndefined();
+    });
+
+    it('POST /api/v1/itinerary/plan rejects EV planning without vehicle battery/SOC (no assumed vehicle)', async () => {
+      const res = await request(app)
+        .post('/api/v1/itinerary/plan')
+        .send({
+          origin: { name: 'Mumbai BKC', latitude: 19.0657, longitude: 72.8688 },
+          destination: { name: 'Pune Hinjewadi', latitude: 18.5913, longitude: 73.7389 },
+          mode: 'EV',
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('BAD_REQUEST');
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 9. Demo trips are isolated behind DEMO_MODE (off by default)
+  // -------------------------------------------------------------
+  describe('Demo trip isolation', () => {
+    it.each(['demo', 'demo-trip', 'live', 'active'])('GET /api/v1/trips/%s is not served as a demo trip', async (id) => {
+      const res = await request(app).get(`/api/v1/trips/${id}`);
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('NOT_FOUND');
+    });
+
+    it('does not plan an arbitrary trip id from query parameters', async () => {
+      const res = await request(app)
+        .get('/api/v1/trips/arbitrary-trip-id')
+        .query({ originLat: 19.0657, originLng: 72.8688, destLat: 18.5913, destLng: 73.7389 });
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('NOT_FOUND');
     });
   });
 });

@@ -40,6 +40,24 @@ describe('loadConfig production fail-fast', () => {
     expect(loadConfig({ NODE_ENV: 'test' } as NodeJS.ProcessEnv).success).toBe(true);
   });
 
+  it('keeps DEMO_MODE off by default', () => {
+    const result = loadConfig({ NODE_ENV: 'development' } as NodeJS.ProcessEnv);
+    expect(result.success && result.config.DEMO_MODE).toBe(false);
+  });
+
+  it('enables DEMO_MODE only on an explicit opt-in outside production', () => {
+    const result = loadConfig({ NODE_ENV: 'development', DEMO_MODE: 'true' } as NodeJS.ProcessEnv);
+    expect(result.success && result.config.DEMO_MODE).toBe(true);
+    expect(loadConfig({ NODE_ENV: 'development', DEMO_MODE: 'yes' } as NodeJS.ProcessEnv).success).toBe(false);
+  });
+
+  it('refuses to start in production with DEMO_MODE enabled', () => {
+    const result = loadConfig({ ...strongEnv, DEMO_MODE: 'true' });
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.message).toContain('DEMO_MODE');
+  });
+
   it('reports invalid values by variable name only', () => {
     const result = loadConfig({ NODE_ENV: 'staging' } as NodeJS.ProcessEnv);
     expect(result.success).toBe(false);
