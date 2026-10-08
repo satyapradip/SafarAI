@@ -64,6 +64,17 @@ enum SessionStatus {
   CANCELLED
 }
 
+/// Trip lifecycle (ARCHITECTURE §37). Allowed transitions live in `canTransitionTripStatus` (@safarai/types).
+enum TripStatus {
+  DRAFT
+  PLANNING
+  PLANNED
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
 enum SosIssueType {
   BATTERY_DEPLETED
   CHARGER_UNREACHABLE
@@ -328,6 +339,7 @@ model Trip {
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   vehicleId         String   @map("vehicle_id") @db.Uuid
   vehicle           Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  status            TripStatus @default(DRAFT)
   startLocationName String   @map("start_location_name") @db.VarChar(200)
   endLocationName   String   @map("end_location_name") @db.VarChar(200)
   startLatitude     Decimal  @map("start_latitude") @db.Decimal(9, 6)

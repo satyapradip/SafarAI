@@ -10,6 +10,8 @@ export class TripService {
       data: {
         userId,
         vehicleId: data.vehicleId,
+        // Legacy completed-trip log, not a lifecycle transition (DEC-045).
+        status: 'COMPLETED',
         startLocationName: data.startLocationName,
         endLocationName: data.endLocationName,
         startLatitude: data.startLatitude,

@@ -61,6 +61,20 @@ export const SosStatusEnum = {
 export type SosStatus = (typeof SosStatusEnum)[keyof typeof SosStatusEnum];
 export const sosStatusSchema = z.nativeEnum(SosStatusEnum);
 
+/** Trip lifecycle (ARCHITECTURE §37). Transitions: see `canTransitionTripStatus`. */
+export const TripStatusEnum = {
+  DRAFT: 'DRAFT',
+  PLANNING: 'PLANNING',
+  PLANNED: 'PLANNED',
+  ACTIVE: 'ACTIVE',
+  PAUSED: 'PAUSED',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type TripStatus = (typeof TripStatusEnum)[keyof typeof TripStatusEnum];
+export const tripStatusSchema = z.nativeEnum(TripStatusEnum);
+
 export const ProviderSourceTypeEnum = {
   BEE: 'BEE',
   OPEN_CHARGE_MAP: 'OPEN_CHARGE_MAP',

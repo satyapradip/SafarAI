@@ -308,6 +308,7 @@ async function seed() {
       {
         userId: driver.id,
         vehicleId: vehicle1.id,
+        status: 'COMPLETED', // legacy completed-trip log (DEC-045)
         startLocationName: 'Bandra Kurla Complex, Mumbai',
         endLocationName: 'Hinjewadi Tech Park, Pune',
         startLatitude: 19.0657,
@@ -326,6 +327,7 @@ async function seed() {
       {
         userId: driver.id,
         vehicleId: vehicle1.id,
+        status: 'COMPLETED', // legacy completed-trip log (DEC-045)
         startLocationName: 'Powai Lake, Mumbai',
         endLocationName: 'Navi Mumbai Palm Beach Rd',
         startLatitude: 19.129,

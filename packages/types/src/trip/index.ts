@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tripStatusSchema } from '../enums.js';
 
 export const createTripSchema = z.object({
   vehicleId: z.string().uuid(),
@@ -18,6 +19,32 @@ export const createTripSchema = z.object({
 });
 
 export type CreateTripRequest = z.infer<typeof createTripSchema>;
+
+/**
+ * Persisted Trip (Phase 1 canonical contract). `status` follows the ARCHITECTURE §37 state machine
+ * (see `canTransitionTripStatus`). The remaining fields are the existing trip-log columns, unchanged.
+ */
+export const tripSchema = z.object({
+  id: z.string().uuid(),
+  userId: z.string().uuid(),
+  vehicleId: z.string().uuid(),
+  status: tripStatusSchema,
+  startLocationName: z.string().min(1),
+  endLocationName: z.string().min(1),
+  startLatitude: z.number().min(-90).max(90),
+  startLongitude: z.number().min(-180).max(180),
+  endLatitude: z.number().min(-90).max(90),
+  endLongitude: z.number().min(-180).max(180),
+  distanceKm: z.number().min(0),
+  durationMinutes: z.number().int().min(0),
+  energyUsedKwh: z.number().min(0),
+  avgSpeedKmh: z.number().min(0),
+  costIncurred: z.number().min(0),
+  iceCostBaseline: z.number().min(0),
+  co2SavedKg: z.number().min(0),
+  createdAt: z.string().datetime(),
+});
+export type Trip = z.infer<typeof tripSchema>;
 
 export interface TripDto {
   id: string;
