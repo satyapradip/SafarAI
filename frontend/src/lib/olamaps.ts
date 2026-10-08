@@ -4,8 +4,15 @@
  * and live Ola Places autocomplete/geocoding with fallback resilience.
  */
 
-export const OLA_MAPS_API_KEY =
-  process.env.NEXT_PUBLIC_OLA_MAPS_API_KEY || 'kgxd9ZRnnR5dKo1hU1zDT0SWQ5BojWe8KDPKcGhx';
+/**
+ * Ola Maps key, read only from NEXT_PUBLIC_OLA_MAPS_API_KEY. There is no
+ * built-in fallback: when unset, Ola features are disabled (tiles use the
+ * OpenStreetMap-based fallback; place search returns no Ola results).
+ * Note: NEXT_PUBLIC_* values ship to the browser, so restrict the key by
+ * domain/referrer at the provider.
+ */
+export const OLA_MAPS_API_KEY: string | undefined =
+  process.env.NEXT_PUBLIC_OLA_MAPS_API_KEY?.trim() || undefined;
 
 export type OlaMapStyle = 'light' | 'dark' | 'satellite';
 
@@ -19,6 +26,8 @@ export const FALLBACK_MAP_ATTRIBUTION =
  * Returns the Ola Maps rendered tile endpoint for the specified style.
  */
 export function getOlaMapsTileUrl(style: OlaMapStyle = 'light'): string {
+  if (!OLA_MAPS_API_KEY) return getFallbackTileUrl(style);
+
   const stylePath =
     style === 'dark'
       ? 'default-dark-standard'
@@ -26,7 +35,7 @@ export function getOlaMapsTileUrl(style: OlaMapStyle = 'light'): string {
       ? 'satellite'
       : 'default-light-standard';
 
-  return `https://api.olamaps.io/tiles/vector/v1/styles/${stylePath}/rendered/{z}/{x}/{y}.png?api_key=${OLA_MAPS_API_KEY}`;
+  return `https://api.olamaps.io/tiles/vector/v1/styles/${stylePath}/rendered/{z}/{x}/{y}.png?api_key=${encodeURIComponent(OLA_MAPS_API_KEY)}`;
 }
 
 /**
@@ -56,12 +65,13 @@ export async function searchOlaPlaces(
 ): Promise<OlaPlacePrediction[]> {
   const trimmed = (query || '').trim();
   if (trimmed.length < 2) return [];
+  if (!OLA_MAPS_API_KEY) return [];
 
   // 1. Attempt Ola Maps Places Autocomplete API
   try {
     const url = `https://api.olamaps.io/places/v1/autocomplete?input=${encodeURIComponent(
       trimmed
-    )}&api_key=${OLA_MAPS_API_KEY}`;
+    )}&api_key=${encodeURIComponent(OLA_MAPS_API_KEY)}`;
 
     const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
     if (res.ok) {
@@ -93,7 +103,7 @@ export async function searchOlaPlaces(
   try {
     const geoUrl = `https://api.olamaps.io/places/v1/geocode?address=${encodeURIComponent(
       trimmed
-    )}&api_key=${OLA_MAPS_API_KEY}`;
+    )}&api_key=${encodeURIComponent(OLA_MAPS_API_KEY)}`;
 
     const geoRes = await fetch(geoUrl, { signal, headers: { Accept: 'application/json' } });
     if (geoRes.ok) {

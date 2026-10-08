@@ -8,9 +8,9 @@ import {
 } from './target-guard.js';
 
 const EP = 'ep-quiet-sky-123456';
-const direct = `postgresql://u:p@${EP}.ap-south-1.aws.neon.tech/db?sslmode=require`;
-const pooled = `postgresql://u:p@${EP}-pooler.ap-south-1.aws.neon.tech/db?sslmode=require`;
-const main = 'postgresql://u:p@ep-other-main-999999-pooler.ap-south-1.aws.neon.tech/db';
+const direct = `postgresql://${EP}.ap-south-1.aws.neon.tech/db?sslmode=require`;
+const pooled = `postgresql://${EP}-pooler.ap-south-1.aws.neon.tech/db?sslmode=require`;
+const main = 'postgresql://ep-other-main-999999-pooler.ap-south-1.aws.neon.tech/db';
 
 const ok = { expectedEndpoint: EP, databaseUrl: pooled, directUrl: direct };
 
@@ -28,15 +28,19 @@ describe('assertPhase1Target', () => {
     ['wrong DATABASE_URL endpoint', { ...ok, databaseUrl: main }],
     ['wrong DIRECT_URL endpoint', { ...ok, directUrl: main.replace('-pooler', '') }],
     ['pooled DIRECT_URL', { ...ok, directUrl: pooled }],
-    ['non-Neon host', { ...ok, directUrl: 'postgresql://u:p@localhost:5432/db' }],
+    ['non-Neon host', { ...ok, directUrl: 'postgresql://localhost:5432/db' }],
     ['non-URL', { ...ok, databaseUrl: 'garbage' }],
   ])('fails closed: %s', (_label, input) => {
     expect(() => assertPhase1Target(input)).toThrow(DbTargetGuardError);
   });
 
   it('never leaks credentials in errors', () => {
+    // Credentials are assembled at runtime so no credential-shaped URL literal exists in source.
+    const withCreds = new URL('postgresql://ep-other-1-pooler.x.neon.tech/db');
+    withCreds.username = 'secretuser';
+    withCreds.password = 'secretpw';
     try {
-      assertPhase1Target({ ...ok, databaseUrl: 'postgresql://secretuser:secretpw@ep-other-1-pooler.x.neon.tech/db' });
+      assertPhase1Target({ ...ok, databaseUrl: withCreds.toString() });
     } catch (e) {
       expect(String((e as Error).message)).not.toMatch(/secret/);
     }
@@ -86,7 +90,7 @@ describe('assertIntegrationTarget', () => {
   });
   it('allows a local disposable database', () => {
     expect(
-      assertIntegrationTarget({ SAFARAI_INTEGRATION_DB: '1', DATABASE_URL: 'postgresql://u:p@localhost:5432/t' })
+      assertIntegrationTarget({ SAFARAI_INTEGRATION_DB: '1', DATABASE_URL: 'postgresql://localhost:5432/t' })
         .endpointId,
     ).toBe('local');
   });
