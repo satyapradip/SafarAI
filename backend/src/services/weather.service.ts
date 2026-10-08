@@ -242,8 +242,13 @@ export class WeatherService {
       if (matched) selected = matched;
     }
 
-    const rainProb = Math.round((selected.pop ?? 0) * 100);
-    const cond = selected.weather[0]?.main || 'Clear';
+    // A forecast entry without precipitation probability or condition is incomplete: UNKNOWN, not 0% rain / Clear.
+    const primaryWeather = selected.weather?.[0];
+    if (selected.pop === undefined || selected.pop === null || !primaryWeather?.main) {
+      throw new Error('OpenWeather forecast entry is missing precipitation probability or condition');
+    }
+    const rainProb = Math.round(selected.pop * 100);
+    const cond = primaryWeather.main;
     const isAdverse = rainProb > 60 || cond === 'Rain' || cond === 'Thunderstorm';
 
     return {
@@ -252,11 +257,11 @@ export class WeatherService {
       name: name || data.city?.name || 'Corridor Waypoint',
       tempC: Math.round(selected.main.temp * 10) / 10,
       condition: cond,
-      description: selected.weather[0]?.description || 'Clear weather',
+      description: primaryWeather.description,
       humidityPercent: selected.main.humidity,
       windSpeedKmh: Math.round(selected.wind.speed * 3.6),
       rainProbabilityPercent: rainProb,
-      rainVolumeMm3h: selected.rain?.['3h'] || 0,
+      rainVolumeMm3h: selected.rain?.['3h'], // undefined = not reported
       timestamp: selected.dt_txt,
       isAdverse,
       source: 'OPENWEATHER',

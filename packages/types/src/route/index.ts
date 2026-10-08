@@ -14,13 +14,16 @@ export const routePlanRequestSchema = z.object({
     name: z.string().optional(),
   }),
   vehicleId: z.string().uuid().optional(),
-  currentSocPercent: z.number().min(5).max(100).default(80),
-  batteryCapacityKwh: z.number().positive().default(60),
-  baseConsumptionKwhKm: z.number().positive().default(0.15),
-  ambientTemperatureC: z.number().min(-30).max(60).default(25),
-  hvacActive: z.boolean().default(true),
+  // Vehicle facts have no defaults. A vehicleId supplies them from the stored vehicle; otherwise the
+  // caller must send all three (enforced by RouteService, which rejects missing values).
+  currentSocPercent: z.number().min(5).max(100).optional(),
+  batteryCapacityKwh: z.number().positive().optional(),
+  baseConsumptionKwhKm: z.number().positive().optional(),
+  // Trip conditions are required inputs, never assumed.
+  ambientTemperatureC: z.number().min(-30).max(60),
+  hvacActive: z.boolean(),
   targetCabinTempC: z.number().min(16).max(30).default(22),
-  payloadKg: z.number().min(0).max(1000).default(150),
+  payloadKg: z.number().min(0).max(1000),
   safetyMarginPercent: z.number().min(5).max(30).default(15),
 });
 
