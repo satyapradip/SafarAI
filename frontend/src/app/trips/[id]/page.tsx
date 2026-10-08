@@ -406,7 +406,7 @@ function TripItineraryContent() {
               </p>
               <div className="mt-3 pt-3 border-t border-slate-100 flex items-center gap-2 text-xs text-slate-500">
                 <Sparkles className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span>Automated Rain-Swap continuously monitors precipitation probability (&gt;60%) to prevent ruined outdoor visits.</span>
+                <span>Weather is shown only when forecast data is available for this corridor.</span>
               </div>
             </div>
           </div>

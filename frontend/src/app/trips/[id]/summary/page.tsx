@@ -518,7 +518,7 @@ export default function TripSummaryPage() {
 
           <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="text-[11px] text-slate-400 space-y-0.5">
-              <p className="font-semibold text-slate-300">Corridor Checkpoints Verified:</p>
+              <p className="font-semibold text-slate-300">Corridor Checkpoints:</p>
               <p>{milestones.scenicStops.join(' • ')}</p>
             </div>
 

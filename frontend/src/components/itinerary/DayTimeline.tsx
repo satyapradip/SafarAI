@@ -101,7 +101,7 @@ export function DayTimeline({
           <div className="mb-4 flex items-center gap-2 rounded-xl bg-cyan-950/60 border border-cyan-500/30 p-2.5 text-xs text-cyan-200">
             <AlertCircle className="w-4 h-4 text-cyan-400 shrink-0" />
             <span>
-              Precipitation forecast along corridor. Outdoor stops dynamically swapped for covered venues.
+              Rain is forecast along this corridor. Check conditions before outdoor stops.
             </span>
           </div>
         )}

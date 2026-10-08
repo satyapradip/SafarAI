@@ -1,5 +1,6 @@
 import { RoutePlanRequest, RoutePlanResponse, ConnectorType } from '@safarai/types';
 import { prisma } from '../db/prisma.js';
+import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
 import { ResilientRoutingProvider } from '../domain/routing/resilient-routing-provider.js';
 import { RangePredictor } from '../domain/prediction/range-predictor.js';
 import { CorridorFinder } from '../domain/routing/corridor-finder.js';
@@ -10,29 +11,44 @@ export class RouteService {
    * thermal efficiency, HVAC demand, and recommends charging corridor stops.
    */
   public async planRoute(params: RoutePlanRequest): Promise<RoutePlanResponse> {
-    let usableBatteryCapacity = params.batteryCapacityKwh * 0.92; // Default 92% usable
+    let usableBatteryCapacity: number | undefined =
+      params.batteryCapacityKwh !== undefined ? params.batteryCapacityKwh * 0.92 : undefined; // 92% usable
     let baseConsumption = params.baseConsumptionKwhKm;
     let initialSoc = params.currentSocPercent;
     let preferredConnector: ConnectorType = 'CCS2';
 
-    // If vehicleId provided, lookup vehicle specs from DB
+    // If vehicleId provided, the stored vehicle supplies the vehicle facts.
     if (params.vehicleId) {
+      let vehicle;
       try {
-        const vehicle = await prisma.vehicle.findUnique({
+        vehicle = await prisma.vehicle.findUnique({
           where: { id: params.vehicleId },
         });
-
-        if (vehicle) {
-          usableBatteryCapacity = Number(vehicle.usableCapacityKwh) > 0
-            ? Number(vehicle.usableCapacityKwh)
-            : Number(vehicle.batteryCapacityKwh) * 0.92;
-          baseConsumption = Number(vehicle.baseConsumptionKwhKm);
-          initialSoc = Number(vehicle.currentSocPercent);
-          preferredConnector = vehicle.preferredConnector as ConnectorType;
-        }
       } catch {
-        // Fallback to provided params if database is disconnected
+        // Never plan on assumed vehicle facts when the lookup could not be completed.
+        throw new ServiceUnavailableError('VEHICLES_UNAVAILABLE', 'Vehicle data is temporarily unavailable');
       }
+
+      if (!vehicle) {
+        throw new NotFoundError('Vehicle', params.vehicleId);
+      }
+
+      usableBatteryCapacity = Number(vehicle.usableCapacityKwh) > 0
+        ? Number(vehicle.usableCapacityKwh)
+        : Number(vehicle.batteryCapacityKwh) * 0.92;
+      baseConsumption = Number(vehicle.baseConsumptionKwhKm);
+      initialSoc = Number(vehicle.currentSocPercent);
+      preferredConnector = vehicle.preferredConnector as ConnectorType;
+    }
+
+    const missing: string[] = [];
+    if (usableBatteryCapacity === undefined) missing.push('batteryCapacityKwh');
+    if (baseConsumption === undefined) missing.push('baseConsumptionKwhKm');
+    if (initialSoc === undefined) missing.push('currentSocPercent');
+    if (usableBatteryCapacity === undefined || baseConsumption === undefined || initialSoc === undefined) {
+      throw new BadRequestError(
+        `Route planning requires a vehicleId or explicit vehicle facts; missing: ${missing.join(', ')}`
+      );
     }
 
     // 1. Fetch resilient 3D route geometry and elevation steps

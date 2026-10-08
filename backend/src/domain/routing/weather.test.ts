@@ -104,6 +104,37 @@ describe('WeatherService containment (unknown weather stays unknown)', () => {
     expect(report.unavailableCheckpointCount).toBe(0);
   });
 
+  it.each([
+    ['precipitation probability', { pop: undefined }],
+    ['condition', { weather: [] }],
+  ])('treats a forecast entry missing %s as UNKNOWN, not 0%% rain or "Clear"', async (_label, missing) => {
+    config.OPENWEATHER_API_KEY = 'test-key';
+    config.DEMO_MODE = false;
+    const incomplete = { ...openWeatherPayload, list: [{ ...openWeatherPayload.list[0], ...missing }] };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () => new Response(JSON.stringify(incomplete), { status: 200 }),
+    );
+
+    expect(await weatherService.getPointForecast(28.63, 77.21)).toBeNull();
+    expect(await weatherService.getCorridorWeather([{ latitude: 28.63, longitude: 77.21 }])).toEqual({
+      status: 'UNAVAILABLE',
+      reason: 'PROVIDER_UNAVAILABLE',
+    });
+  });
+
+  it('keeps an explicit 0% precipitation probability as a real value', async () => {
+    config.OPENWEATHER_API_KEY = 'test-key';
+    config.DEMO_MODE = false;
+    const dry = { ...openWeatherPayload, list: [{ ...openWeatherPayload.list[0], pop: 0, rain: undefined }] };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () => new Response(JSON.stringify(dry), { status: 200 }),
+    );
+
+    const forecast = await weatherService.getPointForecast(28.63, 77.21);
+    expect(forecast?.rainProbabilityPercent).toBe(0);
+    expect(forecast?.rainVolumeMm3h).toBeUndefined();
+  });
+
   it('uses seasonal weather only when DEMO_MODE is explicitly enabled, labelled DEMO_SEASONAL', async () => {
     config.OPENWEATHER_API_KEY = '';
     config.DEMO_MODE = true;

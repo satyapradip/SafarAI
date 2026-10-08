@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PlanItineraryRequestSchema, DayPlanSchema, evParamsSchema } from '../index.js';
+import { PlanItineraryRequestSchema, DayPlanSchema, evParamsSchema, routePlanRequestSchema } from '../index.js';
 
 const route = {
   origin: { name: 'A', latitude: 19.07, longitude: 72.87 },
@@ -31,6 +31,29 @@ describe('Planning contracts never invent vehicle facts', () => {
       const partial: Partial<typeof complete> = { ...complete };
       delete partial[key];
       expect(evParamsSchema.safeParse(partial).success, key).toBe(false);
+    }
+  });
+});
+
+describe('routePlanRequestSchema never invents vehicle or trip-condition facts', () => {
+  const geo = {
+    origin: { latitude: 19.07, longitude: 72.87 },
+    destination: { latitude: 18.52, longitude: 73.85 },
+  };
+  const conditions = { ambientTemperatureC: 28, hvacActive: true, payloadKg: 150 };
+
+  it('leaves battery, SOC and consumption unknown when omitted', () => {
+    const parsed = routePlanRequestSchema.parse({ ...geo, ...conditions });
+    expect(parsed.batteryCapacityKwh).toBeUndefined();
+    expect(parsed.currentSocPercent).toBeUndefined();
+    expect(parsed.baseConsumptionKwhKm).toBeUndefined();
+  });
+
+  it('requires temperature, HVAC and payload', () => {
+    for (const key of ['ambientTemperatureC', 'hvacActive', 'payloadKg'] as const) {
+      const partial: Partial<typeof conditions> = { ...conditions };
+      delete partial[key];
+      expect(routePlanRequestSchema.safeParse({ ...geo, ...partial }).success, key).toBe(false);
     }
   });
 });
