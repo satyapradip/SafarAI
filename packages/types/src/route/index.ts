@@ -29,6 +29,7 @@ export const routePlanRequestSchema = z.object({
 
 export type RoutePlanRequest = z.infer<typeof routePlanRequestSchema>;
 
+/** @deprecated SOC profile lives in `EnergyResult.socProfile`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export interface RouteWaypoint {
   latitude: number;
   longitude: number;
@@ -38,6 +39,7 @@ export interface RouteWaypoint {
   speedKmh: number;
 }
 
+/** @deprecated Use `ChargingStop` / `ChargingCandidate`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export interface ChargingStopRecommendation {
   stationId: string;
   stationName: string;
@@ -54,6 +56,7 @@ export interface ChargingStopRecommendation {
   estimatedCost: number;
 }
 
+/** @deprecated Use `RouteResult`, `EnergyResult` and `ChargingPlan`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export interface RoutePlanResponse {
   totalDistanceKm: number;
   totalDurationMinutes: number;
@@ -82,6 +85,7 @@ export interface RoutePlanResponse {
   };
 }
 
+/** @deprecated Use `Vehicle` (vehicle/) or `EvVehicleSnapshot`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export interface VehicleDto {
   id: string;
   userId?: string;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+/** @deprecated Use `placeTypeSchema` (ARCHITECTURE §13). Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export const PlaceCategorySchema = z.enum([
   'DHABA',
   'RESTAURANT',
@@ -29,6 +30,7 @@ export const AmenityTagSchema = z.enum([
 ]);
 export type AmenityTag = z.infer<typeof AmenityTagSchema>;
 
+/** @deprecated Use `placeSchema` / `corridorPlaceSchema` (with provenance). Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export const HighwayPlaceSchema = z.object({
   id: z.string(),
   name: z.string(),

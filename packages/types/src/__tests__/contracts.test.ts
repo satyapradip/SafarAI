@@ -85,12 +85,14 @@ describe('UNKNOWN semantics', () => {
       forecastFor: NOW.toISOString(),
       temperatureC: null,
       precipitationMm: null,
+      precipitationProbabilityPercent: null,
       windSpeedKmh: null,
       conditionCode: null,
       freshness: 'UNKNOWN',
       provenance: prov,
     });
     expect(r.temperatureC).toBeNull();
+    expect(r.precipitationProbabilityPercent).toBeNull();
   });
 });
 

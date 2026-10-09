@@ -15,6 +15,7 @@ export const ItineraryItemTypeEnum = {
 export type ItineraryItemType = (typeof ItineraryItemTypeEnum)[keyof typeof ItineraryItemTypeEnum];
 export const itineraryItemTypeSchema = z.nativeEnum(ItineraryItemTypeEnum);
 
+/** @deprecated Use `tripPlanItineraryItemSchema` (reference-based). Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export const ItineraryItemSchema = z.object({
   id: z.string(),
   timeSlot: z.string(), // e.g. "08:00 AM - 09:30 AM"
@@ -52,6 +53,7 @@ export const ItineraryItemSchema = z.object({
 });
 export type ItineraryItemDto = z.infer<typeof ItineraryItemSchema>;
 
+/** @deprecated Use `tripPlanItineraryDaySchema`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export const DayPlanSchema = z.object({
   dayNumber: z.number().int().min(1),
   date: z.string(), // YYYY-MM-DD
@@ -72,6 +74,7 @@ export const DayPlanSchema = z.object({
 });
 export type DayPlanDto = z.infer<typeof DayPlanSchema>;
 
+/** @deprecated Use `tripPlanSchema`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export const TripItineraryResponseSchema = z.object({
   tripId: z.string().optional(),
   title: z.string(),
@@ -91,6 +94,7 @@ export const TripItineraryResponseSchema = z.object({
 });
 export type TripItineraryResponse = z.infer<typeof TripItineraryResponseSchema>;
 
+/** @deprecated Use `tripPlanRequestSchema`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export const PlanItineraryRequestSchema = z.object({
   intentSessionId: z.string().optional(),
   origin: z.object({
@@ -118,6 +122,7 @@ export const PlanItineraryRequestSchema = z.object({
 export type PlanItineraryRequest = z.infer<typeof PlanItineraryRequestSchema>;
 export type PlanItineraryInput = z.input<typeof PlanItineraryRequestSchema>;
 
+/** @deprecated Weather alternatives are `weatherAlternative` on itinerary items. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export const SwapItemRequestSchema = z.object({
   dayNumber: z.number().int().min(1),
   itemId: z.string(),

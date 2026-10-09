@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+/** @deprecated Use `safetyRiskLevelSchema` (ARCHITECTURE §15). Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export const SafetyLevelSchema = z.enum(['EXCELLENT', 'SAFE', 'MODERATE', 'CAUTION']);
 export type SafetyLevel = z.infer<typeof SafetyLevelSchema>;
 
@@ -75,6 +76,7 @@ export const EmergencyHelplineSchema = z.object({
 });
 export type EmergencyHelplineDto = z.infer<typeof EmergencyHelplineSchema>;
 
+/** @deprecated No numeric safety score (PAGES §7.5); use `safetyAdvisoriesSchema`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export const CorridorSafetyReportSchema = z.object({
   routeId: z.string().optional(),
   corridorName: z.string(),

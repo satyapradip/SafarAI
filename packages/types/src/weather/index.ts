@@ -12,6 +12,8 @@ export const weatherSnapshotSchema = z.object({
   forecastFor: z.string().datetime(),
   temperatureC: z.number().nullable(),
   precipitationMm: z.number().nonnegative().nullable(),
+  /** Probability of precipitation (FR-14). `null` = not reported; never 0 as a stand-in. */
+  precipitationProbabilityPercent: z.number().min(0).max(100).nullable(),
   windSpeedKmh: z.number().nonnegative().nullable(),
   conditionCode: z.string().nullable(),
   freshness: freshnessStateSchema,

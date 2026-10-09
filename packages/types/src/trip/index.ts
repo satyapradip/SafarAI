@@ -186,6 +186,7 @@ export type TripIntentRequest = z.infer<typeof tripIntentSchema>;
 export interface TripIntentResponse {
   sessionId: string;
   intent: TripIntentRequest;
+  /** @deprecated Crow-flies estimate, not a route fact. Route distance comes from `RouteResult`. */
   distanceKmEstimated: number;
   estimatedDriveTimeMinutes: number;
   modeHeadline: string;

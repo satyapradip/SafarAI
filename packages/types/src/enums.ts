@@ -87,6 +87,23 @@ export const ProviderSourceTypeEnum = {
 export type ProviderSourceType = (typeof ProviderSourceTypeEnum)[keyof typeof ProviderSourceTypeEnum];
 export const providerSourceTypeSchema = z.nativeEnum(ProviderSourceTypeEnum);
 
+/**
+ * Source types for provenance across all domains (ARCHITECTURE §27). Superset of the charging
+ * source types (§10, mirrored by the Prisma `ProviderSourceType` enum) plus neutral kinds so routing,
+ * weather, places and safety providers can be described truthfully. The neutral kinds are not yet in
+ * the database enum; they must be added there by the migration that first persists such a record.
+ */
+export const DataSourceTypeEnum = {
+  ...ProviderSourceTypeEnum,
+  /** Paid/commercial provider API (e.g. a commercial routing or weather API). */
+  COMMERCIAL_API: 'COMMERCIAL_API',
+  /** Open-data or community-run provider API (e.g. a public OSRM or open elevation service). */
+  OPEN_DATA_API: 'OPEN_DATA_API',
+} as const;
+
+export type DataSourceType = (typeof DataSourceTypeEnum)[keyof typeof DataSourceTypeEnum];
+export const dataSourceTypeSchema = z.nativeEnum(DataSourceTypeEnum);
+
 export const AvailabilityStateEnum = {
   AVAILABLE: 'AVAILABLE',
   OCCUPIED: 'OCCUPIED',
