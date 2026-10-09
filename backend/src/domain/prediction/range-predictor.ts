@@ -1,11 +1,12 @@
-import { RouteWaypoint } from '@safarai/types';
+import type { EnergyAssessment, RouteWaypoint } from '@safarai/types';
 
 export interface RouteStepInput {
   distanceKm: number;
   durationMinutes: number;
   averageSpeedKmh: number;
-  startElevationMeters: number;
-  endElevationMeters: number;
+  /** null = elevation UNAVAILABLE; never estimated (DEC-048). */
+  startElevationMeters: number | null;
+  endElevationMeters: number | null;
   startCoordinate: [number, number]; // [lon, lat]
   endCoordinate: [number, number];
 }
@@ -120,22 +121,34 @@ export class RangePredictor {
     netEnergyConsumedKwh: number;
     departureSocPercent: number;
     projectedArrivalSocPercent: number;
-    isChargingRequired: boolean;
+    /**
+     * The model's estimate that the arrival SOC falls below the reserve. Terrain-blind when
+     * `energyAssessment.terrain` is NOT_MODELLED, so it is an input for finding stations, not a
+     * decision; the decision is `energyAssessment.chargingRequirement`.
+     */
+    belowReserveEstimate: boolean;
+    energyAssessment: EnergyAssessment;
     waypoints: RouteWaypoint[];
+    /** null = elevation unavailable: terrain energy (climb and regeneration) is not modelled. */
     elevationSummary: {
       totalGainMeters: number;
       totalLossMeters: number;
       maxElevationMeters: number;
       minElevationMeters: number;
-    };
+    } | null;
     breakdown: {
       aerodynamicEnergyKwh: number;
       rollingResistanceEnergyKwh: number;
-      elevationNetEnergyKwh: number;
-      regenerativeRecoveryKwh: number;
+      elevationNetEnergyKwh: number | null;
+      regenerativeRecoveryKwh: number | null;
       hvacAuxiliaryEnergyKwh: number;
     };
   } {
+    // Elevation is all-or-nothing: if any step lacks it, terrain is not modelled for the route,
+    // rather than mixing measured and missing grades.
+    const elevationAvailable = params.steps.every(
+      (s) => s.startElevationMeters !== null && s.endElevationMeters !== null
+    );
     const grossMassKg = VEHICLE_BASE_MASS_KG + params.payloadKg;
     const tempMultiplier = this.calculateTemperatureMultiplier(params.ambientTemperatureC);
     const hvacPowerKw = this.calculateHvacPowerKw(
@@ -165,12 +178,14 @@ export class RangePredictor {
 
     for (let i = 0; i < params.steps.length; i++) {
       const step = params.steps[i];
-      const deltaElevation = step.endElevationMeters - step.startElevationMeters;
-
-      if (deltaElevation > 0) totalGainMeters += deltaElevation;
-      if (deltaElevation < 0) totalLossMeters += Math.abs(deltaElevation);
-      maxElevation = Math.max(maxElevation, step.startElevationMeters, step.endElevationMeters);
-      minElevation = Math.min(minElevation, step.startElevationMeters, step.endElevationMeters);
+      let deltaElevation = 0;
+      if (elevationAvailable && step.startElevationMeters !== null && step.endElevationMeters !== null) {
+        deltaElevation = step.endElevationMeters - step.startElevationMeters;
+        if (deltaElevation > 0) totalGainMeters += deltaElevation;
+        if (deltaElevation < 0) totalLossMeters += Math.abs(deltaElevation);
+        maxElevation = Math.max(maxElevation, step.startElevationMeters, step.endElevationMeters);
+        minElevation = Math.min(minElevation, step.startElevationMeters, step.endElevationMeters);
+      }
 
       // 1. Kinetic & Rolling resistance baseline
       const speedFactor = this.calculateSpeedDragFactor(step.averageSpeedKmh);
@@ -207,7 +222,7 @@ export class RangePredictor {
       waypoints.push({
         latitude: step.endCoordinate[1],
         longitude: step.endCoordinate[0],
-        elevationMeters: step.endElevationMeters,
+        elevationMeters: elevationAvailable ? step.endElevationMeters : null,
         distanceFromStartKm: Math.round(accumulatedDistanceKm * 100) / 100,
         estimatedSocPercent: Math.round(currentSoc * 10) / 10,
         speedKmh: step.averageSpeedKmh,
@@ -215,7 +230,15 @@ export class RangePredictor {
     }
 
     const projectedArrivalSocPercent = Math.round(currentSoc * 10) / 10;
-    const isChargingRequired = projectedArrivalSocPercent < safetyMargin;
+    const belowReserveEstimate =
+      projectedArrivalSocPercent < safetyMargin || waypoints.some((wp) => wp.estimatedSocPercent < safetyMargin);
+    // Without terrain, an estimate above the reserve does not show that no charging is needed (a climb
+    // could consume the margin), and one below it does not show that charging is: the requirement is
+    // UNKNOWN either way.
+    const terrainModelled = elevationAvailable && params.steps.length > 0;
+    const energyAssessment: EnergyAssessment = terrainModelled
+      ? { terrain: 'MODELLED', chargingRequirement: belowReserveEstimate ? 'REQUIRED' : 'NOT_REQUIRED' }
+      : { terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' };
 
     return {
       totalDistanceKm: Math.round(accumulatedDistanceKm * 100) / 100,
@@ -223,19 +246,23 @@ export class RangePredictor {
       netEnergyConsumedKwh: Math.round(totalNetEnergyKwh * 100) / 100,
       departureSocPercent: params.currentSocPercent,
       projectedArrivalSocPercent,
-      isChargingRequired,
+      belowReserveEstimate,
+      energyAssessment,
       waypoints,
-      elevationSummary: {
-        totalGainMeters: Math.round(totalGainMeters),
-        totalLossMeters: Math.round(totalLossMeters),
-        maxElevationMeters: maxElevation === -Infinity ? 0 : Math.round(maxElevation),
-        minElevationMeters: minElevation === Infinity ? 0 : Math.round(minElevation),
-      },
+      elevationSummary:
+        elevationAvailable && maxElevation !== -Infinity
+          ? {
+              totalGainMeters: Math.round(totalGainMeters),
+              totalLossMeters: Math.round(totalLossMeters),
+              maxElevationMeters: Math.round(maxElevation),
+              minElevationMeters: Math.round(minElevation),
+            }
+          : null,
       breakdown: {
         aerodynamicEnergyKwh: Math.round(totalAeroKwh * 100) / 100,
         rollingResistanceEnergyKwh: Math.round(totalRollingKwh * 100) / 100,
-        elevationNetEnergyKwh: Math.round(totalElevationNetKwh * 100) / 100,
-        regenerativeRecoveryKwh: Math.round(totalRegenKwh * 100) / 100,
+        elevationNetEnergyKwh: elevationAvailable ? Math.round(totalElevationNetKwh * 100) / 100 : null,
+        regenerativeRecoveryKwh: elevationAvailable ? Math.round(totalRegenKwh * 100) / 100 : null,
         hvacAuxiliaryEnergyKwh: Math.round(totalHvacKwh * 100) / 100,
       },
     };

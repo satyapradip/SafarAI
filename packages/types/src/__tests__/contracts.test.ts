@@ -9,6 +9,7 @@ import {
   weatherSnapshotSchema,
   placeSchema,
   persistedRouteSchema,
+  TurnByTurnManeuverSchema,
   vehicleSchema,
   userSchema,
 } from '../index.js';
@@ -125,5 +126,19 @@ describe('entity schemas', () => {
       }).success,
     ).toBe(true);
     expect(userSchema.safeParse({ id: uuid, name: 'a', email: 'bad', role: 'TRAVELER', createdAt: NOW.toISOString(), updatedAt: NOW.toISOString() }).success).toBe(false);
+  });
+});
+
+describe('TurnByTurnManeuverSchema (Live HUD, DEC-048)', () => {
+  it('keeps missing provider text null and accepts UNKNOWN; placeholders are not required', () => {
+    expect(
+      TurnByTurnManeuverSchema.safeParse({ instruction: null, maneuverType: 'UNKNOWN', distanceMeters: 0, roadName: null }).success,
+    ).toBe(true);
+    expect(
+      TurnByTurnManeuverSchema.safeParse({ instruction: 'Turn left', maneuverType: 'TURN_LEFT', distanceMeters: 120, roadName: 'Test Rd' }).success,
+    ).toBe(true);
+    // Absent is not the same as unknown: the fields must be present (null when unknown).
+    expect(TurnByTurnManeuverSchema.safeParse({ maneuverType: 'STRAIGHT', distanceMeters: 1 }).success).toBe(false);
+    expect(TurnByTurnManeuverSchema.safeParse({ instruction: null, maneuverType: 'SIDEWAYS', distanceMeters: 1, roadName: null }).success).toBe(false);
   });
 });

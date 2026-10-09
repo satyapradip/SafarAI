@@ -32,23 +32,12 @@ import {
   VolumeX,
   Crosshair,
   Award,
+  MapPinOff,
 } from 'lucide-react';
 import { soundCues } from '@/lib/sound-cues';
 
-// Minimal fallback route (only used when API provides nothing)
-const FALLBACK_ROUTE_COORDS: [number, number][] = [
-  [72.8688, 19.0657],
-  [73.7389, 18.5913],
-];
-
-const FALLBACK_MANEUVERS: TurnByTurnManeuverDto[] = [
-  {
-    instruction: 'Continue on highway corridor',
-    maneuverType: 'STRAIGHT',
-    distanceMeters: 5000,
-    roadName: 'Highway',
-  },
-];
+// No fallback route or maneuvers exist: without a provider route the HUD shows "route unavailable"
+// (DEC-048). A placeholder line or instruction would look like real navigation.
 
 export default function LiveTripHudPage() {
   const params = useParams();
@@ -180,20 +169,21 @@ export default function LiveTripHudPage() {
     setHasInitialized(true);
   }, [itinerary, hasInitialized]);
 
-  // Extract route coordinates from itinerary (dynamic, not hardcoded)
+  // Route geometry from the provider route only; empty = route unavailable
   const routeCoords: [number, number][] = useMemo(() => {
     if (itinerary?.routeGeometry?.coordinates && Array.isArray(itinerary.routeGeometry.coordinates) && itinerary.routeGeometry.coordinates.length > 1) {
       return itinerary.routeGeometry.coordinates as [number, number][];
     }
-    return FALLBACK_ROUTE_COORDS;
+    return [];
   }, [itinerary]);
+  const routeAvailable = routeCoords.length > 1;
 
-  // Turn-by-turn maneuvers from the API (dynamic, not hardcoded)
+  // Turn-by-turn maneuvers from the provider route only; empty = no guidance available
   const maneuvers: TurnByTurnManeuverDto[] = useMemo(() => {
-    if (itinerary?.turnByTurnManeuvers && itinerary.turnByTurnManeuvers.length > 0) {
+    if (itinerary?.turnByTurnManeuvers && Array.isArray(itinerary.turnByTurnManeuvers)) {
       return itinerary.turnByTurnManeuvers;
     }
-    return FALLBACK_MANEUVERS;
+    return [];
   }, [itinerary]);
 
   // Dynamic origin/destination names from itinerary
@@ -209,8 +199,8 @@ export default function LiveTripHudPage() {
     return Math.min(Math.floor(progress * maneuvers.length), maneuvers.length - 1);
   }, [currentCoordIndex, maneuvers.length, routeCoords.length]);
 
-  const currentManeuver = maneuvers[maneuverIndex];
-  const nextManeuver = maneuvers[Math.min(maneuverIndex + 1, maneuvers.length - 1)];
+  const currentManeuver = maneuvers.length > 0 ? maneuvers[maneuverIndex] : null;
+  const nextManeuver = maneuverIndex + 1 < maneuvers.length ? maneuvers[maneuverIndex + 1] : null;
 
   // Estimated range calculation (40.5 kWh battery, ~0.145 kWh/km)
   const estimatedRangeKm = Math.round((socPercent / 100) * 40.5 * 0.92 / 0.145);
@@ -221,9 +211,10 @@ export default function LiveTripHudPage() {
     100
   );
 
-  // Dynamic ETA based on remaining distance and total duration
+  // Dynamic ETA based on remaining distance and the provider's total duration ('—' when unknown)
   const dynamicEta = useMemo(() => {
-    const totalMinutes = itinerary?.totalDurationMinutes || 0;
+    const totalMinutes = itinerary?.totalDurationMinutes;
+    if (!routeAvailable || !totalMinutes) return '—';
     const remainingMinutes = Math.round(totalMinutes * (1 - progressPercent / 100));
     if (remainingMinutes <= 0) return 'Arrived';
     if (remainingMinutes >= 60) {
@@ -232,21 +223,11 @@ export default function LiveTripHudPage() {
       return `${h}h ${m}m`;
     }
     return `${remainingMinutes} mins`;
-  }, [itinerary?.totalDurationMinutes, progressPercent]);
+  }, [itinerary?.totalDurationMinutes, progressPercent, routeAvailable]);
 
-  // Dynamic elevation grade from route coordinates
-  const elevationGrade = useMemo(() => {
-    if (routeCoords.length < 3 || currentCoordIndex < 1) return '+0.0% Level';
-    const prevIdx = Math.max(0, currentCoordIndex - 1);
-    const currIdx = Math.min(currentCoordIndex, routeCoords.length - 1);
-    const latDiff = routeCoords[currIdx][1] - routeCoords[prevIdx][1];
-    // Approximate grade from coordinate delta (heuristic for visual display)
-    if (latDiff < -0.02) return '-3.5% Descent';
-    if (latDiff < -0.005) return '-1.2% Gentle Descent';
-    if (latDiff > 0.02) return '+3.8% Climb';
-    if (latDiff > 0.005) return '+1.5% Incline';
-    return '+0.0% Level';
-  }, [routeCoords, currentCoordIndex]);
+  // Road grade needs real elevation, which the itinerary does not carry. A grade derived from latitude
+  // changes would be invented terrain, so it is shown as unavailable.
+  const elevationGrade = 'Unavailable';
 
   // Haversine distance calculator between two GPS coordinates (in km)
   const calculateDistanceKm = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
@@ -273,7 +254,8 @@ export default function LiveTripHudPage() {
 
   // ================= SIMULATOR LOOP (PHYSICS-BASED, DETERMINISTIC) =================
   useEffect(() => {
-    if (gpsMode !== 'SIMULATOR' || !isPlaying) return;
+    // The simulator replays the provider route; with no route there is nothing to replay.
+    if (gpsMode !== 'SIMULATOR' || !isPlaying || routeCoords.length < 2) return;
 
     const intervalMs = 1500 / simSpeedMultiplier;
     const timer = setInterval(() => {
@@ -645,16 +627,31 @@ export default function LiveTripHudPage() {
 
             {/* Dynamic Leaflet Map */}
             <div className="w-full h-full">
-              <DynamicRouteMap
-                routeCoordinates={routeCoords}
-                followVehicle={autoCenterMap}
-                defaultStyle={highContrastMode ? 'dark' : 'light'}
-                activeItineraryItem={{
-                  latitude: currentLocation.latitude,
-                  longitude: currentLocation.longitude,
-                  title: '🚗 Current Vehicle Position',
-                }}
-              />
+              {routeAvailable ? (
+                <DynamicRouteMap
+                  routeCoordinates={routeCoords}
+                  followVehicle={autoCenterMap}
+                  defaultStyle={highContrastMode ? 'dark' : 'light'}
+                  activeItineraryItem={{
+                    latitude: currentLocation.latitude,
+                    longitude: currentLocation.longitude,
+                    title: '🚗 Current Vehicle Position',
+                  }}
+                />
+              ) : (
+                <div
+                  className="w-full h-full min-h-[320px] flex flex-col items-center justify-center gap-2 p-6 text-center text-slate-400"
+                  data-testid="route-unavailable"
+                  role="status"
+                >
+                  <MapPinOff className="h-8 w-8 text-rose-400" />
+                  <p className="text-sm font-bold text-slate-200">Route unavailable</p>
+                  <p className="text-xs max-w-xs">
+                    No routing provider returned a route for this trip, so no navigation is shown. Try again later
+                    or re-plan the trip.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 

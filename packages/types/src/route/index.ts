@@ -29,11 +29,38 @@ export const routePlanRequestSchema = z.object({
 
 export type RoutePlanRequest = z.infer<typeof routePlanRequestSchema>;
 
+/**
+ * Whether the legacy energy estimate includes terrain (DEC-048). NOT_MODELLED = elevation was
+ * unavailable, so climbs and regeneration are missing from the SOC estimate.
+ */
+export const terrainModelStateSchema = z.enum(['MODELLED', 'NOT_MODELLED']);
+export type TerrainModelState = z.infer<typeof terrainModelStateSchema>;
+
+/**
+ * Whether a charging stop is needed to keep the reserve. UNKNOWN = the estimate cannot decide (terrain
+ * not modelled); it never means "no charging needed".
+ */
+export const chargingRequirementSchema = z.enum(['REQUIRED', 'NOT_REQUIRED', 'UNKNOWN']);
+export type ChargingRequirement = z.infer<typeof chargingRequirementSchema>;
+
+/** Confidence of the legacy EV energy estimate (route plan and itinerary). */
+export const energyAssessmentSchema = z
+  .object({
+    terrain: terrainModelStateSchema,
+    chargingRequirement: chargingRequirementSchema,
+  })
+  .strict()
+  .refine((a) => a.terrain === 'MODELLED' || a.chargingRequirement === 'UNKNOWN', {
+    message: 'without terrain the charging requirement cannot be decided',
+  });
+export type EnergyAssessment = z.infer<typeof energyAssessmentSchema>;
+
 /** @deprecated SOC profile lives in `EnergyResult.socProfile`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export interface RouteWaypoint {
   latitude: number;
   longitude: number;
-  elevationMeters: number;
+  /** null = elevation UNAVAILABLE (the elevation provider gave no data); never estimated. */
+  elevationMeters: number | null;
   distanceFromStartKm: number;
   estimatedSocPercent: number;
   speedKmh: number;
@@ -63,14 +90,24 @@ export interface RoutePlanResponse {
   netEnergyConsumedKwh: number;
   departureSocPercent: number;
   projectedArrivalSocPercent: number;
-  isChargingRequired: boolean;
+  /**
+   * true/false only when the requirement is decided; null when `energyAssessment.chargingRequirement`
+   * is UNKNOWN. Never read null (or a missing value) as "no charging needed".
+   */
+  isChargingRequired: boolean | null;
+  /** Whether terrain is modelled and whether charging is required, REQUIRED / NOT_REQUIRED / UNKNOWN. */
+  energyAssessment: EnergyAssessment;
   chargingStops: ChargingStopRecommendation[];
+  /**
+   * null = elevation UNAVAILABLE: the energy estimate then excludes terrain (climb and regeneration
+   * are not modelled), and the elevation breakdown fields below are null too.
+   */
   elevationProfile: {
     totalElevationGainMeters: number;
     totalElevationLossMeters: number;
     maxElevationMeters: number;
     minElevationMeters: number;
-  };
+  } | null;
   waypoints: RouteWaypoint[];
   routePolylineGeoJson: {
     type: 'LineString';
@@ -79,8 +116,10 @@ export interface RoutePlanResponse {
   breakdown: {
     aerodynamicEnergyKwh: number;
     rollingResistanceEnergyKwh: number;
-    elevationNetEnergyKwh: number;
-    regenerativeRecoveryKwh: number;
+    /** null = not modelled (elevation unavailable). */
+    elevationNetEnergyKwh: number | null;
+    /** null = not modelled (elevation unavailable). */
+    regenerativeRecoveryKwh: number | null;
     hvacAuxiliaryEnergyKwh: number;
   };
 }

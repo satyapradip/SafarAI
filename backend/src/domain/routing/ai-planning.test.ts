@@ -1,15 +1,33 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { TripItineraryResponseSchema, ChargingStopRecommendation, PlanItineraryInput } from '@safarai/types';
+import { TripItineraryResponseSchema, ChargingStopRecommendation, PlanItineraryInput, type RouteResult } from '@safarai/types';
 import { aiPlanningService } from '../../services/ai-planning.service.js';
 import { placesService } from '../../services/places.service.js';
 import { weatherService, CorridorWeatherReport } from '../../services/weather.service.js';
 import { ResilientRoutingProvider, ResilientRouteOutput } from './resilient-routing-provider.js';
 import { CorridorFinder } from './corridor-finder.js';
-import { ServiceUnavailableError } from '../../middleware/error.middleware.js';
+import { AppError } from '../../middleware/error.middleware.js';
+import { config } from '../../config/index.js';
 import { HIGHWAY_PLACES_SEED } from '../../db/seed-places.js';
+import { canonicalRoute } from '../../providers/routing/__fixtures__/routing.js';
+
+/** Canonical provider route with steps (test data). */
+const providerRoute: RouteResult = canonicalRoute({
+  legs: [
+    {
+      distanceMeters: 150_000,
+      durationSeconds: 9_000,
+      steps: [
+        { distanceMeters: 75_000, durationSeconds: 4_500, location: [72.8688, 19.0657], maneuver: { type: 'DEPART', modifier: null }, instruction: 'Head east', roadName: 'Test Expressway' },
+        { distanceMeters: 75_000, durationSeconds: 4_500, location: [73.3, 18.8], maneuver: { type: 'TURN', modifier: 'SLIGHT_RIGHT' }, instruction: null, roadName: null },
+        { distanceMeters: 0, durationSeconds: 0, location: [73.7389, 18.5913], maneuver: { type: 'FORK', modifier: 'LEFT' }, instruction: 'Keep left', roadName: null },
+      ],
+    },
+  ],
+});
 
 /** Provider-shaped route fixture (test data). */
 const routeFixture: ResilientRouteOutput = {
+  route: providerRoute,
   totalDistanceKm: 150,
   totalDurationMinutes: 150,
   coordinates: [
@@ -37,6 +55,7 @@ const routeFixture: ResilientRouteOutput = {
       endCoordinate: [73.7389, 18.5913],
     },
   ],
+  elevationAvailable: true,
   tierUsed: 'LIVE_API',
 };
 
@@ -69,8 +88,11 @@ const FABRICATION_MARKERS = [
 ];
 
 let routeSpy: ReturnType<typeof vi.spyOn>;
+const configuredGeminiKey = config.GEMINI_API_KEY;
 
 beforeEach(() => {
+  // Hermetic: the deterministic planner path, never a live Gemini call from a developer's .env.
+  config.GEMINI_API_KEY = '';
   routeSpy = vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeFixture);
   vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue([]);
   vi.spyOn(placesService, 'findCorridorPlaces').mockReturnValue([]);
@@ -78,6 +100,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  config.GEMINI_API_KEY = configuredGeminiKey;
   vi.restoreAllMocks();
 });
 
@@ -183,10 +206,87 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
     }
   });
 
-  it('propagates ROUTE_UNAVAILABLE instead of planning on a synthetic route', async () => {
-    routeSpy.mockRejectedValue(new ServiceUnavailableError('ROUTE_UNAVAILABLE', 'no route'));
+  it('propagates the canonical route error instead of planning on a synthetic route', async () => {
+    routeSpy.mockRejectedValue(new AppError('NO_ROUTE_FOUND', 422, 'no route'));
 
-    await expect(aiPlanningService.planItinerary(evRequest)).rejects.toMatchObject({ code: 'ROUTE_UNAVAILABLE' });
+    await expect(aiPlanningService.planItinerary(evRequest)).rejects.toMatchObject({ code: 'NO_ROUTE_FOUND', statusCode: 422 });
+  });
+
+  it('builds Live HUD maneuvers only from provider steps: null text stays null, unmappable is UNKNOWN', async () => {
+    const plan = (await aiPlanningService.planItinerary(evRequest)) as unknown as { turnByTurnManeuvers: unknown[] };
+    expect(plan.turnByTurnManeuvers).toEqual([
+      { instruction: 'Head east', maneuverType: 'UNKNOWN', distanceMeters: 75_000, roadName: 'Test Expressway' },
+      { instruction: null, maneuverType: 'TURN_RIGHT', distanceMeters: 75_000, roadName: null },
+      { instruction: 'Keep left', maneuverType: 'UNKNOWN', distanceMeters: 0, roadName: null },
+    ]);
+    expect(JSON.stringify(plan.turnByTurnManeuvers)).not.toMatch(/Continue on highway|Highway Segment/);
+  });
+
+  it('returns no maneuvers, rather than placeholders, when the provider gave no steps', async () => {
+    routeSpy.mockResolvedValue({
+      ...routeFixture,
+      route: { ...providerRoute, legs: [{ distanceMeters: 150_000, durationSeconds: 9_000, steps: [] }] },
+    });
+    const plan = (await aiPlanningService.planItinerary(evRequest)) as unknown as { turnByTurnManeuvers: unknown[] };
+    expect(plan.turnByTurnManeuvers).toEqual([]);
+  });
+
+  it('reports a decided charging requirement only when terrain is modelled', async () => {
+    const plan = await aiPlanningService.planItinerary(evRequest);
+    expect(plan.energyAssessment?.terrain).toBe('MODELLED');
+    expect(['REQUIRED', 'NOT_REQUIRED']).toContain(plan.energyAssessment?.chargingRequirement);
+    expect(TripItineraryResponseSchema.safeParse(plan).success).toBe(true);
+  });
+
+  it('marks the itinerary energy estimate NOT_MODELLED / UNKNOWN when elevation is unavailable', async () => {
+    routeSpy.mockResolvedValue({
+      ...routeFixture,
+      elevationAvailable: false,
+      steps: routeFixture.steps.map((s) => ({ ...s, startElevationMeters: null, endElevationMeters: null })),
+    });
+    const plan = await aiPlanningService.planItinerary(evRequest);
+    expect(plan.energyAssessment).toEqual({ terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' });
+    expect(TripItineraryResponseSchema.safeParse(plan).success).toBe(true);
+    // The DTO rejects a decided requirement without terrain.
+    expect(
+      TripItineraryResponseSchema.safeParse({ ...plan, energyAssessment: { terrain: 'NOT_MODELLED', chargingRequirement: 'NOT_REQUIRED' } }).success,
+    ).toBe(false);
+  });
+
+  it('has no energy assessment for a PETROL trip', async () => {
+    const plan = await aiPlanningService.planItinerary({ ...evRequest, mode: 'PETROL', batteryCapacityKwh: undefined, startingSocPercent: undefined });
+    expect(plan.energyAssessment).toBeNull();
+  });
+
+  it('never lets the AI itinerary override provider geometry, totals or maneuvers', async () => {
+    const deterministic = await aiPlanningService.planItinerary(evRequest);
+    const aiOutput = {
+      ...deterministic,
+      title: 'AI-generated title',
+      totalDistanceKm: 999,
+      totalDurationMinutes: 1,
+      routeGeometry: { type: 'LineString', coordinates: [[0, 0], [1, 1]] },
+      turnByTurnManeuvers: [{ instruction: 'Invented', maneuverType: 'STRAIGHT', distanceMeters: 1, roadName: 'Invented Rd' }],
+      // The AI claims the opposite charging decision.
+      energyAssessment: {
+        terrain: 'MODELLED',
+        chargingRequirement: deterministic.energyAssessment?.chargingRequirement === 'REQUIRED' ? 'NOT_REQUIRED' : 'REQUIRED',
+      },
+    };
+    config.GEMINI_API_KEY = 'test-key-not-real';
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(aiOutput) }] } }] }), { status: 200 }),
+    );
+
+    const plan = (await aiPlanningService.planItinerary(evRequest)) as unknown as Record<string, unknown>;
+    // The AI itinerary was used (its own narrative survives) ...
+    expect(plan.title).toBe('AI-generated title');
+    // ... but route facts are the provider's.
+    expect(plan.totalDistanceKm).toBe(150);
+    expect(plan.totalDurationMinutes).toBe(150);
+    expect(plan.routeGeometry).toEqual({ type: 'LineString', coordinates: routeFixture.coordinates });
+    expect(JSON.stringify(plan.turnByTurnManeuvers)).not.toContain('Invented');
+    expect(plan.energyAssessment).toEqual(deterministic.energyAssessment);
   });
 
   it('generates a 1-day PETROL trip ending with the arrival item', async () => {

@@ -12,6 +12,9 @@ import {
   CorridorSafetyReportDto,
   TurnByTurnManeuverDto,
   ManeuverTypeEnum,
+  RouteResult,
+  RouteStep,
+  EnergyAssessment,
 } from '@safarai/types';
 import { config } from '../config/index.js';
 import { logger, BadRequestError } from '../middleware/error.middleware.js';
@@ -48,19 +51,21 @@ export class AiPlanningService {
     // EV planning needs real vehicle facts. Missing values are rejected, never defaulted.
     const evInputs = mode === 'EV' ? this.requireEvInputs(batteryCapacityKwh, startingSocPercent) : null;
 
-    // 1. Get route geometry and elevation steps (throws ROUTE_UNAVAILABLE; never synthetic)
+    // 1. Canonical provider route (throws the canonical route error codes; never synthetic)
     const routeOutput = await ResilientRoutingProvider.getRouteWithElevations(
       { latitude: origin.latitude, longitude: origin.longitude },
       { latitude: destination.latitude, longitude: destination.longitude }
     );
 
-    // 1b. Convert routing steps to turn-by-turn maneuvers for Live HUD
-    const turnByTurnManeuvers = this.convertStepsToManeuvers(routeOutput.steps);
+    // 1b. Live HUD maneuvers: only the provider's own steps (possibly none)
+    const turnByTurnManeuvers = this.convertStepsToManeuvers(routeOutput.route);
 
     // 2. Compute EV Physics or Petrol Baseline
     let chargingStops: ChargingStopRecommendation[] = [];
     let netEnergyKwh = 0;
     let co2SavedKg = 0;
+    // Confidence of the EV energy estimate; null for non-EV trips.
+    let energyAssessment: EnergyAssessment | null = null;
 
     if (evInputs) {
       const simulation = RangePredictor.simulateRoute({
@@ -83,9 +88,11 @@ export class AiPlanningService {
         coordinates: routeOutput.coordinates,
         usableBatteryCapacityKwh: evInputs.batteryCapacityKwh * 0.92,
         safetyMarginPercent: 15,
-        isChargingRequired: simulation.isChargingRequired,
+        // A terrain-blind estimate only decides whether to look for stations; it is not a claim.
+        isChargingRequired: simulation.belowReserveEstimate,
         preferredConnector: 'CCS2' as ConnectorType,
       });
+      energyAssessment = simulation.energyAssessment;
       // No matching real stations => no charging stops. Stations are never synthesized.
     } else {
       co2SavedKg = 0; // Baseline Petrol vehicle
@@ -146,6 +153,7 @@ export class AiPlanningService {
           weatherReport,
           netEnergyKwh,
           co2SavedKg,
+          energyAssessment,
         });
       } catch (err) {
         logger.warn({ err }, 'Gemini synthesis failed, falling back to deterministic heuristic planner');
@@ -164,6 +172,7 @@ export class AiPlanningService {
         weatherReport,
         netEnergyKwh,
         co2SavedKg,
+        energyAssessment,
       });
     }
 
@@ -176,14 +185,17 @@ export class AiPlanningService {
       'Multi-day itinerary synthesized successfully'
     );
 
-    // Ensure origin/destination names, duration, SOC, and maneuvers are always attached
+    // Ensure origin/destination names and SOC are attached. Route facts (geometry, totals, maneuvers)
+    // always come from the provider route, whatever the itinerary generator produced.
     if (!itinerary.originName) itinerary.originName = origin.name;
     if (!itinerary.destinationName) itinerary.destinationName = destination.name;
-    if (!itinerary.totalDurationMinutes) itinerary.totalDurationMinutes = routeOutput.totalDurationMinutes;
+    itinerary.totalDistanceKm = routeOutput.totalDistanceKm;
+    itinerary.totalDurationMinutes = routeOutput.totalDurationMinutes;
+    itinerary.routeGeometry = { type: 'LineString', coordinates: routeOutput.coordinates };
     if (itinerary.startingSocPercent === undefined) itinerary.startingSocPercent = startingSocPercent;
-    if (!itinerary.turnByTurnManeuvers || itinerary.turnByTurnManeuvers.length === 0) {
-      itinerary.turnByTurnManeuvers = turnByTurnManeuvers;
-    }
+    itinerary.turnByTurnManeuvers = turnByTurnManeuvers;
+    // Energy confidence is the deterministic model's, never the itinerary generator's.
+    itinerary.energyAssessment = energyAssessment;
 
     return itinerary;
   }
@@ -204,6 +216,7 @@ export class AiPlanningService {
     weatherReport: CorridorWeatherReport;
     netEnergyKwh: number;
     co2SavedKg: number;
+    energyAssessment: EnergyAssessment | null;
   }): TripItineraryResponse {
     const {
       request,
@@ -500,6 +513,7 @@ export class AiPlanningService {
         type: 'LineString',
         coordinates: routeOutput.coordinates,
       },
+      energyAssessment: params.energyAssessment,
     };
   }
 
@@ -519,6 +533,7 @@ export class AiPlanningService {
     weatherReport: CorridorWeatherReport;
     netEnergyKwh: number;
     co2SavedKg: number;
+    energyAssessment: EnergyAssessment | null;
   }): Promise<TripItineraryResponse | null> {
     const { request, routeOutput, chargingStops, dhabas, viewpoints, stays, safetyReport, weatherReport, netEnergyKwh, co2SavedKg } = context;
 
@@ -595,11 +610,13 @@ CRITICAL RULES:
     }
 
     const parsedJson = JSON.parse(candidateText);
-    // Ensure route geometry is attached
+    // The model never owns route facts: geometry and totals are the provider route's.
     parsedJson.routeGeometry = {
       type: 'LineString',
       coordinates: routeOutput.coordinates,
     };
+    parsedJson.totalDistanceKm = routeOutput.totalDistanceKm;
+    parsedJson.energyAssessment = context.energyAssessment;
 
     const validated = TripItineraryResponseSchema.safeParse(parsedJson);
     if (!validated.success) {
@@ -642,36 +659,43 @@ CRITICAL RULES:
   }
 
   /**
-   * Converts routing engine steps (OSRM / Ola Maps) to Live HUD TurnByTurnManeuverDto[].
-   * Maps raw maneuver type strings to the ManeuverTypeEnum.
+   * Live HUD maneuvers from the provider route's own validated steps, in order, across all legs.
+   * Missing instruction or road name stays null; a maneuver the HUD vocabulary cannot represent
+   * exactly is UNKNOWN. No steps → an empty list. Nothing is composed or defaulted.
    */
-  private convertStepsToManeuvers(
-    steps: Array<{
-      distance: number;
-      duration: number;
-      name: string;
-      maneuver?: { type: string; instruction?: string };
-    }>
-  ): TurnByTurnManeuverDto[] {
-    if (!steps || steps.length === 0) return [];
-
-    const mapManeuverType = (raw: string): TurnByTurnManeuverDto['maneuverType'] => {
-      const lower = (raw || '').toLowerCase();
-      if (lower.includes('left')) return ManeuverTypeEnum.TURN_LEFT;
-      if (lower.includes('right')) return ManeuverTypeEnum.TURN_RIGHT;
-      if (lower.includes('u-turn') || lower.includes('uturn')) return ManeuverTypeEnum.U_TURN;
-      if (lower.includes('roundabout') || lower.includes('rotary')) return ManeuverTypeEnum.ROUNDABOUT;
-      if (lower.includes('ramp') || lower.includes('exit') || lower.includes('off ramp')) return ManeuverTypeEnum.EXIT_RAMP;
-      return ManeuverTypeEnum.STRAIGHT;
+  private convertStepsToManeuvers(route: RouteResult): TurnByTurnManeuverDto[] {
+    const legacyType = (maneuver: RouteStep['maneuver']): TurnByTurnManeuverDto['maneuverType'] => {
+      const { type, modifier } = maneuver;
+      const leftward = modifier === 'LEFT' || modifier === 'SLIGHT_LEFT' || modifier === 'SHARP_LEFT';
+      const rightward = modifier === 'RIGHT' || modifier === 'SLIGHT_RIGHT' || modifier === 'SHARP_RIGHT';
+      switch (type) {
+        case 'TURN':
+          if (leftward) return ManeuverTypeEnum.TURN_LEFT;
+          if (rightward) return ManeuverTypeEnum.TURN_RIGHT;
+          if (modifier === 'STRAIGHT') return ManeuverTypeEnum.STRAIGHT;
+          if (modifier === 'UTURN') return ManeuverTypeEnum.U_TURN;
+          return ManeuverTypeEnum.UNKNOWN;
+        case 'CONTINUE':
+          return modifier === null || modifier === 'STRAIGHT' ? ManeuverTypeEnum.STRAIGHT : ManeuverTypeEnum.UNKNOWN;
+        case 'UTURN':
+          return ManeuverTypeEnum.U_TURN;
+        case 'ROUNDABOUT':
+          return ManeuverTypeEnum.ROUNDABOUT;
+        case 'OFF_RAMP':
+          return ManeuverTypeEnum.EXIT_RAMP;
+        default:
+          return ManeuverTypeEnum.UNKNOWN;
+      }
     };
 
-    return steps.map((step) => ({
-      instruction: step.maneuver?.instruction || step.name || 'Continue on highway',
-      maneuverType: mapManeuverType(step.maneuver?.type || ''),
-      distanceMeters: step.distance || 0,
-      roadName: step.name || 'Highway Segment',
-      speedLimitKmh: undefined,
-    }));
+    return route.legs
+      .flatMap((leg) => leg.steps)
+      .map((step) => ({
+        instruction: step.instruction,
+        maneuverType: legacyType(step.maneuver),
+        distanceMeters: step.distanceMeters,
+        roadName: step.roadName,
+      }));
   }
 
   /**

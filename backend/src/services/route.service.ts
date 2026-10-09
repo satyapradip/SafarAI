@@ -51,7 +51,8 @@ export class RouteService {
       );
     }
 
-    // 1. Fetch resilient 3D route geometry and elevation steps
+    // 1. Canonical provider route (throws ROUTE_PROVIDER_UNAVAILABLE / NO_ROUTE_FOUND /
+    //    INVALID_PROVIDER_RESPONSE / PROVIDER_NOT_CONFIGURED) plus elevation when available
     const routeOutput = await ResilientRoutingProvider.getRouteWithElevations(
       params.origin,
       params.destination
@@ -76,24 +77,34 @@ export class RouteService {
       coordinates: routeOutput.coordinates,
       usableBatteryCapacityKwh: usableBatteryCapacity,
       safetyMarginPercent: params.safetyMarginPercent,
-      isChargingRequired: simulation.isChargingRequired,
+      // A terrain-blind estimate only decides whether to look for stations; it is not a claim.
+      isChargingRequired: simulation.belowReserveEstimate,
       preferredConnector,
     });
 
     return {
-      totalDistanceKm: simulation.totalDistanceKm,
-      totalDurationMinutes: simulation.totalDurationMinutes,
+      // Route facts come from the validated provider route, never from energy-step sums.
+      totalDistanceKm: routeOutput.totalDistanceKm,
+      totalDurationMinutes: routeOutput.totalDurationMinutes,
       netEnergyConsumedKwh: simulation.netEnergyConsumedKwh,
       departureSocPercent: simulation.departureSocPercent,
       projectedArrivalSocPercent: simulation.projectedArrivalSocPercent,
-      isChargingRequired: simulation.isChargingRequired,
+      // Decided only when terrain is modelled; null = UNKNOWN, never "no charging needed".
+      isChargingRequired:
+        simulation.energyAssessment.chargingRequirement === 'UNKNOWN'
+          ? null
+          : simulation.energyAssessment.chargingRequirement === 'REQUIRED',
+      energyAssessment: simulation.energyAssessment,
       chargingStops,
-      elevationProfile: {
-        totalElevationGainMeters: simulation.elevationSummary.totalGainMeters,
-        totalElevationLossMeters: simulation.elevationSummary.totalLossMeters,
-        maxElevationMeters: simulation.elevationSummary.maxElevationMeters,
-        minElevationMeters: simulation.elevationSummary.minElevationMeters,
-      },
+      // null = elevation UNAVAILABLE; the energy figures then exclude terrain.
+      elevationProfile: simulation.elevationSummary
+        ? {
+            totalElevationGainMeters: simulation.elevationSummary.totalGainMeters,
+            totalElevationLossMeters: simulation.elevationSummary.totalLossMeters,
+            maxElevationMeters: simulation.elevationSummary.maxElevationMeters,
+            minElevationMeters: simulation.elevationSummary.minElevationMeters,
+          }
+        : null,
       waypoints: simulation.waypoints,
       routePolylineGeoJson: {
         type: 'LineString',

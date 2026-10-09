@@ -9,8 +9,10 @@ interface EnergyBreakdownCardProps {
   breakdown?: {
     aerodynamicEnergyKwh: number;
     rollingResistanceEnergyKwh: number;
-    elevationNetEnergyKwh: number;
-    regenerativeRecoveryKwh: number;
+    /** null = not modelled: elevation unavailable. */
+    elevationNetEnergyKwh: number | null;
+    /** null = not modelled: elevation unavailable. */
+    regenerativeRecoveryKwh: number | null;
     hvacAuxiliaryEnergyKwh: number;
   };
 }
@@ -44,13 +46,13 @@ export function EnergyBreakdownCard({
     },
     {
       label: 'Elevation Climb',
-      value: `${breakdown.elevationNetEnergyKwh} kWh`,
+      value: breakdown.elevationNetEnergyKwh === null ? 'Not modelled' : `${breakdown.elevationNetEnergyKwh} kWh`,
       icon: <Mountain className="w-4 h-4 text-emerald-400" />,
-      desc: 'Gravitational potential load',
+      desc: breakdown.elevationNetEnergyKwh === null ? 'Elevation data unavailable' : 'Gravitational potential load',
     },
     {
       label: 'Regen Recuperated',
-      value: `-${breakdown.regenerativeRecoveryKwh} kWh`,
+      value: breakdown.regenerativeRecoveryKwh === null ? 'Not modelled' : `-${breakdown.regenerativeRecoveryKwh} kWh`,
       icon: <BatteryCharging className="w-4 h-4 text-emerald-300" />,
       desc: 'Kinetic energy restored',
       highlight: true,

@@ -1,148 +1,230 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { TopographicSynthesizer } from './topographic-synthesizer.js';
 import { ResilientRoutingProvider } from './resilient-routing-provider.js';
-import { OlaMapsClient } from './ola-maps-client.js';
-import { OsrmClient, OsrmRouteResult } from './osrm-client.js';
 import { ElevationClient } from './elevation-client.js';
-import { redis } from '../../db/redis.js';
+import { routingService, type RoutingOutcome } from '../../services/routing.service.js';
+import { NOW, canonicalRoute } from '../../providers/routing/__fixtures__/routing.js';
 
 const origin = { latitude: 19.0657, longitude: 72.8688 };
 const destination = { latitude: 18.5913, longitude: 73.7389 };
 
-/** A provider-shaped OSRM response (test fixture, not real route data). */
-const liveRoute: OsrmRouteResult = {
-  distanceMeters: 150_000,
-  durationSeconds: 9_000,
-  coordinates: [
-    [72.8688, 19.0657],
-    [73.3, 18.8],
-    [73.7389, 18.5913],
-  ],
-  steps: [
-    {
-      distance: 75_000,
-      duration: 4_500,
-      geometry: { coordinates: [[72.8688, 19.0657], [73.3, 18.8]] },
-      name: 'Expressway',
-      maneuver: { type: 'depart', location: [72.8688, 19.0657] },
-    },
-    {
-      distance: 75_000,
-      duration: 4_500,
-      geometry: { coordinates: [[73.3, 18.8], [73.7389, 18.5913]] },
-      name: 'Expressway',
-      maneuver: { type: 'arrive', location: [73.7389, 18.5913] },
-    },
-  ],
-};
+const ready = (route = canonicalRoute()): RoutingOutcome => ({
+  route: { status: 'READY', data: route, completedAt: NOW.toISOString() },
+  source: 'PROVIDERS',
+  attempts: [{ provider: route.provider, result: 'ROUTE', tries: 1, httpStatus: null, detail: null }],
+});
 
-function stubProviders(route: OsrmRouteResult | null) {
-  vi.spyOn(OlaMapsClient, 'fetchRoute').mockResolvedValue(null);
-  vi.spyOn(OsrmClient, 'fetchRoute').mockResolvedValue(route);
-  vi.spyOn(ElevationClient, 'fetchElevations').mockResolvedValue([10, 600, 560]);
-}
+/** A two-step provider route: 100 km in 1 h, then 50 km in 1 h, then a zero-length arrival. */
+const steppedRoute = () =>
+  canonicalRoute({
+    distanceMeters: 150_000,
+    durationSeconds: 7_200,
+    legs: [
+      {
+        distanceMeters: 150_000,
+        durationSeconds: 7_200,
+        steps: [
+          { distanceMeters: 100_000, durationSeconds: 3_600, location: [72.8688, 19.0657], maneuver: { type: 'DEPART', modifier: null }, instruction: null, roadName: null },
+          { distanceMeters: 50_000, durationSeconds: 3_600, location: [73.3, 18.8], maneuver: { type: 'TURN', modifier: 'LEFT' }, instruction: 'Turn left', roadName: 'Ghat Rd' },
+          { distanceMeters: 0, durationSeconds: 0, location: [73.7389, 18.5913], maneuver: { type: 'ARRIVE', modifier: null }, instruction: null, roadName: null },
+        ],
+      },
+    ],
+  });
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TopographicSynthesizer Unit Tests', () => {
-  it('calculates Haversine distance between Mumbai BKC and Pune correctly', () => {
+describe('TopographicSynthesizer', () => {
+  it('computes great-circle distances', () => {
     const dist = TopographicSynthesizer.calculateHaversineDistanceKm(19.0657, 72.8688, 18.5913, 73.7389);
     expect(dist).toBeGreaterThan(100);
-    expect(dist).toBeLessThan(120);
+    expect(dist).toBeLessThan(110);
   });
 
-  it('synthesizes elevation estimates across Western Ghats (deferred elevation fallback)', () => {
-    const coastalElev = TopographicSynthesizer.synthesizeElevationMeters(19.0, 72.85);
-    const ghatsPeak = TopographicSynthesizer.synthesizeElevationMeters(18.75, 73.45);
-    const plateau = TopographicSynthesizer.synthesizeElevationMeters(18.55, 73.85);
-
-    expect(coastalElev).toBeLessThan(100);
-    expect(ghatsPeak).toBeGreaterThan(450);
-    expect(plateau).toBeGreaterThan(400);
-  });
-
-  it('no longer offers synthetic route generation', () => {
+  it('no longer synthesizes route geometry or elevation', () => {
     expect('generateSyntheticRoute' in TopographicSynthesizer).toBe(false);
+    expect('synthesizeElevationMeters' in TopographicSynthesizer).toBe(false);
   });
 });
 
-describe('ResilientRoutingProvider containment', () => {
-  it('fails explicitly with ROUTE_UNAVAILABLE when no live provider returns a route', async () => {
-    vi.spyOn(redis, 'get').mockResolvedValue(null);
-    const setSpy = vi.spyOn(redis, 'set');
-    stubProviders(null);
-
-    await expect(ResilientRoutingProvider.getRouteWithElevations(origin, destination)).rejects.toMatchObject({
-      code: 'ROUTE_UNAVAILABLE',
-      statusCode: 503,
-    });
-    // Nothing (in particular no synthetic route) is written to the route cache.
-    expect(setSpy).not.toHaveBeenCalled();
+describe('ResilientRoutingProvider (legacy adapter over RoutingService)', () => {
+  it.each([
+    [{ status: 'FAILED', error: { code: 'ROUTE_PROVIDER_UNAVAILABLE', message: 'x', retryable: true } }, 503],
+    [{ status: 'FAILED', error: { code: 'NO_ROUTE_FOUND', message: 'x', retryable: false } }, 422],
+    [{ status: 'FAILED', error: { code: 'INVALID_PROVIDER_RESPONSE', message: 'x', retryable: false } }, 502],
+    [{ status: 'UNAVAILABLE', reason: { code: 'PROVIDER_NOT_CONFIGURED', message: 'x', dependsOn: null } }, 503],
+  ] as const)('throws the canonical error for a %j route, fetching no elevation', async (section, statusCode) => {
+    vi.spyOn(routingService, 'calculate').mockResolvedValue({ route: section, source: 'PROVIDERS', attempts: [] });
+    const elevation = vi.spyOn(ElevationClient, 'fetchElevations');
+    const code = section.status === 'FAILED' ? section.error.code : section.reason.code;
+    await expect(ResilientRoutingProvider.getRouteWithElevations(origin, destination)).rejects.toMatchObject({ code, statusCode });
+    expect(elevation).not.toHaveBeenCalled();
   });
 
-  it('ignores a cached route written by the removed synthetic fallback', async () => {
-    const legacySynthetic = {
-      totalDistanceKm: 140,
-      totalDurationMinutes: 130,
-      coordinates: [[72.8688, 19.0657], [73.7389, 18.5913]],
-      steps: [],
-      tierUsed: 'SYNTHESIZER',
-    };
-    vi.spyOn(redis, 'get').mockResolvedValue(JSON.stringify(legacySynthetic));
-    const setSpy = vi.spyOn(redis, 'set');
-    stubProviders(null);
-
-    await expect(ResilientRoutingProvider.getRouteWithElevations(origin, destination)).rejects.toMatchObject({
-      code: 'ROUTE_UNAVAILABLE',
-    });
-    expect(setSpy).not.toHaveBeenCalled();
+  it('asks the routing service for the default profile only', async () => {
+    const calculate = vi.spyOn(routingService, 'calculate').mockResolvedValue(ready());
+    vi.spyOn(ElevationClient, 'fetchElevations').mockResolvedValue(null);
+    await ResilientRoutingProvider.getRouteWithElevations(origin, destination);
+    expect(calculate).toHaveBeenCalledWith({ origin, destination, profile: null });
   });
 
-  it('serves a cached route that came from a live provider', async () => {
-    const cachedLive = {
-      totalDistanceKm: 150,
-      totalDurationMinutes: 150,
-      coordinates: liveRoute.coordinates,
-      steps: [],
-      tierUsed: 'LIVE_API',
-    };
-    vi.spyOn(redis, 'get').mockResolvedValue(JSON.stringify(cachedLive));
-    const osrm = vi.spyOn(OsrmClient, 'fetchRoute');
+  it('reports the provider totals and geometry unchanged, and the canonical route', async () => {
+    const route = steppedRoute();
+    vi.spyOn(routingService, 'calculate').mockResolvedValue(ready(route));
+    vi.spyOn(ElevationClient, 'fetchElevations').mockResolvedValue([10, 600, 560]);
 
     const output = await ResilientRoutingProvider.getRouteWithElevations(origin, destination);
-    expect(output.tierUsed).toBe('CACHE');
+    expect(output.route).toBe(route);
     expect(output.totalDistanceKm).toBe(150);
-    expect(osrm).not.toHaveBeenCalled();
-  });
-
-  it('returns and caches the live provider route unchanged', async () => {
-    vi.spyOn(redis, 'get').mockResolvedValue(null);
-    const setSpy = vi.spyOn(redis, 'set').mockResolvedValue('OK');
-    stubProviders(liveRoute);
-
-    const output = await ResilientRoutingProvider.getRouteWithElevations(origin, destination);
+    expect(output.totalDurationMinutes).toBe(120);
+    expect(output.coordinates).toEqual(route.geometry.coordinates);
     expect(output.tierUsed).toBe('LIVE_API');
-    expect(output.coordinates).toEqual(liveRoute.coordinates);
-    expect(output.totalDistanceKm).toBe(150);
-    expect(output.totalDurationMinutes).toBe(150);
-    expect(output.steps).toHaveLength(2);
-
-    expect(setSpy).toHaveBeenCalledTimes(1);
-    const cached = JSON.parse(setSpy.mock.calls[0][1]);
-    expect(cached.tierUsed).toBe('LIVE_API');
   });
 
-  it("derives segment speed from the provider's totals when it returns geometry without steps", async () => {
-    vi.spyOn(redis, 'get').mockResolvedValue(null);
-    vi.spyOn(redis, 'set').mockResolvedValue('OK');
-    stubProviders({ ...liveRoute, steps: [] });
+  it('builds energy segments from each provider step, skipping zero-length ones, with measured elevation', async () => {
+    vi.spyOn(routingService, 'calculate').mockResolvedValue(ready(steppedRoute()));
+    const elevation = vi.spyOn(ElevationClient, 'fetchElevations').mockResolvedValue([10, 600, 560]);
 
     const output = await ResilientRoutingProvider.getRouteWithElevations(origin, destination);
-    // 150 km in 2.5 h => 60 km/h, not an invented constant speed.
+    expect(elevation).toHaveBeenCalledWith([
+      [72.8688, 19.0657],
+      [73.3, 18.8],
+      [73.7389, 18.5913],
+    ]);
+    expect(output.elevationAvailable).toBe(true);
+    expect(output.steps.map((s) => [s.distanceKm, s.durationMinutes, s.averageSpeedKmh])).toEqual([
+      [100, 60, 100],
+      [50, 60, 50],
+    ]);
+    expect(output.steps.map((s) => [s.startElevationMeters, s.endElevationMeters])).toEqual([
+      [10, 600],
+      [600, 560],
+    ]);
+  });
+
+  it('merges many provider steps into at most 99 segments, measuring every boundary (no interpolation)', async () => {
+    // 250 steps of 1 km / 60 s along a straight test line.
+    const steps = Array.from({ length: 250 }, (_, i) => ({
+      distanceMeters: 1000,
+      durationSeconds: 60,
+      location: [72.8688 + i * 0.0035, 19.0657 - i * 0.0019] as [number, number],
+      maneuver: { type: 'CONTINUE' as const, modifier: null },
+      instruction: null,
+      roadName: null,
+    }));
+    const route = canonicalRoute({
+      distanceMeters: 250_000,
+      durationSeconds: 15_000,
+      legs: [{ distanceMeters: 250_000, durationSeconds: 15_000, steps }],
+    });
+    vi.spyOn(routingService, 'calculate').mockResolvedValue(ready(route));
+    const elevation = vi
+      .spyOn(ElevationClient, 'fetchElevations')
+      .mockImplementation(async (points) => points.map((_, i) => 100 + i));
+
+    const output = await ResilientRoutingProvider.getRouteWithElevations(origin, destination);
+    const requested = elevation.mock.calls[0][0];
+    expect(output.steps.length).toBeLessThanOrEqual(99);
+    expect(requested.length).toBe(output.steps.length + 1);
+    expect(requested.length).toBeLessThanOrEqual(ElevationClient.MAX_POINTS);
+    // Every boundary is a provider step location, and every elevation is the one measured there.
+    const stepLocations = new Set(steps.map((s) => s.location.join(',')));
+    for (const point of requested.slice(0, -1)) expect(stepLocations.has(point.join(','))).toBe(true);
+    output.steps.forEach((s, i) => {
+      expect(s.startElevationMeters).toBe(100 + i);
+      expect(s.endElevationMeters).toBe(101 + i);
+    });
+    // Merging keeps the provider totals.
+    expect(output.steps.reduce((sum, s) => sum + s.distanceKm, 0)).toBeCloseTo(250, 6);
+    expect(output.steps.reduce((sum, s) => sum + s.durationMinutes, 0)).toBeCloseTo(250, 6);
+  });
+
+  it('keeps elevation null (never synthesized) when the elevation provider gives nothing', async () => {
+    vi.spyOn(routingService, 'calculate').mockResolvedValue(ready(steppedRoute()));
+    vi.spyOn(ElevationClient, 'fetchElevations').mockResolvedValue(null);
+
+    const output = await ResilientRoutingProvider.getRouteWithElevations(origin, destination);
+    expect(output.elevationAvailable).toBe(false);
     for (const step of output.steps) {
-      expect(step.averageSpeedKmh).toBe(60);
+      expect(step.startElevationMeters).toBeNull();
+      expect(step.endElevationMeters).toBeNull();
     }
+  });
+
+  it('treats an elevation list of the wrong length as unavailable', async () => {
+    vi.spyOn(routingService, 'calculate').mockResolvedValue(ready(steppedRoute()));
+    vi.spyOn(ElevationClient, 'fetchElevations').mockResolvedValue([10, 600]);
+    expect((await ResilientRoutingProvider.getRouteWithElevations(origin, destination)).elevationAvailable).toBe(false);
+  });
+
+  it("shares the provider's totals out along the geometry when the route has no steps", async () => {
+    const route = canonicalRoute({ legs: [{ distanceMeters: 150_000, durationSeconds: 9_000, steps: [] }] });
+    vi.spyOn(routingService, 'calculate').mockResolvedValue(ready(route));
+    vi.spyOn(ElevationClient, 'fetchElevations').mockResolvedValue(null);
+
+    const output = await ResilientRoutingProvider.getRouteWithElevations(origin, destination);
+    const totalKm = output.steps.reduce((sum, s) => sum + s.distanceKm, 0);
+    const totalMin = output.steps.reduce((sum, s) => sum + s.durationMinutes, 0);
+    expect(totalKm).toBeCloseTo(150, 1);
+    expect(totalMin).toBeCloseTo(150, 1);
+    // 150 km in 2.5 h => 60 km/h on every segment: the provider's speed, not an invented one.
+    for (const step of output.steps) expect(step.averageSpeedKmh).toBe(60);
+  });
+
+  it('reports a cache-served route as CACHE', async () => {
+    vi.spyOn(routingService, 'calculate').mockResolvedValue(ready(canonicalRoute({ servedFrom: 'CACHE' })));
+    vi.spyOn(ElevationClient, 'fetchElevations').mockResolvedValue(null);
+    expect((await ResilientRoutingProvider.getRouteWithElevations(origin, destination)).tierUsed).toBe('CACHE');
+  });
+});
+
+describe('ElevationClient', () => {
+  const coords: [number, number][] = [
+    [72.8688, 19.0657],
+    [73.3, 18.8],
+  ];
+  const reply = (body: unknown, status = 200) =>
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(body), { status }));
+
+  it('returns measured elevations', async () => {
+    reply({ results: [{ elevation: 12 }, { elevation: 640 }] });
+    expect(await ElevationClient.fetchElevations(coords)).toEqual([12, 640]);
+  });
+
+  it.each([
+    ['a missing elevation (never 0)', { results: [{ elevation: 12 }, {}] }],
+    ['a non-numeric elevation', { results: [{ elevation: 12 }, { elevation: 'high' }] }],
+    ['too few results', { results: [{ elevation: 12 }] }],
+    ['an empty result list', { results: [] }],
+    ['no results array', {}],
+  ])('returns null (UNAVAILABLE) for %s', async (_label, body) => {
+    reply(body);
+    expect(await ElevationClient.fetchElevations(coords)).toBeNull();
+  });
+
+  it('requests exactly the given points and returns them unchanged (no sampling, no interpolation)', async () => {
+    const fetchSpy = reply({ results: [{ elevation: 12.5 }, { elevation: 640 }] });
+    expect(await ElevationClient.fetchElevations(coords)).toEqual([12.5, 640]);
+    const sent = JSON.parse(String((fetchSpy.mock.calls[0][1] as RequestInit).body));
+    expect(sent.locations).toEqual([
+      { latitude: 19.0657, longitude: 72.8688 },
+      { latitude: 18.8, longitude: 73.3 },
+    ]);
+  });
+
+  it('refuses more than MAX_POINTS points (null) instead of sampling and interpolating', async () => {
+    const fetchSpy = reply({ results: [] });
+    const many = Array.from({ length: ElevationClient.MAX_POINTS + 1 }, (_, i) => [72 + i * 0.01, 19] as [number, number]);
+    expect(await ElevationClient.fetchElevations(many)).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('returns null when the provider fails', async () => {
+    reply({}, 503);
+    expect(await ElevationClient.fetchElevations(coords)).toBeNull();
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    expect(await ElevationClient.fetchElevations(coords)).toBeNull();
   });
 });

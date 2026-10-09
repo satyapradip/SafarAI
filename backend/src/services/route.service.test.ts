@@ -2,7 +2,10 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { routePlanRequestSchema } from '@safarai/types';
 import { routeService } from './route.service.js';
 import { prisma } from '../db/prisma.js';
-import { ResilientRoutingProvider } from '../domain/routing/resilient-routing-provider.js';
+import { ResilientRoutingProvider, type ResilientRouteOutput } from '../domain/routing/resilient-routing-provider.js';
+import { CorridorFinder } from '../domain/routing/corridor-finder.js';
+import { AppError } from '../middleware/error.middleware.js';
+import { canonicalRoute } from '../providers/routing/__fixtures__/routing.js';
 
 const base = {
   origin: { latitude: 19.07, longitude: 72.87 },
@@ -61,11 +64,63 @@ describe('RouteService never plans on assumed vehicle facts', () => {
   it('proceeds to routing only when explicit vehicle facts are supplied', async () => {
     const route = vi
       .spyOn(ResilientRoutingProvider, 'getRouteWithElevations')
-      .mockRejectedValue(Object.assign(new Error('stop'), { code: 'ROUTE_UNAVAILABLE' }));
+      .mockRejectedValue(new AppError('ROUTE_PROVIDER_UNAVAILABLE', 503, 'stop'));
 
     await expect(
       plan({ batteryCapacityKwh: 40, baseConsumptionKwhKm: 0.15, currentSocPercent: 80 }),
-    ).rejects.toMatchObject({ code: 'ROUTE_UNAVAILABLE' });
+    ).rejects.toMatchObject({ code: 'ROUTE_PROVIDER_UNAVAILABLE', statusCode: 503 });
     expect(route).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RouteService route facts', () => {
+  const vehicleFacts = { batteryCapacityKwh: 40, baseConsumptionKwhKm: 0.15, currentSocPercent: 80 };
+  const routeOutput = (elevations: [number, number][] | null): ResilientRouteOutput => {
+    const route = canonicalRoute({ distanceMeters: 150_123, durationSeconds: 9_030 });
+    return {
+      route,
+      totalDistanceKm: 150.12,
+      totalDurationMinutes: 151,
+      coordinates: route.geometry.coordinates,
+      // Deliberately shorter than the provider route: step sums must never be reported as the route.
+      steps: [
+        {
+          distanceKm: 90,
+          durationMinutes: 80,
+          averageSpeedKmh: 67.5,
+          startElevationMeters: elevations ? elevations[0][0] : null,
+          endElevationMeters: elevations ? elevations[0][1] : null,
+          startCoordinate: [72.8688, 19.0657],
+          endCoordinate: [73.3, 18.8],
+        },
+      ],
+      elevationAvailable: elevations !== null,
+      tierUsed: 'LIVE_API',
+    };
+  };
+
+  it('reports the provider distance and duration, not energy-step sums', async () => {
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput([[10, 600]]));
+    vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue([]);
+    const result = await plan(vehicleFacts);
+    expect(result.totalDistanceKm).toBe(150.12);
+    expect(result.totalDurationMinutes).toBe(151);
+    expect(result.elevationProfile).toMatchObject({ totalElevationGainMeters: 590, maxElevationMeters: 600 });
+    expect(result.breakdown.elevationNetEnergyKwh).not.toBeNull();
+    expect(result.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'NOT_REQUIRED' });
+    expect(result.isChargingRequired).toBe(false);
+  });
+
+  it('marks elevation unavailable instead of inventing terrain', async () => {
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput(null));
+    vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue([]);
+    const result = await plan(vehicleFacts);
+    expect(result.elevationProfile).toBeNull();
+    expect(result.breakdown.elevationNetEnergyKwh).toBeNull();
+    expect(result.breakdown.regenerativeRecoveryKwh).toBeNull();
+    expect(result.waypoints.every((w) => w.elevationMeters === null)).toBe(true);
+    // The terrain-blind estimate is above the reserve, but that is not a confirmed no-stop result.
+    expect(result.energyAssessment).toEqual({ terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' });
+    expect(result.isChargingRequired).toBeNull();
   });
 });

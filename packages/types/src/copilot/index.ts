@@ -27,15 +27,18 @@ export const ManeuverTypeEnum = {
   ROUNDABOUT: 'ROUNDABOUT',
   CHARGING_AHEAD: 'CHARGING_AHEAD',
   TOLL_AHEAD: 'TOLL_AHEAD',
+  /** The routing provider gave no maneuver this vocabulary can represent. */
+  UNKNOWN: 'UNKNOWN',
 } as const;
 export type ManeuverType = (typeof ManeuverTypeEnum)[keyof typeof ManeuverTypeEnum];
 export const maneuverTypeSchema = z.nativeEnum(ManeuverTypeEnum);
 
+/** A provider-supplied navigation step. Missing provider text is null, never a placeholder. */
 export const TurnByTurnManeuverSchema = z.object({
-  instruction: z.string(),
+  instruction: z.string().nullable(),
   maneuverType: maneuverTypeSchema,
   distanceMeters: z.number().min(0),
-  roadName: z.string(),
+  roadName: z.string().nullable(),
   speedLimitKmh: z.number().optional(),
 });
 export type TurnByTurnManeuverDto = z.infer<typeof TurnByTurnManeuverSchema>;

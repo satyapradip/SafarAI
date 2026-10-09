@@ -1,8 +1,36 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from './app.js';
 import { Express } from 'express';
 import { prisma } from './db/prisma.js';
+import { routingService } from './services/routing.service.js';
+import { ElevationClient } from './domain/routing/elevation-client.js';
+import { canonicalRoute, NOW } from './providers/routing/__fixtures__/routing.js';
+
+/**
+ * Routing and elevation are external providers: these API tests stub them with labelled test data
+ * (DEC-048) instead of calling live OSRM / Open-Elevation, which made them network-dependent. The
+ * routing boundary itself is covered hermetically in providers/routing and services/routing.
+ */
+function stubRoutingProviders() {
+  vi.spyOn(routingService, 'calculate').mockImplementation(async (query) => {
+    const coordinates: [number, number][] = [
+      [query.origin.longitude, query.origin.latitude],
+      [(query.origin.longitude + query.destination.longitude) / 2, (query.origin.latitude + query.destination.latitude) / 2],
+      [query.destination.longitude, query.destination.latitude],
+    ];
+    const lngs = coordinates.map((c) => c[0]);
+    const lats = coordinates.map((c) => c[1]);
+    const route = canonicalRoute({
+      geometry: { type: 'LineString', coordinates },
+      bounds: [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)],
+      legs: [{ distanceMeters: 150_000, durationSeconds: 9_000, steps: [] }],
+    });
+    return { route: { status: 'READY', data: route, completedAt: NOW.toISOString() }, source: 'PROVIDERS', attempts: [] };
+  });
+  // Test elevations (rising terrain), one per requested point.
+  vi.spyOn(ElevationClient, 'fetchElevations').mockImplementation(async (points) => points.map((_, i) => 500 + i * 100));
+}
 
 // Station endpoints read the Phase 1 tables. Until migration 0001 is applied to the configured
 // database (BLOCKED: no local PostgreSQL/PostGIS available), these tests cannot run and are
@@ -22,6 +50,14 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
 
   beforeAll(() => {
     app = createApp();
+  });
+
+  beforeEach(() => {
+    stubRoutingProviders();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   // -------------------------------------------------------------

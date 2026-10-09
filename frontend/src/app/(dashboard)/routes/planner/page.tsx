@@ -4,7 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, ApiError } from '@/lib/api-client';
 import { RoutePlanRequest, RoutePlanResponse, TripIntentResponse } from '@safarai/types';
 import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
 import { ElevationSocChart } from '@/components/route/ElevationSocChart';
@@ -38,6 +38,36 @@ import {
   Search,
   X,
 } from 'lucide-react';
+
+/**
+ * Whether the plan's energy estimate includes terrain. A missing assessment (older backend) is
+ * treated as not modelled, so an unconfirmed estimate is never shown as reliable.
+ */
+function terrainModelled(plan: RoutePlanResponse): boolean {
+  return plan.energyAssessment?.terrain === 'MODELLED';
+}
+
+/** The charging decision; UNKNOWN unless the backend decided it with terrain modelled. */
+function chargingRequirement(plan: RoutePlanResponse): 'REQUIRED' | 'NOT_REQUIRED' | 'UNKNOWN' {
+  return terrainModelled(plan) ? plan.energyAssessment.chargingRequirement : 'UNKNOWN';
+}
+
+/** Plain-language message for a failed route plan, keyed by the backend's canonical route codes. */
+function routeErrorMessage(error: unknown): string {
+  const code = error instanceof ApiError ? error.code : null;
+  switch (code) {
+    case 'NO_ROUTE_FOUND':
+      return 'No drivable route exists between these points. Check the start and destination.';
+    case 'ROUTE_PROVIDER_UNAVAILABLE':
+      return 'The routing service is temporarily unavailable. Please try again shortly.';
+    case 'INVALID_PROVIDER_RESPONSE':
+      return 'The routing service returned an unusable route, so none is shown. Please try again.';
+    case 'PROVIDER_NOT_CONFIGURED':
+      return 'Route planning is not available on this server: no routing provider is configured.';
+    default:
+      return error instanceof Error && error.message ? error.message : 'The route could not be calculated.';
+  }
+}
 
 interface PresetRoute {
   id: string;
@@ -1030,6 +1060,21 @@ function RoutePlannerContent() {
 
         {/* Visualizations Panel (Right 8 cols) */}
         <div className="lg:col-span-8 space-y-6">
+          {/* Route failure state: no route is drawn or estimated when routing fails */}
+          {planMutation.isError && !planMutation.isPending && (
+            <div
+              role="alert"
+              data-testid="route-plan-error"
+              className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-3"
+            >
+              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <div className="font-bold">Route unavailable</div>
+                <p className="mt-0.5 text-rose-800">{routeErrorMessage(planMutation.error)}</p>
+              </div>
+            </div>
+          )}
+
           {/* Quick Stats Banner */}
           {plan && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1055,28 +1100,63 @@ function RoutePlannerContent() {
                 <div className="text-[10px] uppercase font-bold text-slate-600 flex items-center gap-1">
                   <Battery className="w-3 h-3 text-purple-600" /> Arrival SOC
                 </div>
-                <div
-                  className={`text-xl font-black mt-1 flex items-center gap-1.5 ${
-                    plan.projectedArrivalSocPercent < safetyMarginPercent
-                      ? 'text-rose-600'
-                      : 'text-slate-900'
-                  }`}
-                >
-                  {plan.projectedArrivalSocPercent < safetyMarginPercent && (
-                    <AlertTriangle className="w-4 h-4 text-rose-500 animate-pulse shrink-0" />
-                  )}
-                  <span>{plan.projectedArrivalSocPercent}%</span>
-                </div>
+                {terrainModelled(plan) ? (
+                  <div
+                    className={`text-xl font-black mt-1 flex items-center gap-1.5 ${
+                      plan.projectedArrivalSocPercent < safetyMarginPercent
+                        ? 'text-rose-600'
+                        : 'text-slate-900'
+                    }`}
+                  >
+                    {plan.projectedArrivalSocPercent < safetyMarginPercent && (
+                      <AlertTriangle className="w-4 h-4 text-rose-500 animate-pulse shrink-0" />
+                    )}
+                    <span>{plan.projectedArrivalSocPercent}%</span>
+                  </div>
+                ) : (
+                  <div className="mt-1" data-testid="arrival-soc-terrain-not-modelled">
+                    <div className="text-xl font-black text-slate-500 flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span>~{plan.projectedArrivalSocPercent}%</span>
+                    </div>
+                    <div className="text-[10px] font-semibold text-amber-700">Terrain not modelled: unreliable</div>
+                  </div>
+                )}
               </div>
 
               <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-soft-float">
                 <div className="text-[10px] uppercase font-bold text-slate-600 flex items-center gap-1">
                   <TrendingDown className="w-3 h-3 text-cyan-600" /> Max Climb
                 </div>
-                <div className="text-xl font-black text-slate-900 mt-1">
-                  +{plan.elevationProfile.totalElevationGainMeters}{' '}
-                  <span className="text-xs font-semibold text-slate-600">m</span>
-                </div>
+                {plan.elevationProfile ? (
+                  <div className="text-xl font-black text-slate-900 mt-1">
+                    +{plan.elevationProfile.totalElevationGainMeters}{' '}
+                    <span className="text-xs font-semibold text-slate-600">m</span>
+                  </div>
+                ) : (
+                  <div className="text-sm font-bold text-slate-500 mt-1" title="Elevation data unavailable; energy excludes terrain">
+                    Unavailable
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Charging decision could not be made: never present it as "no charging needed" */}
+          {plan && chargingRequirement(plan) === 'UNKNOWN' && (
+            <div
+              role="status"
+              data-testid="charging-requirement-unknown"
+              className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-3"
+            >
+              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <div className="font-bold">Charging need not confirmed</div>
+                <p className="mt-0.5 text-amber-800">
+                  Elevation data was unavailable, so climbs and regeneration are not in this battery estimate. Do not
+                  assume the trip can be completed without a charging stop.
+                  {plan.chargingStops.length > 0 && ' The stops shown come from the same terrain-blind estimate.'}
+                </p>
               </div>
             </div>
           )}

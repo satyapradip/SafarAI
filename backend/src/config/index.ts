@@ -18,7 +18,16 @@ const envSchema = z.object({
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
-  OSRM_API_URL: z.string().default('https://router.project-osrm.org'),
+  // Routing (DEC-048). OSRM is used only when OSRM_API_URL is set explicitly: there is no implicit
+  // public-server fallback. Empty = not configured.
+  OSRM_API_URL: z.string().optional().default(''),
+  // Route cache TTL; capped at 30 min (ARCHITECTURE §24).
+  ROUTE_CACHE_TTL_SECONDS: z.coerce.number().int().min(1).max(1800).default(1800),
+  // Max distance between a returned route's geometry endpoints and the requested origin/destination.
+  ROUTE_ENDPOINT_TOLERANCE_METERS: z.coerce.number().positive().default(5000),
+  // Hard cap on one route calculation (cache + all provider attempts and retries). RULES §24 targets
+  // ~5 s for a fresh route; the cap leaves room for one fallback after a primary timeout.
+  ROUTE_DEADLINE_MS: z.coerce.number().int().min(1000).max(30000).default(8000),
   OPEN_ELEVATION_API_URL: z.string().default('https://api.open-elevation.com/api/v1/lookup'),
   OPEN_CHARGE_MAP_API_KEY: z.string().optional().default(''),
   OLA_MAPS_API_KEY: z.string().optional().default(''),

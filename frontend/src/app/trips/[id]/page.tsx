@@ -25,6 +25,7 @@ import {
   Loader2,
   MapPin,
   Award,
+  AlertTriangle,
 } from 'lucide-react';
 
 function TripItineraryContent() {
@@ -268,6 +269,25 @@ function TripItineraryContent() {
 
       {/* Main Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
+        {/* EV energy estimate without terrain: SOC values and the charging decision are unconfirmed.
+            A missing assessment (older itinerary) is treated the same way. */}
+        {itinerary.mode === 'EV' && itinerary.energyAssessment?.terrain !== 'MODELLED' && (
+          <div
+            role="status"
+            data-testid="itinerary-terrain-not-modelled"
+            className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-3"
+          >
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <div className="font-bold">Battery estimates exclude terrain</div>
+              <p className="mt-0.5 text-amber-800">
+                Elevation data was unavailable, so the SOC values below leave out climbs and regeneration and the
+                need for a charging stop is not confirmed. Do not assume the trip can be completed without charging.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Quick Trip Intelligence Stats Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-6">
           <div className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-xs">

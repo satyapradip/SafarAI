@@ -91,6 +91,83 @@ describe('RangePredictor Unit Tests', () => {
     expect(result.netEnergyConsumedKwh).toBeGreaterThan(0);
     expect(result.projectedArrivalSocPercent).toBeLessThan(80);
     expect(result.waypoints.length).toBe(2);
+    expect(result.elevationSummary).toEqual({ totalGainMeters: 300, totalLossMeters: 250, maxElevationMeters: 350, minElevationMeters: 50 });
+    // With terrain modelled the requirement is decided.
+    expect(result.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'NOT_REQUIRED' });
+    expect(result.belowReserveEstimate).toBe(false);
+  });
+
+  it('does not model terrain, or report any, when elevation is unavailable', () => {
+    const steps: RouteStepInput[] = [
+      { distanceKm: 20, durationMinutes: 15, averageSpeedKmh: 80, startElevationMeters: null, endElevationMeters: null, startCoordinate: [72.8777, 19.076], endCoordinate: [73.0, 19.1] },
+      { distanceKm: 30, durationMinutes: 20, averageSpeedKmh: 90, startElevationMeters: null, endElevationMeters: null, startCoordinate: [73.0, 19.1], endCoordinate: [73.3, 19.2] },
+    ];
+    const result = RangePredictor.simulateRoute({
+      usableBatteryCapacityKwh: 50,
+      currentSocPercent: 80,
+      baseConsumptionKwhKm: 0.15,
+      ambientTemperatureC: 25,
+      hvacActive: true,
+      targetCabinTempC: 22,
+      payloadKg: 150,
+      steps,
+      safetyMarginPercent: 15,
+    });
+    expect(result.elevationSummary).toBeNull();
+    expect(result.breakdown.elevationNetEnergyKwh).toBeNull();
+    expect(result.breakdown.regenerativeRecoveryKwh).toBeNull();
+    expect(result.waypoints.map((w) => w.elevationMeters)).toEqual([null, null]);
+    expect(result.netEnergyConsumedKwh).toBeGreaterThan(0);
+    // Comfortably above the reserve terrain-blind, yet NOT a confirmed "no charging needed".
+    expect(result.belowReserveEstimate).toBe(false);
+    expect(result.energyAssessment).toEqual({ terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' });
+  });
+
+  it('treats partially missing elevation as unavailable for the whole route', () => {
+    const result = RangePredictor.simulateRoute({
+      usableBatteryCapacityKwh: 50,
+      currentSocPercent: 80,
+      baseConsumptionKwhKm: 0.15,
+      ambientTemperatureC: 25,
+      hvacActive: false,
+      targetCabinTempC: 22,
+      payloadKg: 0,
+      steps: [
+        { distanceKm: 20, durationMinutes: 15, averageSpeedKmh: 80, startElevationMeters: 50, endElevationMeters: 350, startCoordinate: [72.8777, 19.076], endCoordinate: [73.0, 19.1] },
+        { distanceKm: 30, durationMinutes: 20, averageSpeedKmh: 90, startElevationMeters: 350, endElevationMeters: null, startCoordinate: [73.0, 19.1], endCoordinate: [73.3, 19.2] },
+      ],
+    });
+    expect(result.elevationSummary).toBeNull();
+    expect(result.breakdown.elevationNetEnergyKwh).toBeNull();
+    expect(result.energyAssessment.chargingRequirement).toBe('UNKNOWN');
+  });
+
+  it('decides REQUIRED with terrain, and stays UNKNOWN without it, when the estimate falls below the reserve', () => {
+    const step = (elevation: number | null): RouteStepInput => ({
+      distanceKm: 200,
+      durationMinutes: 150,
+      averageSpeedKmh: 80,
+      startElevationMeters: elevation,
+      endElevationMeters: elevation,
+      startCoordinate: [72.8777, 19.076],
+      endCoordinate: [74.5, 19.1],
+    });
+    const base = {
+      usableBatteryCapacityKwh: 30,
+      currentSocPercent: 60,
+      baseConsumptionKwhKm: 0.15,
+      ambientTemperatureC: 25,
+      hvacActive: false,
+      targetCabinTempC: 22,
+      payloadKg: 0,
+      safetyMarginPercent: 15,
+    };
+    const modelled = RangePredictor.simulateRoute({ ...base, steps: [step(100)] });
+    expect(modelled.belowReserveEstimate).toBe(true);
+    expect(modelled.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'REQUIRED' });
+    const blind = RangePredictor.simulateRoute({ ...base, steps: [step(null)] });
+    expect(blind.belowReserveEstimate).toBe(true);
+    expect(blind.energyAssessment).toEqual({ terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' });
   });
 });
 

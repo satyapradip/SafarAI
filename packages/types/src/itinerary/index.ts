@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { tripModeSchema } from '../trip/index.js';
+import { energyAssessmentSchema } from '../route/index.js';
 
 export const ItineraryItemTypeEnum = {
   DEPARTURE: 'DEPARTURE',
@@ -91,6 +92,11 @@ export const TripItineraryResponseSchema = z.object({
     type: z.literal('LineString'),
     coordinates: z.array(z.tuple([z.number(), z.number()])),
   }),
+  /**
+   * Confidence of the EV energy estimate behind this itinerary (DEC-048); null for non-EV trips.
+   * Set by the deterministic planner, never by AI output.
+   */
+  energyAssessment: energyAssessmentSchema.nullable(),
 });
 export type TripItineraryResponse = z.infer<typeof TripItineraryResponseSchema>;
 
