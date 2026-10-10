@@ -143,3 +143,117 @@ describe('POST /api/v1/routes/plan (legacy, through the routing boundary)', () =
     expect(res.body.data.routePolylineGeoJson.coordinates).toEqual(canonicalRoute().geometry.coordinates);
   });
 });
+
+describe('POST /api/v1/routes/plan with a 0% starting SOC', () => {
+  const plan = {
+    origin: { latitude: 19.0657, longitude: 72.8688 },
+    destination: { latitude: 18.5913, longitude: 73.7389 },
+    currentSocPercent: 0,
+    batteryCapacityKwh: 40.5,
+    baseConsumptionKwhKm: 0.14,
+    ambientTemperatureC: 28,
+    hvacActive: false,
+    payloadKg: 150,
+  };
+
+  // Validation and planning only: nothing here claims a 0% vehicle can complete the journey.
+  it.each([
+    ['unavailable', null, { terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' }, null],
+    ['available', 100, { terrain: 'MODELLED', chargingRequirement: 'REQUIRED' }, true],
+  ] as const)(
+    'passes validation and plans, never as NOT_REQUIRED (elevation %s)',
+    async (_label, elevation, assessment, isChargingRequired) => {
+      vi.spyOn(routingService, 'calculate').mockResolvedValue(ready());
+      vi.spyOn(ElevationClient, 'fetchElevations').mockImplementation(async (points) =>
+        elevation === null ? null : points.map(() => elevation),
+      );
+      const stops = vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue([]);
+
+      const res = await request(app).post('/api/v1/routes/plan').send(plan);
+      expect(res.status).toBe(200);
+      expect(res.body.data.departureSocPercent).toBe(0);
+      expect(res.body.data.energyAssessment).toEqual(assessment);
+      expect(res.body.data.isChargingRequired).toBe(isChargingRequired);
+      // The below-reserve estimate still asks the planner to look for stations.
+      expect(stops).toHaveBeenCalledWith(expect.objectContaining({ isChargingRequired: true }));
+    },
+  );
+});
+
+describe('POST /api/v1/routes/plan departing below the reserve on a regenerative descent', () => {
+  // Steep ghat descent (~1300 m over 15 km) in a small EV, departing at 0% with a 10% reserve.
+  const ghatRoute = canonicalRoute({
+    geometry: { type: 'LineString', coordinates: [[76.695, 11.4102], [76.67, 11.49], [76.644, 11.568]] },
+    bounds: [76.644, 11.4102, 76.695, 11.568],
+    distanceMeters: 15_000,
+    durationSeconds: 1_500,
+    legs: [
+      {
+        distanceMeters: 15_000,
+        durationSeconds: 1_500,
+        steps: [
+          {
+            distanceMeters: 15_000,
+            durationSeconds: 1_500,
+            location: [76.695, 11.4102],
+            maneuver: { type: 'DEPART', modifier: null },
+            instruction: null,
+            roadName: 'Test Ghat Road',
+          },
+        ],
+      },
+    ],
+  });
+  const plan = {
+    origin: { latitude: 11.4102, longitude: 76.695 },
+    destination: { latitude: 11.568, longitude: 76.644 },
+    currentSocPercent: 0,
+    batteryCapacityKwh: 19.2,
+    baseConsumptionKwhKm: 0.13,
+    ambientTemperatureC: 25,
+    hvacActive: false,
+    payloadKg: 150,
+    safetyMarginPercent: 10,
+  };
+
+  it('plans normally and reports REQUIRED, never NOT_REQUIRED, although the estimate recovers above the reserve', async () => {
+    vi.spyOn(routingService, 'calculate').mockResolvedValue({ ...ready(), route: { ...ready().route, data: ghatRoute } });
+    const elevations = vi
+      .spyOn(ElevationClient, 'fetchElevations')
+      .mockImplementation(async (points) => (points.length === 2 ? [2200, 900] : null));
+    const stops = vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue([]);
+
+    const res = await request(app).post('/api/v1/routes/plan').send(plan);
+    expect(res.status).toBe(200);
+    expect(elevations).toHaveBeenCalledTimes(1);
+    expect(res.body.data.totalDistanceKm).toBe(15);
+    expect(res.body.data.departureSocPercent).toBe(0);
+    expect(res.body.data.elevationProfile).toMatchObject({ totalElevationLossMeters: 1300 });
+    // Precondition: regeneration lifts the arrival estimate above the reserve.
+    expect(res.body.data.projectedArrivalSocPercent).toBeGreaterThan(10);
+    expect(res.body.data.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'REQUIRED' });
+    expect(res.body.data.isChargingRequired).toBe(true);
+    expect(stops).toHaveBeenCalledWith(expect.objectContaining({ isChargingRequired: true }));
+  });
+});
+
+describe('POST /api/v1/itinerary/plan energy input validation', () => {
+  const itinerary = { ...body, mode: 'EV', batteryCapacityKwh: 40.5, startingSocPercent: 85 };
+
+  it.each([
+    ['batteryCapacityKwh', 0],
+    ['batteryCapacityKwh', -40],
+    ['startingSocPercent', -1],
+    ['startingSocPercent', 101],
+    ['startingSocPercent', 500],
+  ] as const)('rejects %s = %d with the standard 400 before routing', async (field, value) => {
+    const calculate = vi.spyOn(routingService, 'calculate');
+    const res = await request(app)
+      .post('/api/v1/itinerary/plan')
+      .send({ ...itinerary, [field]: value });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error.details).toEqual([expect.objectContaining({ field })]);
+    expect(calculate).not.toHaveBeenCalled();
+  });
+});

@@ -121,8 +121,9 @@ export const PlanItineraryRequestSchema = z.object({
   dietaryPreferences: z.array(z.string()).default(['LOCAL_FLAVORS']),
   interests: z.array(z.string()).default(['NATURE', 'FOOD']),
   // Vehicle facts have no defaults: unknown stays unknown. EV planning requires the first two.
-  batteryCapacityKwh: z.number().optional(),
-  startingSocPercent: z.number().optional(),
+  // A supplied value must be physically valid; it is rejected, never clamped.
+  batteryCapacityKwh: z.number().finite().positive().optional(),
+  startingSocPercent: z.number().finite().min(0).max(100).optional(),
   vehicleModel: z.string().optional(),
 });
 export type PlanItineraryRequest = z.infer<typeof PlanItineraryRequestSchema>;

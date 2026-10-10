@@ -16,7 +16,9 @@ export const routePlanRequestSchema = z.object({
   vehicleId: z.string().uuid().optional(),
   // Vehicle facts have no defaults. A vehicleId supplies them from the stored vehicle; otherwise the
   // caller must send all three (enforced by RouteService, which rejects missing values).
-  currentSocPercent: z.number().min(5).max(100).optional(),
+  // SOC is a physical 0..100 percentage (as the canonical energy and TripPlan contracts); any planning
+  // reserve is a policy threshold, not an input bound.
+  currentSocPercent: z.number().finite().min(0).max(100).optional(),
   batteryCapacityKwh: z.number().positive().optional(),
   baseConsumptionKwhKm: z.number().positive().optional(),
   // Trip conditions are required inputs, never assumed.

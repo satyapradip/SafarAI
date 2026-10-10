@@ -2,7 +2,11 @@ import { RoutePlanRequest, RoutePlanResponse, ConnectorType } from '@safarai/typ
 import { prisma } from '../db/prisma.js';
 import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
 import { ResilientRoutingProvider } from '../domain/routing/resilient-routing-provider.js';
-import { RangePredictor } from '../domain/prediction/range-predictor.js';
+import {
+  InvalidEnergyInputError,
+  RangePredictor,
+  type RangePredictorParams,
+} from '../domain/prediction/range-predictor.js';
 import { CorridorFinder } from '../domain/routing/corridor-finder.js';
 
 export class RouteService {
@@ -58,8 +62,8 @@ export class RouteService {
       params.destination
     );
 
-    // 2. Simulate battery range and degradation steps
-    const simulation = RangePredictor.simulateRoute({
+    // 2. Simulate battery range and degradation steps (invalid inputs → 400, never an estimate)
+    const simulation = simulateOrReject({
       usableBatteryCapacityKwh: usableBatteryCapacity,
       currentSocPercent: initialSoc,
       baseConsumptionKwhKm: baseConsumption,
@@ -112,6 +116,16 @@ export class RouteService {
       },
       breakdown: simulation.breakdown,
     };
+  }
+}
+
+/** Runs the energy model, translating rejected inputs into the standard 400 error contract. */
+function simulateOrReject(params: RangePredictorParams): ReturnType<typeof RangePredictor.simulateRoute> {
+  try {
+    return RangePredictor.simulateRoute(params);
+  } catch (err) {
+    if (err instanceof InvalidEnergyInputError) throw new BadRequestError(err.message, { issues: err.issues });
+    throw err;
   }
 }
 

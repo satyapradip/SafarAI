@@ -4,6 +4,7 @@ import { routeService } from './route.service.js';
 import { prisma } from '../db/prisma.js';
 import { ResilientRoutingProvider, type ResilientRouteOutput } from '../domain/routing/resilient-routing-provider.js';
 import { CorridorFinder } from '../domain/routing/corridor-finder.js';
+import { RangePredictor } from '../domain/prediction/range-predictor.js';
 import { AppError } from '../middleware/error.middleware.js';
 import { canonicalRoute } from '../providers/routing/__fixtures__/routing.js';
 
@@ -109,6 +110,51 @@ describe('RouteService route facts', () => {
     expect(result.breakdown.elevationNetEnergyKwh).not.toBeNull();
     expect(result.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'NOT_REQUIRED' });
     expect(result.isChargingRequired).toBe(false);
+  });
+
+  it('rejects invalid energy inputs with a 400 instead of an estimate or a charging decision', async () => {
+    const valid = routeOutput([[10, 600]]);
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue({
+      ...valid,
+      steps: [{ ...valid.steps[0], durationMinutes: -5 }],
+    });
+    const stops = vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue([]);
+
+    const error = await plan(vehicleFacts).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'BAD_REQUEST', statusCode: 400 });
+    expect((error as AppError).details).toEqual({
+      issues: [{ field: 'steps.0.durationMinutes', message: 'must not be negative' }],
+    });
+    expect(stops).not.toHaveBeenCalled();
+  });
+
+  it('does not turn an unrelated energy-model failure into a 400', async () => {
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput([[10, 600]]));
+    const failure = new Error('model bug');
+    vi.spyOn(RangePredictor, 'simulateRoute').mockImplementation(() => {
+      throw failure;
+    });
+
+    await expect(plan(vehicleFacts)).rejects.toBe(failure);
+  });
+
+  it('rejects a stored vehicle whose facts are invalid instead of estimating with them', async () => {
+    vi.spyOn(prisma.vehicle, 'findUnique').mockResolvedValue({
+      usableCapacityKwh: 38,
+      batteryCapacityKwh: 40.5,
+      baseConsumptionKwhKm: 0,
+      currentSocPercent: 80,
+      preferredConnector: 'CCS2',
+    } as never);
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput([[10, 600]]));
+    const stops = vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue([]);
+
+    await expect(plan({ vehicleId: '00000000-0000-4000-8000-000000000001' })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      statusCode: 400,
+      details: { issues: [{ field: 'baseConsumptionKwhKm', message: 'must be greater than 0' }] },
+    });
+    expect(stops).not.toHaveBeenCalled();
   });
 
   it('marks elevation unavailable instead of inventing terrain', async () => {

@@ -19,7 +19,11 @@ import {
 import { config } from '../config/index.js';
 import { logger, BadRequestError } from '../middleware/error.middleware.js';
 import { ResilientRoutingProvider } from '../domain/routing/resilient-routing-provider.js';
-import { RangePredictor } from '../domain/prediction/range-predictor.js';
+import {
+  InvalidEnergyInputError,
+  RangePredictor,
+  type RangePredictorParams,
+} from '../domain/prediction/range-predictor.js';
 import { CorridorFinder } from '../domain/routing/corridor-finder.js';
 import { placesService } from './places.service.js';
 import { safetyService } from './safety.service.js';
@@ -68,7 +72,7 @@ export class AiPlanningService {
     let energyAssessment: EnergyAssessment | null = null;
 
     if (evInputs) {
-      const simulation = RangePredictor.simulateRoute({
+      const simulation = this.simulateOrReject({
         usableBatteryCapacityKwh: evInputs.batteryCapacityKwh * 0.92,
         currentSocPercent: evInputs.startingSocPercent,
         baseConsumptionKwhKm: 0.145,
@@ -696,6 +700,16 @@ CRITICAL RULES:
         distanceMeters: step.distanceMeters,
         roadName: step.roadName,
       }));
+  }
+
+  /** Runs the energy model; rejected inputs become the standard 400 error, never an estimate. */
+  private simulateOrReject(params: RangePredictorParams): ReturnType<typeof RangePredictor.simulateRoute> {
+    try {
+      return RangePredictor.simulateRoute(params);
+    } catch (err) {
+      if (err instanceof InvalidEnergyInputError) throw new BadRequestError(err.message, { issues: err.issues });
+      throw err;
+    }
   }
 
   /**

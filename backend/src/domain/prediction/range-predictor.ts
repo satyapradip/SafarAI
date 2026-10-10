@@ -23,6 +23,126 @@ export interface RangePredictorParams {
   safetyMarginPercent?: number;
 }
 
+/** One rejected energy input: the parameter path and why it is invalid. */
+export interface EnergyInputIssue {
+  field: string;
+  message: string;
+}
+
+/**
+ * The energy inputs cannot produce a meaningful estimate (non-finite, wrong sign or out of their
+ * physical range). Thrown before any calculation: invalid inputs are rejected, never clamped into a
+ * valid-looking SOC or charging decision. Callers map it to their 400 contract.
+ */
+export class InvalidEnergyInputError extends Error {
+  constructor(public readonly issues: EnergyInputIssue[]) {
+    super(`Invalid energy input: ${issues.map((i) => `${i.field} (${i.message})`).join(', ')}`);
+    this.name = 'InvalidEnergyInputError';
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+/**
+ * Domain bounds of the energy inputs. Each one is a physical or contract limit, not a tuning value:
+ * - SOC is a percentage of usable capacity: 0..100 inclusive.
+ * - Usable capacity and base consumption must be > 0 (a zero divides SOC by zero or makes travel free).
+ * - Payload, distance and duration are amounts: >= 0 (zero is legitimate).
+ * - Ambient temperature: -60..60 °C, the range of `ambientTemperatureInputSchema` (plan/energy.ts).
+ * - Target cabin temperature: 16..30 °C, the range of the HVAC input contracts; only checked when HVAC
+ *   is active, because it is not used otherwise.
+ * - Reserve (safety margin) is an SOC percentage: 0..100.
+ */
+const AMBIENT_TEMPERATURE_RANGE_C = [-60, 60] as const;
+const CABIN_TEMPERATURE_RANGE_C = [16, 30] as const;
+
+/**
+ * Pure check of every numeric input `simulateRoute` uses. Returns all issues (empty = valid); it
+ * performs no I/O and changes nothing.
+ */
+export function validateEnergyInputs(params: RangePredictorParams): EnergyInputIssue[] {
+  const issues: EnergyInputIssue[] = [];
+  const finite = (field: string, value: unknown): value is number => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      issues.push({ field, message: 'must be a finite number' });
+      return false;
+    }
+    return true;
+  };
+  const positive = (field: string, value: unknown) => {
+    if (finite(field, value) && value <= 0) issues.push({ field, message: 'must be greater than 0' });
+  };
+  const nonNegative = (field: string, value: unknown) => {
+    if (finite(field, value) && value < 0) issues.push({ field, message: 'must not be negative' });
+  };
+  const within = (field: string, value: unknown, [min, max]: readonly [number, number]) => {
+    if (finite(field, value) && (value < min || value > max)) {
+      issues.push({ field, message: `must be between ${min} and ${max}` });
+    }
+  };
+
+  positive('usableBatteryCapacityKwh', params.usableBatteryCapacityKwh);
+  within('currentSocPercent', params.currentSocPercent, [0, 100]);
+  positive('baseConsumptionKwhKm', params.baseConsumptionKwhKm);
+  within('ambientTemperatureC', params.ambientTemperatureC, AMBIENT_TEMPERATURE_RANGE_C);
+  if (typeof params.hvacActive !== 'boolean') {
+    issues.push({ field: 'hvacActive', message: 'must be a boolean' });
+  } else if (params.hvacActive) {
+    within('targetCabinTempC', params.targetCabinTempC, CABIN_TEMPERATURE_RANGE_C);
+  }
+  nonNegative('payloadKg', params.payloadKg);
+  if (params.safetyMarginPercent !== undefined) {
+    within('safetyMarginPercent', params.safetyMarginPercent, [0, 100]);
+  }
+
+  if (!Array.isArray(params.steps)) {
+    issues.push({ field: 'steps', message: 'must be an array' });
+    return issues;
+  }
+  let totalDistanceKm = 0;
+  const issuesBeforeSteps = issues.length;
+  params.steps.forEach((step, i) => {
+    const at = `steps.${i}`;
+    // Checked before any property is read, so a malformed entry is an input issue, not a TypeError.
+    if (typeof step !== 'object' || step === null || Array.isArray(step)) {
+      issues.push({ field: at, message: 'must be a route step object' });
+      return;
+    }
+    nonNegative(`${at}.distanceKm`, step.distanceKm);
+    nonNegative(`${at}.durationMinutes`, step.durationMinutes);
+    nonNegative(`${at}.averageSpeedKmh`, step.averageSpeedKmh);
+    if (Number.isFinite(step.distanceKm) && step.distanceKm > 0) {
+      totalDistanceKm += step.distanceKm;
+      // Distance covered in no time, or at no speed, is not a drivable segment: zero duration drops its
+      // HVAC energy and zero speed is not a driving condition the drag model can describe.
+      if (step.durationMinutes === 0) {
+        issues.push({ field: `${at}.durationMinutes`, message: 'must be greater than 0 when the step has distance' });
+      }
+      if (step.averageSpeedKmh === 0) {
+        issues.push({ field: `${at}.averageSpeedKmh`, message: 'must be greater than 0 when the step has distance' });
+      }
+    }
+    for (const key of ['startElevationMeters', 'endElevationMeters'] as const) {
+      // null = elevation unavailable (DEC-048); a present value must be a real number.
+      if (step[key] !== null) finite(`${at}.${key}`, step[key]);
+    }
+    for (const key of ['startCoordinate', 'endCoordinate'] as const) {
+      const c = step[key];
+      if (!Array.isArray(c) || c.length !== 2) {
+        issues.push({ field: `${at}.${key}`, message: 'must be a [longitude, latitude] pair' });
+        continue;
+      }
+      within(`${at}.${key}.0`, c[0], [-180, 180]);
+      within(`${at}.${key}.1`, c[1], [-90, 90]);
+    }
+  });
+  // No drivable distance would yield a "successful" zero-energy estimate with arrival SOC = start SOC.
+  // Reported only when no step is individually invalid, so the cause is not hidden.
+  if (issues.length === issuesBeforeSteps && totalDistanceKm === 0) {
+    issues.push({ field: 'steps', message: 'must cover a positive driving distance' });
+  }
+  return issues;
+}
+
 // Physical and Heuristic Mathematical Constants (Transparent & Documented)
 export const VEHICLE_BASE_MASS_KG = 1650; // Standard medium C-segment EV base curb weight
 export const GRAVITY_ACCELERATION_MS2 = 9.81; // Earth gravitational acceleration (m/s^2)
@@ -144,6 +264,10 @@ export class RangePredictor {
       hvacAuxiliaryEnergyKwh: number;
     };
   } {
+    // Invalid inputs never reach the calculation (no clamping into a valid-looking result).
+    const issues = validateEnergyInputs(params);
+    if (issues.length > 0) throw new InvalidEnergyInputError(issues);
+
     // Elevation is all-or-nothing: if any step lacks it, terrain is not modelled for the route,
     // rather than mixing measured and missing grades.
     const elevationAvailable = params.steps.every(
@@ -230,8 +354,12 @@ export class RangePredictor {
     }
 
     const projectedArrivalSocPercent = Math.round(currentSoc * 10) / 10;
+    // The departure SOC counts too: starting below the reserve is below it, whatever SOC a later
+    // regenerative descent is estimated to recover.
     const belowReserveEstimate =
-      projectedArrivalSocPercent < safetyMargin || waypoints.some((wp) => wp.estimatedSocPercent < safetyMargin);
+      params.currentSocPercent < safetyMargin ||
+      projectedArrivalSocPercent < safetyMargin ||
+      waypoints.some((wp) => wp.estimatedSocPercent < safetyMargin);
     // Without terrain, an estimate above the reserve does not show that no charging is needed (a climb
     // could consume the margin), and one below it does not show that charging is: the requirement is
     // UNKNOWN either way.

@@ -5,6 +5,7 @@ import { placesService } from '../../services/places.service.js';
 import { weatherService, CorridorWeatherReport } from '../../services/weather.service.js';
 import { ResilientRoutingProvider, ResilientRouteOutput } from './resilient-routing-provider.js';
 import { CorridorFinder } from './corridor-finder.js';
+import { RangePredictor } from '../prediction/range-predictor.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { config } from '../../config/index.js';
 import { HIGHWAY_PLACES_SEED } from '../../db/seed-places.js';
@@ -191,6 +192,44 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
       statusCode: 400,
     });
     expect(routeSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects physically invalid battery capacity or starting SOC before routing', async () => {
+    const invalid: Array<Partial<PlanItineraryInput>> = [
+      { batteryCapacityKwh: 0 },
+      { batteryCapacityKwh: -40 },
+      { startingSocPercent: -1 },
+      { startingSocPercent: 101 },
+      { startingSocPercent: 500 },
+    ];
+    for (const extra of invalid) {
+      await expect(aiPlanningService.planItinerary({ ...evRequest, ...extra })).rejects.toMatchObject({ name: 'ZodError' });
+    }
+    expect(routeSpy).not.toHaveBeenCalled();
+  });
+
+  it('maps invalid energy inputs from the route to a 400, never a charging decision', async () => {
+    routeSpy.mockResolvedValue({
+      ...routeFixture,
+      steps: [{ ...routeFixture.steps[0], distanceKm: -75 }, routeFixture.steps[1]],
+    });
+    const stops = vi.mocked(CorridorFinder.findChargingStops);
+
+    await expect(aiPlanningService.planItinerary(evRequest)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      statusCode: 400,
+      details: { issues: [{ field: 'steps.0.distanceKm', message: 'must not be negative' }] },
+    });
+    expect(stops).not.toHaveBeenCalled();
+  });
+
+  it('does not turn an unrelated energy-model failure into a 400', async () => {
+    const failure = new Error('model bug');
+    vi.spyOn(RangePredictor, 'simulateRoute').mockImplementation(() => {
+      throw failure;
+    });
+
+    await expect(aiPlanningService.planItinerary(evRequest)).rejects.toBe(failure);
   });
 
   it('does not attach SOC values to PETROL itineraries', async () => {
