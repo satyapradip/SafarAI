@@ -301,6 +301,49 @@ describe('RouteService charging integration (DEC-051)', () => {
     consistent(result);
   });
 
+  it('passes connectors the caller states as KNOWN, USER_ENTERED compatibility, and still confirms no stop by default', async () => {
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput());
+    const queries = stationQueries();
+    queries.corridor.mockResolvedValue([]);
+    queries.byIds.mockResolvedValue([]);
+    const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
+    const known = { status: 'KNOWN', supportedConnectors: ['CCS2', 'TYPE2'], source: 'USER_ENTERED' };
+
+    const result = await plan({ ...lowSocFacts, supportedConnectors: ['CCS2', 'TYPE2'] });
+
+    expect(planner).toHaveBeenCalledWith(expect.objectContaining({ vehicleCompatibility: known }));
+    // No verification is injected in production: no confirmed stop is possible.
+    expect(planner.mock.calls[0][0].verification).toBeUndefined();
+    // A successful empty query with known connectors: no reachable station.
+    expect(result.charging).toMatchObject({
+      status: 'READY',
+      data: { outcome: 'NO_COMPATIBLE_REACHABLE_STATION', vehicleCompatibility: known, rejected: noneRejected },
+    });
+    expect(result.chargingStops).toEqual([]);
+    consistent(result);
+  });
+
+  it('uses stated connectors with a stored vehicle, never its preferred connector', async () => {
+    vi.spyOn(prisma.vehicle, 'findUnique').mockResolvedValue({
+      usableCapacityKwh: 38,
+      batteryCapacityKwh: 40.5,
+      baseConsumptionKwhKm: 0.15,
+      currentSocPercent: 30,
+      preferredConnector: 'CCS2',
+    } as never);
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput());
+    const queries = stationQueries();
+    queries.corridor.mockResolvedValue([]);
+    queries.byIds.mockResolvedValue([]);
+    const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
+
+    await plan({ vehicleId: '00000000-0000-4000-8000-000000000001', supportedConnectors: ['CHADEMO'] });
+
+    expect(planner).toHaveBeenCalledWith(
+      expect.objectContaining({ vehicleCompatibility: { status: 'KNOWN', supportedConnectors: ['CHADEMO'], source: 'USER_ENTERED' } }),
+    );
+  });
+
   it("does not treat a stored vehicle's preferred connector (DB default CCS2) as compatibility", async () => {
     vi.spyOn(prisma.vehicle, 'findUnique').mockResolvedValue({
       usableCapacityKwh: 38,
@@ -371,7 +414,9 @@ describe('RouteService charging integration (DEC-051)', () => {
             networkName: 'Fixture Net',
             location: { latitude: 18.9, longitude: 73.1 },
             routeDistanceMeters: 60_000,
-            detourDistanceMeters: 1_240,
+            distanceFromRouteMeters: 1_240,
+            // Road detour UNKNOWN (DEC-052): null, never 0.
+            detourDistanceMeters: null,
             detourDurationSeconds: null,
             stationConnectorTypes: ['CCS2'],
             stationPowerKw: 60,
@@ -410,7 +455,7 @@ describe('RouteService charging integration (DEC-051)', () => {
           networkName: 'Fixture Net',
           latitude: 18.9,
           longitude: 73.1,
-          detourDistanceKm: 1.2,
+          detourDistanceKm: null,
           arrivalSocPercent: 20,
           targetSocPercent: 70,
           estimatedChargeMinutes: 42,

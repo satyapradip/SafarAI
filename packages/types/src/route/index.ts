@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ConnectorType } from '../enums.js';
 import { provenanceSchema } from '../provenance/index.js';
-import { ChargingOutcomeEnum } from '../plan/charging.js';
+import { ChargingOutcomeEnum, supportedConnectorsSchema } from '../plan/charging.js';
 import { PLAN_SECTION_DEPENDENCIES, PLAN_SECTION_ISSUE_CODES, PlanSectionStatusEnum } from '../plan/status.js';
 import {
   chargingSectionSchema,
@@ -29,6 +29,11 @@ export const routePlanRequestSchema = z.object({
   currentSocPercent: z.number().finite().min(0).max(100).optional(),
   batteryCapacityKwh: z.number().positive().optional(),
   baseConsumptionKwhKm: z.number().positive().optional(),
+  /**
+   * Connector types the vehicle supports, as stated by the caller (DEC-052). Absent = connector
+   * compatibility UNKNOWN; a stored vehicle's preferred connector is never used in its place.
+   */
+  supportedConnectors: supportedConnectorsSchema.optional(),
   // Trip conditions are required inputs, never assumed.
   ambientTemperatureC: z.number().min(-30).max(60),
   hvacActive: z.boolean(),
@@ -94,8 +99,8 @@ export interface ChargingStopRecommendation {
   networkName: string;
   latitude: number;
   longitude: number;
-  /** Straight-line distance from the route, not a road detour. */
-  detourDistanceKm: number;
+  /** Road detour to the station and back. null = UNKNOWN (not computed); never 0 as a stand-in (DEC-052). */
+  detourDistanceKm: number | null;
   arrivalSocPercent: number;
   targetSocPercent: number;
   /**
@@ -178,7 +183,7 @@ export function legacyChargingStopsFromSection(section: ChargingSection): Chargi
     networkName: stop.networkName,
     latitude: stop.location.latitude,
     longitude: stop.location.longitude,
-    detourDistanceKm: round1(stop.detourDistanceMeters / 1000),
+    detourDistanceKm: stop.detourDistanceMeters === null ? null : round1(stop.detourDistanceMeters / 1000),
     arrivalSocPercent: round1(stop.arrivalSocPercent.value),
     targetSocPercent: stop.departureSocPercent,
     estimatedChargeMinutes: Math.round(stop.estimatedChargeSeconds.value / 60),
@@ -243,6 +248,18 @@ export function chargingConsistencyIssues(input: ChargingConsistencyInput): stri
 
   if (charging.status !== PlanSectionStatusEnum.READY && charging.status !== PlanSectionStatusEnum.STALE) return issues;
   const plan = charging.data;
+  if (plan.outcome === ChargingOutcomeEnum.COMPATIBILITY_UNKNOWN) {
+    // A candidate is never a confirmed stop: not in the legacy stops, never marked confirmed (DEC-052).
+    const candidateIds = new Set(plan.candidates.map((c) => c.stationId));
+    if (input.chargingStops?.some((s) => candidateIds.has(s.stationId))) {
+      issues.push('a charging candidate must never appear among the charging stops');
+    }
+    plan.candidates.forEach((c, i) => {
+      if (c.stopEligibility.confirmed !== false || c.stopEligibility.reasons.length === 0) {
+        issues.push(`candidate ${i} must be unconfirmed and say why`);
+      }
+    });
+  }
   if (plan.outcome === ChargingOutcomeEnum.NOT_REQUIRED && input.energyAssessment?.chargingRequirement !== 'NOT_REQUIRED') {
     issues.push('charging can be NOT_REQUIRED only when the energy assessment is NOT_REQUIRED');
   }

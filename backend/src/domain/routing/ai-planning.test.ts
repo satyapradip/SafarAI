@@ -16,7 +16,7 @@ import { CorridorFinder } from './corridor-finder.js';
 import { RangePredictor } from '../prediction/range-predictor.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { config } from '../../config/index.js';
-import { stationRepository } from '../../repositories/index.js';
+import { stationRepository, type StationRow } from '../../repositories/index.js';
 import { HIGHWAY_PLACES_SEED } from '../../db/seed-places.js';
 import { canonicalRoute } from '../../providers/routing/__fixtures__/routing.js';
 
@@ -54,7 +54,8 @@ function stopsSection(specs: StopSpec[]): ChargingSection {
         networkName: 'Fixture Network',
         location: { latitude: spec.latitude, longitude: spec.longitude },
         routeDistanceMeters: spec.routeKm * 1000,
-        detourDistanceMeters: 1200,
+        distanceFromRouteMeters: 1200,
+        detourDistanceMeters: null,
         detourDurationSeconds: null,
         stationConnectorTypes: ['CCS2'],
         stationPowerKw: 60,
@@ -80,6 +81,53 @@ function stopsSection(specs: StopSpec[]): ChargingSection {
   };
 }
 const withPlannedStops = (specs: StopSpec[]) => vi.mocked(planChargingSection).mockResolvedValue(stopsSection(specs));
+
+/** A station near the start of the route fixture, as stored (USER_REPORTED, never verified; test data). */
+const CANDIDATE_ID = '00000000-0000-4000-8000-0000000000cc';
+const candidateRow = (): StationRow =>
+  ({
+    id: CANDIDATE_ID,
+    adminUserId: null,
+    provider: null,
+    providerStationId: null,
+    name: 'Candidate Fixture Station',
+    networkName: 'Fixture Network',
+    address: 'test fixture',
+    // On the first route edge, 10% of the way from the origin to the midpoint.
+    latitude: 19.0391,
+    longitude: 72.9119,
+    location: null,
+    maxPowerKw: 60,
+    status: 'ACTIVE',
+    bookingCapability: 'UNKNOWN',
+    sourceType: 'USER_REPORTED',
+    sourceName: 'unit-test-fixture',
+    fetchedAt: new Date('2026-10-13T10:00:00.000Z'),
+    sourceUpdatedAt: null,
+    lastVerifiedAt: null,
+    expiresAt: null,
+    reliabilityScore: null,
+    createdAt: new Date('2026-10-13T10:00:00.000Z'),
+    updatedAt: new Date('2026-10-13T10:00:00.000Z'),
+    connectors: [
+      {
+        id: '00000000-0000-4000-8000-0000000000cd',
+        stationId: CANDIDATE_ID,
+        connectorType: 'CCS2',
+        powerKw: 60,
+        tariffPerKwh: null,
+        quantity: null,
+        sourceType: 'USER_REPORTED',
+        sourceName: 'unit-test-fixture',
+        fetchedAt: new Date('2026-10-13T10:00:00.000Z'),
+        sourceUpdatedAt: null,
+        createdAt: new Date('2026-10-13T10:00:00.000Z'),
+        updatedAt: new Date('2026-10-13T10:00:00.000Z'),
+      },
+    ],
+    availabilities: [],
+    reviews: [],
+  }) as unknown as StationRow;
 
 /** Canonical provider route with steps (test data). */
 const providerRoute: RouteResult = canonicalRoute({
@@ -311,6 +359,17 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
     // The charging need is still reported.
     expect(plan.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'REQUIRED' });
     expect(TripItineraryResponseSchema.safeParse(plan).success).toBe(true);
+  });
+
+  it('passes connectors the caller states as KNOWN, USER_ENTERED compatibility', async () => {
+    const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
+
+    const plan = await aiPlanningService.planItinerary({ ...evRequest, supportedConnectors: ['TYPE2'] });
+
+    const known = { status: 'KNOWN', supportedConnectors: ['TYPE2'], source: 'USER_ENTERED' };
+    expect(planner).toHaveBeenCalledWith(expect.objectContaining({ vehicleCompatibility: known }));
+    expect(plan.charging).toMatchObject({ status: 'READY', data: { vehicleCompatibility: known } });
+    expect(plan.days.flatMap((d) => d.items).some((i) => i.type === 'CHARGING_STOP')).toBe(false);
   });
 
   it('resolves the itinerary policy from the configured defaults and uses it for energy and charging', async () => {
@@ -695,6 +754,26 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
       expect(drive?.estimatedCost).toBeNull();
       // Known costs only: day 2's 200 toll; the unknown day-1 toll is left out (not restored as 200).
       expect(plan.totalEstimatedCost).toBe(200);
+    });
+
+    it('never passes charging candidates to the AI prompt or into charging items', async () => {
+      vi.mocked(stationRepository.findIdsAlongCorridor).mockResolvedValue([{ id: CANDIDATE_ID }]);
+      vi.mocked(stationRepository.findManyByIds).mockResolvedValue([candidateRow()]);
+      const fetchSpy = mockGemini(await aiItinerary());
+
+      const plan = await aiPlanningService.planItinerary(evRequest);
+
+      // The candidate is in the deterministic charging section, unconfirmed ...
+      expect(plan.charging).toMatchObject({
+        status: 'READY',
+        data: { outcome: 'COMPATIBILITY_UNKNOWN', candidates: [{ stationId: CANDIDATE_ID, stopEligibility: { confirmed: false } }] },
+      });
+      // ... but never offered to the model, nor shown as a charging item.
+      const prompt = promptOf(fetchSpy);
+      expect(prompt).toContain('"chargingStops":[]');
+      expect(prompt).not.toContain(CANDIDATE_ID);
+      expect(prompt).not.toContain('Candidate Fixture Station');
+      expect(chargingItems(plan)).toEqual([]);
     });
 
     it('overwrites a model-written charging section and planning policy with the deterministic ones', async () => {

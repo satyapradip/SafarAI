@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   ItineraryItemSchema,
+  PlanItineraryRequestSchema,
+  supportedConnectorsSchema,
+  chargingCandidateSchema,
+  chargingStopSchema,
   chargingConsistencyIssues,
   chargingPlanSchema,
   chargingRejectionSummarySchema,
@@ -41,6 +45,87 @@ describe('charging rejection summary', () => {
     expect(chargingPlanSchema.safeParse({ ...plan, rejected: { ...rejected(), incompatibleConnector: 1 } }).success).toBe(false);
     // Unreachable stations are a valid reason for an empty candidate list.
     expect(chargingPlanSchema.safeParse({ ...plan, rejected: { ...rejected(), unreachableWithReserve: 2 } }).success).toBe(true);
+    // With known vehicle connectors, verified incompatibility may be counted (DEC-052).
+    expect(
+      chargingPlanSchema.safeParse({ ...plan, vehicleCompatibility: knownCompat(), rejected: { ...rejected(), incompatibleConnector: 1 } }).success,
+    ).toBe(true);
+  });
+});
+
+describe('charging candidates are never confirmed stops (DEC-052)', () => {
+  type Evidence = 'VERIFIED_MATCH' | 'UNVERIFIED' | 'NO_CONNECTOR_DATA' | 'VEHICLE_CONNECTORS_UNKNOWN';
+  const candidate = (connectorEvidence: Evidence, reasons: string[], extra: Record<string, unknown> = {}) => ({
+    ...chargingCandidate(1),
+    connectorEvidence,
+    stopEligibility: { confirmed: false, reasons },
+    ...extra,
+  });
+  const valid = (c: unknown) => chargingCandidateSchema.safeParse(c).success;
+  const plan = (candidates: unknown[], vehicleCompatibility: unknown = knownCompat()) =>
+    chargingPlanSchema.safeParse({ outcome: 'COMPATIBILITY_UNKNOWN', vehicleCompatibility, candidates, rejected: rejected() }).success;
+
+  it('accepts a verified connector match that is unconfirmed because access is unverified', () => {
+    const c = candidate('VERIFIED_MATCH', ['ACCESS_ROUTE_UNVERIFIED']);
+    expect(valid(c)).toBe(true);
+    expect(plan([c])).toBe(true);
+    // Its compatibility still says suitability as a stop is not established.
+    expect(chargingCandidateSchema.parse(c).compatibility).toBe('UNKNOWN');
+  });
+
+  it('can never be marked confirmed, compatible, or left without a reason', () => {
+    const base = candidate('VERIFIED_MATCH', ['ACCESS_ROUTE_UNVERIFIED']);
+    expect(valid({ ...base, stopEligibility: { confirmed: true, reasons: ['ACCESS_ROUTE_UNVERIFIED'] } })).toBe(false);
+    expect(valid({ ...base, stopEligibility: { confirmed: false, reasons: [] } })).toBe(false);
+    expect(valid({ ...base, compatibility: 'COMPATIBLE' })).toBe(false);
+    // No selected connector, charge time or cost on a candidate.
+    expect(valid({ ...base, connectorType: 'CCS2' })).toBe(false);
+    expect(valid({ ...base, estimatedChargeSeconds: { value: 600, lower: 500, upper: null } })).toBe(false);
+  });
+
+  it('ties connector evidence to the reasons', () => {
+    // A verified match cannot also claim unverified connector data or unknown vehicle connectors.
+    expect(valid(candidate('VERIFIED_MATCH', ['CONNECTOR_DATA_UNVERIFIED']))).toBe(false);
+    expect(valid(candidate('VERIFIED_MATCH', ['VEHICLE_CONNECTORS_UNKNOWN', 'ACCESS_ROUTE_UNVERIFIED']))).toBe(false);
+    // Unverified or missing connector data must say so.
+    expect(valid(candidate('UNVERIFIED', ['ACCESS_ROUTE_UNVERIFIED']))).toBe(false);
+    expect(valid(candidate('UNVERIFIED', ['CONNECTOR_DATA_UNVERIFIED', 'ACCESS_ROUTE_UNVERIFIED']))).toBe(true);
+    expect(valid(candidate('NO_CONNECTOR_DATA', ['CONNECTOR_DATA_UNVERIFIED', 'ACCESS_ROUTE_UNVERIFIED']))).toBe(true);
+    // Unknown vehicle connectors must say so, and only then.
+    expect(valid(candidate('VEHICLE_CONNECTORS_UNKNOWN', ['ACCESS_ROUTE_UNVERIFIED']))).toBe(false);
+    expect(valid(candidate('UNVERIFIED', ['VEHICLE_CONNECTORS_UNKNOWN', 'CONNECTOR_DATA_UNVERIFIED']))).toBe(false);
+    // Duplicate or unknown reasons are rejected.
+    expect(valid(candidate('UNVERIFIED', ['CONNECTOR_DATA_UNVERIFIED', 'CONNECTOR_DATA_UNVERIFIED']))).toBe(false);
+    expect(valid(candidate('UNVERIFIED', ['CONNECTOR_DATA_UNVERIFIED', 'PROBABLY_FINE']))).toBe(false);
+  });
+
+  it('keeps estimated and ambiguous route positions explicit', () => {
+    expect(valid(candidate('VERIFIED_MATCH', ['ROUTE_POSITION_ESTIMATED']))).toBe(true);
+    expect(valid(candidate('VERIFIED_MATCH', ['ROUTE_POSITION_AMBIGUOUS', 'ACCESS_ROUTE_UNVERIFIED']))).toBe(true);
+    expect(valid(candidate('VERIFIED_MATCH', ['PLAN_INCOMPLETE']))).toBe(true);
+  });
+
+  it('matches candidate evidence to the vehicle compatibility', () => {
+    const unknownVehicle = candidate('VEHICLE_CONNECTORS_UNKNOWN', ['VEHICLE_CONNECTORS_UNKNOWN', 'ACCESS_ROUTE_UNVERIFIED']);
+    expect(plan([unknownVehicle], unknownCompat())).toBe(true);
+    expect(plan([unknownVehicle], knownCompat())).toBe(false);
+    expect(plan([candidate('UNVERIFIED', ['CONNECTOR_DATA_UNVERIFIED', 'ACCESS_ROUTE_UNVERIFIED'])], unknownCompat())).toBe(false);
+  });
+
+  it('flags a candidate presented among the legacy charging stops', () => {
+    const c = candidate('VERIFIED_MATCH', ['ACCESS_ROUTE_UNVERIFIED']);
+    const section = ready({ outcome: 'COMPATIBILITY_UNKNOWN', vehicleCompatibility: knownCompat(), candidates: [c], rejected: rejected() });
+    const impostor = { ...legacyChargingStopsFromSection(stopsSection())[0], stationId: c.stationId };
+    const issues = issuesFor(section, REQUIRED, [impostor]);
+    expect(issues).toContain('a charging candidate must never appear among the charging stops');
+  });
+
+  it('requires a distance from the route and allows an unknown road detour', () => {
+    const c = candidate('UNVERIFIED', ['CONNECTOR_DATA_UNVERIFIED', 'ACCESS_ROUTE_UNVERIFIED']);
+    expect(valid({ ...c, detourDistanceMeters: null })).toBe(true);
+    const { distanceFromRouteMeters: _omit, ...withoutDistance } = c;
+    void _omit;
+    expect(valid(withoutDistance)).toBe(false);
+    expect(chargingStopSchema.safeParse({ ...chargingStop(1), detourDistanceMeters: null }).success).toBe(true);
   });
 });
 
@@ -53,7 +138,8 @@ describe('legacyChargingStopsFromSection', () => {
         networkName: 'Test Network',
         latitude: 12.03,
         longitude: 77.05,
-        detourDistanceKm: 0.3,
+        // Road detour UNKNOWN: null, never 0 (DEC-052).
+        detourDistanceKm: null,
         arrivalSocPercent: 60,
         targetSocPercent: 70,
         estimatedChargeMinutes: 10,
@@ -73,6 +159,13 @@ describe('legacyChargingStopsFromSection', () => {
     };
     const [legacy] = legacyChargingStopsFromSection(stopsSection({ stops: [stop] }));
     expect(legacy).toMatchObject({ tariffPerKwh: 18, estimatedCost: 180 });
+  });
+
+  it('carries a known road detour, and never turns an unknown one into 0', () => {
+    const [known] = legacyChargingStopsFromSection(stopsSection({ stops: [{ ...chargingStop(1), detourDistanceMeters: 1_240 }] }));
+    expect(known.detourDistanceKm).toBe(1.2);
+    const [unknown] = legacyChargingStopsFromSection(stopsSection());
+    expect(unknown.detourDistanceKm).toBeNull();
   });
 
   it('is empty for every state and outcome other than STOPS_PLANNED', () => {
@@ -202,6 +295,40 @@ describe('legacy itinerary item cost', () => {
     expect(ItineraryItemSchema.parse({ ...item, estimatedCost: 0 }).estimatedCost).toBe(0);
     expect(ItineraryItemSchema.parse({ ...item, estimatedCost: 412 }).estimatedCost).toBe(412);
     expect(ItineraryItemSchema.safeParse({ ...item, estimatedCost: -1 }).success).toBe(false);
+  });
+});
+
+describe('supported connectors in requests (DEC-052)', () => {
+  const route = {
+    origin: { latitude: 19, longitude: 72.8 },
+    destination: { latitude: 18.5, longitude: 73.8 },
+    ambientTemperatureC: 28,
+    hvacActive: false,
+    payloadKg: 100,
+  };
+  const itinerary = {
+    origin: { name: 'A', latitude: 19, longitude: 72.8 },
+    destination: { name: 'B', latitude: 18.5, longitude: 73.8 },
+    batteryCapacityKwh: 40,
+    startingSocPercent: 80,
+  };
+
+  it('keeps an absent list absent (compatibility UNKNOWN) and an explicit list as sent', () => {
+    expect(routePlanRequestSchema.parse(route).supportedConnectors).toBeUndefined();
+    expect(PlanItineraryRequestSchema.parse(itinerary).supportedConnectors).toBeUndefined();
+    expect(routePlanRequestSchema.parse({ ...route, supportedConnectors: ['CCS2', 'TYPE2'] }).supportedConnectors).toEqual(['CCS2', 'TYPE2']);
+    expect(PlanItineraryRequestSchema.parse({ ...itinerary, supportedConnectors: ['CHADEMO'] }).supportedConnectors).toEqual(['CHADEMO']);
+  });
+
+  it.each([
+    ['an empty list', []],
+    ['a lowercase value (no case folding)', ['ccs2']],
+    ['an unknown connector', ['TESLA']],
+    ['a duplicate', ['CCS2', 'CCS2']],
+  ])('rejects %s instead of normalizing or discarding it', (_label, supportedConnectors) => {
+    expect(routePlanRequestSchema.safeParse({ ...route, supportedConnectors }).success).toBe(false);
+    expect(PlanItineraryRequestSchema.safeParse({ ...itinerary, supportedConnectors }).success).toBe(false);
+    expect(supportedConnectorsSchema.safeParse(supportedConnectors).success).toBe(false);
   });
 });
 

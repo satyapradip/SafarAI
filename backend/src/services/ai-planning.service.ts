@@ -32,6 +32,7 @@ import {
   type RangePredictorParams,
 } from '../domain/prediction/range-predictor.js';
 import { chargingSectionNotApplicable, planChargingSection } from '../domain/routing/charging-section.js';
+import { requestedVehicleCompatibility } from '../domain/routing/connector-compatibility.js';
 import { TopographicSynthesizer } from '../domain/routing/topographic-synthesizer.js';
 import { placesService } from './places.service.js';
 import { safetyService } from './safety.service.js';
@@ -104,16 +105,15 @@ export class AiPlanningService {
       netEnergyKwh = simulation.netEnergyConsumedKwh;
       co2SavedKg = Math.round(simulation.totalDistanceKm * 0.12 * 10) / 10;
 
-      // The itinerary request carries no connector facts, so none is assumed (DEC-049): stations are
-      // listed as candidates, never recommended as stops. A failed station query is FAILED inside the
-      // section; the itinerary is still produced (DEC-051).
-      const vehicleCompatibility: VehicleConnectorCompatibility = { status: 'UNKNOWN', reason: 'NO_CONNECTOR_DATA' };
+      // Only connectors the caller states count (DEC-052); absent = UNKNOWN, never assumed from a
+      // vehicle model. A failed station query is FAILED inside the section; the itinerary is still
+      // produced (DEC-051).
+      const vehicleCompatibility: VehicleConnectorCompatibility = requestedVehicleCompatibility(request.supportedConnectors);
       charging = await planChargingSection({
         energyAssessment: simulation.energyAssessment,
         policy,
         vehicleCompatibility,
         planner: {
-          origin: { latitude: origin.latitude, longitude: origin.longitude },
           waypoints: simulation.waypoints,
           stepNetEnergyKwh: simulation.stepNetEnergyKwh,
           stepRegenerationKwh: simulation.stepRegenerationKwh,

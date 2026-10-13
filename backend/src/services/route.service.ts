@@ -19,6 +19,7 @@ import {
   type RangePredictorParams,
 } from '../domain/prediction/range-predictor.js';
 import { planChargingSection } from '../domain/routing/charging-section.js';
+import { requestedVehicleCompatibility } from '../domain/routing/connector-compatibility.js';
 
 export class RouteService {
   /** @param policyDefaults The configured planning policy defaults (ARCHITECTURE §8 baseline). */
@@ -36,11 +37,10 @@ export class RouteService {
       params.batteryCapacityKwh !== undefined ? params.batteryCapacityKwh * 0.92 : undefined; // 92% usable
     let baseConsumption = params.baseConsumptionKwhKm;
     let initialSoc = params.currentSocPercent;
-    // No stored or requested fact establishes the vehicle's supported connectors: `Vehicle.preferredConnector`
+    // Only connectors the caller states count (DEC-052); absent = UNKNOWN. `Vehicle.preferredConnector`
     // is a preference that defaults to CCS2 in the database, indistinguishable from a verified value and
-    // never the full supported set (DEC-049). Compatibility stays UNKNOWN, so stations are listed as
-    // candidates and no stop is recommended (DEC-051).
-    const vehicleCompatibility: VehicleConnectorCompatibility = { status: 'UNKNOWN', reason: 'NO_CONNECTOR_DATA' };
+    // never the full supported set (DEC-049), so it is never used, even with a vehicleId.
+    const vehicleCompatibility: VehicleConnectorCompatibility = requestedVehicleCompatibility(params.supportedConnectors);
 
     // If vehicleId provided, the stored vehicle supplies the vehicle facts.
     if (params.vehicleId) {
@@ -102,7 +102,6 @@ export class RouteService {
       policy,
       vehicleCompatibility,
       planner: {
-        origin: params.origin,
         waypoints: simulation.waypoints,
         stepNetEnergyKwh: simulation.stepNetEnergyKwh,
         stepRegenerationKwh: simulation.stepRegenerationKwh,

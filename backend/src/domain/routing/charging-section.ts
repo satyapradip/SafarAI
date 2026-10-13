@@ -25,14 +25,19 @@ import {
 /**
  * The canonical charging section (DEC-051) from the deterministic planner's result. Every charging
  * state maps to exactly one section; nothing the planner does not know is filled in:
- * - tariff and cost are null (station tariffs carry no currency), detour duration and effective power
- *   are null, availability is UNKNOWN unless a FRESH or STALE observation supports it;
+ * - tariff and cost are null (station tariffs carry no currency), road detour distance and duration
+ *   and effective power are null, availability is UNKNOWN unless a FRESH or STALE observation supports
+ *   it; the distance from the route is labelled a geometric estimate (DEC-052);
+ * - candidates are never confirmed stops: each carries its connector evidence and the reasons;
  * - SOC values are unrounded, so the reserve checks downstream cannot be hidden by rounding.
  */
 
 /** Ranking reason codes (`rankingReasons`). Each one is true of every station it is attached to. */
 export const ChargingRankingReasonEnum = {
-  /** Reachable with the minimum arrival SOC before the reserve would be breached. */
+  /**
+   * The station's projected route position is reached with the minimum arrival SOC before the reserve
+   * would be breached (the access drive from the route is not included, DEC-052).
+   */
   REACHABLE_WITH_RESERVE: 'REACHABLE_WITH_RESERVE',
   /** Reports a connector the vehicle supports. */
   CONNECTOR_COMPATIBLE: 'CONNECTOR_COMPATIBLE',
@@ -74,7 +79,7 @@ const socEstimate = (value: number) => ({ value, lower: null, upper: null });
 
 function stationFields(
   station: CorridorStation,
-  position: { routeDistanceKm: number; detourKm: number; arrivalSocPercent: number },
+  position: { routeDistanceKm: number; distanceFromRouteKm: number; arrivalSocPercent: number },
   minimumArrivalSocPercent: number,
   rankingReasons: string[]
 ) {
@@ -84,8 +89,10 @@ function stationFields(
     networkName: station.networkName,
     location: { latitude: station.latitude, longitude: station.longitude },
     routeDistanceMeters: Math.round(position.routeDistanceKm * 1000),
-    // Straight-line distance from the route: no road detour is computed, so its duration is UNKNOWN.
-    detourDistanceMeters: Math.round(position.detourKm * 1000),
+    // A geometric estimate (straight line to the route geometry), never presented as a detour.
+    distanceFromRouteMeters: Math.round(position.distanceFromRouteKm * 1000),
+    // No road detour is computed: distance and duration are UNKNOWN (null), never 0 (DEC-052).
+    detourDistanceMeters: null,
     detourDurationSeconds: null,
     stationConnectorTypes: station.connectorTypes,
     stationPowerKw: station.maxPowerKw,
@@ -122,7 +129,10 @@ export function toChargingPlan(
         vehicleCompatibility,
         candidates: result.candidates.map((c) => ({
           ...stationFields(c.station, c, minimum, [ChargingRankingReasonEnum.REACHABLE_WITH_RESERVE]),
+          // Never a confirmed stop: suitability as a stop is not established (DEC-052).
           compatibility: 'UNKNOWN',
+          connectorEvidence: c.connectorEvidence,
+          stopEligibility: { confirmed: false, reasons: c.reasons },
         })),
         rejected: result.rejected,
       };

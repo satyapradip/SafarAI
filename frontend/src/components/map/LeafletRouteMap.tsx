@@ -407,7 +407,9 @@ export default function LeafletRouteMap({
                   </div>
                   <div>
                     <span className="text-slate-500">Est. Cost:</span>{' '}
-                    <strong className="text-slate-900 font-bold">₹{stop.estimatedCost}</strong>
+                    <strong className="text-slate-900 font-bold">
+                      {stop.estimatedCost === null ? 'Cost unknown' : `₹${stop.estimatedCost}`}
+                    </strong>
                   </div>
                 </div>
               </div>

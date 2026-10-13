@@ -413,6 +413,22 @@ describe('TripPlan cross-section consistency', () => {
       );
     });
 
+    it('never lets an itinerary charging item reference a charging candidate (DEC-052)', () => {
+      expectRejected(
+        plan((x) => {
+          x.vehicle.connectorCompatibility = unknownCompat();
+          // The itinerary keeps its CHARGING_STOP item for station uuid(101), now only a candidate.
+          x.charging.data = {
+            outcome: 'COMPATIBILITY_UNKNOWN',
+            vehicleCompatibility: unknownCompat(),
+            candidates: [chargingCandidate(1)],
+            rejected: rejected(),
+          };
+        }),
+        'charging stop is not a planned stop in this plan',
+      );
+    });
+
     it('accepts positions exactly at the end of the route', () => {
       expect(issuesOf(plan((x) => (x.places.data.places[0].routeDistanceMeters = 10_000)))).toEqual([]);
     });
@@ -617,6 +633,14 @@ describe('TripPlanRequest', () => {
     ).toBe(false);
     expect(manual.conditions).toBeUndefined();
     expect(manual.policy).toBeUndefined();
+  });
+
+  it('keeps stated supported connectors and rejects duplicates instead of de-duplicating them (DEC-052)', () => {
+    const manual = { vehicleSource: 'MANUAL', batteryCapacityKwh: 50, baseConsumptionKwhPerKm: 0.16, startingSocPercent: 70 };
+    const parsed = tripPlanRequestSchema.parse({ intent, ev: { ...manual, supportedConnectors: ['CCS2', 'TYPE2'] } });
+    expect(parsed.ev).toMatchObject({ supportedConnectors: ['CCS2', 'TYPE2'] });
+    expect(tripPlanRequestSchema.safeParse({ intent, ev: { ...manual, supportedConnectors: ['CCS2', 'CCS2'] } }).success).toBe(false);
+    expect(tripPlanRequestSchema.safeParse({ intent, ev: { ...manual, supportedConnectors: [] } }).success).toBe(false);
   });
 
   it('rejects active HVAC without a cabin temperature (no default exists)', () => {

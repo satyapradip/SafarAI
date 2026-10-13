@@ -1,14 +1,15 @@
-import { stationRepository, toStationDto } from '../../repositories/index.js';
+import { stationRepository, toCorridorStation, type CorridorStationRecord } from '../../repositories/index.js';
 import {
+  CandidateConnectorEvidenceEnum,
+  CandidateUnconfirmedReasonEnum,
   ChargingOutcomeEnum,
   PlanIssueCodeEnum,
   PlanSectionStatusEnum,
-  type BookingCapability,
+  type CandidateConnectorEvidence,
+  type CandidateUnconfirmedReason,
   type ChargingRejectionSummary,
   type ConnectorType,
-  type Provenance,
   type RouteWaypoint,
-  type StationAvailabilityDto,
   type VehicleConnectorCompatibility,
 } from '@safarai/types';
 import {
@@ -16,18 +17,55 @@ import {
   REGEN_THROTTLE_START_SOC_PERCENT,
   type EnergyInputIssue,
 } from '../prediction/range-predictor.js';
-import { TopographicSynthesizer } from './topographic-synthesizer.js';
+import {
+  PRODUCTION_CONNECTOR_TRUST,
+  stationConnectorVerdict,
+  type ConnectorTrustPolicy,
+  type StationConnectorVerdict,
+} from './connector-compatibility.js';
+import {
+  alignBoundaries,
+  buildPolyline,
+  corridorQueryBufferMeters,
+  polylineIssues,
+  projectOntoPolyline,
+  simplifyForQuery,
+  type RoutePolyline,
+} from './route-geometry.js';
+
+/** Whether a verified access route from the route to the station exists (DEC-052). */
+export type StationAccessVerdict = 'VERIFIED' | 'UNVERIFIED';
+export type StationAccessVerifier = (
+  station: CorridorStation,
+  placement: { routeDistanceKm: number; distanceFromRouteKm: number },
+) => StationAccessVerdict;
+/**
+ * Production access verifier: nothing is verified. The straight-line distance from the route is only
+ * a lower bound on the road distance, so it never proves a station can be reached.
+ */
+export const UNVERIFIED_ACCESS: StationAccessVerifier = () => 'UNVERIFIED';
+
+/**
+ * Verification inputs. Production uses the defaults (no trusted connector source, no access
+ * verification), so every reachable station is a candidate and no stop is confirmed. Tests inject
+ * policies to exercise the confirmed-stop path.
+ */
+export interface PlannerVerification {
+  connectorTrust?: ConnectorTrustPolicy;
+  accessVerifier?: StationAccessVerifier;
+  now?: Date;
+}
 
 export interface CorridorFinderParams {
-  /** Route start; the first step runs from here to `waypoints[0]`. */
-  origin: { latitude: number; longitude: number };
+  /** Energy-segment ends, aligned with the per-step arrays (step i ends at waypoint i). */
   waypoints: RouteWaypoint[];
   /** Net energy of each step in kWh, aligned with `waypoints` (step i ends at waypoint i). Positive = consumed. */
   stepNetEnergyKwh: number[];
   /** Regeneration credited in each step in kWh (>= 0), already subtracted in `stepNetEnergyKwh`. */
   stepRegenerationKwh: number[];
   departureSocPercent: number;
-  coordinates?: [number, number][]; // [longitude, latitude] GeoJSON polyline
+  /** The provider route geometry ([longitude, latitude] GeoJSON polyline). Required: never replaced by chords. */
+  coordinates: [number, number][];
   usableBatteryCapacityKwh: number;
   /** Minimum SOC that must be kept on every leg, including on arrival at a charging stop (policy minimum arrival SOC). */
   safetyMarginPercent: number;
@@ -35,6 +73,7 @@ export interface CorridorFinderParams {
   chargingTargetSocPercent: number;
   /** UNKNOWN never becomes an assumed connector: stations are then listed, not recommended. */
   vehicleCompatibility: VehicleConnectorCompatibility;
+  verification?: PlannerVerification;
 }
 
 export interface ChargeTimeParams {
@@ -58,21 +97,10 @@ export interface ChargeTimeEstimate {
 }
 
 /**
- * Station facts the planner may rely on, taken from the station record. `null` / empty = UNKNOWN.
- * The record's tariff has no currency, so it is not carried (cost stays UNKNOWN, DEC-051).
+ * Station facts the planner may rely on, taken from the station record (`toCorridorStation`).
+ * `null` / empty = UNKNOWN. The record's tariff has no currency, so it is not carried (DEC-051).
  */
-export interface CorridorStation {
-  id: string;
-  name: string;
-  networkName: string;
-  latitude: number;
-  longitude: number;
-  connectorTypes: ConnectorType[];
-  maxPowerKw: number | null;
-  availability: StationAvailabilityDto;
-  bookingCapability: BookingCapability;
-  provenance: Provenance;
-}
+export type CorridorStation = CorridorStationRecord;
 
 type ChargerDataFailed = {
   status: typeof PlanSectionStatusEnum.FAILED;
@@ -83,43 +111,40 @@ type ChargerDataFailed = {
 export type CorridorStationQuery = { status: 'AVAILABLE'; stations: CorridorStation[] } | ChargerDataFailed;
 
 /**
- * Why corridor stations were not recommended (the canonical summary). Each station is counted once,
- * under the first reason that applies in this order: missing connector data, incompatible connector,
- * unreachable with the reserve, missing power. Missing data never counts as incompatibility. With
- * unknown compatibility only `unreachableWithReserve` applies: candidates may lack power and connectors.
+ * Why corridor stations were neither stops nor candidates (the canonical summary). Missing or
+ * unverified connector data is never counted as incompatibility.
  */
 export type CorridorRejectionSummary = ChargingRejectionSummary;
 
-/** A recommended stop. Distances and SOC are unrounded; rounding is for display only. */
+/** A confirmed stop (DEC-052: vehicle and station connectors verified, access verified, exact route position). */
 export interface CorridorChargingStop {
   station: CorridorStation & { maxPowerKw: number };
   connectorType: ConnectorType;
   sequence: number;
   routeDistanceKm: number;
-  /** Straight-line distance from the route, not a road detour. */
-  detourKm: number;
+  /** Straight-line distance from the route geometry: a geometric estimate, not a detour. */
+  distanceFromRouteKm: number;
   arrivalSocPercent: number;
   departureSocPercent: number;
   chargeTime: ChargeTimeEstimate;
 }
 
-/**
- * A reachable station listed while vehicle compatibility is unknown. Not a recommendation. Its power
- * and connectors may be UNKNOWN (`null` / empty), as the canonical candidate allows.
- */
+/** A reachable station that is not a confirmed stop, with the evidence and the reasons (DEC-052). */
 export interface CorridorChargingCandidate {
   station: CorridorStation;
   routeDistanceKm: number;
-  /** Straight-line distance from the route, not a road detour. */
-  detourKm: number;
+  /** Straight-line distance from the route geometry: a geometric estimate, not a detour. */
+  distanceFromRouteKm: number;
+  /** The lowest SOC over every position the station may occupy on the route (conservative). */
   arrivalSocPercent: number;
+  connectorEvidence: CandidateConnectorEvidence;
+  reasons: CandidateUnconfirmedReason[];
 }
 
 /**
  * Internal charging-planner result. Outcomes reuse `ChargingOutcomeEnum`; a failed station query is
- * the section status FAILED with CHARGER_DATA_UNAVAILABLE (DEC-051). NO_COMPATIBLE_REACHABLE_STATION
- * means no station could be recommended; `rejected` says why (including missing data). Mapped to the
- * canonical charging section by `charging-section.ts`.
+ * the section status FAILED with CHARGER_DATA_UNAVAILABLE (DEC-051). Mapped to the canonical charging
+ * section by `charging-section.ts`.
  */
 export type CorridorChargingResult =
   | { outcome: typeof ChargingOutcomeEnum.NOT_REQUIRED }
@@ -137,32 +162,32 @@ export type CorridorChargingResult =
     }
   | { outcome: typeof PlanSectionStatusEnum.FAILED; code: typeof PlanIssueCodeEnum.CHARGER_DATA_UNAVAILABLE };
 
-/** A point of the route chain [origin, ...waypoints] with its cumulative distance. */
-interface RoutePoint {
-  latitude: number;
-  longitude: number;
-  distanceKm: number;
-}
-
-/** A route position: step `segment` (0-based) at fraction `t` (0..1) of its length. */
+/** A route position: energy step `segment` (0-based) at fraction `t` (0..1) of its length. */
 interface RoutePosition {
   segment: number;
   t: number;
 }
 
-/** A corridor station projected onto the route. */
-interface PositionedStation extends RoutePosition {
-  station: CorridorStation;
+/** Where a station sits on the route, with its uncertainty made explicit. */
+interface StationPlacement {
+  /** Reported position (for an ambiguous station: its latest pass; for an estimated one: an interpolation). */
+  position: RoutePosition;
   routeDistanceKm: number;
-  detourKm: number;
-  /** The shared connector; null while vehicle compatibility is unknown. */
-  connectorType: ConnectorType | null;
+  /** Every position the station may occupy; its arrival SOC is the minimum over them. */
+  checkPoints: RoutePosition[];
+  /** The latest position it may occupy; it must lie at or before the reserve breach. */
+  latest: RoutePosition;
+  distanceFromRouteKm: number;
+  ambiguous: boolean;
+  estimated: boolean;
 }
 
-type RecommendableStation = PositionedStation & {
-  station: CorridorStation & { maxPowerKw: number };
-  connectorType: ConnectorType;
-};
+interface PlacedStation extends StationPlacement {
+  station: CorridorStation;
+  /** null while the vehicle's connectors are unknown. */
+  verdict: StationConnectorVerdict | null;
+  access: StationAccessVerdict;
+}
 
 /** Start of a leg: route position and SOC there. */
 interface Leg extends RoutePosition {
@@ -175,6 +200,7 @@ const isAtOrAfter = (p: RoutePosition, from: RoutePosition) =>
   p.segment > from.segment || (p.segment === from.segment && p.t >= from.t);
 const isAfter = (p: RoutePosition, from: RoutePosition) =>
   p.segment > from.segment || (p.segment === from.segment && p.t > from.t);
+const later = (a: RoutePosition, b: RoutePosition) => (isAtOrAfter(a, b) ? a : b);
 
 /**
  * Pure check of every input the charging planner computes with. A non-finite or out-of-range value
@@ -209,8 +235,8 @@ export function validateChargingPlannerInputs(params: CorridorFinderParams): Ene
   if (finite('usableBatteryCapacityKwh', params.usableBatteryCapacityKwh) && params.usableBatteryCapacityKwh <= 0) {
     issues.push({ field: 'usableBatteryCapacityKwh', message: 'must be greater than 0' });
   }
-  within('origin.latitude', params.origin?.latitude, -90, 90);
-  within('origin.longitude', params.origin?.longitude, -180, 180);
+  // The route geometry is required and must be within the supported range: never replaced by chords.
+  issues.push(...polylineIssues(params.coordinates));
 
   if (!Array.isArray(params.waypoints)) {
     issues.push({ field: 'waypoints', message: 'must be an array' });
@@ -251,6 +277,66 @@ export function validateChargingPlannerInputs(params: CorridorFinderParams): Ene
   return issues;
 }
 
+/**
+ * Maps positions along the route polyline to energy-step positions (DEC-052). Energy-step boundaries
+ * that align with the polyline (within 200 m, in route order) are anchors; the route start and end are
+ * anchors by definition. Between two consecutive aligned boundaries a position is mapped exactly
+ * (geometric fraction within the step, scaled to the step's provider distance). When boundaries are
+ * missing in between, the position is only known to lie between the surrounding anchors: it is
+ * reported as an interpolation, every position in that span is checked, and the route is marked
+ * estimated. Nothing is ever mapped onto a straight chord.
+ */
+class RouteFrame {
+  readonly polyline: RoutePolyline;
+  readonly estimated: boolean;
+  private readonly cumulativeKm: number[];
+  private readonly anchors: { boundary: number; alongMeters: number }[];
+
+  constructor(params: CorridorFinderParams) {
+    this.polyline = buildPolyline(params.coordinates);
+    const boundaries: [number, number][] = [
+      this.polyline.points[0],
+      ...params.waypoints.map((wp): [number, number] => [wp.longitude, wp.latitude]),
+    ];
+    const alignment = alignBoundaries(this.polyline, boundaries);
+    this.estimated = !alignment.aligned;
+    this.cumulativeKm = [0, ...params.waypoints.map((wp) => wp.distanceFromStartKm)];
+    this.anchors = alignment.alongMeters.flatMap((alongMeters, boundary) => (alongMeters === null ? [] : [{ boundary, alongMeters }]));
+  }
+
+  /** Energy-step position at a provider route distance (km), within steps [first, last]. */
+  private positionAtKm(km: number, first: number, last: number): RoutePosition {
+    for (let k = first; k <= last; k++) {
+      const start = this.cumulativeKm[k];
+      const end = this.cumulativeKm[k + 1];
+      if (km <= end || k === last) {
+        const length = end - start;
+        return { segment: k, t: length > 0 ? Math.min(1, Math.max(0, (km - start) / length)) : 0 };
+      }
+    }
+    return { segment: last, t: 1 };
+  }
+
+  /** Placement of one along-polyline position: its reported position, every possible position, the latest. */
+  place(alongMeters: number): { position: RoutePosition; routeDistanceKm: number; checkPoints: RoutePosition[]; latest: RoutePosition } {
+    const anchors = this.anchors;
+    let i = 0;
+    while (i < anchors.length - 2 && anchors[i + 1].alongMeters <= alongMeters) i++;
+    const a = anchors[i];
+    const b = anchors[i + 1];
+    const span = b.alongMeters - a.alongMeters;
+    const f = span > 0 ? Math.min(1, Math.max(0, (alongMeters - a.alongMeters) / span)) : 0;
+    const routeDistanceKm = this.cumulativeKm[a.boundary] + f * (this.cumulativeKm[b.boundary] - this.cumulativeKm[a.boundary]);
+    const position = this.positionAtKm(routeDistanceKm, a.boundary, b.boundary - 1);
+    if (b.boundary === a.boundary + 1) return { position, routeDistanceKm, checkPoints: [position], latest: position };
+    // Unaligned boundaries in between: the station may lie anywhere between the two anchors. SOC is
+    // linear within a step, so its minimum over the span is at one of the boundaries in it.
+    const checkPoints: RoutePosition[] = [{ segment: a.boundary, t: 0 }];
+    for (let k = a.boundary; k < b.boundary; k++) checkPoints.push({ segment: k, t: 1 });
+    return { position, routeDistanceKm, checkPoints, latest: { segment: b.boundary - 1, t: 1 } };
+  }
+}
+
 export class CorridorFinder {
   public static readonly MAX_CORRIDOR_SEARCH_DISTANCE_KM = 25.0;
   public static readonly BMS_TAPER_FACTOR = 1.35; // 1.35x average slowdown above 60% SOC
@@ -286,64 +372,27 @@ export class CorridorFinder {
   }
 
   /**
-   * Samples a coordinate array down to a manageable size for PostGIS queries.
+   * Fetches active stations near the route (PostGIS ST_DWithin on geography). The query line is the
+   * route simplified on the sphere (1 km tolerance) and the buffer covers the 25 km corridor plus the
+   * measured simplification deviation plus a 2% margin for PostGIS's ellipsoidal distance (an
+   * UNVERIFIED assumption, DEC-052). Stations are then filtered against the FULL route geometry. A
+   * query failure or timeout is FAILED (the query was attempted): it is never reported as "no
+   * stations", and there is no fallback to a different station set.
    */
-  private static sampleCoordinates(
-    coords: [number, number][],
-    maxPoints: number = 60
-  ): [number, number][] {
-    if (coords.length <= maxPoints) return coords;
-    const step = (coords.length - 1) / (maxPoints - 1);
-    const result: [number, number][] = [];
-    for (let i = 0; i < maxPoints - 1; i++) {
-      result.push(coords[Math.round(i * step)]);
-    }
-    result.push(coords[coords.length - 1]);
-    return result;
-  }
-
-  /**
-   * Fetches active stations along the corridor (PostGIS ST_DWithin), or all active stations when no
-   * polyline is given. A query failure or timeout is FAILED (the query was attempted): it is never
-   * reported as "no stations", and there is no fallback to a different station set.
-   */
-  public static async fetchCorridorStations(coordinates?: [number, number][]): Promise<CorridorStationQuery> {
+  public static async fetchCorridorStations(polyline: RoutePolyline): Promise<CorridorStationQuery> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      let rows;
-      if (coordinates && coordinates.length >= 2) {
-        const sampled = this.sampleCoordinates(coordinates, 50);
-        const lineStringGeoJson = JSON.stringify({ type: 'LineString', coordinates: sampled });
-        const bufferMeters = this.MAX_CORRIDOR_SEARCH_DISTANCE_KM * 1000;
+      const line = simplifyForQuery(polyline);
+      const lineStringGeoJson = JSON.stringify({ type: 'LineString', coordinates: line.points });
+      const bufferMeters = corridorQueryBufferMeters(this.MAX_CORRIDOR_SEARCH_DISTANCE_KM * 1000, line);
 
-        const timeout = new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('PostGIS query timeout')), 1500);
-        });
-        const hits = await Promise.race([
-          stationRepository.findIdsAlongCorridor(lineStringGeoJson, bufferMeters),
-          timeout,
-        ]);
-        rows = await stationRepository.findManyByIds(hits.map((h) => h.id));
-      } else {
-        rows = await stationRepository.findMany({ status: 'ACTIVE' });
-      }
-
-      const stations = rows.map((row) => {
-        const dto = toStationDto(row);
-        return {
-          id: dto.id,
-          name: dto.name,
-          networkName: dto.networkName,
-          latitude: dto.latitude,
-          longitude: dto.longitude,
-          connectorTypes: dto.connectorTypes,
-          maxPowerKw: dto.maxPowerKw,
-          availability: dto.availability,
-          bookingCapability: dto.bookingCapability,
-          provenance: dto.provenance,
-        };
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('PostGIS query timeout')), 1500);
       });
-      return { status: 'AVAILABLE', stations };
+      const hits = await Promise.race([stationRepository.findIdsAlongCorridor(lineStringGeoJson, bufferMeters), timeout]);
+      const rows = await stationRepository.findManyByIds(hits.map((h) => h.id));
+      const now = new Date();
+      return { status: 'AVAILABLE', stations: rows.map((row) => toCorridorStation(row, now)) };
     } catch {
       return { status: PlanSectionStatusEnum.FAILED, code: PlanIssueCodeEnum.CHARGER_DATA_UNAVAILABLE };
     } finally {
@@ -352,22 +401,22 @@ export class CorridorFinder {
   }
 
   /**
-   * Plans charging stops along the route from the energy profile.
+   * Plans charging along the route from the energy profile (DEC-049..052).
    *
-   * - A station's arrival SOC is the SOC at its own route position (its projection onto the route),
-   *   replayed step by step from the per-step energy. It is never floored or borrowed from another point.
-   * - A stop must be reachable with the reserve: at or before the first point where SOC would fall
-   *   below `safetyMarginPercent`, arriving at or above it. Nothing else is ever selected.
-   * - With known vehicle compatibility a shared connector is a hard requirement. With unknown
-   *   compatibility reachable stations are only listed as candidates; no connector is assumed.
-   * - After a stop, consumption is counted from the station's own position onward.
-   * - Among useful stops (see the ranking below) the latest on the route is chosen, power breaking ties.
+   * - Stations are projected onto the provider route geometry (spherical, `route-geometry.ts`), never
+   *   onto straight chords. A projection onto several passes (loop, out-and-back) is ambiguous; a route
+   *   whose steps do not align with its geometry gives estimated positions. Both are evaluated
+   *   conservatively (lowest SOC over every possible position, latest position against the breach).
+   * - A station's arrival SOC is replayed step by step from the per-step energy, at its route position.
+   *   The access drive from the route to the station is not included.
+   * - A CONFIRMED stop requires: known vehicle connectors, a COMPATIBLE verdict on verified station
+   *   connector data, a VERIFIED access route, an exact (not ambiguous, not estimated) position, known
+   *   power, and a complete chain of such stops to the destination within the reserve. Production
+   *   verifies neither connector data nor access, so production plans contain candidates only.
+   * - Otherwise every station reachable from the start (no charge assumed) is a candidate with its
+   *   connector evidence and the reasons it is not confirmed; a partial chain is never emitted.
    * - Invalid inputs throw `InvalidEnergyInputError` (`validateChargingPlannerInputs`); they never
    *   produce NOT_REQUIRED.
-   *
-   * Accuracy limit (Step 3.3): a station is projected onto the straight line between step endpoints,
-   * not onto the road geometry, so on long or winding steps its route position and detour are
-   * approximate.
    */
   public static async findChargingStops(params: CorridorFinderParams): Promise<CorridorChargingResult> {
     // Fail closed: a malformed profile is an error, never a NOT_REQUIRED decision.
@@ -380,7 +429,9 @@ export class CorridorFinder {
     const steps = params.stepNetEnergyKwh;
     const regeneration = params.stepRegenerationKwh;
     const lastSegment = steps.length - 1;
-    const chain = this.buildRouteChain(params);
+    const trust = params.verification?.connectorTrust ?? PRODUCTION_CONNECTOR_TRUST;
+    const accessVerifier = params.verification?.accessVerifier ?? UNVERIFIED_ACCESS;
+    const now = params.verification?.now ?? new Date();
 
     /**
      * SOC after the part [from, to] of step `segment`, starting at `soc`. Capped at 100% as the energy
@@ -426,12 +477,13 @@ export class CorridorFinder {
       return null;
     };
 
-    let leg: Leg = { soc: params.departureSocPercent, segment: 0, t: 0, afterCharge: false };
-    if (firstBreach(leg) === null) {
+    const start: Leg = { soc: params.departureSocPercent, segment: 0, t: 0, afterCharge: false };
+    if (firstBreach(start) === null) {
       return { outcome: ChargingOutcomeEnum.NOT_REQUIRED };
     }
 
-    const query = await this.fetchCorridorStations(params.coordinates);
+    const frame = new RouteFrame(params);
+    const query = await this.fetchCorridorStations(frame.polyline);
     if (query.status !== 'AVAILABLE') {
       return { outcome: query.status, code: query.code };
     }
@@ -443,119 +495,184 @@ export class CorridorFinder {
       missingConnectorData: 0,
     };
     const compatibility = params.vehicleCompatibility;
-    const positioned: PositionedStation[] = [];
+    const placed: PlacedStation[] = [];
     for (const station of query.stations) {
-      const position = this.projectOntoRoute(chain, station);
-      if (position.detourKm > this.MAX_CORRIDOR_SEARCH_DISTANCE_KM) continue;
-      let connectorType: ConnectorType | null = null;
-      if (compatibility.status === 'KNOWN') {
-        if (station.connectorTypes.length === 0) {
-          rejected.missingConnectorData++;
-          continue;
-        }
-        connectorType = compatibility.supportedConnectors.find((c) => station.connectorTypes.includes(c)) ?? null;
-        if (connectorType === null) {
-          rejected.incompatibleConnector++;
-          continue;
-        }
+      const projection = projectOntoPolyline(frame.polyline, [station.longitude, station.latitude]);
+      // Outside the corridor around the FULL route geometry: not considered.
+      if (projection.best.distanceMeters > this.MAX_CORRIDOR_SEARCH_DISTANCE_KM * 1000) continue;
+      const passes = projection.passes.map((p) => frame.place(p.alongMeters));
+      const latestPass = passes.reduce((a, b) => (isAtOrAfter(b.latest, a.latest) ? b : a));
+      const verdict =
+        compatibility.status === 'KNOWN' ? stationConnectorVerdict(compatibility.supportedConnectors, station, trust, now) : null;
+      if (verdict?.kind === 'INCOMPATIBLE') {
+        rejected.incompatibleConnector++;
+        continue;
       }
-      positioned.push({
+      const distanceFromRouteKm = projection.best.distanceMeters / 1000;
+      const placement: StationPlacement = {
+        position: latestPass.position,
+        routeDistanceKm: latestPass.routeDistanceKm,
+        checkPoints: passes.flatMap((p) => p.checkPoints),
+        latest: passes.map((p) => p.latest).reduce(later),
+        distanceFromRouteKm,
+        ambiguous: projection.ambiguous,
+        estimated: frame.estimated,
+      };
+      placed.push({
         station,
-        segment: position.segment,
-        t: position.t,
-        routeDistanceKm: position.routeDistanceKm,
-        detourKm: position.detourKm,
-        connectorType,
+        ...placement,
+        verdict,
+        access: accessVerifier(station, { routeDistanceKm: placement.routeDistanceKm, distanceFromRouteKm }),
       });
     }
 
-    // Latest reachability verdict per station; stations behind the current leg keep theirs.
-    const reachableVerdict = new Map<string, boolean>();
-    const used = new Set<string>();
-    const reachableInLeg = (current: Leg) => {
-      const breach = firstBreach(current);
-      const reachable = positioned.filter((c) => {
-        if (used.has(c.station.id) || !isAtOrAfter(c, current)) return false;
-        const ok = (breach === null || isAtOrAfter(breach, c)) && socAt(current, c) >= reserve;
-        reachableVerdict.set(c.station.id, ok);
-        return ok;
-      });
-      return { breach, reachable };
-    };
-    // Each unselected station once, hard reasons first; missing data is never incompatibility.
-    const countRejections = () => {
-      for (const c of positioned) {
-        if (used.has(c.station.id)) continue;
-        const verdict = reachableVerdict.get(c.station.id);
-        if (verdict === false) rejected.unreachableWithReserve++;
-        else if (verdict === true && c.station.maxPowerKw === null) rejected.missingPowerData++;
-      }
-    };
+    /** Fully eligible for a confirmed stop, except possibly for missing power. */
+    const confirmable = (c: PlacedStation) =>
+      c.verdict?.kind === 'COMPATIBLE' && c.access === 'VERIFIED' && !c.ambiguous && !c.estimated;
 
-    if (compatibility.status === 'UNKNOWN') {
-      // Candidates carry their UNKNOWN power and connectors; reachability is the only filter, so the
-      // only rejection is `unreachableWithReserve`. An empty list after a successful query means no
-      // station in the corridor is reachable (or none exists), never that compatibility was checked.
-      const { reachable } = reachableInLeg(leg);
-      for (const c of positioned) {
-        if (reachableVerdict.get(c.station.id) === false) rejected.unreachableWithReserve++;
+    const chain = this.planConfirmedChain(placed.filter(confirmable), {
+      start,
+      targetSoc,
+      reserve,
+      capacityKwh,
+      lastSegment,
+      socAt,
+      firstBreach,
+    });
+    if (chain) {
+      for (const c of placed) {
+        if (chain.used.has(c.station.id)) continue;
+        if (c.verdict?.kind === 'UNKNOWN') rejected.missingConnectorData++;
+        else if (chain.verdicts.get(c.station.id) === false) rejected.unreachableWithReserve++;
+        else if (confirmable(c) && c.station.maxPowerKw === null) rejected.missingPowerData++;
       }
       return {
-        outcome: ChargingOutcomeEnum.COMPATIBILITY_UNKNOWN,
-        candidates: reachable
-          .sort((a, b) => a.routeDistanceKm - b.routeDistanceKm)
-          .map((c) => ({
-            station: c.station,
-            routeDistanceKm: c.routeDistanceKm,
-            detourKm: c.detourKm,
-            arrivalSocPercent: socAt(leg, c),
-          })),
+        outcome: ChargingOutcomeEnum.STOPS_PLANNED,
+        stops: chain.stops,
+        finalArrivalSocPercent: chain.finalArrivalSocPercent,
         rejected,
       };
     }
 
-    const isRecommendable = (c: PositionedStation): c is RecommendableStation =>
-      c.connectorType !== null && c.station.maxPowerKw !== null;
+    // No complete chain of confirmed stops: list every station reachable from the start (no charge
+    // assumed, so no arrival SOC depends on a stop that is not shown), with why it is not confirmed.
+    const breach = firstBreach(start);
+    const candidates: CorridorChargingCandidate[] = [];
+    for (const c of placed) {
+      const arrival = Math.min(...c.checkPoints.map((p) => socAt(start, p)));
+      const reachable = (breach === null || isAtOrAfter(breach, c.latest)) && arrival >= reserve;
+      if (!reachable) {
+        rejected.unreachableWithReserve++;
+        continue;
+      }
+      const { evidence, reasons } = this.candidateReasons(c);
+      if (reasons.length === 0) {
+        // Confirmable but with unknown power: no charge time, so neither a stop nor a candidate here.
+        if (c.station.maxPowerKw === null) {
+          rejected.missingPowerData++;
+          continue;
+        }
+        reasons.push(CandidateUnconfirmedReasonEnum.PLAN_INCOMPLETE);
+      }
+      candidates.push({
+        station: c.station,
+        routeDistanceKm: c.routeDistanceKm,
+        distanceFromRouteKm: c.distanceFromRouteKm,
+        arrivalSocPercent: arrival,
+        connectorEvidence: evidence,
+        reasons,
+      });
+    }
+    candidates.sort((a, b) => a.routeDistanceKm - b.routeDistanceKm);
+    if (candidates.length === 0 && compatibility.status === 'KNOWN') {
+      return { outcome: ChargingOutcomeEnum.NO_COMPATIBLE_REACHABLE_STATION, rejected };
+    }
+    return { outcome: ChargingOutcomeEnum.COMPATIBILITY_UNKNOWN, candidates, rejected };
+  }
 
+  /** Connector evidence and every reason a placed station is not a confirmed stop (power aside). */
+  private static candidateReasons(c: PlacedStation): { evidence: CandidateConnectorEvidence; reasons: CandidateUnconfirmedReason[] } {
+    const reasons: CandidateUnconfirmedReason[] = [];
+    let evidence: CandidateConnectorEvidence;
+    if (c.verdict === null) {
+      evidence = CandidateConnectorEvidenceEnum.VEHICLE_CONNECTORS_UNKNOWN;
+      reasons.push(CandidateUnconfirmedReasonEnum.VEHICLE_CONNECTORS_UNKNOWN);
+    } else if (c.verdict.kind === 'COMPATIBLE') {
+      evidence = CandidateConnectorEvidenceEnum.VERIFIED_MATCH;
+    } else {
+      evidence =
+        c.verdict.kind === 'UNKNOWN' && c.verdict.reason === 'NO_CONNECTOR_DATA'
+          ? CandidateConnectorEvidenceEnum.NO_CONNECTOR_DATA
+          : CandidateConnectorEvidenceEnum.UNVERIFIED;
+      reasons.push(CandidateUnconfirmedReasonEnum.CONNECTOR_DATA_UNVERIFIED);
+    }
+    if (c.access !== 'VERIFIED') reasons.push(CandidateUnconfirmedReasonEnum.ACCESS_ROUTE_UNVERIFIED);
+    if (c.ambiguous) reasons.push(CandidateUnconfirmedReasonEnum.ROUTE_POSITION_AMBIGUOUS);
+    if (c.estimated) reasons.push(CandidateUnconfirmedReasonEnum.ROUTE_POSITION_ESTIMATED);
+    return { evidence, reasons };
+  }
+
+  /**
+   * A complete chain of confirmed stops to the destination, or null. Only fully confirmable stations
+   * (single exact position) are considered; power must be known for a charge time.
+   */
+  private static planConfirmedChain(
+    eligible: PlacedStation[],
+    ctx: {
+      start: Leg;
+      targetSoc: number;
+      reserve: number;
+      capacityKwh: number;
+      lastSegment: number;
+      socAt: (leg: Leg, p: RoutePosition) => number;
+      firstBreach: (leg: Leg) => RoutePosition | null;
+    },
+  ): { stops: CorridorChargingStop[]; finalArrivalSocPercent: number; used: Set<string>; verdicts: Map<string, boolean> } | null {
+    const { targetSoc, reserve, capacityKwh, lastSegment, socAt, firstBreach } = ctx;
+    // Latest reachability verdict per station; stations behind the current leg keep theirs.
+    const verdicts = new Map<string, boolean>();
+    const used = new Set<string>();
     const stops: CorridorChargingStop[] = [];
+    let leg = ctx.start;
     for (;;) {
-      const { breach, reachable } = reachableInLeg(leg);
-      if (breach === null) break;
-
+      const breach = firstBreach(leg);
       const current = leg;
-      const legBreach = breach;
+      const reachable = eligible.filter((c) => {
+        if (used.has(c.station.id) || !isAtOrAfter(c.position, current)) return false;
+        const ok = (breach === null || isAtOrAfter(breach, c.position)) && socAt(current, c.position) >= reserve;
+        verdicts.set(c.station.id, ok);
+        return ok;
+      });
+      if (breach === null) break;
       // A stop is useful only if it adds charge (arrival below the target) and, charged to the target,
       // moves the next reserve breach further along the route or removes it. Under the post-charge
       // regeneration containment a small top-up before a descent can lose more credit than it adds.
-      const useful = reachable.filter(isRecommendable).filter((c) => {
-        if (socAt(current, c) >= targetSoc) return false;
-        const nextBreach = firstBreach({ soc: targetSoc, segment: c.segment, t: c.t, afterCharge: true });
-        return nextBreach === null || isAfter(nextBreach, legBreach);
+      const useful = reachable.filter((c) => {
+        if (c.station.maxPowerKw === null) return false;
+        if (socAt(current, c.position) >= targetSoc) return false;
+        const nextBreach = firstBreach({ soc: targetSoc, ...c.position, afterCharge: true });
+        return nextBreach === null || isAfter(nextBreach, breach);
       });
-      // Ranking: the latest useful stop on the route, then higher power, then shorter detour. Every
-      // candidate already lies before the breach and arrives with the reserve, so charging as late as
-      // that allows covers the most route per stop; an early high-power station cannot win with a
-      // trivial top-up. Power only separates stations at the same route position.
+      // Ranking: the latest useful stop on the route, then higher power, then the shorter straight-line
+      // distance from the route (a geometric estimate, not a detour). Charging as late as the breach
+      // allows covers the most route per stop; power only separates stations at the same position.
       useful.sort(
         (a, b) =>
           b.routeDistanceKm - a.routeDistanceKm ||
-          b.station.maxPowerKw - a.station.maxPowerKw ||
-          a.detourKm - b.detourKm
+          (b.station.maxPowerKw ?? 0) - (a.station.maxPowerKw ?? 0) ||
+          a.distanceFromRouteKm - b.distanceFromRouteKm,
       );
       const chosen = useful[0];
-      if (!chosen) {
-        countRejections();
-        return { outcome: ChargingOutcomeEnum.NO_COMPATIBLE_REACHABLE_STATION, rejected };
-      }
+      if (!chosen || chosen.verdict?.kind !== 'COMPATIBLE' || chosen.station.maxPowerKw === null) return null;
 
       used.add(chosen.station.id);
-      const arrivalSoc = socAt(current, chosen);
+      const arrivalSoc = socAt(current, chosen.position);
       stops.push({
-        station: chosen.station,
-        connectorType: chosen.connectorType,
+        station: { ...chosen.station, maxPowerKw: chosen.station.maxPowerKw },
+        connectorType: chosen.verdict.connectorType,
         sequence: stops.length + 1,
         routeDistanceKm: chosen.routeDistanceKm,
-        detourKm: chosen.detourKm,
+        distanceFromRouteKm: chosen.distanceFromRouteKm,
         arrivalSocPercent: arrivalSoc,
         departureSocPercent: targetSoc,
         chargeTime: this.estimateChargeTime({
@@ -565,63 +682,9 @@ export class CorridorFinder {
           stationPowerKw: chosen.station.maxPowerKw,
         }),
       });
-
       // The next leg starts at the station's own position, charged to the target.
-      leg = { soc: targetSoc, segment: chosen.segment, t: chosen.t, afterCharge: true };
+      leg = { soc: targetSoc, ...chosen.position, afterCharge: true };
     }
-
-    countRejections();
-    return {
-      outcome: ChargingOutcomeEnum.STOPS_PLANNED,
-      stops,
-      finalArrivalSocPercent: socAt(leg, { segment: lastSegment, t: 1 }),
-      rejected,
-    };
-  }
-
-  /** [origin, ...waypoints] with cumulative distance. */
-  private static buildRouteChain(params: CorridorFinderParams): RoutePoint[] {
-    return [
-      { latitude: params.origin.latitude, longitude: params.origin.longitude, distanceKm: 0 },
-      ...params.waypoints.map((wp) => ({
-        latitude: wp.latitude,
-        longitude: wp.longitude,
-        distanceKm: wp.distanceFromStartKm,
-      })),
-    ];
-  }
-
-  /**
-   * Projects a station onto the nearest segment of the route chain (the straight line between step
-   * endpoints). Distance is interpolated linearly within that step.
-   */
-  private static projectOntoRoute(
-    chain: RoutePoint[],
-    station: { latitude: number; longitude: number }
-  ): RoutePosition & { routeDistanceKm: number; detourKm: number } {
-    let best = { segment: 0, t: 0, routeDistanceKm: 0, detourKm: Infinity };
-    for (let k = 0; k < chain.length - 1; k++) {
-      const a = chain[k];
-      const b = chain[k + 1];
-      // Local equirectangular frame around `a`; steps are short relative to the Earth's radius.
-      const kmPerDegLon = 111.32 * Math.cos((a.latitude * Math.PI) / 180);
-      const kmPerDegLat = 110.574;
-      const abx = (b.longitude - a.longitude) * kmPerDegLon;
-      const aby = (b.latitude - a.latitude) * kmPerDegLat;
-      const asx = (station.longitude - a.longitude) * kmPerDegLon;
-      const asy = (station.latitude - a.latitude) * kmPerDegLat;
-      const lengthSq = abx * abx + aby * aby;
-      const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, (asx * abx + asy * aby) / lengthSq));
-      const detourKm = TopographicSynthesizer.calculateHaversineDistanceKm(
-        a.latitude + t * (b.latitude - a.latitude),
-        a.longitude + t * (b.longitude - a.longitude),
-        station.latitude,
-        station.longitude
-      );
-      if (detourKm < best.detourKm) {
-        best = { segment: k, t, routeDistanceKm: a.distanceKm + t * (b.distanceKm - a.distanceKm), detourKm };
-      }
-    }
-    return best;
+    return { stops, finalArrivalSocPercent: socAt(leg, { segment: lastSegment, t: 1 }), used, verdicts };
   }
 }

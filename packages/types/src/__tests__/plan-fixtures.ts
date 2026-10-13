@@ -112,7 +112,9 @@ const stationFields = (n: number) => ({
   networkName: 'Test Network',
   location: { latitude: 12.03, longitude: 77.05 },
   routeDistanceMeters: 5_000 * n,
-  detourDistanceMeters: 300,
+  distanceFromRouteMeters: 300,
+  // Road detour UNKNOWN (DEC-052): null, never 0.
+  detourDistanceMeters: null,
   detourDurationSeconds: null,
   stationConnectorTypes: ['TYPE2', 'CCS2'] as ('TYPE2' | 'CCS2')[],
   stationPowerKw: 60,
@@ -137,9 +139,15 @@ export const chargingStop = (n = 1) => ({
   estimatedCost: null,
 });
 
+/** A candidate while the vehicle's connectors are unknown (DEC-052): never a confirmed stop. */
 export const chargingCandidate = (n = 1) => ({
   ...stationFields(n),
   compatibility: 'UNKNOWN' as const,
+  connectorEvidence: 'VEHICLE_CONNECTORS_UNKNOWN' as const,
+  stopEligibility: {
+    confirmed: false as const,
+    reasons: ['VEHICLE_CONNECTORS_UNKNOWN', 'ACCESS_ROUTE_UNVERIFIED'] as ('VEHICLE_CONNECTORS_UNKNOWN' | 'ACCESS_ROUTE_UNVERIFIED')[],
+  },
 });
 
 export const rejected = () => ({ incompatibleConnector: 0, unreachableWithReserve: 0, missingPowerData: 0, missingConnectorData: 0 });

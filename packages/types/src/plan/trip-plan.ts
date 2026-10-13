@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { connectorTypeSchema } from '../enums.js';
 import { budgetTierSchema, dietaryPreferenceSchema, tripInterestSchema, tripModeSchema } from '../trip/index.js';
 import { PlaceTypeEnum } from '../place/index.js';
 import {
@@ -22,6 +21,7 @@ import {
   ChargingOutcomeEnum,
   chargingPlanSchema,
   sameConnectorCompatibility,
+  supportedConnectorsSchema,
   vehicleConnectorCompatibilitySchema,
 } from './charging.js';
 import { corridorPlacesSchema, corridorWeatherSchema, safetyAdvisoriesSchema } from './context.js';
@@ -137,7 +137,7 @@ export const tripPlanEvRequestSchema = z.discriminatedUnion('vehicleSource', [
       usableCapacityKwh: z.number().positive().optional(),
       baseConsumptionKwhPerKm: z.number().positive(),
       /** Absent = vehicle connector compatibility UNKNOWN. */
-      supportedConnectors: z.array(connectorTypeSchema).min(1).optional(),
+      supportedConnectors: supportedConnectorsSchema.optional(),
       startingSocPercent: percent,
     })
     .strict(),

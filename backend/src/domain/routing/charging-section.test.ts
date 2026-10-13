@@ -49,6 +49,9 @@ function station(n: number, km: number, overrides: Partial<CorridorStation> = {}
     latitude: LAT,
     longitude: lonAtKm(km),
     connectorTypes: ['CCS2'],
+    connectors: [{ connectorType: 'CCS2', sourceType: 'USER_REPORTED' }],
+    lastVerifiedAt: null,
+    expiresAt: null,
     maxPowerKw: 60,
     availability: unknownAvailability,
     bookingCapability: 'UNKNOWN',
@@ -65,7 +68,8 @@ function station(n: number, km: number, overrides: Partial<CorridorStation> = {}
   };
 }
 
-function row(s: CorridorStation): StationRow {
+/** A database row for `s`. `verified` = OCPI connectors with a current verification (test-only trust). */
+function row(s: CorridorStation, verified = false): StationRow {
   return {
     id: s.id,
     adminUserId: null,
@@ -84,8 +88,8 @@ function row(s: CorridorStation): StationRow {
     sourceName: 'unit-test-fixture',
     fetchedAt: NOW,
     sourceUpdatedAt: null,
-    lastVerifiedAt: null,
-    expiresAt: null,
+    lastVerifiedAt: verified ? new Date('2026-10-01T00:00:00.000Z') : null,
+    expiresAt: verified ? new Date('2026-11-01T00:00:00.000Z') : null,
     reliabilityScore: null,
     createdAt: NOW,
     updatedAt: NOW,
@@ -97,7 +101,7 @@ function row(s: CorridorStation): StationRow {
       // A tariff without currency: never carried into the canonical plan.
       tariffPerKwh: 20,
       quantity: null,
-      sourceType: 'USER_REPORTED',
+      sourceType: verified ? 'OCPI' : 'USER_REPORTED',
       sourceName: 'unit-test-fixture',
       fetchedAt: NOW,
       sourceUpdatedAt: null,
@@ -108,6 +112,19 @@ function row(s: CorridorStation): StationRow {
     reviews: [],
   } as unknown as StationRow;
 }
+
+/** Serves `rows` from the corridor station query (once). */
+function serve(rows: StationRow[]) {
+  vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockResolvedValueOnce(rows.map((r) => ({ id: r.id })));
+  vi.spyOn(stationRepository, 'findManyByIds').mockResolvedValueOnce(rows);
+}
+/** Serves `rows` from every corridor station query. */
+function serveAlways(rows: StationRow[]) {
+  vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockResolvedValue(rows.map((r) => ({ id: r.id })));
+  vi.spyOn(stationRepository, 'findManyByIds').mockResolvedValue(rows);
+}
+/** Test-only verification (a stand-in for a future verified data source and access check). */
+const TRUSTED = { connectorTrust: { trustedSources: ['OCPI' as const] }, accessVerifier: () => 'VERIFIED' as const, now: NOW };
 
 /** Flat 10 kWh steps of 50 km (0.4 %/km on 50 kWh) from `departureSoc`. */
 function planner(steps: number, departureSoc = 80) {
@@ -120,8 +137,8 @@ function planner(steps: number, departureSoc = 80) {
     speedKmh: 80,
   }));
   return {
-    origin: { latitude: LAT, longitude: 73 },
     waypoints,
+    coordinates: [[73, LAT] as [number, number], ...waypoints.map((w): [number, number] => [w.longitude, w.latitude])],
     stepNetEnergyKwh: waypoints.map(() => 10),
     stepRegenerationKwh: waypoints.map(() => 0),
     departureSocPercent: departureSoc,
@@ -181,7 +198,7 @@ describe('charging section (DEC-051)', () => {
       connectorType: 'CCS2' as const,
       sequence: 1,
       routeDistanceKm: 150,
-      detourKm: 0.4,
+      distanceFromRouteKm: 0.4,
       arrivalSocPercent: arrival,
       departureSocPercent: target,
       chargeTime: CorridorFinder.estimateChargeTime({
@@ -210,7 +227,9 @@ describe('charging section (DEC-051)', () => {
         connectorType: 'CCS2',
         departureSocPercent: 70,
         routeDistanceMeters: 150000,
-        detourDistanceMeters: 400,
+        // A geometric estimate, never a detour: the road detour stays UNKNOWN (null).
+        distanceFromRouteMeters: 400,
+        detourDistanceMeters: null,
         detourDurationSeconds: null,
         tariff: null,
         estimatedCost: null,
@@ -248,7 +267,16 @@ describe('charging section (DEC-051)', () => {
         toChargingPlan(
           {
             outcome: 'COMPATIBILITY_UNKNOWN',
-            candidates: [{ station: sparse, routeDistanceKm: 125, detourKm: 0, arrivalSocPercent: 30 }],
+            candidates: [
+              {
+                station: sparse,
+                routeDistanceKm: 125,
+                distanceFromRouteKm: 0,
+                arrivalSocPercent: 30,
+                connectorEvidence: 'VEHICLE_CONNECTORS_UNKNOWN',
+                reasons: ['VEHICLE_CONNECTORS_UNKNOWN', 'ACCESS_ROUTE_UNVERIFIED'],
+              },
+            ],
             rejected: noneRejected,
           },
           policy(),
@@ -283,7 +311,7 @@ describe('charging section (DEC-051)', () => {
 
   describe('planChargingSection', () => {
     it('is UNAVAILABLE on the ENERGY dependency when terrain is not modelled, without querying stations', async () => {
-      const findMany = vi.spyOn(stationRepository, 'findMany');
+      const findMany = vi.spyOn(stationRepository, 'findIdsAlongCorridor');
       const section = await planChargingSection({ energyAssessment: UNDECIDED, policy: policy(), vehicleCompatibility: UNKNOWN, planner: planner(5) });
 
       expect(section).toEqual({
@@ -294,7 +322,7 @@ describe('charging section (DEC-051)', () => {
     });
 
     it('is READY NOT_REQUIRED without a station query when the reserve is never breached', async () => {
-      const findMany = vi.spyOn(stationRepository, 'findMany');
+      const findMany = vi.spyOn(stationRepository, 'findIdsAlongCorridor');
       const section = await planChargingSection({ energyAssessment: NOT_REQUIRED, policy: policy(), vehicleCompatibility: UNKNOWN, planner: planner(3), now: NOW });
 
       expect(section).toEqual({
@@ -306,7 +334,7 @@ describe('charging section (DEC-051)', () => {
     });
 
     it('is FAILED (retryable) when the station query was attempted and failed', async () => {
-      vi.spyOn(stationRepository, 'findMany').mockRejectedValueOnce(new Error('db down'));
+      vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockRejectedValueOnce(new Error('db down'));
       const section = await planChargingSection({ energyAssessment: REQUIRED, policy: policy(), vehicleCompatibility: UNKNOWN, planner: planner(5) });
 
       expect(section).toEqual({
@@ -316,7 +344,7 @@ describe('charging section (DEC-051)', () => {
     });
 
     it('distinguishes a successful empty query (READY, no candidates, nothing rejected) from a failed one', async () => {
-      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([]);
+      serve([]);
       const section = await planChargingSection({ energyAssessment: REQUIRED, policy: policy(), vehicleCompatibility: UNKNOWN, planner: planner(5), now: NOW });
 
       expect(section).toEqual({
@@ -332,7 +360,7 @@ describe('charging section (DEC-051)', () => {
     });
 
     it('lists candidates and never stops while compatibility is unknown', async () => {
-      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([row(station(1, 125)), row(station(2, 230))]);
+      serve([row(station(1, 125)), row(station(2, 230))]);
       const section = await planChargingSection({ energyAssessment: REQUIRED, policy: policy(), vehicleCompatibility: UNKNOWN, planner: planner(5), now: NOW });
 
       expect(chargingSectionSchema.safeParse(section).success).toBe(true);
@@ -344,9 +372,15 @@ describe('charging section (DEC-051)', () => {
     });
 
     it('plans stops with the policy target and reserve when compatibility is known', async () => {
-      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([row(station(1, 150))]);
+      serve([row(station(1, 150), true)]);
       const p = policy({ minimumArrivalSocPercent: 18 });
-      const section = await planChargingSection({ energyAssessment: REQUIRED, policy: p, vehicleCompatibility: KNOWN, planner: planner(5), now: NOW });
+      const section = await planChargingSection({
+        energyAssessment: REQUIRED,
+        policy: p,
+        vehicleCompatibility: KNOWN,
+        planner: { ...planner(5), verification: TRUSTED },
+        now: NOW,
+      });
 
       if (section.status !== 'READY' || section.data.outcome !== 'STOPS_PLANNED') throw new Error('expected stops');
       const stop = section.data.stops[0];
@@ -368,14 +402,14 @@ describe('charging section (DEC-051)', () => {
     });
 
     it('fails as ENGINE_ERROR when the assessment says NOT_REQUIRED but the planner finds a breach', async () => {
-      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([]);
+      serve([]);
       const section = await planChargingSection({ energyAssessment: NOT_REQUIRED, policy: policy(), vehicleCompatibility: KNOWN, planner: planner(5) });
       expect(section).toMatchObject({ status: 'FAILED', error: { code: 'ENGINE_ERROR' } });
     });
 
     it('fails as ENGINE_ERROR when station data breaks the canonical contract, instead of emitting it', async () => {
       const broken = station(1, 125, { id: 'not-a-uuid' });
-      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([row(broken)]);
+      serve([row(broken)]);
       const section = await planChargingSection({ energyAssessment: REQUIRED, policy: policy(), vehicleCompatibility: UNKNOWN, planner: planner(5) });
       expect(section).toMatchObject({ status: 'FAILED', error: { code: 'ENGINE_ERROR', retryable: false } });
     });
@@ -414,13 +448,14 @@ describe('charging section (DEC-051)', () => {
 
     async function both(arrival: number) {
       const simulation = RangePredictor.simulateRoute({ ...base, currentSocPercent: departureFor(arrival) });
-      vi.spyOn(stationRepository, 'findMany').mockResolvedValue([]);
+      serveAlways([]);
       const section = await planChargingSection({
         energyAssessment: simulation.energyAssessment,
         policy: policy(),
         vehicleCompatibility: UNKNOWN,
         planner: {
-          origin: { latitude: LAT, longitude: 73 },
+          // The route geometry the steps follow.
+          coordinates: [flatSteps[0].startCoordinate, ...flatSteps.map((s) => s.endCoordinate)],
           waypoints: simulation.waypoints,
           stepNetEnergyKwh: simulation.stepNetEnergyKwh,
           stepRegenerationKwh: simulation.stepRegenerationKwh,
@@ -442,7 +477,7 @@ describe('charging section (DEC-051)', () => {
     });
 
     it('treats an unrounded arrival of 15.04% as not below a 15% reserve, in both', async () => {
-      const findMany = vi.spyOn(stationRepository, 'findMany');
+      const findMany = vi.spyOn(stationRepository, 'findIdsAlongCorridor');
       const { simulation, section } = await both(15.04);
 
       expect(simulation.projectedArrivalSocPercent).toBe(15);
@@ -451,5 +486,70 @@ describe('charging section (DEC-051)', () => {
       expect(section).toMatchObject({ status: 'READY', data: { outcome: 'NOT_REQUIRED' } });
       expect(findMany).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('charging section candidates (DEC-052)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('with production defaults, lists a reachable station as an unconfirmed candidate, never a stop', async () => {
+    serve([row(station(1, 150), true)]);
+    const p = policy();
+    const section = await planChargingSection({ energyAssessment: REQUIRED, policy: p, vehicleCompatibility: KNOWN, planner: planner(5), now: NOW });
+
+    expect(chargingSectionSchema.safeParse(section).success).toBe(true);
+    if (section.status !== 'READY' || section.data.outcome !== 'COMPATIBILITY_UNKNOWN') throw new Error('expected candidates');
+    expect(section.data.vehicleCompatibility).toEqual(KNOWN);
+    const [candidate] = section.data.candidates;
+    expect(candidate).toMatchObject({
+      stationId: uuid(1),
+      compatibility: 'UNKNOWN',
+      connectorEvidence: 'UNVERIFIED',
+      stopEligibility: { confirmed: false, reasons: ['CONNECTOR_DATA_UNVERIFIED', 'ACCESS_ROUTE_UNVERIFIED'] },
+      detourDistanceMeters: null,
+      detourDurationSeconds: null,
+    });
+    expect(candidate.distanceFromRouteMeters).toBeLessThan(50);
+    expect(candidate).not.toHaveProperty('connectorType');
+    expect(legacyChargingStopsFromSection(section)).toEqual([]);
+    expect(chargingConsistencyIssues({ planningPolicy: p, energyAssessment: REQUIRED, charging: section, chargingStops: [] })).toEqual([]);
+  });
+
+  it('keeps a verified connector match unconfirmed while access is unverified', async () => {
+    serve([row(station(1, 150), true)]);
+    const section = await planChargingSection({
+      energyAssessment: REQUIRED,
+      policy: policy(),
+      vehicleCompatibility: KNOWN,
+      planner: { ...planner(5), verification: { connectorTrust: TRUSTED.connectorTrust, now: NOW } },
+      now: NOW,
+    });
+
+    expect(section).toMatchObject({
+      status: 'READY',
+      data: {
+        outcome: 'COMPATIBILITY_UNKNOWN',
+        candidates: [{ compatibility: 'UNKNOWN', connectorEvidence: 'VERIFIED_MATCH', stopEligibility: { confirmed: false, reasons: ['ACCESS_ROUTE_UNVERIFIED'] } }],
+      },
+    });
+  });
+
+  it('maps a confirmed stop with a geometric distance from the route and an UNKNOWN road detour', async () => {
+    serve([row(station(1, 150), true)]);
+    const section = await planChargingSection({
+      energyAssessment: REQUIRED,
+      policy: policy(),
+      vehicleCompatibility: KNOWN,
+      planner: { ...planner(5), verification: TRUSTED },
+      now: NOW,
+    });
+
+    if (section.status !== 'READY' || section.data.outcome !== 'STOPS_PLANNED') throw new Error('expected stops');
+    const [stop] = section.data.stops;
+    expect(stop.detourDistanceMeters).toBeNull();
+    expect(stop.distanceFromRouteMeters).toBeLessThan(50);
+    expect(legacyChargingStopsFromSection(section)[0].detourDistanceKm).toBeNull();
   });
 });

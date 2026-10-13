@@ -4,6 +4,7 @@ import {
   type ChargingStationDto,
   type ConnectorType,
   type Provenance,
+  type ProviderSourceType,
   type StationAvailabilityDto,
   type StationStatus,
 } from '@safarai/types';
@@ -45,6 +46,46 @@ export function toAvailabilityDto(row: StationRow, now: Date): StationAvailabili
     totalCount: obs.totalCount,
     freshness,
     provenance,
+  };
+}
+
+/**
+ * A station as the charging planner sees it (DEC-052): the public DTO facts plus each connector's own
+ * source and the station's verification fields, which decide whether connector facts are verified.
+ * `connectorTypes` lists every reported type (verified or not); nothing here asserts verification.
+ */
+export interface CorridorStationRecord {
+  id: string;
+  name: string;
+  networkName: string;
+  latitude: number;
+  longitude: number;
+  connectorTypes: ConnectorType[];
+  connectors: { connectorType: ConnectorType; sourceType: ProviderSourceType }[];
+  maxPowerKw: number | null;
+  availability: StationAvailabilityDto;
+  bookingCapability: ChargingStationDto['bookingCapability'];
+  provenance: Provenance;
+  lastVerifiedAt: string | null;
+  expiresAt: string | null;
+}
+
+export function toCorridorStation(row: StationRow, now: Date = new Date()): CorridorStationRecord {
+  const dto = toStationDto(row, now);
+  return {
+    id: dto.id,
+    name: dto.name,
+    networkName: dto.networkName,
+    latitude: dto.latitude,
+    longitude: dto.longitude,
+    connectorTypes: dto.connectorTypes,
+    connectors: row.connectors.map((c) => ({ connectorType: c.connectorType as ConnectorType, sourceType: c.sourceType })),
+    maxPowerKw: dto.maxPowerKw,
+    availability: dto.availability,
+    bookingCapability: dto.bookingCapability,
+    provenance: dto.provenance,
+    lastVerifiedAt: row.lastVerifiedAt?.toISOString() ?? null,
+    expiresAt: row.expiresAt?.toISOString() ?? null,
   };
 }
 

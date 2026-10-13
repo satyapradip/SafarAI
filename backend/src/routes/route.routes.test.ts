@@ -270,6 +270,38 @@ describe('POST /api/v1/routes/plan departing below the reserve on a regenerative
   });
 });
 
+describe('supported connectors are validated, never normalized (DEC-052)', () => {
+  const plan = {
+    origin: { latitude: 19.0657, longitude: 72.8688 },
+    destination: { latitude: 18.5913, longitude: 73.7389 },
+    currentSocPercent: 60,
+    batteryCapacityKwh: 40.5,
+    baseConsumptionKwhKm: 0.14,
+    ambientTemperatureC: 28,
+    hvacActive: false,
+    payloadKg: 150,
+  };
+  const itinerary = { ...body, mode: 'EV', batteryCapacityKwh: 40.5, startingSocPercent: 85 };
+
+  it.each([
+    ['an empty list', []],
+    ['a lowercase connector', ['ccs2']],
+    ['an unknown connector', ['TESLA']],
+    ['a duplicate', ['CCS2', 'CCS2']],
+  ])('rejects %s with the standard 400 before routing', async (_label, supportedConnectors) => {
+    const calculate = vi.spyOn(routingService, 'calculate');
+    for (const [path, payload] of [
+      ['/api/v1/routes/plan', plan],
+      ['/api/v1/itinerary/plan', itinerary],
+    ] as const) {
+      const res = await request(app).post(path).send({ ...payload, supportedConnectors });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    }
+    expect(calculate).not.toHaveBeenCalled();
+  });
+});
+
 describe('POST /api/v1/itinerary/plan energy input validation', () => {
   const itinerary = { ...body, mode: 'EV', batteryCapacityKwh: 40.5, startingSocPercent: 85 };
 

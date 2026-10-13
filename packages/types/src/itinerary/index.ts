@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { tripModeSchema } from '../trip/index.js';
 import { energyAssessmentSchema } from '../route/index.js';
 import { chargingSectionSchema, planningPolicySchema } from '../plan/trip-plan.js';
+import { supportedConnectorsSchema } from '../plan/charging.js';
 
 export const ItineraryItemTypeEnum = {
   DEPARTURE: 'DEPARTURE',
@@ -136,6 +137,11 @@ export const PlanItineraryRequestSchema = z.object({
   // Vehicle facts have no defaults: unknown stays unknown. EV planning requires the first two.
   // A supplied value must be physically valid; it is rejected, never clamped.
   batteryCapacityKwh: z.number().finite().positive().optional(),
+  /**
+   * Connector types the vehicle supports, as stated by the caller (DEC-052). Absent = connector
+   * compatibility UNKNOWN; nothing is assumed from a vehicle model or a preferred connector.
+   */
+  supportedConnectors: supportedConnectorsSchema.optional(),
   startingSocPercent: z.number().finite().min(0).max(100).optional(),
   vehicleModel: z.string().optional(),
 });
