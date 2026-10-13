@@ -1,4 +1,9 @@
-import { RoutePlanRequest, RoutePlanResponse, ConnectorType } from '@safarai/types';
+import {
+  ChargingStopRecommendation,
+  RoutePlanRequest,
+  RoutePlanResponse,
+  VehicleConnectorCompatibility,
+} from '@safarai/types';
 import { prisma } from '../db/prisma.js';
 import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
 import { ResilientRoutingProvider } from '../domain/routing/resilient-routing-provider.js';
@@ -19,7 +24,10 @@ export class RouteService {
       params.batteryCapacityKwh !== undefined ? params.batteryCapacityKwh * 0.92 : undefined; // 92% usable
     let baseConsumption = params.baseConsumptionKwhKm;
     let initialSoc = params.currentSocPercent;
-    let preferredConnector: ConnectorType = 'CCS2';
+    // No stored or requested fact establishes the vehicle's supported connectors: `Vehicle.preferredConnector`
+    // is a preference that defaults to CCS2 in the database, indistinguishable from a verified value and
+    // never the full supported set (DEC-049). Compatibility stays UNKNOWN, so no stop is recommended.
+    const vehicleCompatibility: VehicleConnectorCompatibility = { status: 'UNKNOWN', reason: 'NO_CONNECTOR_DATA' };
 
     // If vehicleId provided, the stored vehicle supplies the vehicle facts.
     if (params.vehicleId) {
@@ -42,7 +50,6 @@ export class RouteService {
         : Number(vehicle.batteryCapacityKwh) * 0.92;
       baseConsumption = Number(vehicle.baseConsumptionKwhKm);
       initialSoc = Number(vehicle.currentSocPercent);
-      preferredConnector = vehicle.preferredConnector as ConnectorType;
     }
 
     const missing: string[] = [];
@@ -75,16 +82,29 @@ export class RouteService {
       safetyMarginPercent: params.safetyMarginPercent,
     });
 
-    // 3. Discover corridor charging stations if SOC approaches or drops below reserve
-    const chargingStops = await CorridorFinder.findChargingStops({
-      waypoints: simulation.waypoints,
-      coordinates: routeOutput.coordinates,
-      usableBatteryCapacityKwh: usableBatteryCapacity,
-      safetyMarginPercent: params.safetyMarginPercent,
-      // A terrain-blind estimate only decides whether to look for stations; it is not a claim.
-      isChargingRequired: simulation.belowReserveEstimate,
-      preferredConnector,
-    });
+    // 3. Corridor charging stops. Only known compatibility can yield stops this response can show, so
+    //    the station query runs only then (never today, DEC-049); otherwise there are no stops and the
+    //    charging need stays visible through `energyAssessment`.
+    let chargingStops: ChargingStopRecommendation[] = [];
+    if (CorridorFinder.canRecommendStops(vehicleCompatibility)) {
+      const charging = await CorridorFinder.findChargingStops({
+        origin: params.origin,
+        waypoints: simulation.waypoints,
+        stepNetEnergyKwh: simulation.stepNetEnergyKwh,
+        stepRegenerationKwh: simulation.stepRegenerationKwh,
+        departureSocPercent: simulation.departureSocPercent,
+        coordinates: routeOutput.coordinates,
+        usableBatteryCapacityKwh: usableBatteryCapacity,
+        safetyMarginPercent: params.safetyMarginPercent,
+        vehicleCompatibility,
+      });
+      // The stops this response needs depend on station data: a failed query blocks them. An empty
+      // list would read as "no stations", so the failure is a 503 instead.
+      if (charging.outcome === 'UNAVAILABLE') {
+        throw new ServiceUnavailableError(charging.reason, 'Charging station data is temporarily unavailable');
+      }
+      chargingStops = CorridorFinder.toLegacyStops(charging);
+    }
 
     return {
       // Route facts come from the validated provider route, never from energy-step sums.

@@ -8,8 +8,8 @@ import {
   ItineraryItemDto,
   HighwayPlaceDto,
   ChargingStopRecommendation,
-  ConnectorType,
   CorridorSafetyReportDto,
+  VehicleConnectorCompatibility,
   TurnByTurnManeuverDto,
   ManeuverTypeEnum,
   RouteResult,
@@ -17,7 +17,7 @@ import {
   EnergyAssessment,
 } from '@safarai/types';
 import { config } from '../config/index.js';
-import { logger, BadRequestError } from '../middleware/error.middleware.js';
+import { logger, BadRequestError, ServiceUnavailableError } from '../middleware/error.middleware.js';
 import { ResilientRoutingProvider } from '../domain/routing/resilient-routing-provider.js';
 import {
   InvalidEnergyInputError,
@@ -25,6 +25,7 @@ import {
   type RangePredictorParams,
 } from '../domain/prediction/range-predictor.js';
 import { CorridorFinder } from '../domain/routing/corridor-finder.js';
+import { TopographicSynthesizer } from '../domain/routing/topographic-synthesizer.js';
 import { placesService } from './places.service.js';
 import { safetyService } from './safety.service.js';
 import { weatherService, CorridorWeatherReport } from './weather.service.js';
@@ -87,15 +88,29 @@ export class AiPlanningService {
       netEnergyKwh = simulation.netEnergyConsumedKwh;
       co2SavedKg = Math.round(simulation.totalDistanceKm * 0.12 * 10) / 10;
 
-      chargingStops = await CorridorFinder.findChargingStops({
-        waypoints: simulation.waypoints,
-        coordinates: routeOutput.coordinates,
-        usableBatteryCapacityKwh: evInputs.batteryCapacityKwh * 0.92,
-        safetyMarginPercent: 15,
-        // A terrain-blind estimate only decides whether to look for stations; it is not a claim.
-        isChargingRequired: simulation.belowReserveEstimate,
-        preferredConnector: 'CCS2' as ConnectorType,
-      });
+      // The itinerary request carries no connector facts, so none is assumed (DEC-049). With unknown
+      // compatibility the planner can only list candidates, which this itinerary cannot show, so the
+      // station query is skipped rather than run to be discarded (or fail on). The charging need stays
+      // visible through `energyAssessment` (REQUIRED / NOT_REQUIRED / UNKNOWN).
+      const vehicleCompatibility: VehicleConnectorCompatibility = { status: 'UNKNOWN', reason: 'NO_CONNECTOR_DATA' };
+      if (CorridorFinder.canRecommendStops(vehicleCompatibility)) {
+        const charging = await CorridorFinder.findChargingStops({
+          origin: { latitude: origin.latitude, longitude: origin.longitude },
+          waypoints: simulation.waypoints,
+          stepNetEnergyKwh: simulation.stepNetEnergyKwh,
+          stepRegenerationKwh: simulation.stepRegenerationKwh,
+          departureSocPercent: simulation.departureSocPercent,
+          coordinates: routeOutput.coordinates,
+          usableBatteryCapacityKwh: evInputs.batteryCapacityKwh * 0.92,
+          safetyMarginPercent: 15,
+          vehicleCompatibility,
+        });
+        // The stops depend on station data: a failed query blocks them (an empty list would read as "no stations").
+        if (charging.outcome === 'UNAVAILABLE') {
+          throw new ServiceUnavailableError(charging.reason, 'Charging station data is temporarily unavailable');
+        }
+        chargingStops = CorridorFinder.toLegacyStops(charging);
+      }
       energyAssessment = simulation.energyAssessment;
       // No matching real stations => no charging stops. Stations are never synthesized.
     } else {
@@ -240,10 +255,11 @@ export class AiPlanningService {
     const dailyDistanceKm = Math.round(routeOutput.totalDistanceKm / totalDays);
     const dailyDriveMinutes = Math.round(routeOutput.totalDurationMinutes / totalDays);
 
-    // SOC only exists for EV trips with a known starting SOC; PETROL items carry no SOC.
-    let currentSoc: number | undefined = request.mode === 'EV' ? request.startingSocPercent : undefined;
-    const drainSoc = (soc: number | undefined, byPercent: number, floorPercent: number) =>
-      soc === undefined ? undefined : Math.max(floorPercent, soc - byPercent);
+    // SOC is shown only where it is known: the requested starting SOC at the first departure and the
+    // deterministic stop's target SOC at a charging item. The itinerary's drive items are not tied to
+    // the energy model, so SOC anywhere else is UNKNOWN (no heuristic drain, floor or assumed overnight
+    // recharge). PETROL items carry no SOC.
+    const startingSoc = request.mode === 'EV' ? request.startingSocPercent : undefined;
     const weather = weatherReport.status === 'AVAILABLE' ? weatherReport : null;
     let totalEstimatedCost = 0;
 
@@ -277,7 +293,7 @@ export class AiPlanningService {
             : { latitude: request.origin.latitude, longitude: request.origin.longitude },
           durationMinutes: 30,
           estimatedCost: 0,
-          socExpectedPercent: currentSoc,
+          socExpectedPercent: isFirstDay ? startingSoc : undefined,
         });
       }
 
@@ -298,42 +314,29 @@ export class AiPlanningService {
         },
         durationMinutes: 60,
         estimatedCost: 200, // Tolls
-        socExpectedPercent: drainSoc(currentSoc, 18, 15),
       });
-      currentSoc = drainSoc(currentSoc, 18, 15);
       totalEstimatedCost += 200;
 
-      // 3. EV Charging Stop (if EV and charging is available/needed)
-      const matchingChargingStop = chargingStops[(dayIndex - 1) % Math.max(1, chargingStops.length)];
-      if (request.mode === 'EV' && matchingChargingStop) {
-        const chargeTimeSlot = this.formatTimeSlot(currentHour, currentMin, 45);
-        currentMin += 45;
+      // 3. EV charging stops: every deterministic stop exactly once, in route order (one per day, any
+      // remainder on the last day), never repeated or dropped, so each cost is counted once.
+      const dayStops =
+        request.mode !== 'EV' ? [] : chargingStops.slice(dayIndex - 1, isLastDay ? undefined : dayIndex);
+      for (const [stopIndex, stop] of dayStops.entries()) {
+        const stopFacts = this.chargingStopItemFacts(stop);
+        const chargeTimeSlot = this.formatTimeSlot(currentHour, currentMin, stopFacts.durationMinutes);
+        currentMin += stopFacts.durationMinutes;
         if (currentMin >= 60) {
           currentHour += Math.floor(currentMin / 60);
           currentMin %= 60;
         }
-
-        const chargeCost = Math.round(matchingChargingStop.estimatedCost);
-        totalEstimatedCost += chargeCost;
+        totalEstimatedCost += stopFacts.estimatedCost;
 
         items.push({
-          id: `item-d${dayIndex}-charge`,
+          id: stopIndex === 0 ? `item-d${dayIndex}-charge` : `item-d${dayIndex}-charge-${stopIndex + 1}`,
           timeSlot: chargeTimeSlot,
           type: 'CHARGING_STOP',
-          title: `⚡ High-Power EV Fast Charge at ${matchingChargingStop.stationName}`,
-          description: `Plug in at ${matchingChargingStop.networkName} (${matchingChargingStop.chargerPowerKw} kW ${matchingChargingStop.connectorType}). Two-stage BMS taper simulation recharges battery from ${matchingChargingStop.arrivalSocPercent}% to ${matchingChargingStop.targetSocPercent}%.`,
-          locationName: matchingChargingStop.stationName,
-          coordinates: {
-            latitude: matchingChargingStop.latitude,
-            longitude: matchingChargingStop.longitude,
-          },
-          durationMinutes: 45,
-          estimatedCost: chargeCost,
-          socExpectedPercent: matchingChargingStop.targetSocPercent,
-          chargingPowerKw: matchingChargingStop.chargerPowerKw,
-          amenities: ['EV_CHARGING'],
+          ...stopFacts,
         });
-        currentSoc = matchingChargingStop.targetSocPercent;
       }
 
       // 4. Authentic Highway Dhaba / Food Stop
@@ -362,7 +365,6 @@ export class AiPlanningService {
           },
           durationMinutes: 50,
           estimatedCost: mealCost,
-          socExpectedPercent: currentSoc,
           amenities: matchingDhaba.amenities,
           photoUrl: matchingDhaba.photoUrl,
         });
@@ -394,7 +396,6 @@ export class AiPlanningService {
           },
           durationMinutes: 60,
           estimatedCost: 150,
-          socExpectedPercent: currentSoc,
           weather: weather
             ? {
                 tempC: weather.avgTempC,
@@ -420,7 +421,8 @@ export class AiPlanningService {
           timeSlot: eveningTimeSlot,
           type: 'REST_STOP',
           title: `🎉 Journey Celebration & Arrival in ${request.destination.name}`,
-          description: `Triumphant arrival at your destination! Total road trip of ${routeOutput.totalDistanceKm} km successfully conquered with zero range anxiety and handpicked highway gems.`,
+          // No claim about range or charging: that is the deterministic energy assessment's.
+          description: `Arrival at your destination after a ${routeOutput.totalDistanceKm} km road trip.`,
           locationName: request.destination.name,
           coordinates: {
             latitude: request.destination.latitude,
@@ -428,7 +430,6 @@ export class AiPlanningService {
           },
           durationMinutes: 60,
           estimatedCost: 0,
-          socExpectedPercent: drainSoc(currentSoc, 10, 15),
         });
       } else {
         // Overnight stay only when a known stay exists; no placeholder hotel is ever invented.
@@ -447,14 +448,9 @@ export class AiPlanningService {
             coordinates: { latitude: matchingStay.location.latitude, longitude: matchingStay.location.longitude },
             durationMinutes: 120,
             estimatedCost: stayCost,
-            socExpectedPercent: drainSoc(currentSoc, 8, 20),
             amenities: matchingStay.amenities,
             photoUrl: matchingStay.photoUrl,
           });
-          // Overnight recharge only where the stay is recorded as having a charger.
-          if (currentSoc !== undefined && matchingStay.hasEvCharger) {
-            currentSoc = 90;
-          }
         }
       }
 
@@ -545,9 +541,10 @@ export class AiPlanningService {
 CRITICAL RULES:
 1. Output MUST be valid JSON only. Do not include markdown code blocks or explanatory text outside the JSON.
 2. If weather report has rain warning (>60% rain probability), swap outdoor viewpoints for indoor cultural spots/cafés and set isSwapped: true with swapDetails.
-3. If mode is EV, weave in charging stops from the provided charging stops list.
+3. If mode is EV, the only charging stops allowed are those in the provided chargingStops list, each exactly once, named exactly as given. Never add, rename or invent a charging station, charger power, cost or battery level. If chargingStops is empty, include no CHARGING_STOP item.
 4. Include authentic highway dhabas aligning with dietary preferences.
-5. Emphasize highway safety and integrate scam advisories.`;
+5. Emphasize highway safety and integrate scam advisories.
+6. energyAssessment is the authoritative result of SafarAI's deterministic energy model. Never contradict it. Unless its chargingRequirement is NOT_REQUIRED, never state or imply that charging is unnecessary, that the battery range is sufficient, or that the trip can be completed without charging. If chargingRequirement is REQUIRED and chargingStops is empty, state that charging is required but no verified charging stop could be planned.`;
 
     const userPrompt = JSON.stringify({
       intent: request,
@@ -560,6 +557,8 @@ CRITICAL RULES:
         targetSoc: c.targetSocPercent,
         cost: c.estimatedCost,
       })),
+      // Authoritative (deterministic); null for a non-EV trip.
+      energyAssessment: context.energyAssessment,
       curatedPlaces: {
         dhabas: dhabas.slice(0, 4).map((d) => ({ name: d.name, specialties: d.specialtyDishes, rating: d.rating })),
         viewpoints: viewpoints.slice(0, 3).map((v) => ({ name: v.name, desc: v.description })),
@@ -628,7 +627,109 @@ CRITICAL RULES:
       return null;
     }
 
-    return validated.data;
+    return this.enforceDeterministicCharging(validated.data, context.chargingStops, context.energyAssessment);
+  }
+
+  /** Maximum distance between an AI charging item and the deterministic stop it names. */
+  private static readonly AI_CHARGING_STOP_MATCH_KM = 1;
+
+  /**
+   * Narrative that claims charging is unnecessary. Best-effort: it catches the common phrasings so a
+   * contradiction of the deterministic assessment falls back to the deterministic planner; it cannot
+   * prove that arbitrary free text is consistent (a structured notice is a Step 3.3 contract item).
+   */
+  private static readonly NO_CHARGING_CLAIMS: RegExp[] = [
+    /\bno (?:need (?:for|to) (?:re)?charg\w*|(?:re)?charg\w*(?: stops?)? (?:is |are )?(?:needed|required|necessary))\b/i,
+    /\b(?:doesn't|does not|won't|will not|don't|do not|wouldn't|would not) (?:need|require) (?:to (?:re)?charge|(?:any |a )?(?:re)?charg\w*)/i,
+    /\bwithout (?:any |a )?(?:need(?:ing)? to )?(?:re)?charg(?:e|ing)\b/i,
+    /\bcharging (?:is |are )?(?:not |un)(?:needed|necessary|required)\b/i,
+    /\bon a single charge\b/i,
+    /\bsufficient (?:range|charge|battery)\b/i,
+  ];
+
+  /**
+   * The deterministic planner owns charging (DEC-050). The AI itinerary is accepted only if:
+   * - its CHARGING_STOP items correspond one-to-one to the deterministic stops (same station name,
+   *   within AI_CHARGING_STOP_MATCH_KM): no invented, duplicated or dropped stop. Each matched item's
+   *   station facts, cost, power, SOC and duration are then rewritten from the deterministic record;
+   * - for an EV trip whose requirement is not NOT_REQUIRED, no narrative claims charging is unnecessary.
+   * Model-written SOC and charger power outside verified stops are dropped (UNKNOWN), and the total
+   * cost is recomputed from the items. Otherwise it returns null and the caller uses the deterministic heuristic planner. Nothing is
+   * repaired by inventing a stop.
+   */
+  private enforceDeterministicCharging(
+    itinerary: TripItineraryResponse,
+    stops: ChargingStopRecommendation[],
+    energyAssessment: EnergyAssessment | null
+  ): TripItineraryResponse | null {
+    const unmatched = new Set(stops);
+    for (const day of itinerary.days) {
+      for (const [i, item] of day.items.entries()) {
+        if (item.type !== 'CHARGING_STOP') continue;
+        const stop = [...unmatched].find(
+          (s) =>
+            s.stationName === item.locationName.trim() &&
+            TopographicSynthesizer.calculateHaversineDistanceKm(
+              s.latitude,
+              s.longitude,
+              item.coordinates.latitude,
+              item.coordinates.longitude
+            ) <= AiPlanningService.AI_CHARGING_STOP_MATCH_KM
+        );
+        if (!stop) {
+          logger.warn({ itemId: item.id }, 'Gemini itinerary contains an unverified charging stop; using the deterministic planner');
+          return null;
+        }
+        unmatched.delete(stop);
+        day.items[i] = { ...item, ...this.chargingStopItemFacts(stop) };
+      }
+    }
+    if (unmatched.size > 0) {
+      logger.warn({ missing: unmatched.size }, 'Gemini itinerary omits planned charging stops; using the deterministic planner');
+      return null;
+    }
+
+    // SOC and charger power are charging facts: outside a verified stop the model cannot know them.
+    for (const day of itinerary.days) {
+      day.items = day.items.map((item) =>
+        item.type === 'CHARGING_STOP' ? item : { ...item, socExpectedPercent: undefined, chargingPowerKw: undefined }
+      );
+    }
+    // The total is the sum of the item costs, so each deterministic charging cost counts exactly once
+    // (as in the heuristic planner), never alongside a model-written charging estimate.
+    itinerary.totalEstimatedCost = itinerary.days.reduce(
+      (sum, d) => sum + d.items.reduce((daySum, item) => daySum + item.estimatedCost, 0),
+      0
+    );
+
+    // Keyed on the deterministic assessment (null only for a non-EV trip), never on the model's `mode`.
+    if (energyAssessment !== null && energyAssessment.chargingRequirement !== 'NOT_REQUIRED') {
+      const narrative = [
+        itinerary.title,
+        itinerary.weatherOverview,
+        ...itinerary.days.flatMap((d) => [d.theme, d.summary, ...d.items.flatMap((it) => [it.title, it.description])]),
+      ];
+      if (narrative.some((text) => AiPlanningService.NO_CHARGING_CLAIMS.some((claim) => claim.test(text)))) {
+        logger.warn('Gemini itinerary contradicts the deterministic charging assessment; using the deterministic planner');
+        return null;
+      }
+    }
+    return itinerary;
+  }
+
+  /** Display and cost facts of a charging item, all taken from the deterministic stop record. */
+  private chargingStopItemFacts(stop: ChargingStopRecommendation) {
+    return {
+      title: `⚡ High-Power EV Fast Charge at ${stop.stationName}`,
+      description: `Plug in at ${stop.networkName} (${stop.chargerPowerKw} kW ${stop.connectorType}). Two-stage BMS taper simulation recharges battery from ${stop.arrivalSocPercent}% to ${stop.targetSocPercent}%.`,
+      locationName: stop.stationName,
+      coordinates: { latitude: stop.latitude, longitude: stop.longitude },
+      estimatedCost: Math.round(stop.estimatedCost),
+      socExpectedPercent: stop.targetSocPercent,
+      chargingPowerKw: stop.chargerPowerKw,
+      durationMinutes: Math.max(5, stop.estimatedChargeMinutes),
+      amenities: ['EV_CHARGING'],
+    };
   }
 
   /**

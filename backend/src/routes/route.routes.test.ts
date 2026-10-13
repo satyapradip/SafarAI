@@ -130,7 +130,7 @@ describe('POST /api/v1/routes/plan (legacy, through the routing boundary)', () =
   it('reports provider totals and null elevation when the elevation provider gives nothing', async () => {
     vi.spyOn(routingService, 'calculate').mockResolvedValue(ready());
     vi.spyOn(ElevationClient, 'fetchElevations').mockResolvedValue(null);
-    vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue([]);
+    vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({ outcome: 'NOT_REQUIRED' });
     const res = await request(app).post('/api/v1/routes/plan').send(plan);
     expect(res.status).toBe(200);
     expect(res.body.data.totalDistanceKm).toBe(150);
@@ -167,15 +167,17 @@ describe('POST /api/v1/routes/plan with a 0% starting SOC', () => {
       vi.spyOn(ElevationClient, 'fetchElevations').mockImplementation(async (points) =>
         elevation === null ? null : points.map(() => elevation),
       );
-      const stops = vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue([]);
+      const stops = vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({ outcome: 'NOT_REQUIRED' });
 
       const res = await request(app).post('/api/v1/routes/plan').send(plan);
       expect(res.status).toBe(200);
       expect(res.body.data.departureSocPercent).toBe(0);
       expect(res.body.data.energyAssessment).toEqual(assessment);
       expect(res.body.data.isChargingRequired).toBe(isChargingRequired);
-      // The below-reserve estimate still asks the planner to look for stations.
-      expect(stops).toHaveBeenCalledWith(expect.objectContaining({ isChargingRequired: true }));
+      // Connector compatibility is UNKNOWN (DEC-049): no stop can be recommended, so stations are not
+      // queried; the below-reserve departure is still never reported as NOT_REQUIRED.
+      expect(stops).not.toHaveBeenCalled();
+      expect(res.body.data.chargingStops).toEqual([]);
     },
   );
 });
@@ -221,7 +223,7 @@ describe('POST /api/v1/routes/plan departing below the reserve on a regenerative
     const elevations = vi
       .spyOn(ElevationClient, 'fetchElevations')
       .mockImplementation(async (points) => (points.length === 2 ? [2200, 900] : null));
-    const stops = vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue([]);
+    const stops = vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({ outcome: 'NOT_REQUIRED' });
 
     const res = await request(app).post('/api/v1/routes/plan').send(plan);
     expect(res.status).toBe(200);
@@ -233,7 +235,9 @@ describe('POST /api/v1/routes/plan departing below the reserve on a regenerative
     expect(res.body.data.projectedArrivalSocPercent).toBeGreaterThan(10);
     expect(res.body.data.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'REQUIRED' });
     expect(res.body.data.isChargingRequired).toBe(true);
-    expect(stops).toHaveBeenCalledWith(expect.objectContaining({ isChargingRequired: true }));
+    // Unknown connector compatibility: no station query, and no stop is presented (DEC-049).
+    expect(stops).not.toHaveBeenCalled();
+    expect(res.body.data.chargingStops).toEqual([]);
   });
 });
 

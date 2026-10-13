@@ -150,6 +150,7 @@ export const POWERTRAIN_CLIMB_EFFICIENCY = 0.88; // 88% mechanical-to-electrical
 export const REGENERATIVE_BRAKE_BASE_EFFICIENCY = 0.65; // 65% kinetic energy recuperation into battery
 export const BASE_ELECTRONICS_POWER_KW = 0.35; // Baseline electronics (infotainment, sensors, BMS, pumps)
 export const DEFAULT_SAFETY_SOC_MARGIN_PERCENT = 15.0; // Reserve buffer threshold
+export const REGEN_THROTTLE_START_SOC_PERCENT = 85; // Above this SOC regeneration is throttled (calculateRegenThrottling)
 
 export class RangePredictor {
   /**
@@ -185,7 +186,7 @@ export class RangePredictor {
    * Throttles linearly down to 0% regeneration at 100% SOC.
    */
   public static calculateRegenThrottling(currentSocPercent: number): number {
-    if (currentSocPercent <= 85) {
+    if (currentSocPercent <= REGEN_THROTTLE_START_SOC_PERCENT) {
       return 1.0;
     }
     if (currentSocPercent >= 100) {
@@ -249,6 +250,18 @@ export class RangePredictor {
     belowReserveEstimate: boolean;
     energyAssessment: EnergyAssessment;
     waypoints: RouteWaypoint[];
+    /**
+     * Net energy of each step in kWh, aligned with `waypoints` (step i ends at waypoint i). Unrounded
+     * and unclamped, unlike the waypoint SOC, so a charging planner can account for consumption after
+     * a recharge without reading it back from a profile that stops at 0%.
+     */
+    stepNetEnergyKwh: number[];
+    /**
+     * Regeneration credited in each step in kWh (>= 0), aligned with `waypoints`. Already subtracted in
+     * `stepNetEnergyKwh` (a descent contributes `-regenRecoveredKwh`), so net + regeneration is the step
+     * energy without any regeneration credit. 0 without terrain or on non-descending steps.
+     */
+    stepRegenerationKwh: number[];
     /** null = elevation unavailable: terrain energy (climb and regeneration) is not modelled. */
     elevationSummary: {
       totalGainMeters: number;
@@ -299,6 +312,8 @@ export class RangePredictor {
     let totalHvacKwh = 0;
 
     const waypoints: RouteWaypoint[] = [];
+    const stepNetEnergies: number[] = [];
+    const stepRegenerations: number[] = [];
 
     for (let i = 0; i < params.steps.length; i++) {
       const step = params.steps[i];
@@ -335,6 +350,8 @@ export class RangePredictor {
       totalRegenKwh += regenRecoveredKwh;
       totalHvacKwh += stepHvacKwh;
       totalNetEnergyKwh += stepNetEnergyKwh;
+      stepNetEnergies.push(stepNetEnergyKwh);
+      stepRegenerations.push(regenRecoveredKwh);
 
       // Deduct from battery SOC
       const socConsumedPercent = (stepNetEnergyKwh / params.usableBatteryCapacityKwh) * 100.0;
@@ -377,6 +394,8 @@ export class RangePredictor {
       belowReserveEstimate,
       energyAssessment,
       waypoints,
+      stepNetEnergyKwh: stepNetEnergies,
+      stepRegenerationKwh: stepRegenerations,
       elevationSummary:
         elevationAvailable && maxElevation !== -Infinity
           ? {

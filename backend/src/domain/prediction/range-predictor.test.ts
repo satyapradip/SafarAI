@@ -224,6 +224,34 @@ describe('RangePredictor reserve decision', () => {
     expect(result.belowReserveEstimate).toBe(true);
     expect(result.energyAssessment).toEqual({ terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' });
   });
+
+  it('exposes unclamped per-step energy aligned with the waypoints', () => {
+    const flat: RouteStepInput = { ...ghatDescent, startElevationMeters: 900, endElevationMeters: 900 };
+    // Two 15 km steps from 1% SOC: the waypoint SOC stops at 0%, the step energy does not.
+    const result = RangePredictor.simulateRoute({ ...descent, currentSocPercent: 1, steps: [flat, flat] });
+
+    expect(result.stepNetEnergyKwh).toHaveLength(result.waypoints.length);
+    expect(result.waypoints.map((wp) => wp.estimatedSocPercent)).toEqual([0, 0]);
+    expect(result.stepNetEnergyKwh.every((e) => e > 0)).toBe(true);
+    const total = result.stepNetEnergyKwh.reduce((sum, e) => sum + e, 0);
+    expect(total).toBeCloseTo(result.netEnergyConsumedKwh, 2);
+    // Flat steps credit no regeneration.
+    expect(result.stepRegenerationKwh).toEqual([0, 0]);
+  });
+
+  it('exposes per-step regeneration already credited in the net energy (positive net = consumed)', () => {
+    const result = RangePredictor.simulateRoute(descent);
+
+    expect(result.stepRegenerationKwh).toHaveLength(result.waypoints.length);
+    const [regen] = result.stepRegenerationKwh;
+    const [net] = result.stepNetEnergyKwh;
+    expect(regen).toBeGreaterThan(0);
+    expect(regen).toBeCloseTo(result.breakdown.regenerativeRecoveryKwh as number, 2);
+    // The steep descent recovers more than it consumes: negative net, which already subtracts the credit.
+    expect(net).toBeLessThan(0);
+    // Without the credit the step consumes energy (driving + HVAC), never less than zero.
+    expect(net + regen).toBeGreaterThan(0);
+  });
 });
 
 describe('RangePredictor energy input guard', () => {
