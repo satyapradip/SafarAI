@@ -1,8 +1,14 @@
 import {
-  ChargingStopRecommendation,
-  RoutePlanRequest,
-  RoutePlanResponse,
-  VehicleConnectorCompatibility,
+  ARCHITECTURE_POLICY_DEFAULTS,
+  chargingConsistencyIssues,
+  legacyChargingStopsFromSection,
+  resolvePlanningPolicy,
+  type PlanningPolicy,
+  type PlanningPolicyDefaults,
+  type PlanningPolicyRequest,
+  type RoutePlanRequest,
+  type RoutePlanResponse,
+  type VehicleConnectorCompatibility,
 } from '@safarai/types';
 import { prisma } from '../db/prisma.js';
 import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
@@ -12,21 +18,28 @@ import {
   RangePredictor,
   type RangePredictorParams,
 } from '../domain/prediction/range-predictor.js';
-import { CorridorFinder } from '../domain/routing/corridor-finder.js';
+import { planChargingSection } from '../domain/routing/charging-section.js';
 
 export class RouteService {
+  /** @param policyDefaults The configured planning policy defaults (ARCHITECTURE §8 baseline). */
+  constructor(private readonly policyDefaults: PlanningPolicyDefaults = ARCHITECTURE_POLICY_DEFAULTS) {}
+
   /**
    * Plans an energy-aware EV route considering terrain elevation, speed drag,
-   * thermal efficiency, HVAC demand, and recommends charging corridor stops.
+   * thermal efficiency, HVAC demand, and plans charging along the corridor (DEC-051).
    */
   public async planRoute(params: RoutePlanRequest): Promise<RoutePlanResponse> {
+    // The resolved policy supplies the reserve and charging target to every calculation below.
+    const policy = resolveRoutePolicy(params, this.policyDefaults);
+
     let usableBatteryCapacity: number | undefined =
       params.batteryCapacityKwh !== undefined ? params.batteryCapacityKwh * 0.92 : undefined; // 92% usable
     let baseConsumption = params.baseConsumptionKwhKm;
     let initialSoc = params.currentSocPercent;
     // No stored or requested fact establishes the vehicle's supported connectors: `Vehicle.preferredConnector`
     // is a preference that defaults to CCS2 in the database, indistinguishable from a verified value and
-    // never the full supported set (DEC-049). Compatibility stays UNKNOWN, so no stop is recommended.
+    // never the full supported set (DEC-049). Compatibility stays UNKNOWN, so stations are listed as
+    // candidates and no stop is recommended (DEC-051).
     const vehicleCompatibility: VehicleConnectorCompatibility = { status: 'UNKNOWN', reason: 'NO_CONNECTOR_DATA' };
 
     // If vehicleId provided, the stored vehicle supplies the vehicle facts.
@@ -79,15 +92,16 @@ export class RouteService {
       targetCabinTempC: params.targetCabinTempC,
       payloadKg: params.payloadKg,
       steps: routeOutput.steps,
-      safetyMarginPercent: params.safetyMarginPercent,
+      safetyMarginPercent: policy.minimumArrivalSocPercent.value,
     });
 
-    // 3. Corridor charging stops. Only known compatibility can yield stops this response can show, so
-    //    the station query runs only then (never today, DEC-049); otherwise there are no stops and the
-    //    charging need stays visible through `energyAssessment`.
-    let chargingStops: ChargingStopRecommendation[] = [];
-    if (CorridorFinder.canRecommendStops(vehicleCompatibility)) {
-      const charging = await CorridorFinder.findChargingStops({
+    // 3. Charging (DEC-051): always a canonical section. A failed station query is FAILED inside the
+    //    section; the route and energy results are kept and the response stays 200.
+    const charging = await planChargingSection({
+      energyAssessment: simulation.energyAssessment,
+      policy,
+      vehicleCompatibility,
+      planner: {
         origin: params.origin,
         waypoints: simulation.waypoints,
         stepNetEnergyKwh: simulation.stepNetEnergyKwh,
@@ -95,15 +109,17 @@ export class RouteService {
         departureSocPercent: simulation.departureSocPercent,
         coordinates: routeOutput.coordinates,
         usableBatteryCapacityKwh: usableBatteryCapacity,
-        safetyMarginPercent: params.safetyMarginPercent,
-        vehicleCompatibility,
-      });
-      // The stops this response needs depend on station data: a failed query blocks them. An empty
-      // list would read as "no stations", so the failure is a 503 instead.
-      if (charging.outcome === 'UNAVAILABLE') {
-        throw new ServiceUnavailableError(charging.reason, 'Charging station data is temporarily unavailable');
-      }
-      chargingStops = CorridorFinder.toLegacyStops(charging);
+      },
+    });
+    const chargingStops = legacyChargingStopsFromSection(charging);
+    const consistency = chargingConsistencyIssues({
+      planningPolicy: policy,
+      energyAssessment: simulation.energyAssessment,
+      charging,
+      chargingStops,
+    });
+    if (consistency.length > 0) {
+      throw new Error(`Inconsistent charging result: ${consistency.join('; ')}`);
     }
 
     return {
@@ -119,6 +135,8 @@ export class RouteService {
           ? null
           : simulation.energyAssessment.chargingRequirement === 'REQUIRED',
       energyAssessment: simulation.energyAssessment,
+      planningPolicy: policy,
+      charging,
       chargingStops,
       // null = elevation UNAVAILABLE; the energy figures then exclude terrain.
       elevationProfile: simulation.elevationSummary
@@ -137,6 +155,31 @@ export class RouteService {
       breakdown: simulation.breakdown,
     };
   }
+}
+
+/**
+ * The route request's planning policy (DEC-051). Only values the caller sent are passed on, so each
+ * resolves as USER_SELECTED and every omitted threshold as SYSTEM_DEFAULT. A reserve above the default
+ * target arrival SOC with no target sent takes the reserve as the target (the user's own number), so a
+ * stricter reserve is never rejected for a default the user did not choose. Active HVAC without a
+ * cabin temperature, or an inconsistent policy, is a 400.
+ */
+export function resolveRoutePolicy(params: RoutePlanRequest, defaults: PlanningPolicyDefaults): PlanningPolicy {
+  const request: PlanningPolicyRequest = { hvacActive: params.hvacActive };
+  if (params.targetCabinTempC !== undefined) request.targetCabinTempC = params.targetCabinTempC;
+  if (params.safetyMarginPercent !== undefined) request.minimumArrivalSocPercent = params.safetyMarginPercent;
+  if (params.targetArrivalSocPercent !== undefined) {
+    request.targetArrivalSocPercent = params.targetArrivalSocPercent;
+  } else if (params.safetyMarginPercent !== undefined && params.safetyMarginPercent > defaults.targetArrivalSocPercent) {
+    request.targetArrivalSocPercent = params.safetyMarginPercent;
+  }
+  const resolution = resolvePlanningPolicy(request, defaults);
+  if (resolution.ok) return resolution.policy;
+  if (resolution.issues.some((i) => i.source !== 'REQUEST')) {
+    // A configuration defect, not a client error.
+    throw new Error(`Planning policy could not be resolved: ${resolution.issues.map((i) => i.message).join('; ')}`);
+  }
+  throw new BadRequestError('Invalid planning policy', { issues: resolution.issues });
 }
 
 /** Runs the energy model, translating rejected inputs into the standard 400 error contract. */

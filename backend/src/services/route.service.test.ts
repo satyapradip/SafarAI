@@ -1,24 +1,40 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { routePlanRequestSchema } from '@safarai/types';
-import { routeService } from './route.service.js';
+import {
+  chargingConsistencyIssues,
+  chargingPlanSchema,
+  legacyChargingStopsFromSection,
+  resolvePlanningPolicy,
+  routePlanRequestSchema,
+  type ChargingSection,
+} from '@safarai/types';
+import { RouteService, routeService } from './route.service.js';
 import { prisma } from '../db/prisma.js';
 import { ResilientRoutingProvider, type ResilientRouteOutput } from '../domain/routing/resilient-routing-provider.js';
 import { CorridorFinder } from '../domain/routing/corridor-finder.js';
+import { planChargingSection } from '../domain/routing/charging-section.js';
 import { RangePredictor } from '../domain/prediction/range-predictor.js';
 import { AppError } from '../middleware/error.middleware.js';
 import { stationRepository } from '../repositories/index.js';
 import { canonicalRoute } from '../providers/routing/__fixtures__/routing.js';
+
+// The section builder runs for real unless a test substitutes its result (the service seam).
+vi.mock('../domain/routing/charging-section.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../domain/routing/charging-section.js')>();
+  return { ...actual, planChargingSection: vi.fn(actual.planChargingSection) };
+});
 
 const base = {
   origin: { latitude: 19.07, longitude: 72.87 },
   destination: { latitude: 18.52, longitude: 73.85 },
   ambientTemperatureC: 28,
   hvacActive: true,
+  // Active HVAC has no default setpoint (DEC-051): the caller sends it.
+  targetCabinTempC: 22,
   payloadKg: 150,
 };
 
-const plan = (extra: Record<string, unknown> = {}) =>
-  routeService.planRoute(routePlanRequestSchema.parse({ ...base, ...extra }));
+const plan = (extra: Record<string, unknown> = {}, service: RouteService = routeService) =>
+  service.planRoute(routePlanRequestSchema.parse({ ...base, ...extra }));
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -172,7 +188,7 @@ describe('RouteService route facts', () => {
   });
 });
 
-describe('RouteService charging integration', () => {
+describe('RouteService charging integration (DEC-051)', () => {
   const vehicleFacts = { batteryCapacityKwh: 40, baseConsumptionKwhKm: 0.15, currentSocPercent: 80 };
   const routeOutput = (): ResilientRouteOutput => {
     const route = canonicalRoute({ distanceMeters: 150_123, durationSeconds: 9_030 });
@@ -196,6 +212,8 @@ describe('RouteService charging integration', () => {
       tierUsed: 'LIVE_API',
     };
   };
+  const noneRejected = { incompatibleConnector: 0, unreachableWithReserve: 0, missingPowerData: 0, missingConnectorData: 0 };
+  const UNKNOWN_COMPATIBILITY = { status: 'UNKNOWN', reason: 'NO_CONNECTOR_DATA' };
 
   // Low enough that the modelled 90 km climb breaches the 15% reserve: charging is REQUIRED.
   const lowSocFacts = { ...vehicleFacts, currentSocPercent: 30 };
@@ -204,25 +222,64 @@ describe('RouteService charging integration', () => {
     byIds: vi.spyOn(stationRepository, 'findManyByIds'),
     all: vi.spyOn(stationRepository, 'findMany'),
   });
+  const consistent = (result: Awaited<ReturnType<typeof plan>>) =>
+    expect(
+      chargingConsistencyIssues({
+        planningPolicy: result.planningPolicy,
+        energyAssessment: result.energyAssessment,
+        charging: result.charging,
+        chargingStops: result.chargingStops,
+      }),
+    ).toEqual([]);
 
-  it('does not query stations or fail when compatibility is unknown, keeping the requirement visible', async () => {
+  it('queries stations under unknown compatibility and lists candidates, never stops', async () => {
     vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput());
     const queries = stationQueries();
-    queries.corridor.mockRejectedValue(new Error('db down'));
-    queries.all.mockRejectedValue(new Error('db down'));
+    queries.corridor.mockResolvedValue([]);
+    queries.byIds.mockResolvedValue([]);
     const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
 
     const result = await plan(lowSocFacts);
 
-    expect(result.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'REQUIRED' });
-    expect(result.isChargingRequired).toBe(true);
+    expect(planner).toHaveBeenCalledWith(
+      expect.objectContaining({
+        vehicleCompatibility: UNKNOWN_COMPATIBILITY,
+        safetyMarginPercent: 15,
+        chargingTargetSocPercent: 70,
+      }),
+    );
+    expect(queries.corridor).toHaveBeenCalledTimes(1);
+    // A successful, empty query: READY with no candidates and nothing rejected (not a failure, and not
+    // a statement about compatibility).
+    expect(result.charging).toMatchObject({
+      status: 'READY',
+      data: { outcome: 'COMPATIBILITY_UNKNOWN', vehicleCompatibility: UNKNOWN_COMPATIBILITY, candidates: [], rejected: noneRejected },
+    });
     expect(result.chargingStops).toEqual([]);
-    expect(planner).not.toHaveBeenCalled();
-    expect(queries.corridor).not.toHaveBeenCalled();
-    expect(queries.all).not.toHaveBeenCalled();
+    expect(result.isChargingRequired).toBe(true);
+    consistent(result);
   });
 
-  it('keeps an UNKNOWN energy assessment UNKNOWN: neither a charging requirement nor a station failure', async () => {
+  it('keeps the route and energy results with HTTP-200 semantics when the station query fails', async () => {
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput());
+    const queries = stationQueries();
+    queries.corridor.mockRejectedValue(new Error('db down'));
+
+    const result = await plan(lowSocFacts);
+
+    expect(result.charging).toEqual({
+      status: 'FAILED',
+      error: { code: 'CHARGER_DATA_UNAVAILABLE', message: expect.any(String), retryable: true },
+    });
+    expect(result.chargingStops).toEqual([]);
+    expect(result.totalDistanceKm).toBe(150.12);
+    expect(result.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'REQUIRED' });
+    expect(result.isChargingRequired).toBe(true);
+    expect(queries.all).not.toHaveBeenCalled();
+    consistent(result);
+  });
+
+  it('is UNAVAILABLE on the energy dependency, without a station query, when terrain is not modelled', async () => {
     vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue({
       ...routeOutput(),
       steps: routeOutput().steps.map((st) => ({ ...st, startElevationMeters: null, endElevationMeters: null })),
@@ -235,8 +292,13 @@ describe('RouteService charging integration', () => {
 
     expect(result.energyAssessment).toEqual({ terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' });
     expect(result.isChargingRequired).toBeNull();
+    expect(result.charging).toEqual({
+      status: 'UNAVAILABLE',
+      reason: { code: 'DEPENDENCY_UNAVAILABLE', message: expect.any(String), dependsOn: 'ENERGY' },
+    });
     expect(result.chargingStops).toEqual([]);
     expect(queries.corridor).not.toHaveBeenCalled();
+    consistent(result);
   });
 
   it("does not treat a stored vehicle's preferred connector (DB default CCS2) as compatibility", async () => {
@@ -248,92 +310,228 @@ describe('RouteService charging integration', () => {
       preferredConnector: 'CCS2',
     } as never);
     vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput());
-    const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
     const queries = stationQueries();
+    queries.corridor.mockResolvedValue([]);
+    queries.byIds.mockResolvedValue([]);
+    const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
 
     const result = await plan({ vehicleId: '00000000-0000-4000-8000-000000000001' });
 
-    expect(result.isChargingRequired).toBe(true);
+    expect(planner).toHaveBeenCalledWith(expect.objectContaining({ vehicleCompatibility: UNKNOWN_COMPATIBILITY }));
+    expect(result.charging).toMatchObject({ status: 'READY', data: { outcome: 'COMPATIBILITY_UNKNOWN' } });
     expect(result.chargingStops).toEqual([]);
-    expect(planner).not.toHaveBeenCalled();
-    expect(queries.corridor).not.toHaveBeenCalled();
   });
 
-  // Known compatibility does not exist yet (Step 3.3), and RouteService always passes UNKNOWN. These
-  // tests force the gate open; the planner then still receives UNKNOWN compatibility. Layers:
-  // - a failed station query is UNAVAILABLE before compatibility matters, so the 503 is real here;
-  // - a successful query with UNKNOWN compatibility yields candidates only (tested here);
-  // - a successful EMPTY query with KNOWN compatibility is NO_COMPATIBLE_REACHABLE_STATION, proven in
-  //   corridor-finder.test.ts ("distinguishes a successful empty station query from a failed one");
-  //   here only the service's mapping of that result is tested, through the planner seam.
-  describe('once stops can be recommended', () => {
-    it('propagates a failed station query as 503 CHARGER_DATA_UNAVAILABLE', async () => {
-      vi.spyOn(CorridorFinder, 'canRecommendStops').mockReturnValue(true);
-      vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput());
-      const queries = stationQueries();
-      queries.corridor.mockRejectedValue(new Error('db down'));
+  it('is READY NOT_REQUIRED without a station query when the energy profile never breaches the reserve', async () => {
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput());
+    const queries = stationQueries();
+    queries.corridor.mockRejectedValue(new Error('db down'));
 
-      await expect(plan(lowSocFacts)).rejects.toMatchObject({ code: 'CHARGER_DATA_UNAVAILABLE', statusCode: 503 });
-      expect(queries.corridor).toHaveBeenCalledTimes(1);
-      expect(queries.all).not.toHaveBeenCalled();
+    const result = await plan(vehicleFacts);
+
+    expect(result.isChargingRequired).toBe(false);
+    expect(result.charging).toMatchObject({ status: 'READY', data: { outcome: 'NOT_REQUIRED' } });
+    expect(result.chargingStops).toEqual([]);
+    expect(queries.corridor).not.toHaveBeenCalled();
+    consistent(result);
+  });
+
+  it('never emits stops while compatibility is unknown, even if the planner returned some', async () => {
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput());
+    // A defect seam: stops with UNKNOWN compatibility break the canonical contract and are refused.
+    vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({
+      outcome: 'STOPS_PLANNED',
+      stops: [],
+      finalArrivalSocPercent: 40,
+      rejected: noneRejected,
     });
 
-    it('with UNKNOWN compatibility, a successful station query yields candidates only, never stops', async () => {
-      vi.spyOn(CorridorFinder, 'canRecommendStops').mockReturnValue(true);
+    const result = await plan(lowSocFacts);
+
+    expect(result.charging).toMatchObject({ status: 'FAILED', error: { code: 'ENGINE_ERROR', retryable: false } });
+    expect(result.chargingStops).toEqual([]);
+  });
+
+  describe('legacy view and consistency guard (charging section seam)', () => {
+    const policy = (() => {
+      const r = resolvePlanningPolicy({ hvacActive: true, targetCabinTempC: 22 });
+      if (!r.ok) throw new Error('fixture policy');
+      return r.policy;
+    })();
+    const stopsPlanned = (departureSocPercent: number): ChargingSection => ({
+      status: 'READY',
+      completedAt: '2026-10-13T10:00:00.000Z',
+      data: chargingPlanSchema.parse({
+        outcome: 'STOPS_PLANNED',
+        vehicleCompatibility: { status: 'KNOWN', supportedConnectors: ['CCS2'], source: 'VEHICLE_PROFILE' },
+        stops: [
+          {
+            stationId: '00000000-0000-4000-8000-000000000001',
+            stationName: 'Fixture 1',
+            networkName: 'Fixture Net',
+            location: { latitude: 18.9, longitude: 73.1 },
+            routeDistanceMeters: 60_000,
+            detourDistanceMeters: 1_240,
+            detourDurationSeconds: null,
+            stationConnectorTypes: ['CCS2'],
+            stationPowerKw: 60,
+            tariff: null,
+            availability: { state: 'UNKNOWN', availableCount: null, totalCount: null, freshness: 'UNKNOWN', provenance: null },
+            bookingCapability: 'UNKNOWN',
+            reachability: { reachableWithReserve: true, arrivalMarginPercent: 5.04 },
+            arrivalSocPercent: { value: 20.04, lower: null, upper: null },
+            rankingReasons: ['REACHABLE_WITH_RESERVE'],
+            provenance: { sourceType: 'USER_REPORTED', sourceName: 'fixture', fetchedAt: '2026-10-13T10:00:00.000Z' },
+            compatibility: 'COMPATIBLE',
+            connectorType: 'CCS2',
+            sequence: 1,
+            departureSocPercent,
+            estimatedChargeSeconds: { value: 2500, lower: 2000, upper: null },
+            effectivePowerKw: null,
+            estimatedCost: null,
+          },
+        ],
+        finalArrivalSocPercent: { value: 40, lower: null, upper: null },
+        rejected: noneRejected,
+      }),
+    });
+
+    it('derives chargingStops from STOPS_PLANNED only, with unknown tariff and cost as null', async () => {
       vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput());
-      const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
-      const queries = stationQueries();
-      queries.corridor.mockResolvedValue([]);
-      queries.byIds.mockResolvedValue([]);
+      vi.mocked(planChargingSection).mockResolvedValueOnce(stopsPlanned(70));
 
       const result = await plan(lowSocFacts);
 
-      expect(planner).toHaveBeenCalledWith(
-        expect.objectContaining({ vehicleCompatibility: { status: 'UNKNOWN', reason: 'NO_CONNECTOR_DATA' } })
-      );
-      expect(await planner.mock.results[0].value).toMatchObject({
-        outcome: 'COMPATIBILITY_UNKNOWN',
-        candidates: [],
-      });
-      expect(result.chargingStops).toEqual([]);
-      expect(result.isChargingRequired).toBe(true);
-      expect(queries.corridor).toHaveBeenCalledTimes(1);
-    });
-
-    it('maps a known-compatibility empty result to no stops with the requirement kept, not to a failure', async () => {
-      vi.spyOn(CorridorFinder, 'canRecommendStops').mockReturnValue(true);
-      vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput());
-      // What CorridorFinder returns for a successful, empty station query with KNOWN compatibility.
-      vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({
-        outcome: 'NO_COMPATIBLE_REACHABLE_STATION',
-        rejected: {
-          incompatibleConnector: 0,
-          unreachableWithReserve: 0,
-          missingPowerData: 0,
-          missingTariffData: 0,
-          missingConnectorData: 0,
+      expect(result.chargingStops).toEqual(legacyChargingStopsFromSection(result.charging));
+      expect(result.chargingStops).toEqual([
+        {
+          stationId: '00000000-0000-4000-8000-000000000001',
+          stationName: 'Fixture 1',
+          networkName: 'Fixture Net',
+          latitude: 18.9,
+          longitude: 73.1,
+          detourDistanceKm: 1.2,
+          arrivalSocPercent: 20,
+          targetSocPercent: 70,
+          estimatedChargeMinutes: 42,
+          chargerPowerKw: 60,
+          connectorType: 'CCS2',
+          tariffPerKwh: null,
+          estimatedCost: null,
         },
-      });
-
-      const result = await plan(lowSocFacts);
-
-      expect(result.chargingStops).toEqual([]);
-      // The empty list never stands for "no charging needed": the deterministic requirement stays.
-      expect(result.isChargingRequired).toBe(true);
-      expect(result.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'REQUIRED' });
+      ]);
+      expect(result.planningPolicy).toEqual(policy);
     });
 
-    it('does not query stations when the energy profile never breaches the reserve', async () => {
-      vi.spyOn(CorridorFinder, 'canRecommendStops').mockReturnValue(true);
+    it('refuses a charging section that contradicts the resolved policy instead of returning it', async () => {
       vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput());
-      const queries = stationQueries();
-      queries.corridor.mockRejectedValue(new Error('db down'));
+      vi.mocked(planChargingSection).mockResolvedValueOnce(stopsPlanned(80));
 
-      const result = await plan(vehicleFacts);
-
-      expect(result.isChargingRequired).toBe(false);
-      expect(result.chargingStops).toEqual([]);
-      expect(queries.corridor).not.toHaveBeenCalled();
+      await expect(plan(lowSocFacts)).rejects.toThrow(/charging target/);
     });
+  });
+});
+
+describe('RouteService planning policy (DEC-051)', () => {
+  const lowSocFacts = { batteryCapacityKwh: 40, baseConsumptionKwhKm: 0.15, currentSocPercent: 30 };
+  const routeOutput = (): ResilientRouteOutput => {
+    const route = canonicalRoute({ distanceMeters: 150_123, durationSeconds: 9_030 });
+    return {
+      route,
+      totalDistanceKm: 150.12,
+      totalDurationMinutes: 151,
+      coordinates: route.geometry.coordinates,
+      steps: [
+        {
+          distanceKm: 90,
+          durationMinutes: 80,
+          averageSpeedKmh: 67.5,
+          startElevationMeters: 10,
+          endElevationMeters: 600,
+          startCoordinate: [72.8688, 19.0657],
+          endCoordinate: [73.3, 18.8],
+        },
+      ],
+      elevationAvailable: true,
+      tierUsed: 'LIVE_API',
+    };
+  };
+  const withRoute = () => {
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput());
+    vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockResolvedValue([]);
+    vi.spyOn(stationRepository, 'findManyByIds').mockResolvedValue([]);
+    return {
+      simulate: vi.spyOn(RangePredictor, 'simulateRoute'),
+      planner: vi.spyOn(CorridorFinder, 'findChargingStops'),
+    };
+  };
+
+  it('records an omitted reserve as the SYSTEM_DEFAULT and uses it everywhere', async () => {
+    const { simulate, planner } = withRoute();
+
+    const result = await plan(lowSocFacts);
+
+    expect(result.planningPolicy).toMatchObject({
+      minimumArrivalSocPercent: { value: 15, source: 'SYSTEM_DEFAULT' },
+      targetArrivalSocPercent: { value: 20, source: 'SYSTEM_DEFAULT' },
+      chargingTargetSocPercent: { value: 70, source: 'SYSTEM_DEFAULT' },
+      hvacActive: { value: true, source: 'USER_SELECTED' },
+      targetCabinTempC: { value: 22, source: 'USER_SELECTED' },
+    });
+    expect(simulate).toHaveBeenCalledWith(expect.objectContaining({ safetyMarginPercent: 15 }));
+    expect(planner).toHaveBeenCalledWith(expect.objectContaining({ safetyMarginPercent: 15, chargingTargetSocPercent: 70 }));
+  });
+
+  it('records a sent reserve as USER_SELECTED even when it equals the default', async () => {
+    withRoute();
+    const result = await plan({ ...lowSocFacts, safetyMarginPercent: 15 });
+    expect(result.planningPolicy.minimumArrivalSocPercent).toEqual({ value: 15, source: 'USER_SELECTED' });
+    expect(result.planningPolicy.targetArrivalSocPercent).toEqual({ value: 20, source: 'SYSTEM_DEFAULT' });
+  });
+
+  it.each([25, 30])('accepts a %i%% reserve above the default target arrival SOC, taking it as the target', async (reserve) => {
+    const { simulate, planner } = withRoute();
+
+    const result = await plan({ ...lowSocFacts, safetyMarginPercent: reserve });
+
+    expect(result.planningPolicy.minimumArrivalSocPercent).toEqual({ value: reserve, source: 'USER_SELECTED' });
+    expect(result.planningPolicy.targetArrivalSocPercent).toEqual({ value: reserve, source: 'USER_SELECTED' });
+    expect(simulate).toHaveBeenCalledWith(expect.objectContaining({ safetyMarginPercent: reserve }));
+    expect(planner).toHaveBeenCalledWith(expect.objectContaining({ safetyMarginPercent: reserve }));
+  });
+
+  it('rejects an explicit target arrival SOC below the reserve with a 400', async () => {
+    const route = vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations');
+    await expect(plan({ ...lowSocFacts, safetyMarginPercent: 25, targetArrivalSocPercent: 20 })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      statusCode: 400,
+    });
+    expect(route).not.toHaveBeenCalled();
+  });
+
+  it('rejects active HVAC without a cabin temperature (no default) with a 400', async () => {
+    const route = vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations');
+    await expect(plan({ ...lowSocFacts, targetCabinTempC: undefined })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      statusCode: 400,
+    });
+    expect(route).not.toHaveBeenCalled();
+  });
+
+  it('plans without a cabin temperature when HVAC is off, recording none', async () => {
+    withRoute();
+    const result = await plan({ ...lowSocFacts, hvacActive: false, targetCabinTempC: undefined });
+    expect(result.planningPolicy.hvacActive).toEqual({ value: false, source: 'USER_SELECTED' });
+    expect(result.planningPolicy.targetCabinTempC).toBeNull();
+  });
+
+  it('takes the charging target from the configured defaults', async () => {
+    const { planner } = withRoute();
+    const service = new RouteService({ minimumArrivalSocPercent: 15, targetArrivalSocPercent: 20, chargingTargetSocPercent: 60 });
+
+    const result = await plan(lowSocFacts, service);
+
+    expect(result.planningPolicy.chargingTargetSocPercent).toEqual({ value: 60, source: 'SYSTEM_DEFAULT' });
+    expect(planner).toHaveBeenCalledWith(expect.objectContaining({ chargingTargetSocPercent: 60 }));
   });
 });

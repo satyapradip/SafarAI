@@ -148,6 +148,12 @@ export const chargingStopSchema = z
     /** Order of this stop along the route, 1..n. */
     sequence: z.number().int().min(1),
     departureSocPercent: z.number().min(0).max(100),
+    /**
+     * Time to charge from the arrival SOC to `departureSocPercent`. While `effectivePowerKw` is null
+     * (the vehicle's charge limit is unknown), `lower` is the physical minimum at the station's full
+     * power, `value` is a model estimate that assumes the vehicle accepts the station's power, and
+     * `upper` is null because the real time has no known upper bound. `value` is never a guarantee.
+     */
     estimatedChargeSeconds: positiveEstimateSchema,
     /** null when the vehicle's charge limit is unknown. Never above the station's power. */
     effectivePowerKw: positiveEstimateSchema.nullable(),
@@ -187,14 +193,25 @@ export const chargingCandidateSchema = z
   .strict();
 export type ChargingCandidate = z.infer<typeof chargingCandidateSchema>;
 
-/** Why stations were excluded (counts), for the planner's explanation. */
+/**
+ * Why stations were excluded (counts), for the planner's explanation. Each station is counted once.
+ * Missing data is never counted as incompatibility: a station that reports no connectors is
+ * `missingConnectorData`, not `incompatibleConnector`. All zero = the station query succeeded and
+ * returned no station to evaluate.
+ */
 export const chargingRejectionSummarySchema = z
   .object({
+    /** The station reports connectors and none is one the vehicle supports (known compatibility only). */
     incompatibleConnector: z.number().int().nonnegative(),
+    /** The station cannot be reached with the minimum arrival SOC before the reserve is breached. */
     unreachableWithReserve: z.number().int().nonnegative(),
+    /** The station's power is UNKNOWN, so no charge time can be computed for a stop. */
     missingPowerData: z.number().int().nonnegative(),
+    /** The station reports no connectors, so its compatibility cannot be established. */
+    missingConnectorData: z.number().int().nonnegative(),
   })
   .strict();
+export type ChargingRejectionSummary = z.infer<typeof chargingRejectionSummarySchema>;
 
 const knownCompatibility = vehicleConnectorCompatibilitySchema.options[0];
 const unknownCompatibility = vehicleConnectorCompatibilitySchema.options[1];
@@ -248,6 +265,14 @@ export const chargingPlanSchema = z
   ])
   .superRefine((plan, ctx) => {
     if (plan.outcome === ChargingOutcomeEnum.COMPATIBILITY_UNKNOWN) {
+      // Compatibility was never checked, so nothing can have been rejected as incompatible.
+      if (plan.rejected.incompatibleConnector !== 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['rejected', 'incompatibleConnector'],
+          message: 'unknown vehicle compatibility cannot reject a station as incompatible',
+        });
+      }
       duplicateStationIssue(
         plan.candidates.map((c) => c.stationId),
         'candidates',

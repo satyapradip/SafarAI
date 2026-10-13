@@ -3,9 +3,12 @@ import {
   ChargingOutcomeEnum,
   PlanIssueCodeEnum,
   PlanSectionStatusEnum,
-  type ChargingStopRecommendation,
+  type BookingCapability,
+  type ChargingRejectionSummary,
   type ConnectorType,
+  type Provenance,
   type RouteWaypoint,
+  type StationAvailabilityDto,
   type VehicleConnectorCompatibility,
 } from '@safarai/types';
 import {
@@ -26,29 +29,37 @@ export interface CorridorFinderParams {
   departureSocPercent: number;
   coordinates?: [number, number][]; // [longitude, latitude] GeoJSON polyline
   usableBatteryCapacityKwh: number;
-  /** Minimum SOC that must be kept on every leg, including on arrival at a charging stop. */
+  /** Minimum SOC that must be kept on every leg, including on arrival at a charging stop (policy minimum arrival SOC). */
   safetyMarginPercent: number;
+  /** SOC every stop charges to (policy `chargingTargetSocPercent`). */
+  chargingTargetSocPercent: number;
   /** UNKNOWN never becomes an assumed connector: stations are then listed, not recommended. */
   vehicleCompatibility: VehicleConnectorCompatibility;
 }
 
-export interface BmsChargeCalculationParams {
+export interface ChargeTimeParams {
   arrivalSocPercent: number;
-  targetSocPercent?: number;
+  targetSocPercent: number;
   usableCapacityKwh: number;
-  chargerPowerKw: number;
-  tariffPerKwh: number;
-}
-
-export interface BmsChargeCalculationResult {
-  estimatedMinutes: number;
-  energyDeliveredKwh: number;
-  estimatedCost: number;
+  /** The station's maximum power. The vehicle's own charge limit is UNKNOWN. */
+  stationPowerKw: number;
 }
 
 /**
- * Station facts the planner may rely on. `null` = UNKNOWN. Stations missing power, tariff or
- * connector facts cannot be costed deterministically and are never recommended.
+ * Charge time from the arrival SOC to the target. The vehicle's charge limit is unknown, so neither
+ * figure is a guaranteed duration: the real time can be longer by any amount.
+ */
+export interface ChargeTimeEstimate {
+  /** Physical minimum: the added energy at the station's full power, with no taper and no overhead. */
+  minimumSeconds: number;
+  /** Model estimate: taper above 60% and handshake overhead, assuming the vehicle accepts the station's power. */
+  estimatedSeconds: number;
+  energyDeliveredKwh: number;
+}
+
+/**
+ * Station facts the planner may rely on, taken from the station record. `null` / empty = UNKNOWN.
+ * The record's tariff has no currency, so it is not carried (cost stays UNKNOWN, DEC-051).
  */
 export interface CorridorStation {
   id: string;
@@ -58,66 +69,57 @@ export interface CorridorStation {
   longitude: number;
   connectorTypes: ConnectorType[];
   maxPowerKw: number | null;
-  tariffPerKwh: number | null;
+  availability: StationAvailabilityDto;
+  bookingCapability: BookingCapability;
+  provenance: Provenance;
 }
 
-type ChargerDataUnavailable = {
-  status: typeof PlanSectionStatusEnum.UNAVAILABLE;
-  reason: typeof PlanIssueCodeEnum.CHARGER_DATA_UNAVAILABLE;
+type ChargerDataFailed = {
+  status: typeof PlanSectionStatusEnum.FAILED;
+  code: typeof PlanIssueCodeEnum.CHARGER_DATA_UNAVAILABLE;
 };
 
-/** Station fetch result: a failed query is UNAVAILABLE, never an empty station list. */
-export type CorridorStationQuery = { status: 'AVAILABLE'; stations: CorridorStation[] } | ChargerDataUnavailable;
+/** Station fetch result: a failed query is FAILED, never an empty station list. */
+export type CorridorStationQuery = { status: 'AVAILABLE'; stations: CorridorStation[] } | ChargerDataFailed;
 
 /**
- * Why corridor stations were not recommended. Each station is counted once, under the first reason
- * that applies in this order: incompatible connector, unreachable with the reserve, missing power,
- * missing tariff. Missing data never counts as incompatibility.
+ * Why corridor stations were not recommended (the canonical summary). Each station is counted once,
+ * under the first reason that applies in this order: missing connector data, incompatible connector,
+ * unreachable with the reserve, missing power. Missing data never counts as incompatibility. With
+ * unknown compatibility only `unreachableWithReserve` applies: candidates may lack power and connectors.
  */
-export interface CorridorRejectionSummary {
-  /** The station reports connectors and none is one the vehicle supports. */
-  incompatibleConnector: number;
-  /** Compatible, but not reachable with the reserve on the leg that last evaluated it. */
-  unreachableWithReserve: number;
-  /** Compatible and reachable, but its power is UNKNOWN, so no charge time can be computed. */
-  missingPowerData: number;
-  /**
-   * Compatible and reachable with known power, but its tariff is UNKNOWN. Not a safety criterion: the
-   * canonical stop allows an unknown tariff (cost null), but the legacy `ChargingStopRecommendation`
-   * requires a number, so such a station is not recommended until Step 3.3. Not in the canonical
-   * `chargingRejectionSummarySchema`.
-   */
-  missingTariffData: number;
-  /**
-   * The station reports no connectors, so its compatibility is UNKNOWN (not incompatible). Not in the
-   * canonical `chargingRejectionSummarySchema`.
-   */
-  missingConnectorData: number;
-}
+export type CorridorRejectionSummary = ChargingRejectionSummary;
 
-/** A recommended stop: the legacy fields plus where it sits on the route. */
-export interface CorridorChargingStop extends ChargingStopRecommendation {
+/** A recommended stop. Distances and SOC are unrounded; rounding is for display only. */
+export interface CorridorChargingStop {
+  station: CorridorStation & { maxPowerKw: number };
+  connectorType: ConnectorType;
   sequence: number;
   routeDistanceKm: number;
+  /** Straight-line distance from the route, not a road detour. */
+  detourKm: number;
+  arrivalSocPercent: number;
   departureSocPercent: number;
+  chargeTime: ChargeTimeEstimate;
 }
 
 /**
- * A reachable station listed while vehicle compatibility is unknown. Not a recommendation. Its power,
- * tariff and connectors may be UNKNOWN (`null` / empty), as the canonical candidate allows.
+ * A reachable station listed while vehicle compatibility is unknown. Not a recommendation. Its power
+ * and connectors may be UNKNOWN (`null` / empty), as the canonical candidate allows.
  */
 export interface CorridorChargingCandidate {
   station: CorridorStation;
   routeDistanceKm: number;
-  detourDistanceKm: number;
+  /** Straight-line distance from the route, not a road detour. */
+  detourKm: number;
   arrivalSocPercent: number;
 }
 
 /**
- * Internal charging-planner result. Outcomes reuse `ChargingOutcomeEnum`; a station-data failure
- * reuses the section status UNAVAILABLE with CHARGER_DATA_UNAVAILABLE. NO_COMPATIBLE_REACHABLE_STATION
- * means no station could be recommended; `rejected` says why (including missing data). The legacy
- * `RoutePlanResponse.chargingStops` array cannot express these distinctions (see `toLegacyStops`).
+ * Internal charging-planner result. Outcomes reuse `ChargingOutcomeEnum`; a failed station query is
+ * the section status FAILED with CHARGER_DATA_UNAVAILABLE (DEC-051). NO_COMPATIBLE_REACHABLE_STATION
+ * means no station could be recommended; `rejected` says why (including missing data). Mapped to the
+ * canonical charging section by `charging-section.ts`.
  */
 export type CorridorChargingResult =
   | { outcome: typeof ChargingOutcomeEnum.NOT_REQUIRED }
@@ -133,13 +135,7 @@ export type CorridorChargingResult =
       candidates: CorridorChargingCandidate[];
       rejected: CorridorRejectionSummary;
     }
-  | { outcome: typeof PlanSectionStatusEnum.UNAVAILABLE; reason: typeof PlanIssueCodeEnum.CHARGER_DATA_UNAVAILABLE };
-
-/** Every result except a station-data failure. */
-export type AvailableCorridorChargingResult = Exclude<
-  CorridorChargingResult,
-  { outcome: typeof PlanSectionStatusEnum.UNAVAILABLE }
->;
+  | { outcome: typeof PlanSectionStatusEnum.FAILED; code: typeof PlanIssueCodeEnum.CHARGER_DATA_UNAVAILABLE };
 
 /** A point of the route chain [origin, ...waypoints] with its cumulative distance. */
 interface RoutePoint {
@@ -164,7 +160,7 @@ interface PositionedStation extends RoutePosition {
 }
 
 type RecommendableStation = PositionedStation & {
-  station: CorridorStation & { maxPowerKw: number; tariffPerKwh: number };
+  station: CorridorStation & { maxPowerKw: number };
   connectorType: ConnectorType;
 };
 
@@ -175,7 +171,6 @@ interface Leg extends RoutePosition {
   afterCharge: boolean;
 }
 
-const round1 = (n: number) => Math.round(n * 10) / 10;
 const isAtOrAfter = (p: RoutePosition, from: RoutePosition) =>
   p.segment > from.segment || (p.segment === from.segment && p.t >= from.t);
 const isAfter = (p: RoutePosition, from: RoutePosition) =>
@@ -203,6 +198,14 @@ export function validateChargingPlannerInputs(params: CorridorFinderParams): Ene
 
   within('departureSocPercent', params.departureSocPercent, 0, 100);
   within('safetyMarginPercent', params.safetyMarginPercent, 0, 100);
+  within('chargingTargetSocPercent', params.chargingTargetSocPercent, 0, 100);
+  if (
+    Number.isFinite(params.chargingTargetSocPercent) &&
+    Number.isFinite(params.safetyMarginPercent) &&
+    params.chargingTargetSocPercent <= params.safetyMarginPercent
+  ) {
+    issues.push({ field: 'chargingTargetSocPercent', message: 'must be above safetyMarginPercent' });
+  }
   if (finite('usableBatteryCapacityKwh', params.usableBatteryCapacityKwh) && params.usableBatteryCapacityKwh <= 0) {
     issues.push({ field: 'usableBatteryCapacityKwh', message: 'must be greater than 0' });
   }
@@ -250,45 +253,36 @@ export function validateChargingPlannerInputs(params: CorridorFinderParams): Ene
 
 export class CorridorFinder {
   public static readonly MAX_CORRIDOR_SEARCH_DISTANCE_KM = 25.0;
-  public static readonly TARGET_SOC_PERCENT = 80;
-  public static readonly BMS_TAPER_FACTOR = 1.35; // 1.35x average slowdown in 60%->80% taper zone
+  public static readonly BMS_TAPER_FACTOR = 1.35; // 1.35x average slowdown above 60% SOC
+  public static readonly BMS_TAPER_START_SOC_PERCENT = 60;
   public static readonly HANDSHAKE_OVERHEAD_MINUTES = 5;
 
   /**
-   * Calculates non-linear BMS charging duration and cost from arrival SOC to target SOC (default 80%).
-   * - Bulk phase (arrivalSoc -> 60%): 100% nominal acceptance power.
-   * - Taper phase (60% -> 80%): Non-linear current reduction due to cell polarization, averaging 1.35x time penalty.
-   * - Connection & handshake overhead: 5 minutes.
+   * Charge time from the arrival SOC to the target SOC at a station of the given power. The vehicle's
+   * charge limit is UNKNOWN, so the station's power is used as is (no floor or assumed minimum):
+   * - minimum: the added energy at full station power. A vehicle cannot charge faster.
+   * - estimate: bulk phase up to 60% at full power, taper phase above 60% with a 1.35x average time
+   *   penalty, plus 5 minutes of connection and handshake overhead.
    */
-  public static calculateBmsChargeTimeAndCost(
-    params: BmsChargeCalculationParams
-  ): BmsChargeCalculationResult {
-    const targetSoc = params.targetSocPercent ?? this.TARGET_SOC_PERCENT;
-    const cappedArrivalSoc = Math.max(0, Math.min(params.arrivalSocPercent, targetSoc));
-    const effectivePowerKw = Math.max(15, params.chargerPowerKw);
+  public static estimateChargeTime(params: ChargeTimeParams): ChargeTimeEstimate {
+    const targetSoc = params.targetSocPercent;
+    const arrivalSoc = Math.max(0, Math.min(params.arrivalSocPercent, targetSoc));
+    const powerKw = params.stationPowerKw;
 
-    // 1. Bulk Phase: Arrival SOC up to 60% (or targetSoc, whichever is lower)
-    const bulkEndSoc = Math.min(targetSoc, 60);
-    const bulkDeltaSoc = Math.max(0, bulkEndSoc - cappedArrivalSoc);
-    const bulkEnergyKwh = (bulkDeltaSoc / 100) * params.usableCapacityKwh;
-    const bulkHours = bulkEnergyKwh / effectivePowerKw;
+    // 1. Bulk phase: arrival SOC up to the taper start (or the target, whichever is lower)
+    const bulkEndSoc = Math.min(targetSoc, this.BMS_TAPER_START_SOC_PERCENT);
+    const bulkEnergyKwh = (Math.max(0, bulkEndSoc - arrivalSoc) / 100) * params.usableCapacityKwh;
 
-    // 2. Taper Phase: From max(arrivalSoc, 60%) up to targetSoc
-    const taperStartSoc = Math.max(cappedArrivalSoc, 60);
-    const taperDeltaSoc = Math.max(0, targetSoc - taperStartSoc);
-    const taperEnergyKwh = (taperDeltaSoc / 100) * params.usableCapacityKwh;
-    const taperHours = (taperEnergyKwh / effectivePowerKw) * this.BMS_TAPER_FACTOR;
+    // 2. Taper phase: from max(arrival SOC, taper start) up to the target
+    const taperStartSoc = Math.max(arrivalSoc, this.BMS_TAPER_START_SOC_PERCENT);
+    const taperEnergyKwh = (Math.max(0, targetSoc - taperStartSoc) / 100) * params.usableCapacityKwh;
 
-    const totalEnergyKwh = Math.round((bulkEnergyKwh + taperEnergyKwh) * 100) / 100;
-    const rawMinutes = (bulkHours + taperHours) * 60 + this.HANDSHAKE_OVERHEAD_MINUTES;
-    const estimatedMinutes = Math.max(15, Math.round(rawMinutes));
-    const estimatedCost = Math.round(totalEnergyKwh * params.tariffPerKwh * 100) / 100;
+    const energyDeliveredKwh = bulkEnergyKwh + taperEnergyKwh;
+    const minimumSeconds = (energyDeliveredKwh / powerKw) * 3600;
+    const estimatedSeconds =
+      ((bulkEnergyKwh + taperEnergyKwh * this.BMS_TAPER_FACTOR) / powerKw) * 3600 + this.HANDSHAKE_OVERHEAD_MINUTES * 60;
 
-    return {
-      estimatedMinutes,
-      energyDeliveredKwh: totalEnergyKwh,
-      estimatedCost,
-    };
+    return { minimumSeconds, estimatedSeconds, energyDeliveredKwh };
   }
 
   /**
@@ -309,19 +303,9 @@ export class CorridorFinder {
   }
 
   /**
-   * Whether a caller can obtain recommended stops. Only known vehicle compatibility yields stops; with
-   * unknown compatibility the planner returns candidates only, which the legacy route and itinerary
-   * responses cannot show. Callers that cannot consume candidates skip the station query entirely
-   * rather than run it only to discard the result (or fail on it).
-   */
-  public static canRecommendStops(compatibility: VehicleConnectorCompatibility): boolean {
-    return compatibility.status === 'KNOWN';
-  }
-
-  /**
    * Fetches active stations along the corridor (PostGIS ST_DWithin), or all active stations when no
-   * polyline is given. A query failure or timeout is UNAVAILABLE: it is never reported as "no
-   * stations", and there is no fallback to a different station set.
+   * polyline is given. A query failure or timeout is FAILED (the query was attempted): it is never
+   * reported as "no stations", and there is no fallback to a different station set.
    */
   public static async fetchCorridorStations(coordinates?: [number, number][]): Promise<CorridorStationQuery> {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -354,12 +338,14 @@ export class CorridorFinder {
           longitude: dto.longitude,
           connectorTypes: dto.connectorTypes,
           maxPowerKw: dto.maxPowerKw,
-          tariffPerKwh: dto.tariffPerKwh,
+          availability: dto.availability,
+          bookingCapability: dto.bookingCapability,
+          provenance: dto.provenance,
         };
       });
       return { status: 'AVAILABLE', stations };
     } catch {
-      return { status: PlanSectionStatusEnum.UNAVAILABLE, reason: PlanIssueCodeEnum.CHARGER_DATA_UNAVAILABLE };
+      return { status: PlanSectionStatusEnum.FAILED, code: PlanIssueCodeEnum.CHARGER_DATA_UNAVAILABLE };
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -390,7 +376,7 @@ export class CorridorFinder {
 
     const capacityKwh = params.usableBatteryCapacityKwh;
     const reserve = params.safetyMarginPercent;
-    const targetSoc = this.TARGET_SOC_PERCENT;
+    const targetSoc = params.chargingTargetSocPercent;
     const steps = params.stepNetEnergyKwh;
     const regeneration = params.stepRegenerationKwh;
     const lastSegment = steps.length - 1;
@@ -447,14 +433,13 @@ export class CorridorFinder {
 
     const query = await this.fetchCorridorStations(params.coordinates);
     if (query.status !== 'AVAILABLE') {
-      return { outcome: query.status, reason: query.reason };
+      return { outcome: query.status, code: query.code };
     }
 
     const rejected: CorridorRejectionSummary = {
       incompatibleConnector: 0,
       unreachableWithReserve: 0,
       missingPowerData: 0,
-      missingTariffData: 0,
       missingConnectorData: 0,
     };
     const compatibility = params.vehicleCompatibility;
@@ -479,7 +464,7 @@ export class CorridorFinder {
         segment: position.segment,
         t: position.t,
         routeDistanceKm: position.routeDistanceKm,
-        detourKm: round1(position.detourKm),
+        detourKm: position.detourKm,
         connectorType,
       });
     }
@@ -504,32 +489,33 @@ export class CorridorFinder {
         const verdict = reachableVerdict.get(c.station.id);
         if (verdict === false) rejected.unreachableWithReserve++;
         else if (verdict === true && c.station.maxPowerKw === null) rejected.missingPowerData++;
-        else if (verdict === true && c.station.tariffPerKwh === null) rejected.missingTariffData++;
       }
     };
 
     if (compatibility.status === 'UNKNOWN') {
+      // Candidates carry their UNKNOWN power and connectors; reachability is the only filter, so the
+      // only rejection is `unreachableWithReserve`. An empty list after a successful query means no
+      // station in the corridor is reachable (or none exists), never that compatibility was checked.
       const { reachable } = reachableInLeg(leg);
-      countRejections();
-      // Candidates carry their UNKNOWN power, tariff and connectors; reachability is the only filter.
-      rejected.missingPowerData = 0;
-      rejected.missingTariffData = 0;
+      for (const c of positioned) {
+        if (reachableVerdict.get(c.station.id) === false) rejected.unreachableWithReserve++;
+      }
       return {
         outcome: ChargingOutcomeEnum.COMPATIBILITY_UNKNOWN,
         candidates: reachable
           .sort((a, b) => a.routeDistanceKm - b.routeDistanceKm)
           .map((c) => ({
             station: c.station,
-            routeDistanceKm: round1(c.routeDistanceKm),
-            detourDistanceKm: c.detourKm,
-            arrivalSocPercent: round1(socAt(leg, c)),
+            routeDistanceKm: c.routeDistanceKm,
+            detourKm: c.detourKm,
+            arrivalSocPercent: socAt(leg, c),
           })),
         rejected,
       };
     }
 
     const isRecommendable = (c: PositionedStation): c is RecommendableStation =>
-      c.connectorType !== null && c.station.maxPowerKw !== null && c.station.tariffPerKwh !== null;
+      c.connectorType !== null && c.station.maxPowerKw !== null;
 
     const stops: CorridorChargingStop[] = [];
     for (;;) {
@@ -563,33 +549,21 @@ export class CorridorFinder {
       }
 
       used.add(chosen.station.id);
-      const station = chosen.station;
-      const arrivalSoc = round1(socAt(current, chosen));
-      const bmsResult = this.calculateBmsChargeTimeAndCost({
-        arrivalSocPercent: arrivalSoc,
-        targetSocPercent: targetSoc,
-        usableCapacityKwh: capacityKwh,
-        chargerPowerKw: station.maxPowerKw,
-        tariffPerKwh: station.tariffPerKwh,
-      });
-
+      const arrivalSoc = socAt(current, chosen);
       stops.push({
-        stationId: station.id,
-        stationName: station.name,
-        networkName: station.networkName,
-        latitude: station.latitude,
-        longitude: station.longitude,
-        detourDistanceKm: chosen.detourKm,
-        arrivalSocPercent: arrivalSoc,
-        targetSocPercent: targetSoc,
-        estimatedChargeMinutes: bmsResult.estimatedMinutes,
-        chargerPowerKw: station.maxPowerKw,
+        station: chosen.station,
         connectorType: chosen.connectorType,
-        tariffPerKwh: station.tariffPerKwh,
-        estimatedCost: bmsResult.estimatedCost,
         sequence: stops.length + 1,
-        routeDistanceKm: round1(chosen.routeDistanceKm),
+        routeDistanceKm: chosen.routeDistanceKm,
+        detourKm: chosen.detourKm,
+        arrivalSocPercent: arrivalSoc,
         departureSocPercent: targetSoc,
+        chargeTime: this.estimateChargeTime({
+          arrivalSocPercent: arrivalSoc,
+          targetSocPercent: targetSoc,
+          usableCapacityKwh: capacityKwh,
+          stationPowerKw: chosen.station.maxPowerKw,
+        }),
       });
 
       // The next leg starts at the station's own position, charged to the target.
@@ -600,33 +574,9 @@ export class CorridorFinder {
     return {
       outcome: ChargingOutcomeEnum.STOPS_PLANNED,
       stops,
-      finalArrivalSocPercent: round1(socAt(leg, { segment: lastSegment, t: 1 })),
+      finalArrivalSocPercent: socAt(leg, { segment: lastSegment, t: 1 }),
       rejected,
     };
-  }
-
-  /**
-   * Legacy `chargingStops` view. Only STOPS_PLANNED carries recommendations; every other outcome
-   * maps to an empty list, so callers handle UNAVAILABLE before calling this (an empty list must
-   * never stand for a failed station query).
-   */
-  public static toLegacyStops(result: AvailableCorridorChargingResult): ChargingStopRecommendation[] {
-    if (result.outcome !== ChargingOutcomeEnum.STOPS_PLANNED) return [];
-    return result.stops.map((s) => ({
-      stationId: s.stationId,
-      stationName: s.stationName,
-      networkName: s.networkName,
-      latitude: s.latitude,
-      longitude: s.longitude,
-      detourDistanceKm: s.detourDistanceKm,
-      arrivalSocPercent: s.arrivalSocPercent,
-      targetSocPercent: s.targetSocPercent,
-      estimatedChargeMinutes: s.estimatedChargeMinutes,
-      chargerPowerKw: s.chargerPowerKw,
-      connectorType: s.connectorType,
-      tariffPerKwh: s.tariffPerKwh,
-      estimatedCost: s.estimatedCost,
-    }));
   }
 
   /** [origin, ...waypoints] with cumulative distance. */

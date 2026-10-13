@@ -135,7 +135,7 @@ describe('ChargingPlan', () => {
       chargingPlanSchema.safeParse({
         outcome: 'NO_COMPATIBLE_REACHABLE_STATION',
         vehicleCompatibility: knownCompat(),
-        rejected: { incompatibleConnector: 3, unreachableWithReserve: 1, missingPowerData: 2 },
+        rejected: { incompatibleConnector: 3, unreachableWithReserve: 1, missingPowerData: 2, missingConnectorData: 1 },
       }).success,
     ).toBe(true);
   });

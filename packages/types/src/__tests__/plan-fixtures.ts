@@ -142,7 +142,7 @@ export const chargingCandidate = (n = 1) => ({
   compatibility: 'UNKNOWN' as const,
 });
 
-export const rejected = () => ({ incompatibleConnector: 0, unreachableWithReserve: 0, missingPowerData: 0 });
+export const rejected = () => ({ incompatibleConnector: 0, unreachableWithReserve: 0, missingPowerData: 0, missingConnectorData: 0 });
 
 export const knownCompat = () => ({
   status: 'KNOWN' as const,

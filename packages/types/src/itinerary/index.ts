@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { tripModeSchema } from '../trip/index.js';
 import { energyAssessmentSchema } from '../route/index.js';
+import { chargingSectionSchema, planningPolicySchema } from '../plan/trip-plan.js';
 
 export const ItineraryItemTypeEnum = {
   DEPARTURE: 'DEPARTURE',
@@ -29,7 +30,11 @@ export const ItineraryItemSchema = z.object({
     longitude: z.number().min(-180).max(180),
   }),
   durationMinutes: z.number().min(5),
-  estimatedCost: z.number().min(0).optional().default(0),
+  /**
+   * null = UNKNOWN cost (e.g. a charging stop without a known tariff). An omitted cost is UNKNOWN too:
+   * it parses to null, never to 0 as a stand-in. 0 means a known zero cost.
+   */
+  estimatedCost: z.number().min(0).nullable().default(null),
   socExpectedPercent: z.number().min(0).max(100).optional(),
   chargingPowerKw: z.number().optional(),
   weather: z
@@ -82,6 +87,7 @@ export const TripItineraryResponseSchema = z.object({
   mode: tripModeSchema,
   totalDays: z.number().int().min(1),
   totalDistanceKm: z.number().min(0),
+  /** Sum of the known item costs only: items with an UNKNOWN (null) cost are not included. */
   totalEstimatedCost: z.number().min(0),
   netEnergyKwh: z.number().optional(),
   co2SavedKg: z.number().optional(),
@@ -97,6 +103,13 @@ export const TripItineraryResponseSchema = z.object({
    * Set by the deterministic planner, never by AI output.
    */
   energyAssessment: energyAssessmentSchema.nullable(),
+  /**
+   * The canonical charging result (DEC-051), set by the deterministic planner, never by AI output.
+   * NOT_APPLICABLE (NON_EV_MODE) for non-EV trips.
+   */
+  charging: chargingSectionSchema,
+  /** The resolved planning policy behind the energy and charging results (DEC-051); null for non-EV trips. */
+  planningPolicy: planningPolicySchema.nullable(),
 });
 export type TripItineraryResponse = z.infer<typeof TripItineraryResponseSchema>;
 

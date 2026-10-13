@@ -17,7 +17,8 @@ export interface RangePredictorParams {
   baseConsumptionKwhKm: number;
   ambientTemperatureC: number;
   hvacActive: boolean;
-  targetCabinTempC: number;
+  /** Required while `hvacActive`; unused otherwise. */
+  targetCabinTempC?: number;
   payloadKg: number;
   steps: RouteStepInput[];
   safetyMarginPercent?: number;
@@ -199,10 +200,16 @@ export class RangePredictor {
    * HVAC auxiliary load calculation:
    * Power (kW) demanded by compressor/heat-pump to maintain cabin setpoint.
    */
-  public static calculateHvacPowerKw(hvacActive: boolean, ambientTempC: number, targetCabinTempC: number): number {
+  public static calculateHvacPowerKw(
+    hvacActive: boolean,
+    ambientTempC: number,
+    targetCabinTempC: number | undefined
+  ): number {
     if (!hvacActive) {
       return BASE_ELECTRONICS_POWER_KW;
     }
+    // Active HVAC has no default setpoint (validated before any calculation).
+    if (targetCabinTempC === undefined) throw new Error('active HVAC requires a target cabin temperature');
     const tempDelta = Math.abs(ambientTempC - targetCabinTempC);
     const climateDemandKw = 0.08 * tempDelta;
     return BASE_ELECTRONICS_POWER_KW + Math.min(climateDemandKw, 3.5); // Capped at 3.5 kW max HVAC draw
@@ -296,6 +303,7 @@ export class RangePredictor {
     const safetyMargin = params.safetyMarginPercent ?? DEFAULT_SAFETY_SOC_MARGIN_PERCENT;
 
     let currentSoc = params.currentSocPercent;
+    let belowReserveAtStepEnd = false;
     let accumulatedDistanceKm = 0;
     let accumulatedDurationMinutes = 0;
     let totalNetEnergyKwh = 0;
@@ -356,6 +364,7 @@ export class RangePredictor {
       // Deduct from battery SOC
       const socConsumedPercent = (stepNetEnergyKwh / params.usableBatteryCapacityKwh) * 100.0;
       currentSoc = Math.max(0, Math.min(100, currentSoc - socConsumedPercent));
+      if (currentSoc < safetyMargin) belowReserveAtStepEnd = true;
 
       accumulatedDistanceKm += step.distanceKm;
       accumulatedDurationMinutes += step.durationMinutes;
@@ -372,11 +381,10 @@ export class RangePredictor {
 
     const projectedArrivalSocPercent = Math.round(currentSoc * 10) / 10;
     // The departure SOC counts too: starting below the reserve is below it, whatever SOC a later
-    // regenerative descent is estimated to recover.
-    const belowReserveEstimate =
-      params.currentSocPercent < safetyMargin ||
-      projectedArrivalSocPercent < safetyMargin ||
-      waypoints.some((wp) => wp.estimatedSocPercent < safetyMargin);
+    // regenerative descent is estimated to recover. Decided on the unrounded SOC (DEC-051), as the
+    // charging planner decides a reserve breach, so the two always agree: a step-end SOC of 14.96%
+    // is below a 15% reserve even though the rounded waypoint shows 15.0%.
+    const belowReserveEstimate = params.currentSocPercent < safetyMargin || belowReserveAtStepEnd;
     // Without terrain, an estimate above the reserve does not show that no charging is needed (a climb
     // could consume the margin), and one below it does not show that charging is: the requirement is
     // UNKNOWN either way.

@@ -1,9 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-  CorridorFinder,
-  type AvailableCorridorChargingResult,
-  type CorridorChargingResult,
-} from './corridor-finder.js';
+import { CorridorFinder, type CorridorChargingResult } from './corridor-finder.js';
 import type { RouteWaypoint, VehicleConnectorCompatibility } from '@safarai/types';
 import { stationRepository, type StationRow } from '../../repositories/index.js';
 import { InvalidEnergyInputError } from '../prediction/range-predictor.js';
@@ -67,63 +63,66 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
     vi.restoreAllMocks();
   });
 
-  describe('calculateBmsChargeTimeAndCost', () => {
-    it('should compute non-linear BMS charging duration with 1.35x taper factor above 60% SOC', () => {
-      // 60 kWh battery, charging from 20% to 80% on 60 kW DC charger at ₹20/kWh
-      // Bulk: 20% to 60% = 40% = 24 kWh -> 24 / 60 = 0.4 hrs (24 mins)
-      // Taper: 60% to 80% = 20% = 12 kWh -> (12 / 60) * 1.35 = 0.27 hrs (16.2 mins)
-      // Overhead: 5 mins
-      // Total minutes ~ 24 + 16.2 + 5 = 45.2 -> 45 mins
-      const result = CorridorFinder.calculateBmsChargeTimeAndCost({
+  describe('estimateChargeTime', () => {
+    it('computes the non-linear charge time with a 1.35x taper factor above 60% SOC', () => {
+      // 60 kWh battery from 20% to 80% at a 60 kW station.
+      // Bulk: 20% -> 60% = 24 kWh -> 24 min. Taper: 60% -> 80% = 12 kWh -> 12 min x 1.35 = 16.2 min.
+      // Overhead: 5 min. Estimate 45.2 min; the physical minimum is 36 kWh at 60 kW = 36 min.
+      const result = CorridorFinder.estimateChargeTime({
         arrivalSocPercent: 20,
         targetSocPercent: 80,
         usableCapacityKwh: 60,
-        chargerPowerKw: 60,
-        tariffPerKwh: 20,
+        stationPowerKw: 60,
       });
 
-      expect(result.energyDeliveredKwh).toBe(36); // 60% of 60 kWh = 36 kWh
-      expect(result.estimatedMinutes).toBe(45);
-      expect(result.estimatedCost).toBe(720); // 36 kWh * 20 = 720
+      expect(result.energyDeliveredKwh).toBeCloseTo(36, 9);
+      expect(result.estimatedSeconds).toBeCloseTo(45.2 * 60, 6);
+      expect(result.minimumSeconds).toBeCloseTo(36 * 60, 6);
+      // No cost: station tariffs carry no currency (DEC-051).
+      expect(result).not.toHaveProperty('estimatedCost');
     });
 
-    it('should demonstrate that taper phase takes longer per kWh than bulk phase', () => {
-      const bulkResult = CorridorFinder.calculateBmsChargeTimeAndCost({
-        arrivalSocPercent: 40,
-        targetSocPercent: 60,
-        usableCapacityKwh: 50,
-        chargerPowerKw: 50,
-        tariffPerKwh: 18,
-      });
-
-      const taperResult = CorridorFinder.calculateBmsChargeTimeAndCost({
-        arrivalSocPercent: 60,
-        targetSocPercent: 80,
-        usableCapacityKwh: 50,
-        chargerPowerKw: 50,
-        tariffPerKwh: 18,
-      });
+    it('takes longer per kWh in the taper phase than in the bulk phase', () => {
+      const bulk = CorridorFinder.estimateChargeTime({ arrivalSocPercent: 40, targetSocPercent: 60, usableCapacityKwh: 50, stationPowerKw: 50 });
+      const taper = CorridorFinder.estimateChargeTime({ arrivalSocPercent: 60, targetSocPercent: 80, usableCapacityKwh: 50, stationPowerKw: 50 });
 
       // Both deliver 10 kWh (20% of 50 kWh)
-      expect(bulkResult.energyDeliveredKwh).toBe(10);
-      expect(taperResult.energyDeliveredKwh).toBe(10);
-
-      // Taper phase must take longer due to cell polarization
-      expect(taperResult.estimatedMinutes).toBeGreaterThan(bulkResult.estimatedMinutes);
+      expect(bulk.energyDeliveredKwh).toBeCloseTo(10, 9);
+      expect(taper.energyDeliveredKwh).toBeCloseTo(10, 9);
+      expect(taper.estimatedSeconds).toBeGreaterThan(bulk.estimatedSeconds);
+      // The physical minimum does not depend on the taper model.
+      expect(taper.minimumSeconds).toBeCloseTo(bulk.minimumSeconds, 9);
     });
 
-    it('should handle arrival SOC above 60% cleanly', () => {
-      const result = CorridorFinder.calculateBmsChargeTimeAndCost({
-        arrivalSocPercent: 70,
-        targetSocPercent: 80,
-        usableCapacityKwh: 60,
-        chargerPowerKw: 120,
-        tariffPerKwh: 22,
-      });
+    it('applies no 15-minute floor to a short top-up', () => {
+      // 70% -> 80% of 60 kWh = 6 kWh at 120 kW: 6 x 1.35 / 120 h = 4.05 min, + 5 min overhead.
+      const result = CorridorFinder.estimateChargeTime({ arrivalSocPercent: 70, targetSocPercent: 80, usableCapacityKwh: 60, stationPowerKw: 120 });
 
-      expect(result.energyDeliveredKwh).toBe(6); // 10% of 60 kWh
-      expect(result.estimatedMinutes).toBeGreaterThanOrEqual(15); // Min floor
-      expect(result.estimatedCost).toBe(132); // 6 * 22
+      expect(result.estimatedSeconds).toBeCloseTo(9.05 * 60, 6);
+      expect(result.minimumSeconds).toBeCloseTo(3 * 60, 6);
+    });
+
+    it('uses a slow station at its own power, with no 15 kW floor', () => {
+      // 20% -> 70% of 50 kWh at 7 kW: bulk 20 kWh, taper 5 kWh (x 1.35 = 6.75).
+      const result = CorridorFinder.estimateChargeTime({ arrivalSocPercent: 20, targetSocPercent: 70, usableCapacityKwh: 50, stationPowerKw: 7 });
+
+      expect(result.minimumSeconds).toBeCloseTo((25 / 7) * 3600, 6);
+      expect(result.estimatedSeconds).toBeCloseTo((26.75 / 7) * 3600 + 300, 6);
+      // At a 15 kW floor the minimum would have been 100 min.
+      expect(result.minimumSeconds).toBeGreaterThan((25 / 15) * 3600);
+    });
+
+    it('never estimates below the physical minimum', () => {
+      for (const [arrival, target, power] of [
+        [5, 70, 7],
+        [59, 61, 350],
+        [65, 90, 22],
+        [20, 60, 150],
+      ]) {
+        const r = CorridorFinder.estimateChargeTime({ arrivalSocPercent: arrival, targetSocPercent: target, usableCapacityKwh: 64, stationPowerKw: power });
+        expect(r.estimatedSeconds).toBeGreaterThanOrEqual(r.minimumSeconds);
+        expect(r.minimumSeconds).toBeCloseTo(((((target - arrival) / 100) * 64) / power) * 3600, 6);
+      }
     });
   });
 
@@ -134,6 +133,9 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
     const ORIGIN = { latitude: LAT, longitude: 73 };
     const CAPACITY_KWH = 50;
     const RESERVE = 15;
+    // The scenarios below were computed for an 80% charging target; the target is a policy input
+    // (DEC-051), so they pass it explicitly. Other targets are covered separately.
+    const TARGET = 80;
     const lonAtKm = (km: number) => 73 + km / 100;
 
     /**
@@ -164,6 +166,7 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
         departureSocPercent: departureSoc,
         usableBatteryCapacityKwh: CAPACITY_KWH,
         safetyMarginPercent: RESERVE,
+        chargingTargetSocPercent: TARGET,
       };
     }
 
@@ -214,6 +217,8 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
         ['a negative departure SOC', { departureSocPercent: -1 }],
         ['a zero usable capacity', { usableBatteryCapacityKwh: 0 }],
         ['a NaN reserve', { safetyMarginPercent: NaN }],
+        ['a NaN charging target', { chargingTargetSocPercent: NaN }],
+        ['a charging target at the reserve', { chargingTargetSocPercent: RESERVE }],
         ['a NaN origin', { origin: { latitude: NaN, longitude: 73 } }],
       ];
 
@@ -284,27 +289,25 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
 
       expect(result.stops).toHaveLength(1);
       const stop = result.stops[0];
-      expect(stop.stationId).toBe('mid-step');
-      expect(stop.routeDistanceKm).toBe(125);
+      expect(stop.station.id).toBe('mid-step');
+      expect(stop.routeDistanceKm).toBeCloseTo(125, 9);
       // 80% - 125 km * 0.4 %/km = 30%: neither the breach-point SOC (0%) nor a 5% floor.
-      expect(stop.arrivalSocPercent).toBe(30);
+      expect(stop.arrivalSocPercent).toBeCloseTo(30, 9);
       expect(stop.connectorType).toBe('CCS2');
-      expect(stop.targetSocPercent).toBe(80);
-      expect(stop.departureSocPercent).toBe(80);
+      expect(stop.departureSocPercent).toBe(TARGET);
       expect(stop.sequence).toBe(1);
-      expect(stop.detourDistanceKm).toBe(0);
-      // Charging-target behaviour unchanged: the BMS model runs from the stop's own arrival SOC.
-      const bms = CorridorFinder.calculateBmsChargeTimeAndCost({
-        arrivalSocPercent: 30,
-        targetSocPercent: 80,
-        usableCapacityKwh: CAPACITY_KWH,
-        chargerPowerKw: 60,
-        tariffPerKwh: 20,
-      });
-      expect(stop.estimatedChargeMinutes).toBe(bms.estimatedMinutes);
-      expect(stop.estimatedCost).toBe(bms.estimatedCost);
+      expect(stop.detourKm).toBeCloseTo(0, 9);
+      // The charge-time model runs from the stop's own (unrounded) arrival SOC to the policy target.
+      expect(stop.chargeTime).toEqual(
+        CorridorFinder.estimateChargeTime({
+          arrivalSocPercent: stop.arrivalSocPercent,
+          targetSocPercent: TARGET,
+          usableCapacityKwh: CAPACITY_KWH,
+          stationPowerKw: 60,
+        })
+      );
       // From 125 km at 80%, 125 km remain = 50%, so 30% at the destination.
-      expect(result.finalArrivalSocPercent).toBe(30);
+      expect(result.finalArrivalSocPercent).toBeCloseTo(30, 9);
     });
 
     it('never selects a station beyond the reachability point, whatever its ranking', async () => {
@@ -317,8 +320,8 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
 
       const result = planned(await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE }));
 
-      expect(result.stops.map((s) => s.stationId)).toEqual(['reachable-slow']);
-      expect(result.stops[0].arrivalSocPercent).toBe(40);
+      expect(result.stops.map((s) => s.station.id)).toEqual(['reachable-slow']);
+      expect(result.stops[0].arrivalSocPercent).toBeCloseTo(40, 9);
     });
 
     it('returns NO_COMPATIBLE_REACHABLE_STATION without selecting a rejected candidate', async () => {
@@ -335,11 +338,9 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
           incompatibleConnector: 0,
           unreachableWithReserve: 2,
           missingPowerData: 0,
-          missingTariffData: 0,
           missingConnectorData: 0,
         },
       });
-      expect(CorridorFinder.toLegacyStops(result as AvailableCorridorChargingResult)).toEqual([]);
     });
 
     it('treats a departure below the reserve as unreachable rather than flooring SOC', async () => {
@@ -371,7 +372,7 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
 
       const result = planned(await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE }));
 
-      expect(result.stops.map((s) => s.stationId)).toEqual(['ccs2-slow']);
+      expect(result.stops.map((s) => s.station.id)).toEqual(['ccs2-slow']);
       expect(result.stops[0].connectorType).toBe('CCS2');
       expect(result.rejected.incompatibleConnector).toBe(1);
     });
@@ -384,8 +385,8 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
 
       const result = planned(await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE }));
 
-      expect(result.stops.map((s) => s.stationId)).toEqual(['fast']);
-      expect(result.stops[0].chargerPowerKw).toBe(120);
+      expect(result.stops.map((s) => s.station.id)).toEqual(['fast']);
+      expect(result.stops[0].station.maxPowerKw).toBe(120);
     });
 
     describe('ranking: the latest useful stop, power as a tie-breaker', () => {
@@ -403,8 +404,8 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
 
         const result = planned(await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE }));
 
-        expect(result.stops.map((s) => [s.stationId, s.arrivalSocPercent])).toEqual([['slow-km150', 20]]);
-        expect(result.finalArrivalSocPercent).toBe(40);
+        expect(result.stops.map((s) => [s.station.id, s.arrivalSocPercent])).toEqual([['slow-km150', expect.closeTo(20, 9)]]);
+        expect(result.finalArrivalSocPercent).toBeCloseTo(40, 9);
       });
 
       it('prefers the later stop even when an earlier, faster one would also complete the trip', async () => {
@@ -416,7 +417,7 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
 
         const result = planned(await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE }));
 
-        expect(result.stops.map((s) => s.stationId)).toEqual(['slow-km150']);
+        expect(result.stops.map((s) => s.station.id)).toEqual(['slow-km150']);
       });
 
       it('never prefers a later station that arrives below the reserve or lies past the breach', async () => {
@@ -429,9 +430,9 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
 
         const result = planned(await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE }));
 
-        expect(result.stops.map((s) => [s.stationId, s.arrivalSocPercent])).toEqual([['reachable', 32]]);
+        expect(result.stops.map((s) => [s.station.id, s.arrivalSocPercent])).toEqual([['reachable', expect.closeTo(32, 9)]]);
         // From 120 km at 80%, 130 km remain = 52%.
-        expect(result.finalArrivalSocPercent).toBe(28);
+        expect(result.finalArrivalSocPercent).toBeCloseTo(28, 9);
       });
 
       it('skips a later stop whose charge does not move the next reserve breach forward', async () => {
@@ -454,8 +455,8 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
           })
         );
 
-        expect(result.stops.map((s) => [s.stationId, s.arrivalSocPercent])).toEqual([['Y', 79.5]]);
-        expect(result.finalArrivalSocPercent).toBe(15.1);
+        expect(result.stops.map((s) => [s.station.id, s.arrivalSocPercent])).toEqual([['Y', expect.closeTo(79.5, 9)]]);
+        expect(result.finalArrivalSocPercent).toBeCloseTo(15.1, 9);
       });
     });
 
@@ -472,12 +473,12 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
 
       const result = planned(await CorridorFinder.findChargingStops({ ...route(8), vehicleCompatibility: CCS2_VEHICLE }));
 
-      expect(result.stops.map((s) => [s.stationId, s.sequence, s.arrivalSocPercent])).toEqual([
-        ['s1', 1, 20],
-        ['s2', 2, 20],
+      expect(result.stops.map((s) => [s.station.id, s.sequence, s.arrivalSocPercent])).toEqual([
+        ['s1', 1, expect.closeTo(20, 9)],
+        ['s2', 2, expect.closeTo(20, 9)],
       ]);
       // From 300 km at 80%, 100 km remain = 40%, so 40% at the destination.
-      expect(result.finalArrivalSocPercent).toBe(40);
+      expect(result.finalArrivalSocPercent).toBeCloseTo(40, 9);
       // s2-fast was unreachable from s1, but is reachable (68%) on the final leg after s2.
       expect(result.rejected.unreachableWithReserve).toBe(0);
     });
@@ -511,12 +512,12 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
           })
         );
 
-        expect(result.stops.map((s) => [s.stationId, s.arrivalSocPercent])).toEqual([
-          ['s1', 20],
-          ['s3', 26],
+        expect(result.stops.map((s) => [s.station.id, s.arrivalSocPercent])).toEqual([
+          ['s1', expect.closeTo(20, 9)],
+          ['s3', expect.closeTo(26, 9)],
         ]);
         // From s3 at 80%: 100 km remain = 40%.
-        expect(result.finalArrivalSocPercent).toBe(40);
+        expect(result.finalArrivalSocPercent).toBeCloseTo(40, 9);
       });
 
       it('rejects the second station when the contained replay cannot reach it with the reserve', async () => {
@@ -550,12 +551,12 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
           })
         );
 
-        expect(result.stops.map((s) => [s.stationId, s.arrivalSocPercent])).toEqual([
-          ['s1', 20],
-          ['s2', 20],
+        expect(result.stops.map((s) => [s.station.id, s.arrivalSocPercent])).toEqual([
+          ['s1', expect.closeTo(20, 9)],
+          ['s2', expect.closeTo(20, 9)],
         ]);
         // From s2 at 80%: 50 km remain = 20% -> 60%.
-        expect(result.finalArrivalSocPercent).toBe(60);
+        expect(result.finalArrivalSocPercent).toBeCloseTo(60, 9);
       });
 
       it('credits a post-charge step that starts at or below 85% in full, as the model does, capped at 100%', async () => {
@@ -572,12 +573,12 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
           })
         );
 
-        expect(result.stops.map((s) => [s.stationId, s.arrivalSocPercent])).toEqual([
-          ['s1', 20],
-          ['s2', 20],
+        expect(result.stops.map((s) => [s.station.id, s.arrivalSocPercent])).toEqual([
+          ['s1', expect.closeTo(20, 9)],
+          ['s2', expect.closeTo(20, 9)],
         ]);
         // From s2 at 80%: 50 km remain = 20% -> 60%.
-        expect(result.finalArrivalSocPercent).toBe(60);
+        expect(result.finalArrivalSocPercent).toBeCloseTo(60, 9);
       });
 
       it('keeps the energy model regeneration before any charge, capped at 100%', async () => {
@@ -593,7 +594,7 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
         );
 
         // Uncapped would be 25%; removing the credit before a charge would be 11% (unreachable).
-        expect(result.stops.map((s) => [s.stationId, s.arrivalSocPercent])).toEqual([['after-descent', 20]]);
+        expect(result.stops.map((s) => [s.station.id, s.arrivalSocPercent])).toEqual([['after-descent', expect.closeTo(20, 9)]]);
       });
 
       it('rejects step energy that does not align with the waypoints', async () => {
@@ -619,29 +620,22 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
         });
       });
 
-      it('counts an unreachable station as unreachable even when its tariff is also unknown', async () => {
+      it('recommends a compatible, reachable station whose tariff is unknown (its cost stays unknown)', async () => {
+        // An unknown tariff is not a safety criterion: the canonical stop allows it with cost null (DEC-051).
         vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([
-          stationAtKm('unreachable-no-tariff', 180, { tariffPerKwh: null }),
-        ]);
-
-        const result = await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE });
-
-        expect(result).toMatchObject({
-          outcome: 'NO_COMPATIBLE_REACHABLE_STATION',
-          rejected: { unreachableWithReserve: 1, missingTariffData: 0, incompatibleConnector: 0 },
-        });
-      });
-
-      it('recommends a complete station while counting a reachable unknown-tariff one as missing tariff', async () => {
-        vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([
-          stationAtKm('no-tariff-fast', 125, { tariffPerKwh: null, maxPowerKw: 350 }),
-          stationAtKm('complete', 100),
+          stationAtKm('no-tariff', 125, { tariffPerKwh: null }),
         ]);
 
         const result = planned(await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE }));
 
-        expect(result.stops.map((s) => s.stationId)).toEqual(['complete']);
-        expect(result.rejected).toMatchObject({ missingTariffData: 1, incompatibleConnector: 0 });
+        expect(result.stops.map((s) => s.station.id)).toEqual(['no-tariff']);
+        expect(result.stops[0].station).not.toHaveProperty('tariffPerKwh');
+        expect(result.rejected).toEqual({
+          incompatibleConnector: 0,
+          unreachableWithReserve: 0,
+          missingPowerData: 0,
+          missingConnectorData: 0,
+        });
       });
 
       it('keeps candidates whose power, tariff and connectors are unknown when compatibility is unknown', async () => {
@@ -658,22 +652,18 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
           id: 'sparse',
           connectorTypes: [],
           maxPowerKw: null,
-          tariffPerKwh: null,
+          // No availability observation: UNKNOWN, never assumed.
+          availability: { state: 'UNKNOWN', freshness: 'UNKNOWN', provenance: null },
         });
-        expect(result.candidates[0].arrivalSocPercent).toBe(30);
+        expect(result.candidates[0].arrivalSocPercent).toBeCloseTo(30, 9);
+        // Missing power or connector facts are not rejections of a candidate.
         expect(result.rejected).toEqual({
           incompatibleConnector: 0,
           unreachableWithReserve: 0,
           missingPowerData: 0,
-          missingTariffData: 0,
           missingConnectorData: 0,
         });
       });
-    });
-
-    it('recommends stops only with known compatibility', () => {
-      expect(CorridorFinder.canRecommendStops(CCS2_VEHICLE)).toBe(true);
-      expect(CorridorFinder.canRecommendStops(UNKNOWN_VEHICLE)).toBe(false);
     });
 
     it('keeps unknown connector compatibility explicit: candidates only, no assumed connector', async () => {
@@ -689,18 +679,18 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
       expect(result.candidates).toHaveLength(1);
       const candidate = result.candidates[0];
       expect(candidate.station.id).toBe('candidate');
-      expect(candidate.arrivalSocPercent).toBe(30);
+      expect(candidate.arrivalSocPercent).toBeCloseTo(30, 9);
       expect(candidate).not.toHaveProperty('connectorType');
-      expect(result.rejected.unreachableWithReserve).toBe(1);
-      // A candidate is not a recommendation in the legacy response.
-      expect(CorridorFinder.toLegacyStops(result)).toEqual([]);
+      expect(result.rejected).toEqual({
+        incompatibleConnector: 0,
+        unreachableWithReserve: 1,
+        missingPowerData: 0,
+        missingConnectorData: 0,
+      });
     });
 
-    it('never recommends stations whose power or tariff is UNKNOWN', async () => {
-      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([
-        stationAtKm('unknown-tariff', 100, { tariffPerKwh: null }),
-        stationAtKm('unknown-power', 100, { maxPowerKw: null }),
-      ]);
+    it('never recommends a station whose power is UNKNOWN (no charge time can be computed)', async () => {
+      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([stationAtKm('unknown-power', 100, { maxPowerKw: null })]);
 
       const result = await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE });
 
@@ -710,9 +700,62 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
           incompatibleConnector: 0,
           unreachableWithReserve: 0,
           missingPowerData: 1,
-          missingTariffData: 1,
           missingConnectorData: 0,
         },
+      });
+    });
+
+    describe('policy values (DEC-051)', () => {
+      // route(5) from 80%: SOC 80 - 0.4 * d, breaching the 15% reserve at 162.5 km.
+      const stationsAt = (...kms: number[]) =>
+        vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce(kms.map((km) => stationAtKm(`km${km}`, km)));
+
+      it('charges every stop to the policy charging target, 70% as configured by default', async () => {
+        stationsAt(150);
+        const result = planned(
+          await CorridorFinder.findChargingStops({ ...route(5), chargingTargetSocPercent: 70, vehicleCompatibility: CCS2_VEHICLE })
+        );
+
+        expect(result.stops.map((s) => [s.station.id, s.departureSocPercent])).toEqual([['km150', 70]]);
+        expect(result.stops[0].chargeTime).toEqual(
+          CorridorFinder.estimateChargeTime({ arrivalSocPercent: result.stops[0].arrivalSocPercent, targetSocPercent: 70, usableCapacityKwh: CAPACITY_KWH, stationPowerKw: 60 })
+        );
+        // From 150 km at 70%, 100 km remain = 40%.
+        expect(result.finalArrivalSocPercent).toBeCloseTo(30, 9);
+      });
+
+      it('plans differently for different charging targets on the same route', async () => {
+        stationsAt(150);
+        const at90 = planned(
+          await CorridorFinder.findChargingStops({ ...route(5), chargingTargetSocPercent: 90, vehicleCompatibility: CCS2_VEHICLE })
+        );
+        expect(at90.stops[0].departureSocPercent).toBe(90);
+        expect(at90.finalArrivalSocPercent).toBeCloseTo(50, 9);
+
+        // Charged to only 50% at 150 km, the destination would be reached at 10%: a second stop is needed
+        // and none lies after 150 km.
+        stationsAt(150);
+        const at50 = await CorridorFinder.findChargingStops({ ...route(5), chargingTargetSocPercent: 50, vehicleCompatibility: CCS2_VEHICLE });
+        expect(at50.outcome).toBe('NO_COMPATIBLE_REACHABLE_STATION');
+
+        expect(at90.stops[0].chargeTime.minimumSeconds).toBeGreaterThan(
+          CorridorFinder.estimateChargeTime({ arrivalSocPercent: 20, targetSocPercent: 70, usableCapacityKwh: CAPACITY_KWH, stationPowerKw: 60 })
+            .minimumSeconds
+        );
+      });
+
+      it('moves the reachability limit with the policy reserve', async () => {
+        // km140 arrives at 24%, km155 at 18%. With a 15% reserve km155 is reachable and latest; with a
+        // 20% reserve (breach at 150 km) it arrives below the reserve and past the breach.
+        stationsAt(140, 155);
+        const at15 = planned(await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE }));
+        expect(at15.stops.map((s) => s.station.id)).toEqual(['km155']);
+
+        stationsAt(140, 155);
+        const at20 = planned(
+          await CorridorFinder.findChargingStops({ ...route(5), safetyMarginPercent: 20, vehicleCompatibility: CCS2_VEHICLE })
+        );
+        expect(at20.stops.map((s) => s.station.id)).toEqual(['km140']);
       });
     });
 
@@ -735,26 +778,38 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
     });
 
     it('distinguishes a successful empty station query from a failed one', async () => {
+      const none = {
+        incompatibleConnector: 0,
+        unreachableWithReserve: 0,
+        missingPowerData: 0,
+        missingConnectorData: 0,
+      };
       vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([]);
       const empty = await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE });
       // A successful query with no stations: the answer is "none reachable", with nothing rejected.
-      expect(empty).toEqual({
-        outcome: 'NO_COMPATIBLE_REACHABLE_STATION',
-        rejected: {
-          incompatibleConnector: 0,
-          unreachableWithReserve: 0,
-          missingPowerData: 0,
-          missingTariffData: 0,
-          missingConnectorData: 0,
-        },
-      });
+      expect(empty).toEqual({ outcome: 'NO_COMPATIBLE_REACHABLE_STATION', rejected: none });
+
+      // With unknown compatibility the same empty query is an empty candidate list, never incompatibility.
+      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([]);
+      const emptyUnknown = await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: UNKNOWN_VEHICLE });
+      expect(emptyUnknown).toEqual({ outcome: 'COMPATIBILITY_UNKNOWN', candidates: [], rejected: none });
 
       vi.spyOn(stationRepository, 'findMany').mockRejectedValueOnce(new Error('db down'));
       const failed = await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE });
-      expect(failed).toEqual({ outcome: 'UNAVAILABLE', reason: 'CHARGER_DATA_UNAVAILABLE' });
+      expect(failed).toEqual({ outcome: 'FAILED', code: 'CHARGER_DATA_UNAVAILABLE' });
     });
 
-    it('reports a failed PostGIS corridor query as UNAVAILABLE without falling back to all stations', async () => {
+    it('counts candidates past the breach as unreachable when compatibility is unknown', async () => {
+      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([stationAtKm('a', 180), stationAtKm('b', 230)]);
+      const result = await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: UNKNOWN_VEHICLE });
+      expect(result).toEqual({
+        outcome: 'COMPATIBILITY_UNKNOWN',
+        candidates: [],
+        rejected: { incompatibleConnector: 0, unreachableWithReserve: 2, missingPowerData: 0, missingConnectorData: 0 },
+      });
+    });
+
+    it('reports a failed PostGIS corridor query as FAILED without falling back to all stations', async () => {
       vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockRejectedValueOnce(new Error('postgis down'));
       const findMany = vi.spyOn(stationRepository, 'findMany');
       const findManyByIds = vi.spyOn(stationRepository, 'findManyByIds');
@@ -768,7 +823,7 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
         vehicleCompatibility: CCS2_VEHICLE,
       });
 
-      expect(result).toEqual({ outcome: 'UNAVAILABLE', reason: 'CHARGER_DATA_UNAVAILABLE' });
+      expect(result).toEqual({ outcome: 'FAILED', code: 'CHARGER_DATA_UNAVAILABLE' });
       expect(findMany).not.toHaveBeenCalled();
       expect(findManyByIds).not.toHaveBeenCalled();
     });
@@ -789,18 +844,7 @@ describe('CorridorFinder & BMS Taper Curve (Sub-Phase 3A.3.3)', () => {
         })
       );
 
-      expect(result.stops.map((s) => s.stationId)).toEqual(['corridor-hit']);
-    });
-
-    it('legacy view keeps the legacy stop fields only', async () => {
-      vi.spyOn(stationRepository, 'findMany').mockResolvedValueOnce([stationAtKm('legacy', 100)]);
-      const result = await CorridorFinder.findChargingStops({ ...route(5), vehicleCompatibility: CCS2_VEHICLE });
-
-      const [legacy] = CorridorFinder.toLegacyStops(result as AvailableCorridorChargingResult);
-      expect(legacy.stationId).toBe('legacy');
-      expect(legacy.arrivalSocPercent).toBe(40);
-      expect(legacy).not.toHaveProperty('routeDistanceKm');
-      expect(legacy).not.toHaveProperty('sequence');
+      expect(result.stops.map((s) => s.station.id)).toEqual(['corridor-hit']);
     });
   });
 });

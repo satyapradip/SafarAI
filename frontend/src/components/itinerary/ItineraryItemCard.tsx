@@ -118,8 +118,8 @@ export function ItineraryItemCard({
           </span>
         </div>
 
-        {/* Cost Pill */}
-        {item.estimatedCost > 0 && (
+        {/* Cost Pill (an UNKNOWN cost is null: nothing is shown, never 0) */}
+        {item.estimatedCost !== null && item.estimatedCost > 0 && (
           <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg">
             <IndianRupee className="w-3 h-3" />
             {item.estimatedCost}

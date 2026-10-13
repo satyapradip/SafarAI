@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
-import { planSection, routeResultSchema } from '@safarai/types';
+import { chargingSectionSchema, planSection, routeResultSchema } from '@safarai/types';
 import { createApp } from '../app.js';
 import { routingService } from '../services/routing.service.js';
 import { AppError } from '../middleware/error.middleware.js';
 import { ElevationClient } from '../domain/routing/elevation-client.js';
-import { CorridorFinder } from '../domain/routing/corridor-finder.js';
+import { stationRepository } from '../repositories/index.js';
 import { NOW, canonicalRoute } from '../providers/routing/__fixtures__/routing.js';
 
 // Hermetic: no Redis connection from importing the app. Vitest hoists vi.mock above the imports.
@@ -130,7 +130,7 @@ describe('POST /api/v1/routes/plan (legacy, through the routing boundary)', () =
   it('reports provider totals and null elevation when the elevation provider gives nothing', async () => {
     vi.spyOn(routingService, 'calculate').mockResolvedValue(ready());
     vi.spyOn(ElevationClient, 'fetchElevations').mockResolvedValue(null);
-    vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({ outcome: 'NOT_REQUIRED' });
+    const corridor = vi.spyOn(stationRepository, 'findIdsAlongCorridor');
     const res = await request(app).post('/api/v1/routes/plan').send(plan);
     expect(res.status).toBe(200);
     expect(res.body.data.totalDistanceKm).toBe(150);
@@ -140,6 +140,8 @@ describe('POST /api/v1/routes/plan (legacy, through the routing boundary)', () =
     // Without terrain the charging decision is UNKNOWN, never a confirmed "not required".
     expect(res.body.data.energyAssessment).toEqual({ terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' });
     expect(res.body.data.isChargingRequired).toBeNull();
+    expect(res.body.data.charging).toMatchObject({ status: 'UNAVAILABLE', reason: { dependsOn: 'ENERGY' } });
+    expect(corridor).not.toHaveBeenCalled();
     expect(res.body.data.routePolylineGeoJson.coordinates).toEqual(canonicalRoute().geometry.coordinates);
   });
 });
@@ -167,19 +169,43 @@ describe('POST /api/v1/routes/plan with a 0% starting SOC', () => {
       vi.spyOn(ElevationClient, 'fetchElevations').mockImplementation(async (points) =>
         elevation === null ? null : points.map(() => elevation),
       );
-      const stops = vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({ outcome: 'NOT_REQUIRED' });
+      const corridor = vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockResolvedValue([]);
+      vi.spyOn(stationRepository, 'findManyByIds').mockResolvedValue([]);
 
       const res = await request(app).post('/api/v1/routes/plan').send(plan);
       expect(res.status).toBe(200);
       expect(res.body.data.departureSocPercent).toBe(0);
       expect(res.body.data.energyAssessment).toEqual(assessment);
       expect(res.body.data.isChargingRequired).toBe(isChargingRequired);
-      // Connector compatibility is UNKNOWN (DEC-049): no stop can be recommended, so stations are not
-      // queried; the below-reserve departure is still never reported as NOT_REQUIRED.
-      expect(stops).not.toHaveBeenCalled();
+      // The charging section is always present and canonical (DEC-051); the below-reserve departure is
+      // never NOT_REQUIRED. Connector compatibility is UNKNOWN, so no stop is ever recommended.
+      expect(chargingSectionSchema.safeParse(res.body.data.charging).success).toBe(true);
+      if (elevation === null) {
+        expect(res.body.data.charging).toMatchObject({ status: 'UNAVAILABLE', reason: { code: 'DEPENDENCY_UNAVAILABLE', dependsOn: 'ENERGY' } });
+        expect(corridor).not.toHaveBeenCalled();
+      } else {
+        expect(res.body.data.charging).toMatchObject({ status: 'READY', data: { outcome: 'COMPATIBILITY_UNKNOWN', candidates: [] } });
+      }
       expect(res.body.data.chargingStops).toEqual([]);
+      expect(res.body.data.planningPolicy.minimumArrivalSocPercent).toEqual({ value: 15, source: 'SYSTEM_DEFAULT' });
     },
   );
+
+  it('keeps the route and energy results with HTTP 200 when the station query fails', async () => {
+    vi.spyOn(routingService, 'calculate').mockResolvedValue(ready());
+    vi.spyOn(ElevationClient, 'fetchElevations').mockImplementation(async (points) => points.map(() => 100));
+    vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockRejectedValue(new Error('db down'));
+
+    const res = await request(app).post('/api/v1/routes/plan').send(plan);
+    expect(res.status).toBe(200);
+    expect(res.body.data.totalDistanceKm).toBeGreaterThan(0);
+    expect(res.body.data.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'REQUIRED' });
+    expect(res.body.data.charging).toEqual({
+      status: 'FAILED',
+      error: { code: 'CHARGER_DATA_UNAVAILABLE', message: expect.any(String), retryable: true },
+    });
+    expect(res.body.data.chargingStops).toEqual([]);
+  });
 });
 
 describe('POST /api/v1/routes/plan departing below the reserve on a regenerative descent', () => {
@@ -223,7 +249,8 @@ describe('POST /api/v1/routes/plan departing below the reserve on a regenerative
     const elevations = vi
       .spyOn(ElevationClient, 'fetchElevations')
       .mockImplementation(async (points) => (points.length === 2 ? [2200, 900] : null));
-    const stops = vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({ outcome: 'NOT_REQUIRED' });
+    vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockResolvedValue([]);
+    vi.spyOn(stationRepository, 'findManyByIds').mockResolvedValue([]);
 
     const res = await request(app).post('/api/v1/routes/plan').send(plan);
     expect(res.status).toBe(200);
@@ -235,8 +262,10 @@ describe('POST /api/v1/routes/plan departing below the reserve on a regenerative
     expect(res.body.data.projectedArrivalSocPercent).toBeGreaterThan(10);
     expect(res.body.data.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'REQUIRED' });
     expect(res.body.data.isChargingRequired).toBe(true);
-    // Unknown connector compatibility: no station query, and no stop is presented (DEC-049).
-    expect(stops).not.toHaveBeenCalled();
+    // The planner agrees (DEC-051): a breach, so stations are queried; with unknown connector
+    // compatibility they are candidates only, never stops.
+    expect(res.body.data.charging).toMatchObject({ status: 'READY', data: { outcome: 'COMPATIBILITY_UNKNOWN' } });
+    expect(res.body.data.planningPolicy.minimumArrivalSocPercent).toEqual({ value: 10, source: 'USER_SELECTED' });
     expect(res.body.data.chargingStops).toEqual([]);
   });
 });

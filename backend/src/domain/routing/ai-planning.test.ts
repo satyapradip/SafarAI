@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   TripItineraryResponseSchema,
-  ChargingStopRecommendation,
   PlanItineraryInput,
+  chargingPlanSchema,
+  type ChargingSection,
   type RouteResult,
   type TripItineraryResponse,
 } from '@safarai/types';
-import { aiPlanningService } from '../../services/ai-planning.service.js';
+import { AiPlanningService, aiPlanningService } from '../../services/ai-planning.service.js';
+import { planChargingSection } from './charging-section.js';
 import { placesService } from '../../services/places.service.js';
 import { weatherService, CorridorWeatherReport } from '../../services/weather.service.js';
 import { ResilientRoutingProvider, ResilientRouteOutput } from './resilient-routing-provider.js';
@@ -17,6 +19,67 @@ import { config } from '../../config/index.js';
 import { stationRepository } from '../../repositories/index.js';
 import { HIGHWAY_PLACES_SEED } from '../../db/seed-places.js';
 import { canonicalRoute } from '../../providers/routing/__fixtures__/routing.js';
+
+// The section builder runs for real unless a test substitutes its result (the service seam). Known
+// connector compatibility does not exist yet (DEC-049), so planned stops reach the itinerary only here.
+vi.mock('./charging-section.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./charging-section.js')>();
+  return { ...actual, planChargingSection: vi.fn(actual.planChargingSection) };
+});
+
+/** A planned stop for the seam (test data). `cost: null` = unknown tariff and cost. */
+interface StopSpec {
+  stationId: string;
+  stationName: string;
+  latitude: number;
+  longitude: number;
+  arrivalSocPercent: number;
+  chargeMinutes: number;
+  cost: number | null;
+  routeKm: number;
+}
+const NO_REJECTIONS = { incompatibleConnector: 0, unreachableWithReserve: 0, missingPowerData: 0, missingConnectorData: 0 };
+
+/** A canonical READY STOPS_PLANNED section for the baseline policy (15% reserve, 70% charging target). */
+function stopsSection(specs: StopSpec[]): ChargingSection {
+  return {
+    status: 'READY',
+    completedAt: '2026-10-13T10:00:00.000Z',
+    data: chargingPlanSchema.parse({
+      outcome: 'STOPS_PLANNED',
+      vehicleCompatibility: { status: 'KNOWN', supportedConnectors: ['CCS2'], source: 'VEHICLE_PROFILE' },
+      stops: specs.map((spec, i) => ({
+        stationId: spec.stationId,
+        stationName: spec.stationName,
+        networkName: 'Fixture Network',
+        location: { latitude: spec.latitude, longitude: spec.longitude },
+        routeDistanceMeters: spec.routeKm * 1000,
+        detourDistanceMeters: 1200,
+        detourDurationSeconds: null,
+        stationConnectorTypes: ['CCS2'],
+        stationPowerKw: 60,
+        tariff: spec.cost === null ? null : { perKwh: 18, currency: 'INR' },
+        availability: { state: 'UNKNOWN', availableCount: null, totalCount: null, freshness: 'UNKNOWN', provenance: null },
+        bookingCapability: 'UNKNOWN',
+        reachability: { reachableWithReserve: true, arrivalMarginPercent: spec.arrivalSocPercent - 15 },
+        arrivalSocPercent: { value: spec.arrivalSocPercent, lower: null, upper: null },
+        rankingReasons: ['REACHABLE_WITH_RESERVE'],
+        provenance: { sourceType: 'USER_REPORTED', sourceName: 'unit-test-fixture', fetchedAt: '2026-10-13T10:00:00.000Z' },
+        compatibility: 'COMPATIBLE',
+        connectorType: 'CCS2',
+        sequence: i + 1,
+        departureSocPercent: 70,
+        estimatedChargeSeconds: { value: spec.chargeMinutes * 60, lower: spec.chargeMinutes * 48, upper: null },
+        effectivePowerKw: null,
+        estimatedCost:
+          spec.cost === null ? null : { amount: { value: spec.cost, lower: null, upper: null }, currency: 'INR' },
+      })),
+      finalArrivalSocPercent: { value: 30, lower: null, upper: null },
+      rejected: NO_REJECTIONS,
+    }),
+  };
+}
+const withPlannedStops = (specs: StopSpec[]) => vi.mocked(planChargingSection).mockResolvedValue(stopsSection(specs));
 
 /** Canonical provider route with steps (test data). */
 const providerRoute: RouteResult = canonicalRoute({
@@ -102,7 +165,9 @@ beforeEach(() => {
   // Hermetic: the deterministic planner path, never a live Gemini call from a developer's .env.
   config.GEMINI_API_KEY = '';
   routeSpy = vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeFixture);
-  vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({ outcome: 'NOT_REQUIRED' });
+  // A successful, empty station query: the real charging planner runs on it.
+  vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockResolvedValue([]);
+  vi.spyOn(stationRepository, 'findManyByIds').mockResolvedValue([]);
   vi.spyOn(placesService, 'findCorridorPlaces').mockReturnValue([]);
   vi.spyOn(weatherService, 'getCorridorWeather').mockResolvedValue(weatherUnavailable);
 });
@@ -136,36 +201,19 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
     for (const marker of FABRICATION_MARKERS) expect(serialized).not.toContain(marker);
   });
 
-  it('once stops can be recommended, uses real charging-stop recommendations unchanged, without invented amenities', async () => {
-    // Known compatibility does not exist yet (Step 3.3); open the gate to test the rendering path.
-    vi.spyOn(CorridorFinder, 'canRecommendStops').mockReturnValue(true);
-    const station: ChargingStopRecommendation = {
-      stationId: '00000000-0000-4000-8000-0000000000aa',
-      stationName: 'Fixture Station',
-      networkName: 'Fixture Network',
-      latitude: 18.8,
-      longitude: 73.3,
-      detourDistanceKm: 1.2,
-      arrivalSocPercent: 22,
-      targetSocPercent: 80,
-      estimatedChargeMinutes: 40,
-      chargerPowerKw: 60,
-      connectorType: 'CCS2',
-      tariffPerKwh: 18,
-      estimatedCost: 412,
-    };
-    vi.mocked(CorridorFinder.findChargingStops).mockResolvedValue({
-      outcome: 'STOPS_PLANNED',
-      stops: [{ ...station, sequence: 1, routeDistanceKm: 80, departureSocPercent: 80 }],
-      finalArrivalSocPercent: 30,
-      rejected: {
-        incompatibleConnector: 0,
-        unreachableWithReserve: 0,
-        missingPowerData: 0,
-        missingTariffData: 0,
-        missingConnectorData: 0,
+  it('renders a planned stop from the charging section unchanged, without invented amenities', async () => {
+    withPlannedStops([
+      {
+        stationId: '00000000-0000-4000-8000-0000000000aa',
+        stationName: 'Fixture Station',
+        latitude: 18.8,
+        longitude: 73.3,
+        arrivalSocPercent: 22,
+        chargeMinutes: 40,
+        cost: 412,
+        routeKm: 80,
       },
-    });
+    ]);
 
     const plan = await aiPlanningService.planItinerary(evRequest);
     const charge = plan.days.flatMap((d) => d.items).find((i) => i.type === 'CHARGING_STOP');
@@ -173,8 +221,10 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
     expect(charge).toBeDefined();
     expect(charge?.locationName).toBe('Fixture Station');
     expect(charge?.estimatedCost).toBe(412);
+    expect(charge?.socExpectedPercent).toBe(70);
     expect(charge?.amenities).toEqual(['EV_CHARGING']);
     expect(charge?.description).not.toMatch(/verified|restroom/i);
+    expect(plan.charging).toMatchObject({ status: 'READY', data: { outcome: 'STOPS_PLANNED' } });
   });
 
   it('keeps the real viewpoint in rain and never invents an indoor alternative venue', async () => {
@@ -233,7 +283,7 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
       ...routeFixture,
       steps: [{ ...routeFixture.steps[0], distanceKm: -75 }, routeFixture.steps[1]],
     });
-    const stops = vi.mocked(CorridorFinder.findChargingStops);
+    const stops = vi.spyOn(CorridorFinder, 'findChargingStops');
 
     await expect(aiPlanningService.planItinerary(evRequest)).rejects.toMatchObject({
       code: 'BAD_REQUEST',
@@ -243,23 +293,58 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
     expect(stops).not.toHaveBeenCalled();
   });
 
-  it('skips the station query when compatibility is unknown, keeping the energy assessment', async () => {
-    const corridor = vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockRejectedValue(new Error('db down'));
-    const all = vi.spyOn(stationRepository, 'findMany').mockRejectedValue(new Error('db down'));
+  it('queries stations under unknown compatibility and lists candidates only, with no charging item', async () => {
+    const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
 
     const plan = await aiPlanningService.planItinerary(evRequest);
 
-    // No connector facts in the request: nothing is assumed, so no stop can be recommended and the
-    // lookup (whose candidates this itinerary cannot show) is not run, nor can it fail the plan.
-    expect(CorridorFinder.findChargingStops).not.toHaveBeenCalled();
-    expect(corridor).not.toHaveBeenCalled();
-    expect(all).not.toHaveBeenCalled();
+    // No connector facts in the request: nothing is assumed (DEC-049). The station query runs (DEC-051)
+    // and its result is candidates, never stops, so no charging item is shown.
+    expect(planner).toHaveBeenCalledWith(
+      expect.objectContaining({ vehicleCompatibility: { status: 'UNKNOWN', reason: 'NO_CONNECTOR_DATA' } }),
+    );
+    expect(plan.charging).toMatchObject({
+      status: 'READY',
+      data: { outcome: 'COMPATIBILITY_UNKNOWN', candidates: [], rejected: NO_REJECTIONS },
+    });
     expect(plan.days.flatMap((d) => d.items).some((i) => i.type === 'CHARGING_STOP')).toBe(false);
     // The charging need is still reported.
     expect(plan.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'REQUIRED' });
+    expect(TripItineraryResponseSchema.safeParse(plan).success).toBe(true);
+  });
+
+  it('resolves the itinerary policy from the configured defaults and uses it for energy and charging', async () => {
+    const simulate = vi.spyOn(RangePredictor, 'simulateRoute');
+    const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
+
+    const plan = await aiPlanningService.planItinerary(evRequest);
+
+    expect(plan.planningPolicy).toEqual({
+      minimumArrivalSocPercent: { value: 15, source: 'SYSTEM_DEFAULT' },
+      targetArrivalSocPercent: { value: 20, source: 'SYSTEM_DEFAULT' },
+      chargingTargetSocPercent: { value: 70, source: 'SYSTEM_DEFAULT' },
+      // HVAC is not a user choice on this endpoint: no policy value is recorded for it.
+      targetCabinTempC: null,
+      hvacActive: null,
+    });
+    expect(simulate).toHaveBeenCalledWith(expect.objectContaining({ safetyMarginPercent: 15 }));
+    expect(planner).toHaveBeenCalledWith(expect.objectContaining({ safetyMarginPercent: 15, chargingTargetSocPercent: 70 }));
+  });
+
+  it('takes the reserve and charging target from injected policy defaults', async () => {
+    const simulate = vi.spyOn(RangePredictor, 'simulateRoute');
+    const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
+    const service = new AiPlanningService({ minimumArrivalSocPercent: 18, targetArrivalSocPercent: 25, chargingTargetSocPercent: 60 });
+
+    const plan = await service.planItinerary(evRequest);
+
+    expect(plan.planningPolicy?.minimumArrivalSocPercent).toEqual({ value: 18, source: 'SYSTEM_DEFAULT' });
+    expect(simulate).toHaveBeenCalledWith(expect.objectContaining({ safetyMarginPercent: 18 }));
+    expect(planner).toHaveBeenCalledWith(expect.objectContaining({ safetyMarginPercent: 18, chargingTargetSocPercent: 60 }));
   });
 
   it('keeps an UNKNOWN energy assessment when terrain is not modelled', async () => {
+    const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
     routeSpy.mockResolvedValue({
       ...routeFixture,
       steps: routeFixture.steps.map((st) => ({ ...st, startElevationMeters: null, endElevationMeters: null })),
@@ -269,20 +354,26 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
     const plan = await aiPlanningService.planItinerary(evRequest);
 
     expect(plan.energyAssessment).toEqual({ terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' });
-    expect(CorridorFinder.findChargingStops).not.toHaveBeenCalled();
+    expect(plan.charging).toEqual({
+      status: 'UNAVAILABLE',
+      reason: { code: 'DEPENDENCY_UNAVAILABLE', message: expect.any(String), dependsOn: 'ENERGY' },
+    });
+    expect(planner).not.toHaveBeenCalled();
   });
 
-  it('once stops can be recommended, fails with 503 CHARGER_DATA_UNAVAILABLE instead of planning as if no stations exist', async () => {
-    vi.spyOn(CorridorFinder, 'canRecommendStops').mockReturnValue(true);
-    vi.mocked(CorridorFinder.findChargingStops).mockResolvedValue({
-      outcome: 'UNAVAILABLE',
-      reason: 'CHARGER_DATA_UNAVAILABLE',
-    });
+  it('keeps the itinerary when the station query fails, reporting charging as FAILED (not as no stations)', async () => {
+    vi.mocked(stationRepository.findIdsAlongCorridor).mockRejectedValue(new Error('db down'));
 
-    await expect(aiPlanningService.planItinerary(evRequest)).rejects.toMatchObject({
-      code: 'CHARGER_DATA_UNAVAILABLE',
-      statusCode: 503,
+    const plan = await aiPlanningService.planItinerary(evRequest);
+
+    expect(plan.charging).toEqual({
+      status: 'FAILED',
+      error: { code: 'CHARGER_DATA_UNAVAILABLE', message: expect.any(String), retryable: true },
     });
+    expect(plan.days.flatMap((d) => d.items).some((i) => i.type === 'CHARGING_STOP')).toBe(false);
+    expect(plan.totalDistanceKm).toBe(150);
+    expect(plan.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'REQUIRED' });
+    expect(TripItineraryResponseSchema.safeParse(plan).success).toBe(true);
   });
 
   it('does not turn an unrelated energy-model failure into a 400', async () => {
@@ -357,6 +448,9 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
   it('has no energy assessment for a PETROL trip', async () => {
     const plan = await aiPlanningService.planItinerary({ ...evRequest, mode: 'PETROL', batteryCapacityKwh: undefined, startingSocPercent: undefined });
     expect(plan.energyAssessment).toBeNull();
+    expect(plan.charging).toEqual({ status: 'NOT_APPLICABLE', reason: { code: 'NON_EV_MODE' } });
+    expect(plan.planningPolicy).toBeNull();
+    expect(TripItineraryResponseSchema.safeParse(plan).success).toBe(true);
   });
 
   it('never lets the AI itinerary override provider geometry, totals or maneuvers', async () => {
@@ -423,35 +517,16 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
       chargingPowerKw: 350,
       socExpectedPercent: 80,
     };
-    const withDeterministicStop = (stop: ChargingStopRecommendation) => {
-      vi.spyOn(CorridorFinder, 'canRecommendStops').mockReturnValue(true);
-      vi.mocked(CorridorFinder.findChargingStops).mockResolvedValue({
-        outcome: 'STOPS_PLANNED',
-        stops: [{ ...stop, sequence: 1, routeDistanceKm: 80, departureSocPercent: 80 }],
-        finalArrivalSocPercent: 30,
-        rejected: {
-          incompatibleConnector: 0,
-          unreachableWithReserve: 0,
-          missingPowerData: 0,
-          missingTariffData: 0,
-          missingConnectorData: 0,
-        },
-      });
-    };
-    const fixtureStop: ChargingStopRecommendation = {
+    const withDeterministicStop = (stop: StopSpec) => withPlannedStops([stop]);
+    const fixtureStop: StopSpec = {
       stationId: '00000000-0000-4000-8000-0000000000aa',
       stationName: 'Fixture Station',
-      networkName: 'Fixture Network',
       latitude: 18.8,
       longitude: 73.3,
-      detourDistanceKm: 1.2,
       arrivalSocPercent: 22,
-      targetSocPercent: 80,
-      estimatedChargeMinutes: 40,
-      chargerPowerKw: 60,
-      connectorType: 'CCS2',
-      tariffPerKwh: 18,
-      estimatedCost: 412,
+      chargeMinutes: 40,
+      cost: 412,
+      routeKm: 80,
     };
     const chargingItems = (plan: TripItineraryResponse) =>
       plan.days.flatMap((d) => d.items).filter((i) => i.type === 'CHARGING_STOP');
@@ -542,7 +617,7 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
         coordinates: { latitude: 18.8, longitude: 73.3 },
         chargingPowerKw: 60,
         estimatedCost: 412,
-        socExpectedPercent: 80,
+        socExpectedPercent: 70,
         durationMinutes: 40,
         amenities: ['EV_CHARGING'],
       });
@@ -572,7 +647,8 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
       for (const output of variants) {
         vi.restoreAllMocks();
         routeSpy = vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeFixture);
-        vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({ outcome: 'NOT_REQUIRED' });
+        vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockResolvedValue([]);
+        vi.spyOn(stationRepository, 'findManyByIds').mockResolvedValue([]);
         vi.spyOn(placesService, 'findCorridorPlaces').mockReturnValue([]);
         vi.spyOn(weatherService, 'getCorridorWeather').mockResolvedValue(weatherUnavailable);
         withDeterministicStop(fixtureStop);
@@ -600,8 +676,41 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
         expect(item.socExpectedPercent).toBeUndefined();
         expect(item.chargingPowerKw).toBeUndefined();
       }
-      const itemSum = plan.days.flatMap((d) => d.items).reduce((sum, i) => sum + i.estimatedCost, 0);
+      const itemSum = plan.days.flatMap((d) => d.items).reduce((sum, i) => sum + (i.estimatedCost ?? 0), 0);
       expect(plan.totalEstimatedCost).toBe(itemSum);
+    });
+
+    it('keeps a model-omitted item cost unknown (null) and leaves it out of the total, never as 0', async () => {
+      const output = await aiItinerary((days) => {
+        const drive = days[0].items.find((i) => i.id === 'item-d1-drive-1') as Record<string, unknown> | undefined;
+        expect(drive?.estimatedCost).toBe(200);
+        if (drive) delete drive.estimatedCost;
+      });
+      mockGemini(output);
+
+      const plan = await aiPlanningService.planItinerary(evRequest);
+
+      expect(plan.title).toBe('AI-generated title');
+      const drive = plan.days[0].items.find((i) => i.id === 'item-d1-drive-1');
+      expect(drive?.estimatedCost).toBeNull();
+      // Known costs only: day 2's 200 toll; the unknown day-1 toll is left out (not restored as 200).
+      expect(plan.totalEstimatedCost).toBe(200);
+    });
+
+    it('overwrites a model-written charging section and planning policy with the deterministic ones', async () => {
+      const deterministic = await aiPlanningService.planItinerary(evRequest);
+      const output = await aiItinerary();
+      mockGemini({
+        ...output,
+        charging: { status: 'READY', completedAt: '2026-10-13T10:00:00.000Z', data: { outcome: 'NOT_REQUIRED', vehicleCompatibility: { status: 'UNKNOWN', reason: 'NO_CONNECTOR_DATA' } } },
+        planningPolicy: { ...deterministic.planningPolicy, minimumArrivalSocPercent: { value: 5, source: 'USER_SELECTED' } },
+      });
+
+      const plan = await aiPlanningService.planItinerary(evRequest);
+
+      expect(plan.title).toBe('AI-generated title');
+      expect(plan.charging).toMatchObject({ status: 'READY', data: { outcome: 'COMPATIBILITY_UNKNOWN' } });
+      expect(plan.planningPolicy).toEqual(deterministic.planningPolicy);
     });
 
     it('applies the no-charging-claim check even when the model reports a non-EV mode', async () => {
@@ -618,35 +727,18 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
   });
 
   describe('deterministic (heuristic) itinerary charging facts', () => {
-    const stop = (n: number, cost: number): ChargingStopRecommendation => ({
+    const stop = (n: number, cost: number | null): StopSpec => ({
       stationId: `00000000-0000-4000-8000-00000000000${n}`,
       stationName: `Fixture Station ${n}`,
-      networkName: 'Fixture Network',
       latitude: 18.8,
       longitude: 73.3,
-      detourDistanceKm: 1,
       arrivalSocPercent: 20,
-      targetSocPercent: 80,
-      estimatedChargeMinutes: 30 + n,
-      chargerPowerKw: 60,
-      connectorType: 'CCS2',
-      tariffPerKwh: 18,
-      estimatedCost: cost,
+      chargeMinutes: 30 + n,
+      cost,
+      routeKm: 40 * n,
     });
-    const planWithStops = (stops: ChargingStopRecommendation[]) => {
-      vi.spyOn(CorridorFinder, 'canRecommendStops').mockReturnValue(true);
-      vi.mocked(CorridorFinder.findChargingStops).mockResolvedValue({
-        outcome: 'STOPS_PLANNED',
-        stops: stops.map((s, i) => ({ ...s, sequence: i + 1, routeDistanceKm: 40 * (i + 1), departureSocPercent: 80 })),
-        finalArrivalSocPercent: 30,
-        rejected: {
-          incompatibleConnector: 0,
-          unreachableWithReserve: 0,
-          missingPowerData: 0,
-          missingTariffData: 0,
-          missingConnectorData: 0,
-        },
-      });
+    const planWithStops = (stops: StopSpec[]) => {
+      withPlannedStops(stops);
       return aiPlanningService.planItinerary(evRequest);
     };
     const charges = (plan: TripItineraryResponse) =>
@@ -672,6 +764,16 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
       ]);
       expect(new Set(plan.days.flatMap((d) => d.items).map((i) => i.id)).size).toBe(plan.days.flatMap((d) => d.items).length);
       expect(plan.totalEstimatedCost).toBe(2 * 200 + 100 + 200 + 300);
+    });
+
+    it('keeps an unknown charging cost unknown and leaves it out of the total, never as 0', async () => {
+      const plan = await planWithStops([stop(1, null)]);
+
+      expect(charges(plan)).toHaveLength(1);
+      expect(charges(plan)[0].estimatedCost).toBeNull();
+      // Known costs only: 2 days of tolls; the unknown charging cost is not counted.
+      expect(plan.totalEstimatedCost).toBe(2 * 200);
+      expect(TripItineraryResponseSchema.safeParse(plan).success).toBe(true);
     });
 
     it('REQUIRED with no stops: shows SOC only where known and makes no range claim', async () => {

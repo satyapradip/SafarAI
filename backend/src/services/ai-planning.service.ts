@@ -15,22 +15,32 @@ import {
   RouteResult,
   RouteStep,
   EnergyAssessment,
+  ARCHITECTURE_POLICY_DEFAULTS,
+  chargingConsistencyIssues,
+  legacyChargingStopsFromSection,
+  resolvePlanningPolicy,
+  type ChargingSection,
+  type PlanningPolicy,
+  type PlanningPolicyDefaults,
 } from '@safarai/types';
 import { config } from '../config/index.js';
-import { logger, BadRequestError, ServiceUnavailableError } from '../middleware/error.middleware.js';
+import { logger, BadRequestError } from '../middleware/error.middleware.js';
 import { ResilientRoutingProvider } from '../domain/routing/resilient-routing-provider.js';
 import {
   InvalidEnergyInputError,
   RangePredictor,
   type RangePredictorParams,
 } from '../domain/prediction/range-predictor.js';
-import { CorridorFinder } from '../domain/routing/corridor-finder.js';
+import { chargingSectionNotApplicable, planChargingSection } from '../domain/routing/charging-section.js';
 import { TopographicSynthesizer } from '../domain/routing/topographic-synthesizer.js';
 import { placesService } from './places.service.js';
 import { safetyService } from './safety.service.js';
 import { weatherService, CorridorWeatherReport } from './weather.service.js';
 
 export class AiPlanningService {
+  /** @param policyDefaults The configured planning policy defaults (ARCHITECTURE §8 baseline). */
+  constructor(private readonly policyDefaults: PlanningPolicyDefaults = ARCHITECTURE_POLICY_DEFAULTS) {}
+
   /**
    * Generates a personalized, weather-aware multi-day itinerary synthesizing
    * route geometry, EV charging / petrol stops, curated highway dhabas,
@@ -71,8 +81,14 @@ export class AiPlanningService {
     let co2SavedKg = 0;
     // Confidence of the EV energy estimate; null for non-EV trips.
     let energyAssessment: EnergyAssessment | null = null;
+    // Canonical charging result and the policy behind it (DEC-051); NOT_APPLICABLE / null for non-EV trips.
+    let charging: ChargingSection = chargingSectionNotApplicable();
+    let planningPolicy: PlanningPolicy | null = null;
 
     if (evInputs) {
+      // The itinerary request carries no policy fields: every threshold is the configured system
+      // default. HVAC is not a user choice here, so the policy records none (DEC-051).
+      const policy = this.resolveDefaultPolicy();
       const simulation = this.simulateOrReject({
         usableBatteryCapacityKwh: evInputs.batteryCapacityKwh * 0.92,
         currentSocPercent: evInputs.startingSocPercent,
@@ -82,19 +98,21 @@ export class AiPlanningService {
         targetCabinTempC: 22,
         payloadKg: travelerCount * 75,
         steps: routeOutput.steps,
-        safetyMarginPercent: 15,
+        safetyMarginPercent: policy.minimumArrivalSocPercent.value,
       });
 
       netEnergyKwh = simulation.netEnergyConsumedKwh;
       co2SavedKg = Math.round(simulation.totalDistanceKm * 0.12 * 10) / 10;
 
-      // The itinerary request carries no connector facts, so none is assumed (DEC-049). With unknown
-      // compatibility the planner can only list candidates, which this itinerary cannot show, so the
-      // station query is skipped rather than run to be discarded (or fail on). The charging need stays
-      // visible through `energyAssessment` (REQUIRED / NOT_REQUIRED / UNKNOWN).
+      // The itinerary request carries no connector facts, so none is assumed (DEC-049): stations are
+      // listed as candidates, never recommended as stops. A failed station query is FAILED inside the
+      // section; the itinerary is still produced (DEC-051).
       const vehicleCompatibility: VehicleConnectorCompatibility = { status: 'UNKNOWN', reason: 'NO_CONNECTOR_DATA' };
-      if (CorridorFinder.canRecommendStops(vehicleCompatibility)) {
-        const charging = await CorridorFinder.findChargingStops({
+      charging = await planChargingSection({
+        energyAssessment: simulation.energyAssessment,
+        policy,
+        vehicleCompatibility,
+        planner: {
           origin: { latitude: origin.latitude, longitude: origin.longitude },
           waypoints: simulation.waypoints,
           stepNetEnergyKwh: simulation.stepNetEnergyKwh,
@@ -102,17 +120,12 @@ export class AiPlanningService {
           departureSocPercent: simulation.departureSocPercent,
           coordinates: routeOutput.coordinates,
           usableBatteryCapacityKwh: evInputs.batteryCapacityKwh * 0.92,
-          safetyMarginPercent: 15,
-          vehicleCompatibility,
-        });
-        // The stops depend on station data: a failed query blocks them (an empty list would read as "no stations").
-        if (charging.outcome === 'UNAVAILABLE') {
-          throw new ServiceUnavailableError(charging.reason, 'Charging station data is temporarily unavailable');
-        }
-        chargingStops = CorridorFinder.toLegacyStops(charging);
-      }
+        },
+      });
+      // Charging items come only from planned stops (STOPS_PLANNED); stations are never synthesized.
+      chargingStops = legacyChargingStopsFromSection(charging);
+      planningPolicy = policy;
       energyAssessment = simulation.energyAssessment;
-      // No matching real stations => no charging stops. Stations are never synthesized.
     } else {
       co2SavedKg = 0; // Baseline Petrol vehicle
     }
@@ -173,6 +186,8 @@ export class AiPlanningService {
           netEnergyKwh,
           co2SavedKg,
           energyAssessment,
+          charging,
+          planningPolicy,
         });
       } catch (err) {
         logger.warn({ err }, 'Gemini synthesis failed, falling back to deterministic heuristic planner');
@@ -192,6 +207,8 @@ export class AiPlanningService {
         netEnergyKwh,
         co2SavedKg,
         energyAssessment,
+        charging,
+        planningPolicy,
       });
     }
 
@@ -215,6 +232,13 @@ export class AiPlanningService {
     itinerary.turnByTurnManeuvers = turnByTurnManeuvers;
     // Energy confidence is the deterministic model's, never the itinerary generator's.
     itinerary.energyAssessment = energyAssessment;
+    // Charging and its policy are the deterministic planner's, never the itinerary generator's.
+    itinerary.charging = charging;
+    itinerary.planningPolicy = planningPolicy;
+    const consistency = chargingConsistencyIssues({ planningPolicy, energyAssessment, charging });
+    if (consistency.length > 0) {
+      throw new Error(`Inconsistent charging result: ${consistency.join('; ')}`);
+    }
 
     return itinerary;
   }
@@ -236,6 +260,8 @@ export class AiPlanningService {
     netEnergyKwh: number;
     co2SavedKg: number;
     energyAssessment: EnergyAssessment | null;
+    charging: ChargingSection;
+    planningPolicy: PlanningPolicy | null;
   }): TripItineraryResponse {
     const {
       request,
@@ -329,7 +355,8 @@ export class AiPlanningService {
           currentHour += Math.floor(currentMin / 60);
           currentMin %= 60;
         }
-        totalEstimatedCost += stopFacts.estimatedCost;
+        // Known costs only: an UNKNOWN (null) charging cost is never counted as 0.
+        if (stopFacts.estimatedCost !== null) totalEstimatedCost += stopFacts.estimatedCost;
 
         items.push({
           id: stopIndex === 0 ? `item-d${dayIndex}-charge` : `item-d${dayIndex}-charge-${stopIndex + 1}`,
@@ -514,6 +541,8 @@ export class AiPlanningService {
         coordinates: routeOutput.coordinates,
       },
       energyAssessment: params.energyAssessment,
+      charging: params.charging,
+      planningPolicy: params.planningPolicy,
     };
   }
 
@@ -534,6 +563,8 @@ export class AiPlanningService {
     netEnergyKwh: number;
     co2SavedKg: number;
     energyAssessment: EnergyAssessment | null;
+    charging: ChargingSection;
+    planningPolicy: PlanningPolicy | null;
   }): Promise<TripItineraryResponse | null> {
     const { request, routeOutput, chargingStops, dhabas, viewpoints, stays, safetyReport, weatherReport, netEnergyKwh, co2SavedKg } = context;
 
@@ -620,6 +651,8 @@ CRITICAL RULES:
     };
     parsedJson.totalDistanceKm = routeOutput.totalDistanceKm;
     parsedJson.energyAssessment = context.energyAssessment;
+    parsedJson.charging = context.charging;
+    parsedJson.planningPolicy = context.planningPolicy;
 
     const validated = TripItineraryResponseSchema.safeParse(parsedJson);
     if (!validated.success) {
@@ -695,10 +728,11 @@ CRITICAL RULES:
         item.type === 'CHARGING_STOP' ? item : { ...item, socExpectedPercent: undefined, chargingPowerKw: undefined }
       );
     }
-    // The total is the sum of the item costs, so each deterministic charging cost counts exactly once
-    // (as in the heuristic planner), never alongside a model-written charging estimate.
+    // The total is the sum of the known item costs, so each deterministic charging cost counts exactly
+    // once (as in the heuristic planner), never alongside a model-written charging estimate. An UNKNOWN
+    // (null) cost is left out, never counted as 0.
     itinerary.totalEstimatedCost = itinerary.days.reduce(
-      (sum, d) => sum + d.items.reduce((daySum, item) => daySum + item.estimatedCost, 0),
+      (sum, d) => sum + d.items.reduce((daySum, item) => daySum + (item.estimatedCost === null ? 0 : item.estimatedCost), 0),
       0
     );
 
@@ -724,7 +758,8 @@ CRITICAL RULES:
       description: `Plug in at ${stop.networkName} (${stop.chargerPowerKw} kW ${stop.connectorType}). Two-stage BMS taper simulation recharges battery from ${stop.arrivalSocPercent}% to ${stop.targetSocPercent}%.`,
       locationName: stop.stationName,
       coordinates: { latitude: stop.latitude, longitude: stop.longitude },
-      estimatedCost: Math.round(stop.estimatedCost),
+      // null = UNKNOWN cost (no known tariff); never 0.
+      estimatedCost: stop.estimatedCost === null ? null : Math.round(stop.estimatedCost),
       socExpectedPercent: stop.targetSocPercent,
       chargingPowerKw: stop.chargerPowerKw,
       durationMinutes: Math.max(5, stop.estimatedChargeMinutes),
@@ -801,6 +836,18 @@ CRITICAL RULES:
         distanceMeters: step.distanceMeters,
         roadName: step.roadName,
       }));
+  }
+
+  /**
+   * The itinerary's planning policy: the configured defaults, all SYSTEM_DEFAULT (the request has no
+   * policy fields). Invalid defaults are a configuration defect, not a client error.
+   */
+  private resolveDefaultPolicy(): PlanningPolicy {
+    const resolution = resolvePlanningPolicy({}, this.policyDefaults);
+    if (!resolution.ok) {
+      throw new Error(`Planning policy could not be resolved: ${resolution.issues.map((i) => i.message).join('; ')}`);
+    }
+    return resolution.policy;
   }
 
   /** Runs the energy model; rejected inputs become the standard 400 error, never an estimate. */

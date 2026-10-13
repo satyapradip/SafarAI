@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import { ConnectorType } from '../enums.js';
 import { provenanceSchema } from '../provenance/index.js';
+import { ChargingOutcomeEnum } from '../plan/charging.js';
+import { PLAN_SECTION_DEPENDENCIES, PLAN_SECTION_ISSUE_CODES, PlanSectionStatusEnum } from '../plan/status.js';
+import {
+  chargingSectionSchema,
+  planningPolicySchema,
+  type ChargingSection,
+  type PlanningPolicy,
+} from '../plan/trip-plan.js';
 
 export const routePlanRequestSchema = z.object({
   origin: z.object({
@@ -24,9 +32,15 @@ export const routePlanRequestSchema = z.object({
   // Trip conditions are required inputs, never assumed.
   ambientTemperatureC: z.number().min(-30).max(60),
   hvacActive: z.boolean(),
-  targetCabinTempC: z.number().min(16).max(30).default(22),
+  // Required while HVAC is active (no default exists); enforced when the planning policy is resolved.
+  targetCabinTempC: z.number().min(16).max(30).optional(),
   payloadKg: z.number().min(0).max(1000),
-  safetyMarginPercent: z.number().min(5).max(30).default(15),
+  // Planning policy (DEC-051). Omitted = the configured system default, recorded as SYSTEM_DEFAULT in
+  // the response's `planningPolicy`; a sent value is USER_SELECTED even when it equals the default.
+  /** Minimum arrival SOC (the reserve) in percent. */
+  safetyMarginPercent: z.number().min(5).max(30).optional(),
+  /** Target arrival SOC in percent. Omitted with a reserve above the default target: the reserve. */
+  targetArrivalSocPercent: z.number().min(0).max(100).optional(),
 });
 
 export type RoutePlanRequest = z.infer<typeof routePlanRequestSchema>;
@@ -68,21 +82,33 @@ export interface RouteWaypoint {
   speedKmh: number;
 }
 
-/** @deprecated Use `ChargingStop` / `ChargingCandidate`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
+/**
+ * @deprecated Use `ChargingStop` / `ChargingCandidate`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate.
+ *
+ * A display view of one canonical STOPS_PLANNED stop (`legacyChargingStopsFromSection`), never
+ * produced from anything else. Values are rounded for display; the canonical section is authoritative.
+ */
 export interface ChargingStopRecommendation {
   stationId: string;
   stationName: string;
   networkName: string;
   latitude: number;
   longitude: number;
+  /** Straight-line distance from the route, not a road detour. */
   detourDistanceKm: number;
   arrivalSocPercent: number;
   targetSocPercent: number;
+  /**
+   * The canonical `estimatedChargeSeconds.value` in minutes: an estimate that assumes the vehicle
+   * accepts the station's power (its charge limit is unknown), never a guaranteed duration.
+   */
   estimatedChargeMinutes: number;
   chargerPowerKw: number;
   connectorType: ConnectorType;
-  tariffPerKwh: number;
-  estimatedCost: number;
+  /** null = UNKNOWN tariff (no currency is known). Never 0. */
+  tariffPerKwh: number | null;
+  /** null = UNKNOWN cost. Never 0; legacy totals include known costs only. */
+  estimatedCost: number | null;
 }
 
 /** @deprecated Use `RouteResult`, `EnergyResult` and `ChargingPlan`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
@@ -99,6 +125,17 @@ export interface RoutePlanResponse {
   isChargingRequired: boolean | null;
   /** Whether terrain is modelled and whether charging is required, REQUIRED / NOT_REQUIRED / UNKNOWN. */
   energyAssessment: EnergyAssessment;
+  /** The resolved planning policy the energy and charging results were computed with (DEC-051). */
+  planningPolicy: PlanningPolicy;
+  /**
+   * The canonical charging result (DEC-051). Always present: READY with an outcome, FAILED when the
+   * station query was attempted and failed, UNAVAILABLE when the energy result cannot decide.
+   */
+  charging: ChargingSection;
+  /**
+   * @deprecated Use `charging`. Derived from `charging` (STOPS_PLANNED only); empty for every other
+   * state, so an empty list never means "no charging needed" or "no stations".
+   */
   chargingStops: ChargingStopRecommendation[];
   /**
    * null = elevation UNAVAILABLE: the energy estimate then excludes terrain (climb and regeneration
@@ -124,6 +161,119 @@ export interface RoutePlanResponse {
     regenerativeRecoveryKwh: number | null;
     hvacAuxiliaryEnergyKwh: number;
   };
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * The legacy `chargingStops` view of a charging section: one entry per canonical stop of a READY or
+ * STALE STOPS_PLANNED plan, and an empty list for every other state or outcome.
+ */
+export function legacyChargingStopsFromSection(section: ChargingSection): ChargingStopRecommendation[] {
+  if (section.status !== PlanSectionStatusEnum.READY && section.status !== PlanSectionStatusEnum.STALE) return [];
+  if (section.data.outcome !== ChargingOutcomeEnum.STOPS_PLANNED) return [];
+  return section.data.stops.map((stop) => ({
+    stationId: stop.stationId,
+    stationName: stop.stationName,
+    networkName: stop.networkName,
+    latitude: stop.location.latitude,
+    longitude: stop.location.longitude,
+    detourDistanceKm: round1(stop.detourDistanceMeters / 1000),
+    arrivalSocPercent: round1(stop.arrivalSocPercent.value),
+    targetSocPercent: stop.departureSocPercent,
+    estimatedChargeMinutes: Math.round(stop.estimatedChargeSeconds.value / 60),
+    chargerPowerKw: stop.stationPowerKw,
+    connectorType: stop.connectorType,
+    tariffPerKwh: stop.tariff?.perKwh ?? null,
+    estimatedCost: stop.estimatedCost?.amount.value ?? null,
+  }));
+}
+
+/** Tolerance for comparing a margin with the difference it is computed from. Never applied to a reserve check. */
+const MARGIN_EPSILON = 1e-6;
+
+/** The charging-related parts of a route plan or itinerary response, for `chargingConsistencyIssues`. */
+export interface ChargingConsistencyInput {
+  /** null only for a non-EV trip. */
+  planningPolicy: PlanningPolicy | null;
+  /** null only for a non-EV trip. */
+  energyAssessment: EnergyAssessment | null;
+  charging: ChargingSection;
+  /** The legacy view, when the response carries one; it must equal the view derived from `charging`. */
+  chargingStops?: ChargingStopRecommendation[];
+}
+
+/**
+ * Cross-checks a charging section against the resolved policy, the energy assessment and the legacy
+ * view (DEC-051). Returns the violations; empty = consistent. Reserve checks compare the canonical
+ * (unrounded) values with the policy minimum exactly, so rounding cannot hide a reserve violation.
+ */
+export function chargingConsistencyIssues(input: ChargingConsistencyInput): string[] {
+  const parsed = chargingSectionSchema.safeParse(input.charging);
+  if (!parsed.success) {
+    return [`charging section is invalid: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`];
+  }
+  const issues: string[] = [];
+  const charging = parsed.data;
+  const nonEv = input.energyAssessment === null;
+  if (nonEv !== (charging.status === PlanSectionStatusEnum.NOT_APPLICABLE)) {
+    issues.push('charging is NOT_APPLICABLE exactly when there is no EV energy assessment');
+  }
+  if (nonEv !== (input.planningPolicy === null)) {
+    issues.push('a planning policy is resolved exactly for an EV trip');
+  }
+  if (input.planningPolicy !== null && !planningPolicySchema.safeParse(input.planningPolicy).success) {
+    issues.push('planning policy is invalid');
+  }
+  if (charging.status === PlanSectionStatusEnum.FAILED || charging.status === PlanSectionStatusEnum.UNAVAILABLE) {
+    const reason = charging.status === PlanSectionStatusEnum.FAILED ? charging.error : charging.reason;
+    if (!PLAN_SECTION_ISSUE_CODES.CHARGING.includes(reason.code)) {
+      issues.push(`${reason.code} is not a charging issue code`);
+    }
+    if ('dependsOn' in reason && reason.dependsOn !== null && !PLAN_SECTION_DEPENDENCIES.CHARGING.includes(reason.dependsOn)) {
+      issues.push(`charging cannot depend on ${reason.dependsOn}`);
+    }
+  }
+  if (
+    input.chargingStops !== undefined &&
+    JSON.stringify(input.chargingStops) !== JSON.stringify(legacyChargingStopsFromSection(charging))
+  ) {
+    issues.push('chargingStops must equal the stops derived from the charging section');
+  }
+
+  if (charging.status !== PlanSectionStatusEnum.READY && charging.status !== PlanSectionStatusEnum.STALE) return issues;
+  const plan = charging.data;
+  if (plan.outcome === ChargingOutcomeEnum.NOT_REQUIRED && input.energyAssessment?.chargingRequirement !== 'NOT_REQUIRED') {
+    issues.push('charging can be NOT_REQUIRED only when the energy assessment is NOT_REQUIRED');
+  }
+  if (input.planningPolicy === null) return issues;
+  const minimum = input.planningPolicy.minimumArrivalSocPercent.value;
+  const chargingTarget = input.planningPolicy.chargingTargetSocPercent.value;
+  const stations =
+    plan.outcome === ChargingOutcomeEnum.STOPS_PLANNED
+      ? plan.stops
+      : plan.outcome === ChargingOutcomeEnum.COMPATIBILITY_UNKNOWN
+        ? plan.candidates
+        : [];
+  stations.forEach((s, i) => {
+    if (s.arrivalSocPercent.value < minimum) {
+      issues.push(`station ${i} arrives below the policy minimum arrival SOC`);
+    }
+    if (Math.abs(s.reachability.arrivalMarginPercent - (s.arrivalSocPercent.value - minimum)) > MARGIN_EPSILON) {
+      issues.push(`station ${i} arrival margin must equal its arrival SOC minus the policy minimum`);
+    }
+  });
+  if (plan.outcome === ChargingOutcomeEnum.STOPS_PLANNED) {
+    plan.stops.forEach((stop, i) => {
+      if (stop.departureSocPercent !== chargingTarget) {
+        issues.push(`stop ${i} must depart at the policy charging target SOC`);
+      }
+    });
+    if (plan.finalArrivalSocPercent.value < minimum) {
+      issues.push('the final arrival SOC is below the policy minimum arrival SOC');
+    }
+  }
+  return issues;
 }
 
 /** @deprecated Use `Vehicle` (vehicle/) or `EvVehicleSnapshot`. Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */

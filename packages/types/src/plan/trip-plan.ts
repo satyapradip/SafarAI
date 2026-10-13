@@ -397,6 +397,7 @@ export const TRIP_PLAN_SCHEMA_VERSION = 1 as const;
 export const routeSectionSchema = planSection(routeResultSchema);
 export const energySectionSchema = planSection(energyResultSchema);
 export const chargingSectionSchema = planSection(chargingPlanSchema);
+export type ChargingSection = z.infer<typeof chargingSectionSchema>;
 export const placesSectionSchema = planSection(corridorPlacesSchema);
 export const weatherSectionSchema = planSection(corridorWeatherSchema);
 export const safetySectionSchema = planSection(safetyAdvisoriesSchema);
