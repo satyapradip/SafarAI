@@ -1,14 +1,51 @@
 import {
+  CorridorPlaceDto,
+  CorridorPlaceDtoSchema,
   HighwayPlaceDto,
   CorridorPlacesQuery,
 } from '@safarai/types';
 import { HIGHWAY_PLACES_SEED } from '../db/seed-places.js';
 
+/**
+ * The runtime place for a seed record (DEC-053). The seed's charger fields (`hasEvCharger`,
+ * `evChargerDetails`, the `EV_CHARGING` amenity) are unverified claims, not evidence of a usable
+ * charger, so none is served: the DTO is built field by field (a seed field is never passed through
+ * by spreading) and checked against the strict runtime schema. A record that claims a charger has its
+ * description withheld (null, UNKNOWN), because the text repeats the claim; it is not rewritten.
+ */
+export function toCorridorPlace(source: HighwayPlaceDto): CorridorPlaceDto {
+  const claimsCharger = source.hasEvCharger === true || source.amenities.includes('EV_CHARGING');
+  return CorridorPlaceDtoSchema.parse({
+    id: source.id,
+    name: source.name,
+    category: source.category,
+    highway: source.highway,
+    corridor: source.corridor,
+    location: {
+      latitude: source.location.latitude,
+      longitude: source.location.longitude,
+      address: source.location.address,
+    },
+    rating: source.rating,
+    reviewCount: source.reviewCount,
+    cleanlinessScore: source.cleanlinessScore,
+    dietary: source.dietary,
+    amenities: source.amenities.filter((amenity) => amenity !== 'EV_CHARGING'),
+    photoUrl: source.photoUrl,
+    specialtyDishes: source.specialtyDishes,
+    priceRange: source.priceRange,
+    avgDetourMinutes: source.avgDetourMinutes,
+    detourDistanceKm: source.detourDistanceKm,
+    description: claimsCharger ? null : source.description,
+  });
+}
+
 export class PlacesService {
-  private places: HighwayPlaceDto[];
+  /** Runtime places only: the seed records are converted once, so no filter can see a charger claim. */
+  private places: CorridorPlaceDto[];
 
   constructor(customSeed?: HighwayPlaceDto[]) {
-    this.places = customSeed || HIGHWAY_PLACES_SEED;
+    this.places = (customSeed || HIGHWAY_PLACES_SEED).map(toCorridorPlace);
   }
 
   /**
@@ -16,7 +53,7 @@ export class PlacesService {
    * Matches places within maxDetourKm buffer from the route vector and applies dietary,
    * rating, amenity, and category filters.
    */
-  public findCorridorPlaces(query: CorridorPlacesQuery): HighwayPlaceDto[] {
+  public findCorridorPlaces(query: CorridorPlacesQuery): CorridorPlaceDto[] {
     const {
       originLat,
       originLng,
@@ -25,7 +62,6 @@ export class PlacesService {
       category,
       dietary,
       minRating = 3.8,
-      hasEvCharger,
       cleanWashroomOnly,
       maxDetourKm = 15,
     } = query;
@@ -57,12 +93,7 @@ export class PlacesService {
         }
       }
 
-      // 4. EV Charger on-site
-      if (hasEvCharger && !place.hasEvCharger) {
-        return false;
-      }
-
-      // 5. Clean Washroom Guarantee
+      // 4. Clean Washroom Guarantee
       if (cleanWashroomOnly) {
         const hasCleanWashroom = place.amenities.includes('CLEAN_WASHROOM');
         if (!hasCleanWashroom || place.cleanlinessScore < 4.0) {
@@ -70,7 +101,7 @@ export class PlacesService {
         }
       }
 
-      // 6. Proximity to corridor segment
+      // 5. Proximity to corridor segment
       const detourDist = this.computeDistanceToSegmentKm(
         place.location.latitude,
         place.location.longitude,

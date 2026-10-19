@@ -3,11 +3,10 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
-import { HighwayPlaceDto } from '@safarai/types';
+import { CorridorPlaceDto } from '@safarai/types';
 import {
   Utensils,
   Star,
-  Zap,
   ShieldCheck,
   Coffee,
   Check,
@@ -26,10 +25,9 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
   const [activeTab, setActiveTab] = useState<TabType>('ALL');
   const [pureVegOnly, setPureVegOnly] = useState<boolean>(false);
   const [cleanWashroomOnly, setCleanWashroomOnly] = useState<boolean>(false);
-  const [evChargerOnly, setEvChargerOnly] = useState<boolean>(false);
 
   // Fetch corridor places from backend API
-  const { data: places, isLoading } = useQuery<HighwayPlaceDto[]>({
+  const { data: places, isLoading } = useQuery<CorridorPlaceDto[]>({
     queryKey: [
       'corridorPlaces',
       origin.latitude,
@@ -45,7 +43,7 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
         destLng: destination.longitude.toString(),
         maxDetourKm: '25',
       });
-      const res = await apiClient<HighwayPlaceDto[]>(
+      const res = await apiClient<CorridorPlaceDto[]>(
         `/places/corridor?${params.toString()}`
       );
       return res;
@@ -77,11 +75,6 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
       if (!place.amenities.includes('CLEAN_WASHROOM') || place.cleanlinessScore < 4.0) {
         return false;
       }
-    }
-
-    // EV charger toggle
-    if (evChargerOnly && !place.hasEvCharger) {
-      return false;
     }
 
     return true;
@@ -185,19 +178,6 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
             <span>Clean Washrooms (4.0+)</span>
             {cleanWashroomOnly && <Check className="w-3 h-3" />}
           </button>
-
-          <button
-            onClick={() => setEvChargerOnly(!evChargerOnly)}
-            className={`px-3 py-1 rounded-xl font-bold flex items-center gap-1.5 transition-all min-h-[32px] ${
-              evChargerOnly
-                ? 'bg-amber-50 text-amber-700 border-2 border-amber-400 shadow-xs'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <Zap className="w-3.5 h-3.5 text-amber-500" />
-            <span>On-Site EV Charger</span>
-            {evChargerOnly && <Check className="w-3 h-3" />}
-          </button>
         </div>
       </div>
 
@@ -299,17 +279,12 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
                     </div>
                   )}
 
-                  {/* EV Charger Highlight if present */}
-                  {place.hasEvCharger && (
-                    <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-300/60 mb-2 flex items-center gap-2 text-[11px] font-bold text-amber-900">
-                      <Zap className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      <span className="truncate">{place.evChargerDetails || 'On-site EV fast charger available'}</span>
-                    </div>
+                  {/* A withheld description (null = UNKNOWN) is not shown, never replaced. */}
+                  {place.description !== null && (
+                    <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                      {place.description}
+                    </p>
                   )}
-
-                  <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
-                    {place.description}
-                  </p>
                 </div>
 
                 {/* Bottom Card Action */}
@@ -338,14 +313,13 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
           <Utensils className="w-8 h-8 text-slate-400 mx-auto mb-2" />
           <div className="text-sm font-bold text-slate-700">No stops match current filters</div>
           <p className="text-xs text-slate-600 mt-1 max-w-sm mx-auto">
-            Try turning off the Pure Veg or EV Charger filters to see all available corridor stops.
+            Try turning off the Pure Veg or Clean Washrooms filters to see all available corridor stops.
           </p>
           <button
             onClick={() => {
               setActiveTab('ALL');
               setPureVegOnly(false);
               setCleanWashroomOnly(false);
-              setEvChargerOnly(false);
             }}
             className="mt-3 px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-xs hover:bg-slate-800 transition"
           >

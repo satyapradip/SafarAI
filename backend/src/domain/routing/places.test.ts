@@ -1,6 +1,15 @@
-import { describe, it, expect } from 'vitest';
-import { PlacesService } from '../../services/places.service.js';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
+import request from 'supertest';
+import type { Express } from 'express';
+import { CorridorPlaceDtoSchema, type HighwayPlaceDto } from '@safarai/types';
+import { PlacesService, toCorridorPlace } from '../../services/places.service.js';
 import { HIGHWAY_PLACES_SEED } from '../../db/seed-places.js';
+import { createApp } from '../../app.js';
+
+// Hermetic: no Redis connection from importing the app. Vitest hoists vi.mock above the imports.
+vi.mock('../../db/redis.js', () => ({
+  redis: { get: async () => null, set: async () => 'OK', del: async () => 0, exists: async () => 0, isConnected: false },
+}));
 
 describe('PlacesService: Tourism, Food & Stays Discovery (Sub-Phase 3B)', () => {
   const service = new PlacesService(HIGHWAY_PLACES_SEED);
@@ -110,5 +119,164 @@ describe('PlacesService: Tourism, Food & Stays Discovery (Sub-Phase 3B)', () => 
 
     const places = service.findCorridorPlaces(remoteQuery);
     expect(places).toEqual([]);
+  });
+});
+
+const CHARGER_KEYS = ['hasEvCharger', 'evChargerDetails'];
+const claimsCharger = (p: HighwayPlaceDto) => p.hasEvCharger === true || p.amenities.includes('EV_CHARGING');
+const seedById = new Map(HIGHWAY_PLACES_SEED.map((p) => [p.id, p]));
+/** One query per seed record, at its own location, so together they reach every seed place. */
+const ALL_PLACES_QUERIES = HIGHWAY_PLACES_SEED.map(({ location: { latitude, longitude } }) => ({
+  originLat: latitude,
+  originLng: longitude,
+  destLat: latitude,
+  destLng: longitude,
+  minRating: 0,
+  maxDetourKm: 1,
+}));
+/** Results of the pre-DEC-053 service (HEAD 8819385) for these queries, checked side by side before the change. */
+const MUMBAI_PUNE_ORDER = [
+  'Tiger’s Leap & Sunset Valley Lookout',
+  'Rama Krishna Pure Veg Family Restaurant',
+  'Fariyas Resort & Hill Spa',
+  'Kinara Village Dhaba',
+  'Sunny Da Dhaba',
+];
+const MUMBAI_PUNE_CLEAN_WASHROOM_ORDER = MUMBAI_PUNE_ORDER.slice(1);
+
+describe('Runtime places carry no unverified charger claim (DEC-053)', () => {
+  const service = new PlacesService(HIGHWAY_PLACES_SEED);
+  const served = () => {
+    const byId = new Map(ALL_PLACES_QUERIES.flatMap((q) => service.findCorridorPlaces(q)).map((p) => [p.id, p]));
+    return [...byId.values()];
+  };
+
+  it('serves every seed place, so the checks below cover the whole seed', () => {
+    expect(served().map((p) => p.id).sort()).toEqual(HIGHWAY_PLACES_SEED.map((p) => p.id).sort());
+    // The seed itself still holds the claims (it is unchanged), and records without one.
+    expect(HIGHWAY_PLACES_SEED.some((p) => p.hasEvCharger)).toBe(true);
+    expect(HIGHWAY_PLACES_SEED.some((p) => p.amenities.includes('EV_CHARGING'))).toBe(true);
+    expect(HIGHWAY_PLACES_SEED.some((p) => !claimsCharger(p))).toBe(true);
+  });
+
+  it('exposes no charger field or EV_CHARGING amenity, and every place passes the strict runtime schema', () => {
+    for (const place of served()) {
+      for (const key of CHARGER_KEYS) expect(Object.keys(place)).not.toContain(key);
+      expect(place.amenities as string[]).not.toContain('EV_CHARGING');
+      expect(CorridorPlaceDtoSchema.safeParse(place).success).toBe(true);
+    }
+  });
+
+  it('withholds the description (null) of every charger-flagged record and keeps every other one unchanged', () => {
+    for (const place of served()) {
+      const source = seedById.get(place.id);
+      expect(source).toBeDefined();
+      if (!source) continue;
+      expect(place.description).toBe(claimsCharger(source) ? null : source.description);
+      // The other amenities survive, in order.
+      expect(place.amenities).toEqual(source.amenities.filter((a) => a !== 'EV_CHARGING'));
+    }
+  });
+
+  it('never serves a seed charger detail or a charger-bearing description', () => {
+    const body = JSON.stringify(served());
+    for (const source of HIGHWAY_PLACES_SEED) {
+      if (source.evChargerDetails) expect(body).not.toContain(source.evChargerDetails);
+      if (claimsCharger(source)) expect(body).not.toContain(source.description);
+    }
+  });
+
+  it('withholds the description for either indicator on its own (mutated seed records)', () => {
+    const base = HIGHWAY_PLACES_SEED.find((p) => !claimsCharger(p));
+    expect(base).toBeDefined();
+    if (!base) return;
+    const unsafeText = 'Test claim: 60 kW CCS2 charger on site, always available.';
+    const flagOnly: HighwayPlaceDto = { ...base, id: 'flag-only', hasEvCharger: true, description: unsafeText };
+    const amenityOnly: HighwayPlaceDto = {
+      ...base,
+      id: 'amenity-only',
+      hasEvCharger: false,
+      amenities: [...base.amenities, 'EV_CHARGING'],
+      description: unsafeText,
+    };
+    const detailsOnly: HighwayPlaceDto = { ...base, id: 'details-only', evChargerDetails: 'Test 60 kW CCS2' };
+
+    expect(toCorridorPlace(flagOnly).description).toBeNull();
+    expect(toCorridorPlace(amenityOnly)).toMatchObject({ description: null, amenities: base.amenities });
+    // Neither indicator: the description is kept; the details field is dropped all the same.
+    const kept = toCorridorPlace(detailsOnly);
+    expect(kept.description).toBe(base.description);
+    expect(Object.keys(kept)).not.toContain('evChargerDetails');
+
+    // Through the service, the unsafe text cannot pass through unchanged.
+    const { latitude, longitude } = base.location;
+    const out = new PlacesService([flagOnly, amenityOnly]).findCorridorPlaces({
+      originLat: latitude,
+      originLng: longitude,
+      destLat: latitude,
+      destLng: longitude,
+      minRating: 0,
+      maxDetourKm: 1,
+    });
+    expect(out.map((p) => p.id).sort()).toEqual(['amenity-only', 'flag-only']);
+    expect(JSON.stringify(out)).not.toContain(unsafeText);
+  });
+
+  it('builds the DTO field by field: an unknown key on a source record is not passed through', () => {
+    const withExtra = { ...HIGHWAY_PLACES_SEED[0], chargerNetwork: 'Test Network' } as HighwayPlaceDto;
+    expect(Object.keys(toCorridorPlace(withExtra))).not.toContain('chargerNetwork');
+  });
+
+  it('keeps the existing filters and the origin-to-destination order', () => {
+    // minRating 3.8 is the schema default, as the HTTP path applies it.
+    const query = { originLat: 19.076, originLng: 72.8777, destLat: 18.5204, destLng: 73.8567, maxDetourKm: 25, minRating: 3.8 };
+    expect(service.findCorridorPlaces(query).map((p) => p.name)).toEqual(MUMBAI_PUNE_ORDER);
+    expect(service.findCorridorPlaces({ ...query, cleanWashroomOnly: true }).map((p) => p.name)).toEqual(
+      MUMBAI_PUNE_CLEAN_WASHROOM_ORDER
+    );
+    expect(service.findCorridorPlaces({ ...query, dietary: 'PURE_VEG' }).map((p) => p.name)).toEqual([
+      'Rama Krishna Pure Veg Family Restaurant',
+    ]);
+  });
+});
+
+describe('GET /api/v1/places/corridor', () => {
+  let app: Express;
+  beforeAll(() => {
+    app = createApp();
+  });
+  const query = 'originLat=19.076&originLng=72.8777&destLat=18.5204&destLng=73.8567&maxDetourKm=25';
+
+  it('returns runtime places with no charger field, EV_CHARGING amenity or charger description', async () => {
+    const res = await request(app).get(`/api/v1/places/corridor?${query}`);
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect((res.body.data as { name: string }[]).map((p) => p.name)).toEqual(MUMBAI_PUNE_ORDER);
+    for (const place of res.body.data as Record<string, unknown>[]) {
+      expect(CorridorPlaceDtoSchema.safeParse(place).success).toBe(true);
+      for (const key of CHARGER_KEYS) expect(Object.keys(place)).not.toContain(key);
+      const source = seedById.get(String(place.id));
+      expect(source).toBeDefined();
+      if (source) expect(place.description).toBe(claimsCharger(source) ? null : source.description);
+    }
+  });
+
+  it.each(['true', 'false'])('rejects hasEvCharger=%s with HTTP 400 VALIDATION_ERROR', async (value) => {
+    const res = await request(app).get(`/api/v1/places/corridor?${query}&hasEvCharger=${value}`);
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+    expect(res.body.data).toBeUndefined();
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error.details).toEqual([
+      expect.objectContaining({ field: 'hasEvCharger', message: expect.stringMatching(/not supported/) }),
+    ]);
+  });
+
+  it('rejects an empty or repeated hasEvCharger with HTTP 400 as well', async () => {
+    for (const extra of ['hasEvCharger=', 'hasEvCharger=true&hasEvCharger=false']) {
+      const res = await request(app).get(`/api/v1/places/corridor?${query}&${extra}`);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    }
   });
 });

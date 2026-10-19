@@ -9,7 +9,7 @@ import {
 } from '@safarai/types';
 import { AiPlanningService, aiPlanningService } from '../../services/ai-planning.service.js';
 import { planChargingSection } from './charging-section.js';
-import { placesService } from '../../services/places.service.js';
+import { PlacesService, placesService, toCorridorPlace } from '../../services/places.service.js';
 import { weatherService, CorridorWeatherReport } from '../../services/weather.service.js';
 import { ResilientRoutingProvider, ResilientRouteOutput } from './resilient-routing-provider.js';
 import { CorridorFinder } from './corridor-finder.js';
@@ -278,7 +278,7 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
   it('keeps the real viewpoint in rain and never invents an indoor alternative venue', async () => {
     const viewpoint = HIGHWAY_PLACES_SEED.find((p) => p.category === 'VIEWPOINT');
     expect(viewpoint).toBeDefined();
-    vi.mocked(placesService.findCorridorPlaces).mockReturnValue(viewpoint ? [viewpoint] : []);
+    vi.mocked(placesService.findCorridorPlaces).mockReturnValue(viewpoint ? [toCorridorPlace(viewpoint)] : []);
     vi.mocked(weatherService.getCorridorWeather).mockResolvedValue({
       status: 'AVAILABLE',
       checkpoints: [],
@@ -802,6 +802,158 @@ describe('AiPlanningService containment (no fabricated production data)', () => 
 
       expect(plan.title).not.toBe('AI-generated title');
       expect(plan.energyAssessment).toEqual({ terrain: 'MODELLED', chargingRequirement: 'REQUIRED' });
+    });
+
+    describe('seeded place charger claims never reach the itinerary or the prompt (DEC-053)', () => {
+      const claimsCharger = (p: (typeof HIGHWAY_PLACES_SEED)[number]) =>
+        p.hasEvCharger === true || p.amenities.includes('EV_CHARGING');
+      const seedByName = new Map(HIGHWAY_PLACES_SEED.map((p) => [p.name, p]));
+      /** No dietary filter, so the corridor yields dhabas, the viewpoint and the stay. */
+      const allPlacesRequest: PlanItineraryInput = { ...evRequest, dietaryPreferences: [] };
+      /** The real places service over the real (unchanged) seed. */
+      const useRealSeedPlaces = () =>
+        vi
+          .mocked(placesService.findCorridorPlaces)
+          .mockImplementation((query) => new PlacesService(HIGHWAY_PLACES_SEED).findCorridorPlaces(query));
+      const nonChargingItems = (plan: TripItineraryResponse) =>
+        plan.days.flatMap((d) => d.items).filter((i) => i.type !== 'CHARGING_STOP');
+
+      it('real seed places: no charger amenity, power or seed charger text on any itinerary item', async () => {
+        useRealSeedPlaces();
+
+        const plan = await aiPlanningService.planItinerary(allPlacesRequest);
+
+        expect(TripItineraryResponseSchema.safeParse(plan).success).toBe(true);
+        const items = nonChargingItems(plan);
+        // The items built from a place record are present, from charger-flagged records and from one without
+        // a claim. (A later day's DEPARTURE only reuses the stay's name and coordinates.)
+        const PLACE_ITEM_TYPES = ['FOOD_STOP', 'ATTRACTION', 'HOTEL_CHECKIN'];
+        const fromPlaces = items.filter((i) => PLACE_ITEM_TYPES.includes(i.type));
+        for (const item of fromPlaces) expect(seedByName.has(item.locationName)).toBe(true);
+        expect(new Set(fromPlaces.map((i) => i.type))).toEqual(new Set(PLACE_ITEM_TYPES));
+        expect(fromPlaces.some((i) => claimsCharger(seedByName.get(i.locationName)!))).toBe(true);
+        expect(fromPlaces.some((i) => !claimsCharger(seedByName.get(i.locationName)!))).toBe(true);
+
+        for (const item of items) {
+          // Structural: charging facts exist only on CHARGING_STOP items.
+          expect(item.amenities ?? []).not.toContain('EV_CHARGING');
+          expect(item.chargingPowerKw).toBeUndefined();
+          // Targeted content: no charger wording in titles or descriptions, no null rendered as text.
+          expect(`${item.title} ${item.description}`).not.toMatch(/charg/i);
+          expect(item.description).not.toMatch(/\bnull\b|\bundefined\b/);
+        }
+        for (const item of fromPlaces) {
+          const source = seedByName.get(item.locationName)!;
+          if (source.evChargerDetails) expect(JSON.stringify(item)).not.toContain(source.evChargerDetails);
+          if (claimsCharger(source)) {
+            expect(item.description).not.toContain(source.description);
+          } else {
+            expect(item.description).toContain(source.description);
+          }
+          expect(item.amenities).toEqual(source.amenities.filter((a) => a !== 'EV_CHARGING'));
+        }
+        // Targeted: the Kinara and Fariyas seed phrases are not carried over.
+        const serialized = JSON.stringify(plan);
+        expect(serialized).not.toContain('high-speed EV charging on-site');
+        expect(serialized).not.toContain('zero-anxiety overnight EV charging');
+      });
+
+      it('real seed places: the AI prompt carries no charger field, amenity, detail or charger description', async () => {
+        useRealSeedPlaces();
+        const fetchSpy = mockGemini({}); // Invalid output: the deterministic planner is used; only the prompt matters.
+
+        await aiPlanningService.planItinerary(allPlacesRequest);
+
+        const prompt = promptOf(fetchSpy);
+        const context = JSON.parse(prompt.slice(prompt.indexOf('Context Data:\n') + 'Context Data:\n'.length)) as {
+          curatedPlaces: {
+            dhabas: Record<string, unknown>[];
+            viewpoints: { name: string; desc: string | null }[];
+            stays: { name: string; amenities: string[] }[];
+          };
+        };
+        const { dhabas, viewpoints, stays } = context.curatedPlaces;
+        expect(dhabas.length).toBeGreaterThan(0);
+        expect(viewpoints.length).toBeGreaterThan(0);
+        expect(stays.length).toBeGreaterThan(0);
+        // Structural: only the listed fields, no charger key, no EV_CHARGING amenity.
+        for (const d of dhabas) expect(Object.keys(d).sort()).toEqual(['name', 'rating', 'specialties']);
+        for (const s of stays) expect(s.amenities).not.toContain('EV_CHARGING');
+        for (const v of viewpoints) {
+          const source = seedByName.get(v.name)!;
+          expect(v.desc).toBe(claimsCharger(source) ? null : source.description);
+        }
+        // Targeted content over the place context sent to the model.
+        const places = JSON.stringify(context.curatedPlaces);
+        expect(places).not.toMatch(/hasEvCharger|evChargerDetails|EV_CHARGING|charg/i);
+        for (const source of HIGHWAY_PLACES_SEED) {
+          if (source.evChargerDetails) expect(prompt).not.toContain(source.evChargerDetails);
+          if (claimsCharger(source)) expect(prompt).not.toContain(source.description);
+        }
+      });
+
+      it('handles withheld (null) descriptions neutrally, without inventing text', async () => {
+        const seed = (category: string) => HIGHWAY_PLACES_SEED.find((p) => p.category === category && claimsCharger(p))!;
+        const viewpoint = HIGHWAY_PLACES_SEED.find((p) => p.category === 'VIEWPOINT')!;
+        // A viewpoint that claims a charger (mutated test record) has its description withheld too.
+        const places = [seed('DHABA'), seed('STAY'), { ...viewpoint, hasEvCharger: true }].map(toCorridorPlace);
+        for (const place of places) expect(place.description).toBeNull();
+        vi.mocked(placesService.findCorridorPlaces).mockReturnValue(places);
+        vi.mocked(weatherService.getCorridorWeather).mockResolvedValue({
+          status: 'AVAILABLE',
+          checkpoints: [],
+          unavailableCheckpointCount: 0,
+          overallCondition: 'Scattered Highway Rain',
+          avgTempC: 24,
+          maxRainProbabilityPercent: 80,
+          hasRainWarning: true,
+        });
+
+        const plan = await aiPlanningService.planItinerary(allPlacesRequest);
+
+        expect(TripItineraryResponseSchema.safeParse(plan).success).toBe(true);
+        const item = (type: string) => plan.days.flatMap((d) => d.items).find((i) => i.type === type);
+        // Only facts from structured fields remain; nothing stands in for the withheld text.
+        expect(item('FOOD_STOP')?.description).toMatch(/^Specializing in /);
+        expect(item('ATTRACTION')?.description).toBe(
+          'Rain is likely (80% chance) along the corridor; check conditions before visiting this outdoor stop.'
+        );
+        expect(item('HOTEL_CHECKIN')?.description).toBe('');
+        expect(JSON.stringify(plan)).not.toMatch(/\bnull Specializing|undefined/);
+      });
+
+      it('drops a model-written EV_CHARGING amenity from non-charging items; the deterministic stop keeps it', async () => {
+        withDeterministicStop(fixtureStop);
+        const output = await aiItinerary((days) => {
+          for (const d of days) {
+            d.items = d.items.map((i) => (i.type === 'CHARGING_STOP' ? i : { ...i, amenities: ['EV_CHARGING', 'PARKING'] }));
+          }
+        });
+        expect(chargingItems(output as TripItineraryResponse)).toHaveLength(1);
+        mockGemini(output);
+
+        const plan = await aiPlanningService.planItinerary(evRequest);
+
+        // The AI itinerary is used (sanitized, not rejected) ...
+        expect(plan.title).toBe('AI-generated title');
+        const others = nonChargingItems(plan);
+        expect(others.length).toBeGreaterThan(0);
+        for (const item of others) expect(item.amenities).toEqual(['PARKING']);
+        // ... and the deterministic CHARGING_STOP is the only item carrying EV_CHARGING.
+        const [charge] = chargingItems(plan);
+        expect(chargingItems(plan)).toHaveLength(1);
+        expect(charge).toMatchObject({ locationName: 'Fixture Station', amenities: ['EV_CHARGING'] });
+      });
+
+      it('deterministic path: a planned CHARGING_STOP keeps EV_CHARGING alongside real seed places', async () => {
+        useRealSeedPlaces();
+        withDeterministicStop(fixtureStop);
+
+        const plan = await aiPlanningService.planItinerary(allPlacesRequest);
+
+        expect(chargingItems(plan).map((i) => i.amenities)).toEqual([['EV_CHARGING']]);
+        for (const item of nonChargingItems(plan)) expect(item.amenities ?? []).not.toContain('EV_CHARGING');
+      });
     });
   });
 

@@ -6,7 +6,7 @@ import {
   TripItineraryResponseSchema,
   DayPlanDto,
   ItineraryItemDto,
-  HighwayPlaceDto,
+  CorridorPlaceDto,
   ChargingStopRecommendation,
   CorridorSafetyReportDto,
   VehicleConnectorCompatibility,
@@ -252,9 +252,9 @@ export class AiPlanningService {
     request: PlanItineraryRequest;
     routeOutput: { totalDistanceKm: number; totalDurationMinutes: number; coordinates: [number, number][] };
     chargingStops: ChargingStopRecommendation[];
-    dhabas: HighwayPlaceDto[];
-    viewpoints: HighwayPlaceDto[];
-    stays: HighwayPlaceDto[];
+    dhabas: CorridorPlaceDto[];
+    viewpoints: CorridorPlaceDto[];
+    stays: CorridorPlaceDto[];
     safetyReport: CorridorSafetyReportDto;
     weatherReport: CorridorWeatherReport;
     netEnergyKwh: number;
@@ -384,7 +384,10 @@ export class AiPlanningService {
           timeSlot: mealTimeSlot,
           type: 'FOOD_STOP',
           title: `🍲 Authentic Highway Dining at ${matchingDhaba.name}`,
-          description: `${matchingDhaba.description} Specializing in ${matchingDhaba.specialtyDishes?.slice(0, 3).join(', ') || 'Local Highway Cuisine'}. Rated ${matchingDhaba.rating}★ (${matchingDhaba.cleanlinessScore}★ Hygiene).`,
+          description: this.placeText(
+            matchingDhaba.description,
+            `Specializing in ${matchingDhaba.specialtyDishes?.slice(0, 3).join(', ') || 'Local Highway Cuisine'}. Rated ${matchingDhaba.rating}★ (${matchingDhaba.cleanlinessScore}★ Hygiene).`
+          ),
           locationName: matchingDhaba.name,
           coordinates: {
             latitude: matchingDhaba.location.latitude,
@@ -412,10 +415,12 @@ export class AiPlanningService {
           timeSlot: vpTimeSlot,
           type: 'ATTRACTION',
           title: `🏞️ Scenic Stop: ${matchingViewpoint.name}`,
-          description:
+          description: this.placeText(
+            matchingViewpoint.description,
             weather !== null && isRainy
-              ? `${matchingViewpoint.description} Rain is likely (${weather.maxRainProbabilityPercent}% chance) along the corridor; check conditions before visiting this outdoor stop.`
-              : matchingViewpoint.description,
+              ? `Rain is likely (${weather.maxRainProbabilityPercent}% chance) along the corridor; check conditions before visiting this outdoor stop.`
+              : null
+          ),
           locationName: matchingViewpoint.name,
           coordinates: {
             latitude: matchingViewpoint.location.latitude,
@@ -470,7 +475,7 @@ export class AiPlanningService {
             timeSlot: eveningTimeSlot,
             type: 'HOTEL_CHECKIN',
             title: `🏨 Overnight Stay at ${matchingStay.name}`,
-            description: matchingStay.description,
+            description: this.placeText(matchingStay.description),
             locationName: matchingStay.name,
             coordinates: { latitude: matchingStay.location.latitude, longitude: matchingStay.location.longitude },
             durationMinutes: 120,
@@ -555,9 +560,9 @@ export class AiPlanningService {
     request: PlanItineraryRequest;
     routeOutput: { totalDistanceKm: number; totalDurationMinutes: number; coordinates: [number, number][] };
     chargingStops: ChargingStopRecommendation[];
-    dhabas: HighwayPlaceDto[];
-    viewpoints: HighwayPlaceDto[];
-    stays: HighwayPlaceDto[];
+    dhabas: CorridorPlaceDto[];
+    viewpoints: CorridorPlaceDto[];
+    stays: CorridorPlaceDto[];
     safetyReport: CorridorSafetyReportDto;
     weatherReport: CorridorWeatherReport;
     netEnergyKwh: number;
@@ -590,6 +595,7 @@ CRITICAL RULES:
       })),
       // Authoritative (deterministic); null for a non-EV trip.
       energyAssessment: context.energyAssessment,
+      // Runtime places (DEC-053): no seed charger claim, and a withheld description is null (UNKNOWN).
       curatedPlaces: {
         dhabas: dhabas.slice(0, 4).map((d) => ({ name: d.name, specialties: d.specialtyDishes, rating: d.rating })),
         viewpoints: viewpoints.slice(0, 3).map((v) => ({ name: v.name, desc: v.description })),
@@ -722,10 +728,18 @@ CRITICAL RULES:
       return null;
     }
 
-    // SOC and charger power are charging facts: outside a verified stop the model cannot know them.
+    // SOC, charger power and the EV_CHARGING amenity are charging facts: outside a verified stop the
+    // model cannot know them (DEC-053), so they are dropped there.
     for (const day of itinerary.days) {
       day.items = day.items.map((item) =>
-        item.type === 'CHARGING_STOP' ? item : { ...item, socExpectedPercent: undefined, chargingPowerKw: undefined }
+        item.type === 'CHARGING_STOP'
+          ? item
+          : {
+              ...item,
+              socExpectedPercent: undefined,
+              chargingPowerKw: undefined,
+              amenities: item.amenities?.filter((amenity) => amenity !== 'EV_CHARGING'),
+            }
       );
     }
     // The total is the sum of the known item costs, so each deterministic charging cost counts exactly
@@ -749,6 +763,14 @@ CRITICAL RULES:
       }
     }
     return itinerary;
+  }
+
+  /**
+   * Item text built from a place: its description, when known, then the given facts. A withheld
+   * description (null = UNKNOWN, DEC-053) is left out, never replaced by invented text.
+   */
+  private placeText(description: string | null, ...facts: (string | null)[]): string {
+    return [description, ...facts].filter((part): part is string => part !== null).join(' ');
   }
 
   /** Display and cost facts of a charging item, all taken from the deterministic stop record. */
