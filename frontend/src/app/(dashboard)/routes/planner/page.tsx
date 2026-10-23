@@ -1,11 +1,21 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiClient, ApiError } from '@/lib/api-client';
-import { RoutePlanRequest, RoutePlanResponse, TripIntentResponse, deriveChargingUiState } from '@safarai/types';
+import {
+  ARCHITECTURE_POLICY_DEFAULTS,
+  CONNECTOR_TYPES,
+  RoutePlanRequest,
+  RoutePlanResponse,
+  TripIntentResponse,
+  deriveChargingUiState,
+  plannerOptionalRequestFields,
+  resolvedPolicyDisplay,
+  type ConnectorType,
+} from '@safarai/types';
 import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
 import { ElevationSocChart } from '@/components/route/ElevationSocChart';
 import { ChargingPlanCard } from '@/components/route/ChargingPlanCard';
@@ -51,6 +61,15 @@ function terrainModelled(plan: RoutePlanResponse): boolean {
 function chargingRequirement(plan: RoutePlanResponse): 'REQUIRED' | 'NOT_REQUIRED' | 'UNKNOWN' {
   return terrainModelled(plan) ? plan.energyAssessment.chargingRequirement : 'UNKNOWN';
 }
+
+/** Display names for the canonical connector types. */
+const CONNECTOR_LABELS: Readonly<Record<ConnectorType, string>> = {
+  CCS2: 'CCS2',
+  TYPE2: 'Type 2',
+  CHADEMO: 'CHAdeMO',
+  AC_TYPE1: 'Type 1',
+  GB_T: 'GB/T',
+};
 
 /** Plain-language message for a failed route plan, keyed by the backend's canonical route codes. */
 function routeErrorMessage(error: unknown): string {
@@ -266,7 +285,11 @@ function RoutePlannerContent() {
   const [hvacActive, setHvacActive] = useState<boolean>(true);
   const [targetCabinTempC, setTargetCabinTempC] = useState<number>(22);
   const [payloadKg, setPayloadKg] = useState<number>(150);
-  const [safetyMarginPercent, setSafetyMarginPercent] = useState<number>(15);
+  // Reserve the user explicitly chose; null = the configured system default (sent as nothing, DEC-054).
+  const [reserveOverride, setReserveOverride] = useState<number | null>(null);
+  // Connectors the user explicitly selected; empty = unknown. Never pre-filled (DEC-052).
+  const [selectedConnectors, setSelectedConnectors] = useState<ConnectorType[]>([]);
+  const connectorFieldsetRef = useRef<HTMLFieldSetElement>(null);
 
   // Save trip notification feedback
   const [tripSavedMessage, setTripSavedMessage] = useState<string | null>(null);
@@ -320,7 +343,7 @@ function RoutePlannerContent() {
 
     if (intent.evParams) {
       setCurrentSocPercent(intent.evParams.startingSocPercent ?? 85);
-      setSafetyMarginPercent(intent.evParams.targetArrivalSocPercent ?? 15);
+      // The intent's target arrival SOC is not the minimum reserve, so it does not pre-fill the reserve.
       if (intent.evParams.acComfortLevel === 'ECO') {
         setTargetCabinTempC(24);
         setHvacActive(true);
@@ -454,7 +477,8 @@ function RoutePlannerContent() {
       hvacActive,
       targetCabinTempC,
       payloadKg,
-      safetyMarginPercent,
+      // Reserve and connectors only when the user supplied them.
+      ...plannerOptionalRequestFields({ reserveOverride, selectedConnectors }),
     });
   };
 
@@ -473,7 +497,8 @@ function RoutePlannerContent() {
     hvacActive,
     targetCabinTempC,
     payloadKg,
-    safetyMarginPercent,
+    reserveOverride,
+    selectedConnectors,
   ]);
 
   const handleSelectPreset = (preset: PresetRoute) => {
@@ -582,6 +607,23 @@ function RoutePlannerContent() {
         : null,
     [plan],
   );
+
+  // What the backend actually used (DEC-051): thresholds and their provenance are read back, never assumed.
+  const resolvedPolicy = plan ? resolvedPolicyDisplay(plan.planningPolicy) : null;
+  const resolvedReserve = resolvedPolicy?.minimumArrivalSocPercent ?? null;
+  // Slider position only: before any response the architecture default is shown, labelled "System default".
+  const reserveSliderValue =
+    reserveOverride ?? resolvedReserve?.value ?? ARCHITECTURE_POLICY_DEFAULTS.minimumArrivalSocPercent;
+
+  const toggleConnector = (connector: ConnectorType) =>
+    setSelectedConnectors((current) =>
+      current.includes(connector) ? current.filter((c) => c !== connector) : [...current, connector],
+    );
+
+  const focusConnectorInput = () => {
+    connectorFieldsetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    connectorFieldsetRef.current?.querySelector('input')?.focus();
+  };
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -909,7 +951,11 @@ function RoutePlannerContent() {
               </label>
               <select
                 value={selectedVehicleId}
-                onChange={(e) => setSelectedVehicleId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedVehicleId(e.target.value);
+                  // Connectors were stated for the previous vehicle; they are not carried over.
+                  setSelectedConnectors([]);
+                }}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 transition-colors"
               >
                 {vehicles.map((v) => (
@@ -919,6 +965,32 @@ function RoutePlannerContent() {
                 ))}
               </select>
             </div>
+
+            {/* Vehicle connectors: explicit user input only (DEC-052); none selected = unknown */}
+            <fieldset ref={connectorFieldsetRef} data-testid="planner-connector-input" className="space-y-1.5">
+              <legend className="text-xs font-semibold text-slate-300">Connectors your vehicle supports (optional)</legend>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {CONNECTOR_TYPES.map((connector) => (
+                  <label
+                    key={connector}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-950 text-[11px] text-slate-200 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedConnectors.includes(connector)}
+                      onChange={() => toggleConnector(connector)}
+                      className="accent-emerald-500"
+                    />
+                    {CONNECTOR_LABELS[connector]}
+                  </label>
+                ))}
+              </div>
+              <p className="text-[10px] text-slate-500">
+                {selectedConnectors.length === 0
+                  ? 'None selected: charger compatibility stays unknown and no stop can be confirmed.'
+                  : 'Used only for this plan; not saved to your vehicle.'}
+              </p>
+            </fieldset>
 
             {/* Starting SOC Slider */}
             <div className="space-y-1.5">
@@ -1053,17 +1125,36 @@ function RoutePlannerContent() {
                 <span className="font-semibold text-slate-300 flex items-center gap-1.5">
                   <Shield className="w-3.5 h-3.5 text-purple-400" /> Battery Safety Buffer
                 </span>
-                <span className="font-bold text-purple-400 text-[11px]">{safetyMarginPercent}%</span>
+                {/* The resolved value and its source come from the response's planningPolicy. */}
+                <span data-testid="planner-reserve-resolved" className="font-bold text-purple-400 text-[11px]">
+                  {resolvedReserve
+                    ? `${resolvedReserve.value}% · ${resolvedReserve.sourceLabel}`
+                    : reserveOverride !== null
+                      ? `${reserveOverride}% · Your choice`
+                      : 'System default'}
+                  {planMutation.isPending && ' · updating'}
+                </span>
               </div>
               <input
                 type="range"
                 min="5"
                 max="30"
                 step="5"
-                value={safetyMarginPercent}
-                onChange={(e) => setSafetyMarginPercent(Number(e.target.value))}
+                value={reserveSliderValue}
+                aria-label="Minimum arrival battery reserve"
+                onChange={(e) => setReserveOverride(Number(e.target.value))}
                 className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-purple-500"
               />
+              {reserveOverride !== null && (
+                <button
+                  type="button"
+                  data-testid="planner-reserve-use-default"
+                  onClick={() => setReserveOverride(null)}
+                  className="text-[10px] font-semibold text-purple-300 hover:text-purple-200 underline"
+                >
+                  Use default
+                </button>
+              )}
               <div className="flex justify-between text-[10px] text-slate-500">
                 <span>5% Aggressive</span>
                 <span>15% Recommended</span>
@@ -1118,12 +1209,12 @@ function RoutePlannerContent() {
                 {terrainModelled(plan) ? (
                   <div
                     className={`text-xl font-black mt-1 flex items-center gap-1.5 ${
-                      plan.projectedArrivalSocPercent < safetyMarginPercent
+                      plan.projectedArrivalSocPercent < plan.planningPolicy.minimumArrivalSocPercent.value
                         ? 'text-rose-600'
                         : 'text-slate-900'
                     }`}
                   >
-                    {plan.projectedArrivalSocPercent < safetyMarginPercent && (
+                    {plan.projectedArrivalSocPercent < plan.planningPolicy.minimumArrivalSocPercent.value && (
                       <AlertTriangle className="w-4 h-4 text-rose-500 animate-pulse shrink-0" />
                     )}
                     <span>{plan.projectedArrivalSocPercent}%</span>
@@ -1222,7 +1313,7 @@ function RoutePlannerContent() {
           </div>
 
           {/* Canonical charging result: every state, including REQUIRED without a stop */}
-          {chargingUiState && <ChargingPlanCard state={chargingUiState} />}
+          {chargingUiState && <ChargingPlanCard state={chargingUiState} onEnterConnectors={focusConnectorInput} />}
 
           {/* Women Safety & Highway Scam Radar */}
           <SafetyRadarBadge origin={origin} destination={destination} />
@@ -1260,7 +1351,7 @@ function RoutePlannerContent() {
           {plan && (
             <ElevationSocChart
               waypoints={plan.waypoints}
-              safetyMarginPercent={safetyMarginPercent}
+              safetyMarginPercent={plan.planningPolicy.minimumArrivalSocPercent.value}
             />
           )}
 
