@@ -6,3 +6,4 @@ export * from './charging.js';
 export * from './context.js';
 export * from './itinerary.js';
 export * from './trip-plan.js';
+export * from './charging-ui-state.js';
