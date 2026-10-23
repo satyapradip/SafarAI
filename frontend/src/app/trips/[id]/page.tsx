@@ -9,9 +9,11 @@ import {
   TripItineraryResponse,
   ItineraryItemDto,
   TripIntentResponse,
+  deriveChargingUiState,
 } from '@safarai/types';
 import { DayTimeline } from '@/components/itinerary/DayTimeline';
 import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
+import { ChargingPlanCard } from '@/components/route/ChargingPlanCard';
 import { TripItinerarySkeleton } from '@/components/ui/skeletons/TripItinerarySkeleton';
 import {
   ArrowLeft,
@@ -27,6 +29,13 @@ import {
   Award,
   AlertTriangle,
 } from 'lucide-react';
+
+/**
+ * DEC-054 (Option A): the itinerary's energy run uses assumed vehicle consumption and driving
+ * conditions, so this page never presents its charging result as confirmed: the charging card shows
+ * VEHICLE_INPUTS_UNCONFIRMED and CHARGING_STOP items are left out of the timeline and the map.
+ */
+const TRIP_VEHICLE_INPUTS_CONFIRMED = false;
 
 function TripItineraryContent() {
   const params = useParams();
@@ -156,10 +165,16 @@ function TripItineraryContent() {
     } catch {}
   }, [itinerary, originName, destName, tripId]);
 
+  // Days as shown on this page: without unconfirmed charging stops (DEC-054).
+  const visibleDays = React.useMemo(() => {
+    if (!itinerary?.days) return [];
+    if (TRIP_VEHICLE_INPUTS_CONFIRMED) return itinerary.days;
+    return itinerary.days.map((day) => ({ ...day, items: day.items.filter((item) => item.type !== 'CHARGING_STOP') }));
+  }, [itinerary]);
+
   // Extract all itinerary stops across all days for the map
   const mapItineraryStops = React.useMemo(() => {
-    if (!itinerary?.days) return [];
-    return itinerary.days.flatMap((day) =>
+    return visibleDays.flatMap((day) =>
       day.items.map((item) => ({
         id: item.id,
         latitude: item.coordinates.latitude,
@@ -171,7 +186,7 @@ function TripItineraryContent() {
         locationName: item.locationName,
       }))
     );
-  }, [itinerary]);
+  }, [visibleDays]);
 
   if (isLoading) {
     return <TripItinerarySkeleton />;
@@ -205,6 +220,13 @@ function TripItineraryContent() {
     : `/trips/${tripId}/live`;
 
   const summaryUrl = `/trips/${tripId}/summary?distanceKm=${itinerary.totalDistanceKm}&durationMinutes=${itinerary.totalDurationMinutes}&originName=${encodeURIComponent(itinerary.originName || originName || '')}&destName=${encodeURIComponent(itinerary.destinationName || destName || '')}&vehicleMode=${itinerary.mode}`;
+
+  const chargingUiState = deriveChargingUiState({
+    charging: itinerary.charging,
+    energyAssessment: itinerary.energyAssessment,
+    planningPolicy: itinerary.planningPolicy,
+    vehicleInputsConfirmed: TRIP_VEHICLE_INPUTS_CONFIRMED,
+  });
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-16">
@@ -288,6 +310,12 @@ function TripItineraryContent() {
           </div>
         )}
 
+        {itinerary.mode === 'EV' && (
+          <div className="mb-6">
+            <ChargingPlanCard state={chargingUiState} plannerHref="/routes/planner" />
+          </div>
+        )}
+
         {/* Quick Trip Intelligence Stats Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-6">
           <div className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-xs">
@@ -354,7 +382,7 @@ function TripItineraryContent() {
           {/* Left Column: Multi-Day Timeline Schedule */}
           <div className={`lg:col-span-7 ${mobileTab === 'map' ? 'hidden sm:block' : 'block'}`}>
             <DayTimeline
-              days={itinerary.days}
+              days={visibleDays}
               activeItemId={activeItem?.id}
               onSelectItem={(item) => {
                 setActiveItem(item);
@@ -393,12 +421,12 @@ function TripItineraryContent() {
                   origin={{
                     latitude: originCoords[1],
                     longitude: originCoords[0],
-                    name: itinerary.days[0]?.items[0]?.locationName || 'Origin',
+                    name: visibleDays[0]?.items[0]?.locationName || 'Origin',
                   }}
                   destination={{
                     latitude: destCoords[1],
                     longitude: destCoords[0],
-                    name: itinerary.days[itinerary.days.length - 1]?.items.slice(-1)[0]?.locationName || 'Destination',
+                    name: visibleDays[visibleDays.length - 1]?.items.slice(-1)[0]?.locationName || 'Destination',
                   }}
                   routeCoordinates={itinerary.routeGeometry.coordinates}
                   itineraryStops={mapItineraryStops}

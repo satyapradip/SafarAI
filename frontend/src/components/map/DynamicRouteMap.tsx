@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import { MapSkeleton } from './MapSkeleton';
 import React from 'react';
-import { ChargingStopRecommendation } from '@safarai/types';
+import { ChargingCandidate, ChargingStopRecommendation } from '@safarai/types';
 
 import { ItineraryMapStop } from './LeafletRouteMap';
 
@@ -12,6 +12,7 @@ interface DynamicRouteMapProps {
   destination?: { latitude: number; longitude: number; name?: string };
   routeCoordinates?: [number, number][];
   chargingStops?: ChargingStopRecommendation[];
+  chargingCandidates?: ChargingCandidate[];
   arrivalSocPercent?: number;
   onSelectPoint?: (type: 'origin' | 'destination', coords: { latitude: number; longitude: number; name: string }) => void;
   itineraryStops?: ItineraryMapStop[];

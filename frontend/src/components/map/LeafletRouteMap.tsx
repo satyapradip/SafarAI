@@ -3,7 +3,16 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import { ChargingStopRecommendation } from '@safarai/types';
+import {
+  CHARGING_UI_COPY,
+  CONNECTOR_EVIDENCE_LABELS,
+  availabilityDisplay,
+  candidateReasonLabels,
+  candidateRoutePositionApproximate,
+  distanceFromRouteDisplay,
+  type ChargingCandidate,
+  type ChargingStopRecommendation,
+} from '@safarai/types';
 import { MapPin, Flag, MousePointerClick } from 'lucide-react';
 
 export interface ItineraryMapStop {
@@ -22,6 +31,8 @@ interface LeafletRouteMapProps {
   destination?: { latitude: number; longitude: number; name?: string };
   routeCoordinates?: [number, number][]; // [longitude, latitude]
   chargingStops?: ChargingStopRecommendation[];
+  /** Canonical candidates (DEC-052): reachable stations that are NOT confirmed stops. */
+  chargingCandidates?: ChargingCandidate[];
   arrivalSocPercent?: number;
   onSelectPoint?: (type: 'origin' | 'destination', coords: { latitude: number; longitude: number; name: string }) => void;
   itineraryStops?: ItineraryMapStop[];
@@ -146,6 +157,17 @@ const createChargerIcon = (powerKw: number) =>
     popupAnchor: [0, -19],
   });
 
+// Unconfirmed candidate: smaller, dashed neutral outline and "?" only. No bolt, power or fill, so it
+// never reads as a recommended stop or implies availability, compatibility, power, time or cost.
+const createCandidateIcon = () =>
+  L.divIcon({
+    className: 'custom-map-icon',
+    html: `<div style="background-color: rgba(255,255,255,0.92); color: #475569; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 2px dashed #64748b; font-weight: 800; font-size: 13px; line-height: 1;">?</div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    popupAnchor: [0, -13],
+  });
+
 const createItineraryIcon = (type: string, isSwapped?: boolean) => {
   let bg = '#3b82f6';
   if (isSwapped) {
@@ -176,6 +198,7 @@ export default function LeafletRouteMap({
   destination,
   routeCoordinates,
   chargingStops = [],
+  chargingCandidates = [],
   arrivalSocPercent,
   onSelectPoint,
   itineraryStops = [],
@@ -402,13 +425,14 @@ export default function LeafletRouteMap({
                     <strong className="text-emerald-600 font-bold">{stop.targetSocPercent}%</strong>
                   </div>
                   <div>
-                    <span className="text-slate-500">Duration:</span>{' '}
+                    <span className="text-slate-500">Charging (est.):</span>{' '}
                     <strong className="text-slate-900 font-bold">~{stop.estimatedChargeMinutes} min</strong>
                   </div>
                   <div>
                     <span className="text-slate-500">Est. Cost:</span>{' '}
+                    {/* The legacy view carries no currency, so none is assumed. */}
                     <strong className="text-slate-900 font-bold">
-                      {stop.estimatedCost === null ? 'Cost unknown' : `₹${stop.estimatedCost}`}
+                      {stop.estimatedCost === null ? 'Cost unknown' : `${stop.estimatedCost} (currency not reported)`}
                     </strong>
                   </div>
                 </div>
@@ -416,6 +440,45 @@ export default function LeafletRouteMap({
             </Popup>
           </Marker>
         ))}
+
+        {/* Unconfirmed charging candidates: never confirmed stops */}
+        {chargingCandidates.map((candidate) => {
+          const availability = availabilityDisplay(candidate.availability);
+          return (
+            <Marker
+              key={`candidate-${candidate.stationId}`}
+              position={[candidate.location.latitude, candidate.location.longitude]}
+              icon={createCandidateIcon()}
+            >
+              <Popup className="antigravity-popup">
+                <div className="p-2 text-slate-900 min-w-[220px] max-w-[260px]">
+                  <span className="text-[10px] uppercase font-black tracking-wider text-slate-700 bg-slate-100 border border-dashed border-slate-400 px-2 py-0.5 rounded-full">
+                    {CHARGING_UI_COPY.candidateHeading}
+                  </span>
+                  <div className="font-black text-xs text-slate-900 mt-1.5">{candidate.stationName}</div>
+                  <div className="text-[11px] font-medium text-slate-600">{candidate.networkName}</div>
+                  <ul className="mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-700 list-disc pl-4 space-y-0.5">
+                    {candidateReasonLabels(candidate).map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
+                  <div className="mt-1.5 text-[11px] text-slate-600">
+                    Connectors: {CONNECTOR_EVIDENCE_LABELS[candidate.connectorEvidence]}
+                  </div>
+                  <div className="text-[11px] text-slate-600">
+                    {availability.known
+                      ? `Availability: ${availability.text}${availability.counts ? ` (${availability.counts})` : ''}`
+                      : availability.text}
+                  </div>
+                  <div className="text-[11px] text-slate-600">
+                    {distanceFromRouteDisplay(candidate.distanceFromRouteMeters)}
+                    {candidateRoutePositionApproximate(candidate) && '; position along the route is approximate'}
+                  </div>
+                </div>
+              </Popup>
+            </Marker>
+          );
+        })}
 
         {/* Animated Vehicle / Active Waypoint Marker with Pulsing Radar Ring */}
         {activeItineraryItem && (
@@ -484,7 +547,12 @@ export default function LeafletRouteMap({
         </div>
         {chargingStops.length > 0 && (
           <div className="flex items-center gap-2 text-amber-300 font-medium">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]"></span> Recommended Fast Charger
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]"></span> Recommended charging stop
+          </div>
+        )}
+        {chargingCandidates.length > 0 && (
+          <div className="flex items-center gap-2 text-slate-300 font-medium">
+            <span className="w-2.5 h-2.5 rounded-full border border-dashed border-slate-300"></span> Unconfirmed candidate (not a stop)
           </div>
         )}
       </div>

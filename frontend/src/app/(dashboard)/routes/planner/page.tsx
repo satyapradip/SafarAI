@@ -1,14 +1,14 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiClient, ApiError } from '@/lib/api-client';
-import { RoutePlanRequest, RoutePlanResponse, TripIntentResponse } from '@safarai/types';
+import { RoutePlanRequest, RoutePlanResponse, TripIntentResponse, deriveChargingUiState } from '@safarai/types';
 import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
 import { ElevationSocChart } from '@/components/route/ElevationSocChart';
-import { ChargingRecommendationCard } from '@/components/route/ChargingRecommendationCard';
+import { ChargingPlanCard } from '@/components/route/ChargingPlanCard';
 import { EnergyBreakdownCard } from '@/components/route/EnergyBreakdownCard';
 import { CorridorPlacesCard } from '@/components/route/CorridorPlacesCard';
 import { SafetyRadarBadge } from '@/components/safety/SafetyRadarBadge';
@@ -567,6 +567,21 @@ function RoutePlannerContent() {
   };
 
   const plan = planMutation.data;
+
+  // Charging comes from the canonical section only (DEC-051, DEC-054), never from legacy `chargingStops`.
+  // The planner sends the selected stored vehicle and the user's own inputs, so its inputs are confirmed.
+  const chargingUiState = useMemo(
+    () =>
+      plan
+        ? deriveChargingUiState({
+            charging: plan.charging,
+            energyAssessment: plan.energyAssessment,
+            planningPolicy: plan.planningPolicy,
+            vehicleInputsConfirmed: true,
+          })
+        : null,
+    [plan],
+  );
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -1155,7 +1170,7 @@ function RoutePlannerContent() {
                 <p className="mt-0.5 text-amber-800">
                   Elevation data was unavailable, so climbs and regeneration are not in this battery estimate. Do not
                   assume the trip can be completed without a charging stop.
-                  {plan.chargingStops.length > 0 && ' The stops shown come from the same terrain-blind estimate.'}
+                  {chargingUiState?.kind === 'STOPS_PLANNED' && ' The stops shown come from the same terrain-blind estimate.'}
                 </p>
               </div>
             </div>
@@ -1199,16 +1214,15 @@ function RoutePlannerContent() {
               origin={origin}
               destination={destination}
               routeCoordinates={plan?.routePolylineGeoJson.coordinates}
-              chargingStops={plan?.chargingStops}
+              chargingStops={chargingUiState?.kind === 'STOPS_PLANNED' ? plan?.chargingStops : undefined}
+              chargingCandidates={chargingUiState?.kind === 'COMPATIBILITY_UNKNOWN' ? chargingUiState.candidates : undefined}
               arrivalSocPercent={plan?.projectedArrivalSocPercent}
               onSelectPoint={handleSelectPoint}
             />
           </div>
 
-          {/* Recommended Charging Stop Card (if stops exist) */}
-          {plan && plan.chargingStops.length > 0 && (
-            <ChargingRecommendationCard stops={plan.chargingStops} />
-          )}
+          {/* Canonical charging result: every state, including REQUIRED without a stop */}
+          {chargingUiState && <ChargingPlanCard state={chargingUiState} />}
 
           {/* Women Safety & Highway Scam Radar */}
           <SafetyRadarBadge origin={origin} destination={destination} />
