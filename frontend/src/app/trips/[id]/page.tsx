@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -9,7 +9,8 @@ import {
   TripItineraryResponse,
   ItineraryItemDto,
   TripIntentResponse,
-  deriveChargingUiState,
+  itineraryChargingUiState,
+  itineraryDaysForDisplay,
 } from '@safarai/types';
 import { DayTimeline } from '@/components/itinerary/DayTimeline';
 import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
@@ -31,11 +32,13 @@ import {
 } from 'lucide-react';
 
 /**
- * DEC-054 (Option A): the itinerary's energy run uses assumed vehicle consumption and driving
- * conditions, so this page never presents its charging result as confirmed: the charging card shows
- * VEHICLE_INPUTS_UNCONFIRMED and CHARGING_STOP items are left out of the timeline and the map.
+ * DEC-054 (Option A), DEC-055: whether the itinerary's vehicle and energy inputs are confirmed comes
+ * from the backend's charging notice (`itineraryChargingUiState`, `itineraryDaysForDisplay`), never
+ * from a page constant, narrative text or legacy charging fields. The itinerary's energy run uses
+ * assumed vehicle consumption and driving conditions, so its notice says unconfirmed: the charging
+ * card shows VEHICLE_INPUTS_UNCONFIRMED and CHARGING_STOP items are left out of the timeline and the
+ * map. A missing or inconsistent notice (an older cached itinerary) is unconfirmed too.
  */
-const TRIP_VEHICLE_INPUTS_CONFIRMED = false;
 
 function TripItineraryContent() {
   const params = useParams();
@@ -165,11 +168,10 @@ function TripItineraryContent() {
     } catch {}
   }, [itinerary, originName, destName, tripId]);
 
-  // Days as shown on this page: without unconfirmed charging stops (DEC-054).
+  // Days as shown on this page: without charging stops unless the notice confirms the inputs (DEC-054, DEC-055).
   const visibleDays = React.useMemo(() => {
     if (!itinerary?.days) return [];
-    if (TRIP_VEHICLE_INPUTS_CONFIRMED) return itinerary.days;
-    return itinerary.days.map((day) => ({ ...day, items: day.items.filter((item) => item.type !== 'CHARGING_STOP') }));
+    return itineraryDaysForDisplay(itinerary);
   }, [itinerary]);
 
   // Extract all itinerary stops across all days for the map
@@ -221,12 +223,8 @@ function TripItineraryContent() {
 
   const summaryUrl = `/trips/${tripId}/summary?distanceKm=${itinerary.totalDistanceKm}&durationMinutes=${itinerary.totalDurationMinutes}&originName=${encodeURIComponent(itinerary.originName || originName || '')}&destName=${encodeURIComponent(itinerary.destinationName || destName || '')}&vehicleMode=${itinerary.mode}`;
 
-  const chargingUiState = deriveChargingUiState({
-    charging: itinerary.charging,
-    energyAssessment: itinerary.energyAssessment,
-    planningPolicy: itinerary.planningPolicy,
-    vehicleInputsConfirmed: TRIP_VEHICLE_INPUTS_CONFIRMED,
-  });
+  // B5's charging UI state over the canonical section; the notice decides input confirmation (DEC-055).
+  const chargingUiState = itineraryChargingUiState(itinerary);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-16">
