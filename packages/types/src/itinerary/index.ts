@@ -3,6 +3,12 @@ import { tripModeSchema } from '../trip/index.js';
 import { energyAssessmentSchema } from '../route/index.js';
 import { chargingSectionSchema, planningPolicySchema } from '../plan/trip-plan.js';
 import { supportedConnectorsSchema } from '../plan/charging.js';
+import { itineraryGeneratorSchema } from '../plan/itinerary.js';
+import { TurnByTurnManeuverSchema } from '../copilot/index.js';
+import { itineraryChargingNoticeSchema } from './charging-notice.js';
+
+export * from './charging-notice.js';
+export * from './charging-display.js';
 
 export const ItineraryItemTypeEnum = {
   DEPARTURE: 'DEPARTURE',
@@ -86,8 +92,17 @@ export const TripItineraryResponseSchema = z.object({
   tripId: z.string().optional(),
   title: z.string(),
   mode: tripModeSchema,
+  /** The requested origin and destination names (DEC-055); never written by AI output. */
+  originName: z.string().min(1),
+  destinationName: z.string().min(1),
   totalDays: z.number().int().min(1),
   totalDistanceKm: z.number().min(0),
+  /** The provider route's duration (DEC-048); never written by AI output. */
+  totalDurationMinutes: z.number().min(0),
+  /** The requested starting SOC of an EV trip; absent for non-EV trips. Never written by AI output. */
+  startingSocPercent: z.number().min(0).max(100).optional(),
+  /** Live HUD maneuvers, only from the provider route's own steps (DEC-048); possibly empty. */
+  turnByTurnManeuvers: z.array(TurnByTurnManeuverSchema),
   /** Sum of the known item costs only: items with an UNKNOWN (null) cost are not included. */
   totalEstimatedCost: z.number().min(0),
   netEnergyKwh: z.number().optional(),
@@ -111,6 +126,16 @@ export const TripItineraryResponseSchema = z.object({
   charging: chargingSectionSchema,
   /** The resolved planning policy behind the energy and charging results (DEC-051); null for non-EV trips. */
   planningPolicy: planningPolicySchema.nullable(),
+  /**
+   * The charging notice (DEC-055): a projection of `charging` and `energyAssessment` and whether the
+   * energy inputs were confirmed. Set by the backend, never by AI output.
+   */
+  chargingNotice: itineraryChargingNoticeSchema,
+  /**
+   * Which generator wrote the itinerary (DEC-055): the deterministic planner, or AI with the provider,
+   * the model actually requested and the prompt version. Set by the backend, never by AI output.
+   */
+  generatedBy: itineraryGeneratorSchema,
 });
 export type TripItineraryResponse = z.infer<typeof TripItineraryResponseSchema>;
 
