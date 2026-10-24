@@ -1157,7 +1157,8 @@ function RoutePlannerContent() {
               )}
               <div className="flex justify-between text-[10px] text-slate-500">
                 <span>5% Aggressive</span>
-                <span>15% Recommended</span>
+                {/* A scale mark only: the reserve in use is the resolved planningPolicy value above. */}
+                <span>15%</span>
                 <span>30% Conservative</span>
               </div>
             </div>
