@@ -8,6 +8,7 @@ build/
 # Next.js
 .next/
 out/
+frontend/next-env.d.ts
 
 # Environment files
 .env
