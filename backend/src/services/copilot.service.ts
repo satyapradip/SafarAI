@@ -236,7 +236,10 @@ Instructions:
           continue;
         }
 
-        const data = (await response.json()) as any;
+        // The part of a Gemini generateContent response read here; every level may be missing.
+        const data = (await response.json()) as {
+          candidates?: { content?: { parts?: { text?: string }[] } }[];
+        } | null;
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (!text) continue;
 
@@ -244,7 +247,7 @@ Instructions:
         let answerText = '';
         let audioText = '';
         let actionType: AssistantActionType = 'NONE';
-        let suggestedAction: any = undefined;
+        let suggestedAction: AssistantQueryResponse['suggestedAction'] = undefined;
 
         try {
           const parsed = JSON.parse(text);

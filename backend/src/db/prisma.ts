@@ -24,7 +24,7 @@ export async function initDatabase(maxRetries = 5, delayMs = 1500): Promise<void
     try {
       await prisma.$connect();
       return;
-    } catch (err: any) {
+    } catch (err) {
       if (attempt === maxRetries) {
         throw err;
       }

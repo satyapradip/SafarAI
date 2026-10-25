@@ -4,14 +4,6 @@ import { TokenPayload, UserRole } from '@safarai/types';
 import { config } from '../config/index.js';
 import { UnauthorizedError } from './error.middleware.js';
 
-declare global {
-  namespace Express {
-    interface Request {
-      user?: TokenPayload;
-    }
-  }
-}
-
 export function authenticate(req: Request, _res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
 

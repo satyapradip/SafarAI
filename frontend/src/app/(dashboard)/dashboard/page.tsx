@@ -57,7 +57,9 @@ export default function DashboardPage() {
             totalDurationMinutes: parsed.totalDurationMinutes || parsed.durationMinutes,
           });
         }
-      } catch {}
+      } catch {
+        // Storage unavailable or a malformed stored trip: keep the current trip context.
+      }
     };
     syncTrip();
     window.addEventListener('safarai_active_trip_updated', syncTrip);

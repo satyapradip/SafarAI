@@ -93,7 +93,7 @@ export class AuthService {
     });
 
     // Map TRAVELER to DRIVER for Prisma client and PostgreSQL enum compatibility
-    const dbRole = (data.role === 'TRAVELER' ? 'DRIVER' : data.role) as any;
+    const dbRole = data.role === 'TRAVELER' ? 'DRIVER' : data.role;
 
     const user = await prisma.user.create({
       data: {

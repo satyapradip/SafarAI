@@ -44,7 +44,10 @@ export function Sidebar() {
             totalDistanceKm: parsed.totalDistanceKm || parsed.distanceKm,
           });
         }
-      } catch {}
+      } catch {
+        // Storage unavailable (e.g. blocked site data) or a malformed stored trip: keep the current
+        // trip context.
+      }
     };
     syncTrip();
     window.addEventListener('safarai_active_trip_updated', syncTrip);

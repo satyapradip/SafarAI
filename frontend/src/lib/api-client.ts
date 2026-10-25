@@ -63,8 +63,12 @@ export async function apiClient<T>(
   let response: Response;
   try {
     response = await fetch(url, config);
-  } catch (networkErr: any) {
-    throw new ApiError('NETWORK_ERROR', 0, networkErr?.message || 'Network connection failed. Please check your internet.');
+  } catch (networkErr) {
+    throw new ApiError(
+      'NETWORK_ERROR',
+      0,
+      (networkErr instanceof Error && networkErr.message) || 'Network connection failed. Please check your internet.'
+    );
   }
 
   // Handle 401 Unauthorized with Single-Flight Refresh Queue
@@ -115,7 +119,8 @@ export async function apiClient<T>(
 
   // Robust response parsing
   const rawText = await response.text();
-  let data: any;
+  // A parsed JSON body: normally the API envelope ({ success, data } or { success: false, error }).
+  let data: unknown;
   try {
     data = rawText ? JSON.parse(rawText) : {};
   } catch {
@@ -125,7 +130,7 @@ export async function apiClient<T>(
     return rawText as unknown as T;
   }
 
-  if (!response.ok || data.success === false) {
+  if (!response.ok || (data as { success?: unknown }).success === false) {
     const errData = data as ApiErrorResponse;
     throw new ApiError(
       errData?.error?.code || `HTTP_${response.status}`,
@@ -135,7 +140,7 @@ export async function apiClient<T>(
     );
   }
 
-  if (data && typeof data === 'object' && 'data' in data && (data as any).success !== undefined) {
+  if (data && typeof data === 'object' && 'data' in data && (data as { success?: unknown }).success !== undefined) {
     return (data as ApiResponse<T>).data;
   }
 

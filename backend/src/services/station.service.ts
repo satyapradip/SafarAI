@@ -337,7 +337,7 @@ export class StationService {
         ? Number(session.createdSession.energyDeliveredKwh)
         : null,
       totalCost: session.createdSession.totalCost ? Number(session.createdSession.totalCost) : null,
-      status: session.createdSession.status as any,
+      status: session.createdSession.status,
       createdAt: session.createdSession.createdAt.toISOString(),
       updatedAt: session.createdSession.updatedAt.toISOString(),
     };
@@ -403,7 +403,7 @@ export class StationService {
       slotEndTime: s.slotEndTime.toISOString(),
       energyDeliveredKwh: s.energyDeliveredKwh ? Number(s.energyDeliveredKwh) : null,
       totalCost: s.totalCost ? Number(s.totalCost) : null,
-      status: s.status as any,
+      status: s.status,
       createdAt: s.createdAt.toISOString(),
       updatedAt: s.updatedAt.toISOString(),
     }));

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { ChargingStationDto, ConnectorType } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
@@ -163,7 +163,9 @@ export default function StationsPage() {
           });
         }
       }
-    } catch {}
+    } catch {
+      // Storage unavailable or a malformed stored trip: keep the default map centre.
+    }
 
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -179,7 +181,7 @@ export default function StationsPage() {
     }
   }, []);
 
-  const getDynamicFallback = (lat: number, lng: number): ChargingStationDto[] => {
+  const getDynamicFallback = useCallback((lat: number, lng: number): ChargingStationDto[] => {
     const brands = [
       { name: 'Tata Power EZ Charge - Highway Express Hub', network: 'Tata Power EZ', power: 120, tariff: 19.5 },
       { name: 'Jio-bp pulse EV Supercharging Station', network: 'Jio-bp pulse', power: 60, tariff: 18.0 },
@@ -200,17 +202,17 @@ export default function StationsPage() {
       tariffPerKwh: b.tariff,
       totalSlots: 6,
       availableSlots: 4,
-      status: 'ACTIVE' as any,
+      status: 'ACTIVE' as const,
       distanceMeters: Math.round((i * 12 + 4.5) * 1000),
       averageRating: 4.8,
       totalReviews: 28,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     })).map(asDemoStation);
-  };
+  }, []);
 
   // Fetch initial stations with seamless fallback
-  const fetchStations = async () => {
+  const fetchStations = useCallback(async () => {
     try {
       setIsLoading(true);
 
@@ -229,19 +231,20 @@ export default function StationsPage() {
 
       const list = Array.isArray(res) && res.length > 0 ? res : dynamicFallback;
       setStations(list);
-      if (!selectedStationId && list.length > 0) {
-        setSelectedStationId(list[0].id);
+      // Auto-select the first station only when none is selected (read from state, not a closure).
+      if (list.length > 0) {
+        setSelectedStationId((current) => current || list[0].id);
       }
     } catch {
       setStations(getDynamicFallback(centerCoords.lat, centerCoords.lng));
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [centerCoords, minPowerKw, availableOnly, getDynamicFallback]);
 
   useEffect(() => {
     fetchStations();
-  }, [minPowerKw, availableOnly, centerCoords]);
+  }, [fetchStations]);
 
   // Setup Real-Time Socket.io Occupancy Listener
   useEffect(() => {
@@ -256,14 +259,14 @@ export default function StationsPage() {
 
     socket.on(
       'station:occupancy_changed',
-      (payload: { stationId: string; availableSlots: number | null; status: string }) => {
+      (payload: { stationId: string; availableSlots: number | null; status: ChargingStationDto['status'] }) => {
         setStations((prev) =>
           prev.map((st) =>
             st.id === payload.stationId
               ? {
                   ...st,
                   availableSlots: payload.availableSlots,
-                  status: payload.status as any,
+                  status: payload.status,
                 }
               : st
           )

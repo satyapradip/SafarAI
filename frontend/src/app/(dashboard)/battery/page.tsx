@@ -96,7 +96,7 @@ export default function BatteryPage() {
         );
         const vehList = Array.isArray(vehiclesRes)
           ? vehiclesRes
-          : (vehiclesRes as any)?.data || FALLBACK_VEHICLES;
+          : (vehiclesRes as { data?: VehicleDto[] })?.data || FALLBACK_VEHICLES;
 
         if (vehList.length > 0) {
           setVehicles(vehList);
@@ -106,14 +106,14 @@ export default function BatteryPage() {
             `/battery/vehicle/${vehList[0].id}`
           ).catch(() => FALLBACK_BATTERY_DATA);
 
-          const healthData = (healthRes as any)?.data || healthRes;
+          const healthData = (healthRes as typeof healthRes & { data?: typeof healthRes })?.data || healthRes;
           setBatteryData(healthData || FALLBACK_BATTERY_DATA);
         } else {
           setVehicles(FALLBACK_VEHICLES);
           setSelectedVehicleId(FALLBACK_VEHICLES[0].id);
           setBatteryData(FALLBACK_BATTERY_DATA);
         }
-      } catch (err: any) {
+      } catch (err) {
         console.warn('Using demo battery health telemetry fallback:', err);
         setVehicles(FALLBACK_VEHICLES);
         setSelectedVehicleId(FALLBACK_VEHICLES[0].id);
@@ -133,7 +133,7 @@ export default function BatteryPage() {
       const res = await apiClient<BatteryHealthResponse>(
         `/battery/vehicle/${vehicleId}`
       ).catch(() => FALLBACK_BATTERY_DATA);
-      const healthData = (res as any)?.data || res;
+      const healthData = (res as typeof res & { data?: typeof res })?.data || res;
       setBatteryData(healthData || FALLBACK_BATTERY_DATA);
     } catch {
       setBatteryData(FALLBACK_BATTERY_DATA);

@@ -42,8 +42,8 @@ export default function StationDetailsPage() {
           `/stations/${stationId}`
         );
         setStation(res);
-      } catch (err: any) {
-        setError(err.message || 'Failed to load station details');
+      } catch (err) {
+        setError((err instanceof Error && err.message) || 'Failed to load station details');
       } finally {
         setIsLoading(false);
       }

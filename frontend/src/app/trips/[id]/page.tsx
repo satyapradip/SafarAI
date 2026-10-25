@@ -86,7 +86,9 @@ function TripItineraryContent() {
               };
             }
           }
-        } catch {}
+        } catch {
+          // Storage unavailable or a malformed stored trip: no stored fallback endpoints.
+        }
       }
 
       // 1. If intentSessionId exists, hydrate intent first or plan directly
@@ -165,7 +167,9 @@ function TripItineraryContent() {
         );
         window.dispatchEvent(new Event('safarai_active_trip_updated'));
       }
-    } catch {}
+    } catch {
+      // Best-effort: storage may be full or blocked; the itinerary page is unaffected.
+    }
   }, [itinerary, originName, destName, tripId]);
 
   // Days as shown on this page: without charging stops unless the notice confirms the inputs (DEC-054, DEC-055).

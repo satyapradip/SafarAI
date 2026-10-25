@@ -32,10 +32,10 @@ export default function StationAdminPage() {
         // Fallback to public list if admin specific route returns empty demo
         return apiClient<ChargingStationDto[]>('/stations');
       });
-      const list = Array.isArray(res) ? res : (res as any)?.data || [];
+      const list = Array.isArray(res) ? res : (res as { data?: ChargingStationDto[] })?.data || [];
       setStations(list);
-    } catch (err: any) {
-      setError(err.message || 'Failed to fetch admin stations');
+    } catch (err) {
+      setError((err instanceof Error && err.message) || 'Failed to fetch admin stations');
     } finally {
       setIsLoading(false);
     }

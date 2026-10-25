@@ -50,11 +50,11 @@ export default function FleetBatteryPage() {
         const res = await apiClient<FleetBatteryData>(
           `/battery/fleet/${fleetId}`
         );
-        const fleetDataRes = (res as any)?.data || res;
+        const fleetDataRes = (res as typeof res & { data?: typeof res })?.data || res;
         setFleetData(fleetDataRes);
-      } catch (err: any) {
+      } catch (err) {
         console.error('Failed to load fleet battery matrix:', err);
-        setError(err.message || 'Failed to connect to fleet telemetry');
+        setError((err instanceof Error && err.message) || 'Failed to connect to fleet telemetry');
       } finally {
         setIsLoading(false);
       }

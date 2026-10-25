@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Wallet,
   Plus,
@@ -63,60 +63,7 @@ export function TripExpenseTracker({
     { label: '☕ ₹180 Chai & Snacks', title: 'Tea & Vada Pav Break', amount: '180', category: 'FOOD' as ExpenseCategory },
   ];
 
-  // Load from local storage or server
-  useEffect(() => {
-    if (!isOpen) return;
-
-    // 1. Try loading cached offline mirror first
-    try {
-      const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        setExpenses(parsed.expenses || []);
-        setSummary(parsed.summary || null);
-      }
-    } catch {
-      // LocalStorage unavailable
-    }
-
-    // 2. Fetch fresh from backend
-    fetchExpenses();
-  }, [isOpen, tripId]);
-
-  const fetchExpenses = async () => {
-    setIsLoading(true);
-    try {
-      const res = await apiClient<TripExpenseSummaryDto>(
-        `/trips/${tripId}/expenses/settlement`
-      );
-      const summaryData = (res as any)?.data || res;
-      if (summaryData && typeof summaryData.totalSpent === 'number') {
-        setSummary(summaryData);
-      }
-
-      const listRes = await apiClient<ExpenseItemDto[]>(
-        `/trips/${tripId}/expenses`
-      );
-      const itemsData = (listRes as any)?.data || listRes;
-      if (Array.isArray(itemsData)) {
-        setExpenses(itemsData);
-        // Save to offline mirror
-        try {
-          localStorage.setItem(
-            LOCAL_STORAGE_KEY,
-            JSON.stringify({ expenses: itemsData, summary: summaryData })
-          );
-        } catch {}
-      }
-    } catch {
-      // Backend may be offline; fallback to computing locally from cached expenses
-      recomputeLocalSummary(expenses);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const recomputeLocalSummary = (items: ExpenseItemDto[]) => {
+  const recomputeLocalSummary = useCallback((items: ExpenseItemDto[]) => {
     const totalSpent = items.reduce((sum, item) => sum + item.amount, 0);
     const categoryTotals: Record<ExpenseCategory, number> = {
       CHARGING: 0,
@@ -195,7 +142,66 @@ export function TripExpenseTracker({
       settlementTransfers,
       travelerCount: travelers.length,
     });
-  };
+  }, [tripId, travelers]);
+
+  /**
+   * Loads the summary and expenses from the backend and mirrors them offline. If the backend is
+   * unreachable, the summary is recomputed locally from `fallbackItems` (the expenses known on the
+   * device at the time of the call).
+   */
+  const fetchExpenses = useCallback(
+    async (fallbackItems: ExpenseItemDto[]) => {
+      setIsLoading(true);
+      try {
+        const res = await apiClient<TripExpenseSummaryDto>(`/trips/${tripId}/expenses/settlement`);
+        // apiClient unwraps the API envelope; also accept a response that arrives wrapped once more.
+        const summaryData = (res as TripExpenseSummaryDto & { data?: TripExpenseSummaryDto })?.data || res;
+        if (summaryData && typeof summaryData.totalSpent === 'number') {
+          setSummary(summaryData);
+        }
+
+        const listRes = await apiClient<ExpenseItemDto[]>(`/trips/${tripId}/expenses`);
+        const itemsData = (listRes as ExpenseItemDto[] & { data?: ExpenseItemDto[] })?.data || listRes;
+        if (Array.isArray(itemsData)) {
+          setExpenses(itemsData);
+          // Save to offline mirror
+          try {
+            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({ expenses: itemsData, summary: summaryData }));
+          } catch {
+            // The offline mirror is best-effort: storage may be full or blocked.
+          }
+        }
+      } catch {
+        // Backend may be offline; fallback to computing locally from the known expenses
+        recomputeLocalSummary(fallbackItems);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [tripId, LOCAL_STORAGE_KEY, recomputeLocalSummary]
+  );
+
+  // Load from local storage or server
+  useEffect(() => {
+    if (!isOpen) return;
+
+    // 1. Try loading cached offline mirror first
+    let cachedExpenses: ExpenseItemDto[] = [];
+    try {
+      const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        cachedExpenses = parsed.expenses || [];
+        setExpenses(cachedExpenses);
+        setSummary(parsed.summary || null);
+      }
+    } catch {
+      // LocalStorage unavailable
+    }
+
+    // 2. Fetch fresh from backend
+    fetchExpenses(cachedExpenses);
+  }, [isOpen, LOCAL_STORAGE_KEY, fetchExpenses]);
 
   const handleAddExpense = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -233,7 +239,9 @@ export function TripExpenseTracker({
     // Save offline
     try {
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({ expenses: updatedExpenses }));
-    } catch {}
+    } catch {
+      // The offline mirror is best-effort: storage may be full or blocked.
+    }
 
     // Post to server
     try {
@@ -249,8 +257,11 @@ export function TripExpenseTracker({
           shares,
         }),
       });
-      fetchExpenses();
-    } catch {}
+      fetchExpenses(updatedExpenses);
+    } catch {
+      // Not synced: the expense stays in the local list and offline mirror above. There is no retry
+      // queue, so it reaches the server only if it is added again.
+    }
 
     // Reset form
     setTitle('');
@@ -265,7 +276,10 @@ export function TripExpenseTracker({
     try {
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({ expenses: updated }));
       await apiClient(`/trips/${tripId}/expenses/${expenseId}`, { method: 'DELETE' });
-    } catch {}
+    } catch {
+      // The expense is already removed locally. If the mirror write or the server delete failed, the
+      // next successful fetch restores the server's list.
+    }
   };
 
   const getCategoryIcon = (cat: ExpenseCategory) => {
@@ -305,7 +319,7 @@ export function TripExpenseTracker({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={fetchExpenses}
+            onClick={() => fetchExpenses(expenses)}
             className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-800 transition"
             title="Refresh expenses"
           >

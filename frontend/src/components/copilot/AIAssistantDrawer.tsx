@@ -17,6 +17,23 @@ import { ClaudeInspiredIcon } from './ClaudeInspiredIcon';
 import { apiClient } from '@/lib/api-client';
 import { AssistantQueryResponse } from '@safarai/types';
 
+/**
+ * The part of the Web Speech API's SpeechRecognition used here. TypeScript's DOM library declares the
+ * result types (SpeechRecognitionResultList) but not SpeechRecognition itself.
+ */
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onstart: (() => void) | null;
+  onresult: ((event: { results: SpeechRecognitionResultList }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
 interface Message {
   id: string;
   sender: 'user' | 'assistant';
@@ -74,7 +91,7 @@ export function AIAssistantDrawer({
   ]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const speechRecognitionRef = useRef<any>(null);
+  const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   // Quick query pill presets
   const quickPills =
@@ -119,9 +136,11 @@ export function AIAssistantDrawer({
   // Web Speech API for voice dictation
   const toggleListening = () => {
     if (typeof window === 'undefined') return;
-    const SpeechRecognition =
-      (window as unknown as { SpeechRecognition: any; webkitSpeechRecognition: any }).SpeechRecognition ||
-      (window as unknown as { SpeechRecognition: any; webkitSpeechRecognition: any }).webkitSpeechRecognition;
+    const speechWindow = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionConstructor;
+      webkitSpeechRecognition?: SpeechRecognitionConstructor;
+    };
+    const SpeechRecognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
       alert('Speech recognition is not supported by your browser.');
@@ -141,7 +160,7 @@ export function AIAssistantDrawer({
       recognition.interimResults = false;
 
       recognition.onstart = () => setIsListening(true);
-      recognition.onresult = (event: any) => {
+      recognition.onresult = (event) => {
         const transcript = event.results[0][0].transcript;
         setQuery(transcript);
         handleSendQuery(transcript);
@@ -188,7 +207,8 @@ export function AIAssistantDrawer({
         }),
       });
 
-      const responseData = (res as any)?.data || res;
+      // apiClient unwraps the API envelope; also accept a response that arrives wrapped once more.
+      const responseData = (res as AssistantQueryResponse & { data?: AssistantQueryResponse })?.data || res;
       if (responseData && responseData.answer) {
         const assistantMsg: Message = {
           id: `asst-${Date.now()}`,

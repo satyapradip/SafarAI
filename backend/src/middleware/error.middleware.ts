@@ -67,23 +67,32 @@ export class ServiceUnavailableError extends AppError {
   }
 }
 
+/** The fields of a Zod issue the error handler reports. */
+interface ZodLikeIssue {
+  path?: unknown;
+  message?: string;
+  code?: string;
+}
+
 export function errorHandler(
   err: Error,
   req: Request,
   res: Response,
   _next: NextFunction
 ): void {
-  // Handle Zod Validation Errors
-  const isZodError = err instanceof ZodError || err.name === 'ZodError' || (err as any).issues !== undefined;
+  // Handle Zod Validation Errors. Duck-typed as well as `instanceof`, so a ZodError from another zod
+  // copy (e.g. one bundled with @safarai/types) is still recognised.
+  const zodLike = err as Error & { issues?: ZodLikeIssue[]; errors?: ZodLikeIssue[] };
+  const isZodError = err instanceof ZodError || err.name === 'ZodError' || zodLike.issues !== undefined;
   if (isZodError) {
-    const issues = (err as any).errors || (err as any).issues || [];
-    const details = issues.map((e: any) => ({
+    const issues = zodLike.errors || zodLike.issues || [];
+    const details = issues.map((e) => ({
       field: Array.isArray(e.path) ? e.path.join('.') : String(e.path || ''),
       message: e.message,
       code: e.code,
     }));
     // Provide explicit field validation summary so clients know exactly what parameter failed
-    const summary = details.map((d: any) => (d.field ? `${d.field} (${d.message})` : d.message)).join(', ');
+    const summary = details.map((d) => (d.field ? `${d.field} (${d.message})` : d.message)).join(', ');
     const errorResponse: ApiErrorResponse = {
       success: false,
       error: {

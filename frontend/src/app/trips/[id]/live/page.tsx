@@ -67,7 +67,9 @@ export default function LiveTripHudPage() {
       if (stored) {
         setActiveStoredTrip(JSON.parse(stored));
       }
-    } catch {}
+    } catch {
+      // Storage unavailable or a malformed stored trip: no stored trip context.
+    }
   }, []);
 
   const effectiveOriginLat = qOriginLat || (activeStoredTrip?.originCoords ? String(activeStoredTrip.originCoords[0]) : null);
@@ -146,7 +148,7 @@ export default function LiveTripHudPage() {
     queryFn: async () => {
       try {
         const res = await apiClient<TripItineraryResponse>(tripApiUrl);
-        const itineraryData = (res as any)?.data || res;
+        const itineraryData = (res as typeof res & { data?: typeof res })?.data || res;
         return itineraryData;
       } catch {
         return null as unknown as TripItineraryResponse;

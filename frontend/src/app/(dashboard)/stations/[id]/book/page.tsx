@@ -56,17 +56,17 @@ export default function BookSlotPage() {
           apiClient<VehicleDto[]>('/vehicles').catch(() => []),
         ]);
 
-        const stationData = (stationRes as any)?.data || stationRes;
+        const stationData = (stationRes as typeof stationRes & { data?: typeof stationRes })?.data || stationRes;
         setStation(stationData);
         const vehList = Array.isArray(vehiclesRes)
           ? vehiclesRes
-          : (vehiclesRes as any)?.data || [];
+          : (vehiclesRes as { data?: VehicleDto[] })?.data || [];
         if (vehList.length > 0) {
           setVehicles(vehList);
           setSelectedVehicleId(vehList[0].id);
         }
-      } catch (err: any) {
-        setError(err.message || 'Failed to load booking details');
+      } catch (err) {
+        setError((err instanceof Error && err.message) || 'Failed to load booking details');
       } finally {
         setIsLoading(false);
       }
@@ -91,11 +91,11 @@ export default function BookSlotPage() {
           }>;
         }>(`/stations/${stationId}/slots?date=${selectedDate}`);
 
-        const slotData = (res as any)?.data || res;
+        const slotData = (res as typeof res & { data?: typeof res })?.data || res;
         const slots = slotData?.slots || [];
         setSlotGrid(slots);
         // Auto-select first available slot if not selected
-        const firstAvail = slots.find((s: any) => s.isAvailable);
+        const firstAvail = slots.find((s) => s.isAvailable);
         if (firstAvail) {
           setSelectedSlotStart(firstAvail.startTime);
         }
@@ -149,10 +149,10 @@ export default function BookSlotPage() {
         }
       );
 
-      const bookingData = (res as any)?.data || res;
+      const bookingData = (res as typeof res & { data?: typeof res })?.data || res;
       setBookingSuccess(bookingData);
-    } catch (err: any) {
-      setError(err.message || 'Failed to lock charging slot. It may have just been reserved.');
+    } catch (err) {
+      setError((err instanceof Error && err.message) || 'Failed to lock charging slot. It may have just been reserved.');
     } finally {
       setIsSubmitting(false);
     }

@@ -219,7 +219,8 @@ export class TripController {
           intentSessionId: tripId,
           origin: { name: originName, latitude: originLat, longitude: originLng },
           destination: { name: destName, latitude: destLat, longitude: destLng },
-          mode: (q.mode as any) || 'EV',
+          // Validated by PlanItineraryRequestSchema in planItinerary; an unknown mode is rejected there.
+          mode: (q.mode as PlanItineraryInput['mode'] | undefined) || 'EV',
           durationDays,
           travelerCount: q.travelers ? Number(q.travelers) : 2,
           budgetTier: 'BALANCED',

@@ -47,7 +47,10 @@ export function FloatingCoPilotButton() {
             longitude: origCoords[1],
           });
         }
-      } catch {}
+      } catch {
+        // Storage unavailable (e.g. blocked site data) or a malformed stored trip: keep the current
+        // trip context rather than failing the co-pilot button.
+      }
     };
 
     syncActiveTrip();
@@ -123,7 +126,7 @@ export function FloatingCoPilotButton() {
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         currentLocation={currentLocation}
-        vehicleMode={(activeTrip?.mode as any) || 'EV'}
+        vehicleMode={activeTrip?.mode || 'EV'}
         currentSocPercent={80}
         tripId={activeTrip?.tripId}
         originName={originName}

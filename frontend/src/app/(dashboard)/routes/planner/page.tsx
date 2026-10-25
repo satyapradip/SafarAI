@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -398,7 +398,9 @@ function RoutePlannerContent() {
           })
         );
         window.dispatchEvent(new Event('safarai_active_trip_updated'));
-      } catch {}
+      } catch {
+        // Best-effort: storage may be full or blocked; the plan itself is unaffected.
+      }
     },
   });
 
@@ -429,10 +431,12 @@ function RoutePlannerContent() {
         }),
       });
     },
-    onSuccess: (res: any) => {
+    onSuccess: (res) => {
       setTripSavedMessage('Trip successfully saved to your Journey History!');
       try {
-        const savedId = res?.data?.id || res?.id;
+        // The saved trip's id, from the trip itself or a response wrapped once more.
+        const saved = res as { id?: string; data?: { id?: string } } | null | undefined;
+        const savedId = saved?.data?.id || saved?.id;
         localStorage.setItem(
           'safarai_last_active_trip',
           JSON.stringify({
@@ -452,19 +456,24 @@ function RoutePlannerContent() {
           })
         );
         window.dispatchEvent(new Event('safarai_active_trip_updated'));
-      } catch {}
+      } catch {
+        // Best-effort: storage may be full or blocked; the plan itself is unaffected.
+      }
       setTimeout(() => setTripSavedMessage(null), 4000);
     },
   });
 
-  // Automatically trigger calculation on initial page load or parameter changes
-  const triggerCalculation = () => {
+  // Automatically trigger calculation on initial page load or parameter changes. Every value read
+  // below is a dependency; `mutate` is stable (TanStack Query), so the callback changes only when
+  // a planning input does.
+  const mutatePlan = planMutation.mutate;
+  const triggerCalculation = useCallback(() => {
     const batteryCapacity =
       intentData?.intent.evParams?.batteryCapacityKwh ??
       Number(activeVehicle.batteryCapacityKwh) ??
       50;
 
-    planMutation.mutate({
+    mutatePlan({
       origin,
       destination,
       vehicleId: activeVehicle.id,
@@ -478,16 +487,10 @@ function RoutePlannerContent() {
       // Reserve and connectors only when the user supplied them.
       ...plannerOptionalRequestFields({ reserveOverride, selectedConnectors }),
     });
-  };
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      triggerCalculation();
-    }, 400);
-    return () => clearTimeout(timer);
   }, [
-    selectedPresetId,
-    selectedVehicleId,
+    mutatePlan,
+    intentData,
+    activeVehicle,
     origin,
     destination,
     currentSocPercent,
@@ -498,6 +501,14 @@ function RoutePlannerContent() {
     reserveOverride,
     selectedConnectors,
   ]);
+
+  // Debounced: recalculate 400 ms after the last planning-input change.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      triggerCalculation();
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [triggerCalculation]);
 
   const handleSelectPreset = (preset: PresetRoute) => {
     setSelectedPresetId(preset.id);

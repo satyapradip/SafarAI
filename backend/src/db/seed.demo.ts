@@ -44,7 +44,7 @@ async function seed() {
       name: 'Aarav Mehta (Explorer)',
       email: 'traveler@safarai.io',
       passwordHash,
-      role: 'TRAVELER' as any,
+      role: 'TRAVELER',
       phoneNumber: '+91 98200 12345',
     },
   });

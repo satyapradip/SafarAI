@@ -59,7 +59,9 @@ export default function SosPage() {
           setLocationAddress(`${parsed.originName || 'Highway'} Corridor`);
         }
       }
-    } catch {}
+    } catch {
+      // Storage unavailable or a malformed stored trip: keep the current location fields.
+    }
 
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -100,7 +102,7 @@ export default function SosPage() {
   useEffect(() => {
     apiClient<EmergencyHelplineEntry[]>('/sos/helplines')
       .then((res) => {
-        const data = (res as any)?.data || res;
+        const data = (res as typeof res & { data?: typeof res })?.data || res;
         if (Array.isArray(data) && data.length > 0) {
           setHelplines(data);
         }
@@ -152,7 +154,7 @@ export default function SosPage() {
         }),
       });
 
-      const incident: SosIncidentResponse = (res as any)?.data || res;
+      const incident: SosIncidentResponse = (res as typeof res & { data?: typeof res })?.data || res;
       setActiveTicket({
         id: incident.incidentId,
         status: 'OPEN',
@@ -173,7 +175,7 @@ export default function SosPage() {
       setTimeout(() => {
         setActiveTicket((prev) => (prev ? { ...prev, status: 'EN_ROUTE', etaMinutes: 7 } : null));
       }, 10000);
-    } catch (err: any) {
+    } catch {
       // Fallback to simulated ticket on network failure
       setActiveTicket({
         id: `SOS-${Math.floor(100000 + Math.random() * 900000)}`,

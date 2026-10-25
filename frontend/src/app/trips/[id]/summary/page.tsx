@@ -55,14 +55,16 @@ export default function TripSummaryPage() {
       if (stored) {
         setActiveStoredTrip(JSON.parse(stored));
       }
-    } catch {}
+    } catch {
+      // Storage unavailable or a malformed stored trip: no stored trip context.
+    }
   }, []);
 
   const originName = qOriginName || activeStoredTrip?.originName || 'Origin Hub';
   const destinationName = qDestName || activeStoredTrip?.destinationName || 'Destination Hub';
   const distanceKm = qDistanceKm ? Number(qDistanceKm) : (activeStoredTrip?.totalDistanceKm || 164);
   const durationMinutes = qDurationMinutes ? Number(qDurationMinutes) : (activeStoredTrip?.totalDurationMinutes || Math.round(distanceKm * 1.15));
-  const vehicleMode = (qVehicleMode as 'EV' | 'PETROL') || (activeStoredTrip?.mode as any) || 'EV';
+  const vehicleMode = (qVehicleMode as 'EV' | 'PETROL') || (activeStoredTrip?.mode as 'EV' | 'PETROL' | undefined) || 'EV';
 
   // Fetch summary from backend
   const { data: summary, isLoading } = useQuery<PostTripSummaryDto>({

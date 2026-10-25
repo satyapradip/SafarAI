@@ -134,7 +134,7 @@ export function SohDegradationChart({ currentSoh, logs }: SohDegradationChartPro
                 fontSize: '12px',
                 fontWeight: 'bold',
               }}
-              formatter={(value: any, name: string) => {
+              formatter={(value: number | string, name: string) => {
                 if (name === 'actualSoh') return [`${value}%`, 'Recorded SOH'];
                 if (name === 'projectedSoh') return [`${value}%`, 'Projected SOH'];
                 if (name === 'warrantyThreshold') return [`${value}%`, '70% Warranty Floor'];

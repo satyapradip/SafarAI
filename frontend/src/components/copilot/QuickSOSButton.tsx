@@ -32,7 +32,6 @@ export function QuickSOSButton({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [incident, setIncident] = useState<SosIncidentResponse | null>(null);
 
-  const holdTimerRef = useRef<NodeJS.Timeout | null>(null);
   const progressIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const startTimeRef = useRef<number>(0);
   const HOLD_DURATION_MS = 3000;
@@ -80,7 +79,6 @@ export function QuickSOSButton({
     setIsHolding(false);
     setProgress(0);
     if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
-    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
   };
 
   const triggerSosActivation = async () => {
@@ -104,7 +102,8 @@ export function QuickSOSButton({
         }),
       });
 
-      const incidentData = (response as any)?.data || response;
+      // apiClient unwraps the API envelope; also accept a response that arrives wrapped once more.
+      const incidentData = (response as SosIncidentResponse & { data?: SosIncidentResponse })?.data || response;
       if (incidentData && incidentData.incidentId) {
         setIncident(incidentData);
         onSosTriggered?.(incidentData);
@@ -142,7 +141,6 @@ export function QuickSOSButton({
   useEffect(() => {
     return () => {
       if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
-      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
     };
   }, []);
 

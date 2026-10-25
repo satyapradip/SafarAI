@@ -221,15 +221,19 @@ export class WeatherService {
       throw new Error(`OpenWeather HTTP ${res.status}`);
     }
 
-    const data = (await res.json()) as any;
-    const list = data.list as Array<{
-      dt_txt: string;
-      main: { temp: number; humidity: number };
-      weather: Array<{ main: string; description: string }>;
-      wind: { speed: number };
-      pop?: number;
-      rain?: { '3h'?: number };
-    }>;
+    // The parts of the OpenWeather 5-day forecast response read here.
+    const data = (await res.json()) as {
+      list: Array<{
+        dt_txt: string;
+        main: { temp: number; humidity: number };
+        weather: Array<{ main: string; description: string }>;
+        wind: { speed: number };
+        pop?: number;
+        rain?: { '3h'?: number };
+      }>;
+      city?: { name?: string };
+    };
+    const list = data.list;
 
     if (!list || list.length === 0) {
       throw new Error('Empty forecast payload from OpenWeather');

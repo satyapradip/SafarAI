@@ -56,6 +56,30 @@ export interface OlaPlacePrediction {
   placeId?: string;
 }
 
+/** Coordinates as the Ola Maps APIs return them (numbers, or numeric strings). */
+interface OlaLatLng {
+  lat?: number | string;
+  lng?: number | string;
+}
+
+/** The fields of an Ola Places Autocomplete prediction read below; any of them may be missing. */
+interface OlaAutocompleteResult {
+  description?: string;
+  name?: string;
+  place_id?: string;
+  lat?: number | string;
+  lng?: number | string;
+  geometry?: { location?: OlaLatLng };
+  terms?: { value?: string }[];
+}
+
+/** The fields of an Ola Geocoding result read below; any of them may be missing. */
+interface OlaGeocodeResult {
+  formatted_address?: string;
+  name?: string;
+  geometry?: { location?: OlaLatLng };
+}
+
 /**
  * Live search using Ola Places Autocomplete / Geocoding API with Komoot fallback.
  */
@@ -78,7 +102,7 @@ export async function searchOlaPlaces(
       const data = await res.json();
       const predictions = data?.predictions || data?.results || [];
       if (Array.isArray(predictions) && predictions.length > 0) {
-        return predictions.slice(0, 8).map((p: any) => {
+        return predictions.slice(0, 8).map((p: OlaAutocompleteResult) => {
           const lat = Number(p.geometry?.location?.lat || p.lat || 0);
           const lng = Number(p.geometry?.location?.lng || p.lng || 0);
           const desc = p.description || p.name || query;
@@ -110,7 +134,7 @@ export async function searchOlaPlaces(
       const data = await geoRes.json();
       const results = data?.results || data?.geocodingResults || [];
       if (Array.isArray(results) && results.length > 0) {
-        return results.slice(0, 6).map((r: any) => ({
+        return results.slice(0, 6).map((r: OlaGeocodeResult) => ({
           name: r.formatted_address || r.name || query,
           state: 'India',
           latitude: Number(r.geometry?.location?.lat || 0),
