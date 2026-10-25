@@ -4,7 +4,7 @@
   "private": true,
   "description": "SafarAI — Unified EV Journey Intelligence Platform Monorepo",
   "scripts": {
-    "dev": "turbo run dev --parallel",
+    "dev": "turbo run dev",
     "build": "turbo run build",
     "test": "turbo run test",
     "lint": "turbo run lint",
@@ -26,6 +26,6 @@
   },
   "packageManager": "pnpm@11.22.0",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=24 <25"
   }
 }

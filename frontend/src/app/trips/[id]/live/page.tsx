@@ -631,7 +631,6 @@ export default function LiveTripHudPage() {
                 <DynamicRouteMap
                   routeCoordinates={routeCoords}
                   followVehicle={autoCenterMap}
-                  defaultStyle={highContrastMode ? 'dark' : 'light'}
                   activeItineraryItem={{
                     latitude: currentLocation.latitude,
                     longitude: currentLocation.longitude,

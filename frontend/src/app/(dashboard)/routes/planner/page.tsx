@@ -161,8 +161,6 @@ const PRESET_ROUTES: PresetRoute[] = [
   },
 ];
 
-const POPULAR_HUBS = COMPREHENSIVE_INDIAN_HUBS;
-
 interface VehicleOption {
   id: string;
   make: string;

@@ -172,10 +172,18 @@ SafarAI/
 ## 🚀 Getting Started
 
 ### Prerequisites
-* **Node.js**: `v20.x` or higher
-* **pnpm**: `v9.x` or higher (`npm install -g pnpm`)
-* **PostgreSQL**: PostgreSQL 16 with **PostGIS** extension enabled
-* **Redis**: Redis 7.x (local or cloud instance)
+* **Node.js**: `24.22.1` (Node 24 LTS). The version is pinned in `.nvmrc` (`nvm use` reads it), and `package.json` `engines` requires `>=24 <25`. CI uses the same `.nvmrc`.
+* **pnpm**: `11.22.0`, pinned in the root `package.json` `packageManager` field. Enable Corepack once and it uses that exact version:
+  ```bash
+  corepack enable
+  ```
+* **PostgreSQL**: PostgreSQL 16 with the **PostGIS** extension
+* **Redis**: Redis 7.x
+
+For local development, `docker-compose.yml` provides both (`postgis/postgis:16-3.4-alpine` and `redis:7-alpine`):
+```bash
+docker compose up -d
+```
 
 ### 1. Clone & Install Dependencies
 ```bash
@@ -185,40 +193,40 @@ pnpm install
 ```
 
 ### 2. Configure Environment Variables
-Copy `.env.example` in both `backend` and `frontend`:
 ```bash
-# Backend Environment
 cp backend/.env.example backend/.env
-
-# Frontend Environment
-cp frontend/.env.example frontend/.env
 ```
+Fill in `backend/.env` (database and Redis connection strings, JWT secrets, provider settings) following the comments in the file. The frontend has no example file of its own: put the `NEXT_PUBLIC_*` variables listed in the root `.env.example` in `frontend/.env`. Never put a secret in a `NEXT_PUBLIC_*` variable; those values are shipped to the browser.
 
-Ensure `backend/.env` contains your PostgreSQL PostGIS connection string:
-```env
-DATABASE_URL="postgresql://postgres:password@localhost:5432/safarai_db?schema=public"
-REDIS_URL="redis://localhost:6379"
-JWT_ACCESS_SECRET="your-256-bit-access-secret"
-JWT_REFRESH_SECRET="your-256-bit-refresh-secret"
-PORT=5000
-FRONTEND_URL="http://localhost:3000"
-```
-
-### 3. Database Migration & Seeding
-Generate Prisma client and seed verified demo data (stations, vehicles, battery logs):
+### 3. Database
 ```bash
-# Push database schema & PostGIS triggers
-pnpm --filter @safarai/backend prisma db push
+# Generate the Prisma client (reads backend/prisma/schema.prisma only; it does not connect to a database).
+# pnpm build, dev, typecheck and test run this automatically.
+pnpm db:generate
 
-# Seed initial charging hubs, demo vehicles, and telemetry
-pnpm --filter @safarai/backend db:seed
+# Check, then apply the committed migrations to the database configured in backend/.env
+# (guarded CLI: reads DATABASE_URL, DIRECT_URL and SAFARAI_PHASE1_ENDPOINT from backend/.env)
+pnpm --filter @safarai/backend db:phase1:check
+pnpm --filter @safarai/backend db:phase1:deploy
+
+# Optional: demo data, on a NON-production database only (refuses to run without ALLOW_DEMO_SEED=true)
+ALLOW_DEMO_SEED=true pnpm seed:demo
 ```
 
 ### 4. Launch Development Servers
-Start both Next.js frontend and Express backend concurrently:
 ```bash
 pnpm dev
 ```
+Turbo first builds `@safarai/types` and generates the Prisma client, then starts the types watcher, the Express backend and the Next.js frontend.
+
+### 5. Verify (the same gates CI runs)
+```bash
+pnpm build
+pnpm typecheck
+pnpm lint
+pnpm test
+```
+Tests that need a database are skipped, and reported as skipped, when none is reachable.
 
 * **Frontend:** [http://localhost:3000](http://localhost:3000)
 * **Backend API:** [http://localhost:5000/api/v1](http://localhost:5000/api/v1)
