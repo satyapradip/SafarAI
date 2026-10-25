@@ -1,5 +1,18 @@
 import { defineConfig } from 'vitest/config';
 
+// Database-backed tests run only on an explicit opt-in from the shell (SAFARAI_INTEGRATION_DB=1, the
+// convention of db/target-guard.ts). Read here, before dotenv runs, so a value in backend/.env can never
+// opt in.
+const integrationDbOptIn = process.env.SAFARAI_INTEGRATION_DB === '1';
+
+// Without the opt-in, pin the database to a dead loopback address (port 1, refused at once). dotenv does
+// not override variables that are already set, so a DATABASE_URL in backend/.env (e.g. the shared Neon
+// database) can never be reached by an ordinary test run.
+const DB_DISABLED_URL = 'postgresql://db-disabled@127.0.0.1:1/safarai_tests_db_disabled';
+const databaseEnv: Record<string, string> = integrationDbOptIn
+  ? {}
+  : { DATABASE_URL: DB_DISABLED_URL, DIRECT_URL: DB_DISABLED_URL, SAFARAI_INTEGRATION_DB: '' };
+
 export default defineConfig({
   test: {
     environment: 'node',
@@ -13,6 +26,7 @@ export default defineConfig({
       OLA_MAPS_API_KEY: '',
       // Demo/synthetic behaviour must never leak into tests from a local .env.
       DEMO_MODE: 'false',
+      ...databaseEnv,
     },
   },
 });

@@ -226,7 +226,11 @@ pnpm typecheck
 pnpm lint
 pnpm test
 ```
-Tests that need a database are skipped, and reported as skipped, when none is reachable.
+Tests that need a database are skipped, and reported as skipped, unless you opt in. An ordinary `pnpm test` never connects to a database, even the one in `backend/.env`. To run them against a disposable database (a local one, or the Neon endpoint named by `SAFARAI_PHASE1_ENDPOINT`):
+```bash
+SAFARAI_INTEGRATION_DB=1 DATABASE_URL=<disposable test database> pnpm test
+```
+The station repository integration test writes and then deletes its own tagged rows, so never point it at a shared database.
 
 * **Frontend:** [http://localhost:3000](http://localhost:3000)
 * **Backend API:** [http://localhost:5000/api/v1](http://localhost:5000/api/v1)

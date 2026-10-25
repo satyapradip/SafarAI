@@ -3,6 +3,7 @@ import request from 'supertest';
 import { createApp } from './app.js';
 import { Express } from 'express';
 import { prisma } from './db/prisma.js';
+import { assertIntegrationTarget } from './db/target-guard.js';
 import { routingService } from './services/routing.service.js';
 import { ElevationClient } from './domain/routing/elevation-client.js';
 import { canonicalRoute, NOW } from './providers/routing/__fixtures__/routing.js';
@@ -32,28 +33,42 @@ function stubRoutingProviders() {
   vi.spyOn(ElevationClient, 'fetchElevations').mockImplementation(async (points) => points.map((_, i) => 500 + i * 100));
 }
 
+// The database-backed tests below run only on the explicit opt-in (SAFARAI_INTEGRATION_DB=1), and only
+// after the target guard accepts DATABASE_URL (a local database, or the Neon endpoint named by
+// SAFARAI_PHASE1_ENDPOINT); a rejected target fails this file. Without the opt-in no probe is sent.
+const integrationDbOptIn = process.env.SAFARAI_INTEGRATION_DB === '1';
+if (integrationDbOptIn) {
+  assertIntegrationTarget(process.env);
+}
+
 // Station endpoints read the Phase 1 tables. Until migration 0001 is applied to the configured
 // database (BLOCKED: no local PostgreSQL/PostGIS available), these tests cannot run and are
 // SKIPPED explicitly. They are NOT reported as passed.
-const phase1SchemaReady = await prisma
-  .$queryRaw<{ ok: string | null }[]>`SELECT to_regclass('public.station_connectors')::text AS ok`
-  .then((rows) => rows[0]?.ok != null)
-  .catch(() => false);
+const phase1SchemaReady =
+  integrationDbOptIn &&
+  (await prisma
+    .$queryRaw<{ ok: string | null }[]>`SELECT to_regclass('public.station_connectors')::text AS ok`
+    .then((rows) => rows[0]?.ok != null)
+    .catch(() => false));
 if (!phase1SchemaReady) {
   console.warn(
-    '[BLOCKED] Phase 1 schema (station_connectors) not found or database unreachable; station API tests are SKIPPED, not passed.'
+    '[BLOCKED] SAFARAI_INTEGRATION_DB=1 not set, Phase 1 schema (station_connectors) not found, or database unreachable; station API tests are SKIPPED, not passed.'
   );
 }
 
 // Login looks the user up in the `users` table, so a bad-credentials 401 can only be observed with
 // that table reachable; without a database the lookup fails and the API correctly answers 500. The
 // test is SKIPPED explicitly in that case (a clean CI checkout has no database), NOT reported as passed.
-const usersTableReady = await prisma
-  .$queryRaw<{ ok: string | null }[]>`SELECT to_regclass('public.users')::text AS ok`
-  .then((rows) => rows[0]?.ok != null)
-  .catch(() => false);
+const usersTableReady =
+  integrationDbOptIn &&
+  (await prisma
+    .$queryRaw<{ ok: string | null }[]>`SELECT to_regclass('public.users')::text AS ok`
+    .then((rows) => rows[0]?.ok != null)
+    .catch(() => false));
 if (!usersTableReady) {
-  console.warn('[BLOCKED] users table not found or database unreachable; the bad-credentials login test is SKIPPED, not passed.');
+  console.warn(
+    '[BLOCKED] SAFARAI_INTEGRATION_DB=1 not set, users table not found, or database unreachable; the bad-credentials login test is SKIPPED, not passed.'
+  );
 }
 
 describe('SafarAI Backend API Integration Tests (Gate 2)', () => {

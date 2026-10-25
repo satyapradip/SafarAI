@@ -10,6 +10,7 @@
     },
     "test": {
       "dependsOn": ["^build", "db:generate"],
+      "env": ["SAFARAI_INTEGRATION_DB", "DATABASE_URL", "DIRECT_URL", "SAFARAI_PHASE1_ENDPOINT"],
       "outputs": []
     },
     "lint": {
