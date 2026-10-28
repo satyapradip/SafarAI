@@ -16,6 +16,9 @@ const databaseEnv: Record<string, string> = integrationDbOptIn
 export default defineConfig({
   test: {
     environment: 'node',
+    // Child processes instead of worker threads: with threads the run intermittently ended in a native
+    // segmentation fault on Windows / Node 24 after the tests had passed (native modules in workers).
+    pool: 'forks',
     include: ['src/**/*.test.ts'],
     exclude: ['node_modules', 'dist'],
     // Unit tests must be deterministic and offline: blank provider keys so a developer's
