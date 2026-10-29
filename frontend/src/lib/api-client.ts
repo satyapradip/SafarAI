@@ -125,7 +125,8 @@ export async function apiClient<T>(
     data = rawText ? JSON.parse(rawText) : {};
   } catch {
     if (!response.ok) {
-      throw new ApiError('SERVER_ERROR', response.status, `Server error ${response.status}: ${rawText.slice(0, 100)}`);
+      // R1-F: a non-JSON error body (proxy page, stack trace) is never shown to the traveler.
+      throw new ApiError('SERVER_ERROR', response.status, `The server could not complete the request (HTTP ${response.status}). Please try again.`);
     }
     return rawText as unknown as T;
   }
