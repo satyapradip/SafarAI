@@ -7,7 +7,7 @@ export class RouteController {
   public async planRoute(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const validated = routePlanRequestSchema.parse(req.body);
-      const plan = await routeService.planRoute(validated);
+      const plan = await routeService.planRoute(validated, req.user);
 
       const response: ApiResponse<RoutePlanResponse> = {
         success: true,

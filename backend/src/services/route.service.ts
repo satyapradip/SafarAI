@@ -9,9 +9,11 @@ import {
   type RoutePlanRequest,
   type RoutePlanResponse,
   type VehicleConnectorCompatibility,
+  type PlannedVehicleInputs,
 } from '@safarai/types';
-import { prisma } from '../db/prisma.js';
-import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
+import { config } from '../config/index.js';
+import { BadRequestError, UnauthorizedError } from '../middleware/error.middleware.js';
+import { vehicleService, type VehicleActor } from './vehicle.service.js';
 import { ResilientRoutingProvider } from '../domain/routing/resilient-routing-provider.js';
 import {
   InvalidEnergyInputError,
@@ -28,52 +30,67 @@ export class RouteService {
   /**
    * Plans an energy-aware EV route considering terrain elevation, speed drag,
    * thermal efficiency, HVAC demand, and plans charging along the corridor (DEC-051).
+   *
+   * @param actor The authenticated caller. Required when `params.vehicleId` is given: a stored vehicle is
+   *   used only if the caller may access it under the vehicle rules (R1-A/R1-B). Explicit vehicle facts
+   *   need no account.
    */
-  public async planRoute(params: RoutePlanRequest): Promise<RoutePlanResponse> {
+  public async planRoute(params: RoutePlanRequest, actor?: VehicleActor): Promise<RoutePlanResponse> {
     // The resolved policy supplies the reserve and charging target to every calculation below.
     const policy = resolveRoutePolicy(params, this.policyDefaults);
 
-    let usableBatteryCapacity: number | undefined =
-      params.batteryCapacityKwh !== undefined ? params.batteryCapacityKwh * 0.92 : undefined; // 92% usable
-    let baseConsumption = params.baseConsumptionKwhKm;
-    let initialSoc = params.currentSocPercent;
+    // R1-G5 (D5): every vehicle input is either given for this plan, read from the caller's own vehicle
+    // (rated capacity only) or a labelled planning assumption/estimate. Nothing is silently defaulted.
+    let ratedCapacity: PlannedVehicleInputs['ratedCapacityKwh'] | null =
+      params.batteryCapacityKwh !== undefined ? { value: params.batteryCapacityKwh, source: 'USER_PROVIDED' } : null;
     // Only connectors the caller states count (DEC-052); absent = UNKNOWN. `Vehicle.preferredConnector`
     // is a preference that defaults to CCS2 in the database, indistinguishable from a verified value and
     // never the full supported set (DEC-049), so it is never used, even with a vehicleId.
     const vehicleCompatibility: VehicleConnectorCompatibility = requestedVehicleCompatibility(params.supportedConnectors);
 
-    // If vehicleId provided, the stored vehicle supplies the vehicle facts.
+    // If vehicleId provided, a stored vehicle the caller may access supplies the vehicle facts. Another
+    // user's vehicle answers 404 like a missing one, and no other vehicle is ever substituted. A failed
+    // lookup is VEHICLES_UNAVAILABLE: never plan on assumed vehicle facts (R1-B).
     if (params.vehicleId) {
-      let vehicle;
-      try {
-        vehicle = await prisma.vehicle.findUnique({
-          where: { id: params.vehicleId },
-        });
-      } catch {
-        // Never plan on assumed vehicle facts when the lookup could not be completed.
-        throw new ServiceUnavailableError('VEHICLES_UNAVAILABLE', 'Vehicle data is temporarily unavailable');
+      if (!actor) {
+        throw new UnauthorizedError('Sign in to plan with a saved vehicle, or provide the vehicle facts explicitly');
       }
+      const vehicle = await vehicleService.getAccessibleVehicle(params.vehicleId, actor, 'READ');
 
-      if (!vehicle) {
-        throw new NotFoundError('Vehicle', params.vehicleId);
+      // Only the stored rated capacity is used (no schema default exists for it). The stored SOC (schema
+      // default 80, never updated), consumption (schema default 0.150) and usable capacity (unknown origin)
+      // cannot be told apart from real values, so they are never used.
+      if (!ratedCapacity) {
+        ratedCapacity = { value: Number(vehicle.batteryCapacityKwh), source: 'SAVED_VEHICLE' };
       }
-
-      usableBatteryCapacity = Number(vehicle.usableCapacityKwh) > 0
-        ? Number(vehicle.usableCapacityKwh)
-        : Number(vehicle.batteryCapacityKwh) * 0.92;
-      baseConsumption = Number(vehicle.baseConsumptionKwhKm);
-      initialSoc = Number(vehicle.currentSocPercent);
     }
 
     const missing: string[] = [];
-    if (usableBatteryCapacity === undefined) missing.push('batteryCapacityKwh');
-    if (baseConsumption === undefined) missing.push('baseConsumptionKwhKm');
-    if (initialSoc === undefined) missing.push('currentSocPercent');
-    if (usableBatteryCapacity === undefined || baseConsumption === undefined || initialSoc === undefined) {
+    if (!ratedCapacity) missing.push('batteryCapacityKwh');
+    if (params.currentSocPercent === undefined) missing.push('currentSocPercent');
+    if (!ratedCapacity || params.currentSocPercent === undefined) {
       throw new BadRequestError(
-        `Route planning requires a vehicleId or explicit vehicle facts; missing: ${missing.join(', ')}`
+        `Route planning requires the starting battery level and a battery capacity (or one of your saved vehicles); missing: ${missing.join(', ')}`,
+        { reason: 'EV_INPUT_REQUIRED', missing }
       );
     }
+
+    const vehicleInputs: PlannedVehicleInputs = {
+      startingSocPercent: { value: params.currentSocPercent, source: 'USER_PROVIDED' },
+      ratedCapacityKwh: ratedCapacity,
+      usableCapacityKwh: {
+        value: Number((ratedCapacity.value * config.USABLE_CAPACITY_FRACTION).toFixed(2)),
+        source: 'PLANNING_ASSUMPTION',
+        usableFraction: config.USABLE_CAPACITY_FRACTION,
+      },
+      consumptionKwhPerKm:
+        params.baseConsumptionKwhKm !== undefined
+          ? { value: params.baseConsumptionKwhKm, source: 'USER_PROVIDED' }
+          : { value: config.PLANNING_CONSUMPTION_ESTIMATE_KWH_PER_KM, source: 'PLANNING_ESTIMATE' },
+    };
+    const usableBatteryCapacity = vehicleInputs.usableCapacityKwh.value;
+    const baseConsumption = vehicleInputs.consumptionKwhPerKm.value;
+    const initialSoc = vehicleInputs.startingSocPercent.value;
 
     // 1. Canonical provider route (throws ROUTE_PROVIDER_UNAVAILABLE / NO_ROUTE_FOUND /
     //    INVALID_PROVIDER_RESPONSE / PROVIDER_NOT_CONFIGURED) plus elevation when available
@@ -126,6 +143,7 @@ export class RouteService {
       totalDistanceKm: routeOutput.totalDistanceKm,
       totalDurationMinutes: routeOutput.totalDurationMinutes,
       netEnergyConsumedKwh: simulation.netEnergyConsumedKwh,
+      vehicleInputs,
       departureSocPercent: simulation.departureSocPercent,
       projectedArrivalSocPercent: simulation.projectedArrivalSocPercent,
       // Decided only when terrain is modelled; null = UNKNOWN, never "no charging needed".

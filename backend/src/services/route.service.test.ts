@@ -33,8 +33,11 @@ const base = {
   payloadKg: 150,
 };
 
+// The authenticated caller. A stored vehicle is looked up only within the caller's access (R1-B).
+const OWNER = { sub: '00000000-0000-4000-8000-0000000000aa', role: 'TRAVELER' as const };
+
 const plan = (extra: Record<string, unknown> = {}, service: RouteService = routeService) =>
-  service.planRoute(routePlanRequestSchema.parse({ ...base, ...extra }));
+  service.planRoute(routePlanRequestSchema.parse({ ...base, ...extra }), OWNER);
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -44,17 +47,24 @@ describe('RouteService never plans on assumed vehicle facts', () => {
   it('rejects a request with neither a vehicle nor explicit vehicle facts, naming what is missing', async () => {
     const route = vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations');
 
-    await expect(plan()).rejects.toMatchObject({ code: 'BAD_REQUEST', statusCode: 400 });
-    await expect(plan()).rejects.toThrow(/batteryCapacityKwh, baseConsumptionKwhKm, currentSocPercent/);
+    await expect(plan()).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      statusCode: 400,
+      details: { reason: 'EV_INPUT_REQUIRED', missing: ['batteryCapacityKwh', 'currentSocPercent'] },
+    });
+    await expect(plan()).rejects.toThrow(/missing: batteryCapacityKwh, currentSocPercent$/);
     expect(route).not.toHaveBeenCalled();
   });
 
-  it('rejects partially specified vehicle facts', async () => {
-    await expect(plan({ batteryCapacityKwh: 40 })).rejects.toThrow(/baseConsumptionKwhKm, currentSocPercent/);
+  it('rejects partially specified vehicle facts: the starting SOC is always required', async () => {
+    await expect(plan({ batteryCapacityKwh: 40 })).rejects.toMatchObject({
+      statusCode: 400,
+      details: { reason: 'EV_INPUT_REQUIRED', missing: ['currentSocPercent'] },
+    });
   });
 
   it('does not swallow a failed vehicle lookup', async () => {
-    vi.spyOn(prisma.vehicle, 'findUnique').mockRejectedValue(new Error('db down'));
+    vi.spyOn(prisma.vehicle, 'findFirst').mockRejectedValue(new Error('db down'));
     const route = vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations');
 
     await expect(plan({ vehicleId: '00000000-0000-4000-8000-000000000001' })).rejects.toMatchObject({
@@ -65,7 +75,7 @@ describe('RouteService never plans on assumed vehicle facts', () => {
   });
 
   it('returns 404 for an unknown vehicle instead of continuing with request values', async () => {
-    vi.spyOn(prisma.vehicle, 'findUnique').mockResolvedValue(null);
+    vi.spyOn(prisma.vehicle, 'findFirst').mockResolvedValue(null);
     const route = vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations');
 
     await expect(
@@ -155,8 +165,11 @@ describe('RouteService route facts', () => {
     await expect(plan(vehicleFacts)).rejects.toBe(failure);
   });
 
-  it('rejects a stored vehicle whose facts are invalid instead of estimating with them', async () => {
-    vi.spyOn(prisma.vehicle, 'findUnique').mockResolvedValue({
+  // R1-G5 (D5): this test previously asserted that a stored consumption of 0 was rejected. Stored SOC
+  // (schema default 80), consumption (schema default 0.150) and usable capacity (unknown origin) are no
+  // longer used at all: only the stored rated capacity is, with the usable share as a labelled assumption.
+  it('uses only the stored rated capacity; stored SOC, consumption and usable capacity never reach the plan', async () => {
+    vi.spyOn(prisma.vehicle, 'findFirst').mockResolvedValue({
       usableCapacityKwh: 38,
       batteryCapacityKwh: 40.5,
       baseConsumptionKwhKm: 0,
@@ -164,14 +177,57 @@ describe('RouteService route facts', () => {
       preferredConnector: 'CCS2',
     } as never);
     vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput([[10, 600]]));
-    const stops = vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({ outcome: 'NOT_REQUIRED' });
+    vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({ outcome: 'NOT_REQUIRED' });
+
+    const result = await plan({ vehicleId: '00000000-0000-4000-8000-000000000001', currentSocPercent: 55 });
+
+    expect(result.vehicleInputs).toEqual({
+      startingSocPercent: { value: 55, source: 'USER_PROVIDED' },
+      ratedCapacityKwh: { value: 40.5, source: 'SAVED_VEHICLE' },
+      usableCapacityKwh: { value: 37.26, source: 'PLANNING_ASSUMPTION', usableFraction: 0.92 },
+      consumptionKwhPerKm: { value: 0.145, source: 'PLANNING_ESTIMATE' },
+    });
+    expect(result.departureSocPercent).toBe(55);
+  });
+
+  it('a saved vehicle without an explicit starting SOC is refused, never planned at the stored 80 %', async () => {
+    vi.spyOn(prisma.vehicle, 'findFirst').mockResolvedValue({
+      usableCapacityKwh: 38,
+      batteryCapacityKwh: 40.5,
+      baseConsumptionKwhKm: 0.15,
+      currentSocPercent: 80,
+      preferredConnector: 'CCS2',
+    } as never);
+    const route = vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations');
 
     await expect(plan({ vehicleId: '00000000-0000-4000-8000-000000000001' })).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
       statusCode: 400,
-      details: { issues: [{ field: 'baseConsumptionKwhKm', message: 'must be greater than 0' }] },
+      details: { reason: 'EV_INPUT_REQUIRED', missing: ['currentSocPercent'] },
     });
-    expect(stops).not.toHaveBeenCalled();
+    expect(route).not.toHaveBeenCalled();
+  });
+
+  it('explicit facts are USER_PROVIDED; an explicit capacity wins over a saved vehicle\'s', async () => {
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput([[10, 600]]));
+    vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({ outcome: 'NOT_REQUIRED' });
+
+    const explicit = await plan(vehicleFacts);
+    expect(explicit.vehicleInputs.ratedCapacityKwh.source).toBe('USER_PROVIDED');
+    expect(explicit.vehicleInputs.consumptionKwhPerKm.source).toBe('USER_PROVIDED');
+    expect(explicit.vehicleInputs.usableCapacityKwh.source).toBe('PLANNING_ASSUMPTION');
+
+    vi.spyOn(prisma.vehicle, 'findFirst').mockResolvedValue({ batteryCapacityKwh: 40.5 } as never);
+    const both = await plan({ vehicleId: '00000000-0000-4000-8000-000000000001', batteryCapacityKwh: 60, currentSocPercent: 70 });
+    expect(both.vehicleInputs.ratedCapacityKwh).toEqual({ value: 60, source: 'USER_PROVIDED' });
+  });
+
+  it('without a consumption the generic estimate is used and labelled PLANNING_ESTIMATE', async () => {
+    vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeOutput([[10, 600]]));
+    vi.spyOn(CorridorFinder, 'findChargingStops').mockResolvedValue({ outcome: 'NOT_REQUIRED' });
+
+    const result = await plan({ batteryCapacityKwh: 40, currentSocPercent: 80 });
+
+    expect(result.vehicleInputs.consumptionKwhPerKm).toEqual({ value: 0.145, source: 'PLANNING_ESTIMATE' });
   });
 
   it('marks elevation unavailable instead of inventing terrain', async () => {
@@ -324,7 +380,7 @@ describe('RouteService charging integration (DEC-051)', () => {
   });
 
   it('uses stated connectors with a stored vehicle, never its preferred connector', async () => {
-    vi.spyOn(prisma.vehicle, 'findUnique').mockResolvedValue({
+    vi.spyOn(prisma.vehicle, 'findFirst').mockResolvedValue({
       usableCapacityKwh: 38,
       batteryCapacityKwh: 40.5,
       baseConsumptionKwhKm: 0.15,
@@ -337,7 +393,7 @@ describe('RouteService charging integration (DEC-051)', () => {
     queries.byIds.mockResolvedValue([]);
     const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
 
-    await plan({ vehicleId: '00000000-0000-4000-8000-000000000001', supportedConnectors: ['CHADEMO'] });
+    await plan({ vehicleId: '00000000-0000-4000-8000-000000000001', currentSocPercent: 30, supportedConnectors: ['CHADEMO'] });
 
     expect(planner).toHaveBeenCalledWith(
       expect.objectContaining({ vehicleCompatibility: { status: 'KNOWN', supportedConnectors: ['CHADEMO'], source: 'USER_ENTERED' } }),
@@ -345,7 +401,7 @@ describe('RouteService charging integration (DEC-051)', () => {
   });
 
   it("does not treat a stored vehicle's preferred connector (DB default CCS2) as compatibility", async () => {
-    vi.spyOn(prisma.vehicle, 'findUnique').mockResolvedValue({
+    vi.spyOn(prisma.vehicle, 'findFirst').mockResolvedValue({
       usableCapacityKwh: 38,
       batteryCapacityKwh: 40.5,
       baseConsumptionKwhKm: 0.15,
@@ -358,7 +414,7 @@ describe('RouteService charging integration (DEC-051)', () => {
     queries.byIds.mockResolvedValue([]);
     const planner = vi.spyOn(CorridorFinder, 'findChargingStops');
 
-    const result = await plan({ vehicleId: '00000000-0000-4000-8000-000000000001' });
+    const result = await plan({ vehicleId: '00000000-0000-4000-8000-000000000001', currentSocPercent: 30 });
 
     expect(planner).toHaveBeenCalledWith(expect.objectContaining({ vehicleCompatibility: UNKNOWN_COMPATIBILITY }));
     expect(result.charging).toMatchObject({ status: 'READY', data: { outcome: 'COMPATIBILITY_UNKNOWN' } });

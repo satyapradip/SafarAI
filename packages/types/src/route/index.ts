@@ -10,6 +10,37 @@ import {
   type PlanningPolicy,
 } from '../plan/trip-plan.js';
 
+/**
+ * Where a planning input came from (R1-G5, D5). Kept apart so no value is shown as more than it is:
+ * USER_PROVIDED: entered by the traveler for this plan.
+ * SAVED_VEHICLE: read from the traveler's own stored vehicle record (rated battery capacity only).
+ * PLANNING_ASSUMPTION: a documented, configurable assumption applied to a known value (the usable share of
+ *   a known rated capacity); never a measurement of this vehicle.
+ * PLANNING_ESTIMATE: a documented, configurable generic estimate used because no value was given
+ *   (energy consumption); never a vehicle-specific or measured value.
+ */
+export const VehicleInputSourceEnum = {
+  USER_PROVIDED: 'USER_PROVIDED',
+  SAVED_VEHICLE: 'SAVED_VEHICLE',
+  PLANNING_ASSUMPTION: 'PLANNING_ASSUMPTION',
+  PLANNING_ESTIMATE: 'PLANNING_ESTIMATE',
+} as const;
+export type VehicleInputSource = (typeof VehicleInputSourceEnum)[keyof typeof VehicleInputSourceEnum];
+
+/** The vehicle inputs an EV plan was computed from, each with its source (R1-G5). Strict. */
+export const plannedVehicleInputsSchema = z
+  .object({
+    /** Always entered for this trip: no SOC is tracked, so a stored value is never used. */
+    startingSocPercent: z.object({ value: z.number().min(0).max(100), source: z.literal('USER_PROVIDED') }).strict(),
+    ratedCapacityKwh: z.object({ value: z.number().positive(), source: z.enum(['USER_PROVIDED', 'SAVED_VEHICLE']) }).strict(),
+    usableCapacityKwh: z
+      .object({ value: z.number().positive(), source: z.literal('PLANNING_ASSUMPTION'), usableFraction: z.number().gt(0).max(1) })
+      .strict(),
+    consumptionKwhPerKm: z.object({ value: z.number().positive(), source: z.enum(['USER_PROVIDED', 'PLANNING_ESTIMATE']) }).strict(),
+  })
+  .strict();
+export type PlannedVehicleInputs = z.infer<typeof plannedVehicleInputsSchema>;
+
 export const routePlanRequestSchema = z.object({
   origin: z.object({
     latitude: z.number().min(-90).max(90),
@@ -22,8 +53,10 @@ export const routePlanRequestSchema = z.object({
     name: z.string().optional(),
   }),
   vehicleId: z.string().uuid().optional(),
-  // Vehicle facts have no defaults. A vehicleId supplies them from the stored vehicle; otherwise the
-  // caller must send all three (enforced by RouteService, which rejects missing values).
+  // R1-G5 (D5): vehicle facts have no defaults. `currentSocPercent` is always required (no SOC is tracked,
+  // so a stored vehicle's value is never used). The rated capacity comes from this request or the caller's
+  // own `vehicleId`. Consumption is this request's value, or else a labelled PLANNING_ESTIMATE. Enforced by
+  // RouteService; see the response's `vehicleInputs` for where each value came from.
   // SOC is a physical 0..100 percentage (as the canonical energy and TripPlan contracts); any planning
   // reserve is a policy threshold, not an input bound.
   currentSocPercent: z.number().finite().min(0).max(100).optional(),
@@ -121,6 +154,8 @@ export interface RoutePlanResponse {
   totalDistanceKm: number;
   totalDurationMinutes: number;
   netEnergyConsumedKwh: number;
+  /** Where every vehicle input of this plan came from (R1-G5). */
+  vehicleInputs: PlannedVehicleInputs;
   departureSocPercent: number;
   projectedArrivalSocPercent: number;
   /**

@@ -1,15 +1,18 @@
 import { Request, Response, NextFunction } from 'express';
-import { CompleteTripSchema, ApiResponse, PostTripSummaryDto } from '@safarai/types';
+import { CompleteTripSchema, PostTripSummaryQuerySchema, ApiResponse, PostTripSummaryDto } from '@safarai/types';
 import { carbonAnalyticsService } from '../services/carbon-analytics.service.js';
-import { BadRequestError } from '../middleware/error.middleware.js';
+import { BadRequestError, UnauthorizedError } from '../middleware/error.middleware.js';
 
 export class CarbonAnalyticsController {
   /**
    * Finalizes a trip and calculates post-trip ESG carbon metrics and financial savings.
-   * POST /api/v1/trips/:tripId/complete
+   * POST /api/v1/trips/:tripId/complete — the trip's owner only (R1-B).
    */
   public async completeTrip(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
       const tripId = req.params.tripId;
       const parseResult = CompleteTripSchema.safeParse({
         ...req.body,
@@ -20,8 +23,7 @@ export class CarbonAnalyticsController {
         throw new BadRequestError('Invalid trip completion payload', parseResult.error.format());
       }
 
-      const userId = req.user?.sub ?? null;
-      const summary = await carbonAnalyticsService.completeTrip(userId, parseResult.data);
+      const summary = await carbonAnalyticsService.completeTrip(req.user.sub, parseResult.data);
 
       const response: ApiResponse<PostTripSummaryDto> = {
         success: true,
@@ -36,19 +38,20 @@ export class CarbonAnalyticsController {
 
   /**
    * Retrieves the post-trip ESG and financial summary for a trip.
-   * GET /api/v1/trips/:tripId/summary
+   * GET /api/v1/trips/:tripId/summary — the trip's owner only (R1-B).
    */
   public async getPostTripSummary(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
       const { tripId } = req.params;
-      const distanceKm = req.query.distanceKm ? Number(req.query.distanceKm) : undefined;
-      const durationMinutes = req.query.durationMinutes ? Number(req.query.durationMinutes) : undefined;
-      const energyUsedKwh = req.query.energyUsedKwh ? Number(req.query.energyUsedKwh) : undefined;
-      const vehicleMode = (req.query.vehicleMode as 'EV' | 'PETROL') || undefined;
-      const originName = (req.query.originName as string) || undefined;
-      const destinationName = (req.query.destName as string) || (req.query.destinationName as string) || undefined;
+      // R1-E: validated at runtime; an unparsable number is 400, never NaN.
+      const query = PostTripSummaryQuerySchema.parse(req.query);
+      const { distanceKm, durationMinutes, energyUsedKwh, vehicleMode, originName } = query;
+      const destinationName = query.destName ?? query.destinationName;
 
-      const summary = await carbonAnalyticsService.getPostTripSummary(tripId, {
+      const summary = await carbonAnalyticsService.getOwnedPostTripSummary(req.user.sub, tripId, {
         distanceKm,
         durationMinutes,
         energyUsedKwh,
