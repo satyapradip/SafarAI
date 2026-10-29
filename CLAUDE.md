@@ -11,7 +11,7 @@ SafarAI is an **existing project**. It is migrated **incrementally** toward the 
 | Implementation order | `DOCS/PHASES.md` |
 | UI/UX and design system | `DOCS/DESIGN.md` |
 | Engineering invariants | `DOCS/RULES.md` |
-| Data providers and provenance | `DOCS/DATA-SOURCES.md` (not yet written; do not assume provider capabilities) |
+| Data providers and provenance | `DOCS/DATA-SOURCES.md` (partial: the R1-E audit of seeded/unsourced data and release blockers; do not assume provider capabilities it does not record) |
 | Page inventory | `DOCS/PAGES.md` (not yet written; see `DOCS/PAGES-MIGRATION-REPORT.md`) |
 | Decision history | `DOCS/MEMORY.md` (historical; entries marked SUPERSEDED are not current) |
 | Migration audit | `DOCS/MIGRATION-AUDIT.md` (audit/reference snapshot of the repo against the master architecture, 2026-10-07; **not an authority**, it never overrides `DOCS/ARCHITECTURE.md`, `PRD.md`, `RULES.md`, `PHASES.md`, `DESIGN.md` or `PAGES.md`) |
@@ -38,7 +38,7 @@ SafarAI is an **existing project**. It is migrated **incrementally** toward the 
 
 ## Known blocker
 
-`frontend/src/lib/olamaps.ts` contains a hardcoded fallback provider credential. Treat it as a high-priority security blocker. Do not copy or print it.
+The hardcoded Ola Maps fallback credential is no longer in source (verified 2026-10-28: `frontend/src/lib/olamaps.ts` reads only `NEXT_PUBLIC_OLA_MAPS_API_KEY`), but a commit in git history still contains it. Treat it as exposed: it must be revoked/rotated at the provider. A `NEXT_PUBLIC_*` key is visible to every browser, so it must be a domain-restricted browser key. Do not copy or print any key.
 
 ## Monorepo
 
