@@ -5,6 +5,8 @@
  * and single static images), so the Leaflet maps use OpenStreetMap raster tiles.
  */
 
+import { providerText, toValidLatLng } from './place-coordinates';
+
 /**
  * Ola Maps key, read only from NEXT_PUBLIC_OLA_MAPS_API_KEY. There is no
  * built-in fallback: when unset, Ola place search is disabled and returns
@@ -35,7 +37,8 @@ export function getFallbackTileUrl(style: OlaMapStyle = 'light'): string {
 
 export interface OlaPlacePrediction {
   name: string;
-  state: string;
+  /** The provider's region term; undefined when the provider gives none (never a default). */
+  state?: string;
   latitude: number;
   longitude: number;
   placeId?: string;
@@ -66,6 +69,47 @@ interface OlaGeocodeResult {
 }
 
 /**
+ * Ola Places Autocomplete predictions as place results. A prediction without valid coordinates or a
+ * name is omitted: it is never placed at 0,0, named after the query, or given a default state.
+ */
+export function mapAutocompletePredictions(data: unknown): OlaPlacePrediction[] {
+  const body = (data ?? {}) as { predictions?: unknown; results?: unknown };
+  const predictions = body.predictions ?? body.results;
+  if (!Array.isArray(predictions)) return [];
+  const places: OlaPlacePrediction[] = [];
+  for (const p of predictions.slice(0, 8) as OlaAutocompleteResult[]) {
+    const point =
+      toValidLatLng(p?.geometry?.location?.lat, p?.geometry?.location?.lng) ?? toValidLatLng(p?.lat, p?.lng);
+    const name = providerText(p?.description) ?? providerText(p?.name);
+    if (!point || !name) continue;
+    const terms = Array.isArray(p.terms) ? p.terms : [];
+    places.push({
+      name,
+      state: terms.length > 1 ? providerText(terms[terms.length - 2]?.value) : undefined,
+      latitude: point.latitude,
+      longitude: point.longitude,
+      placeId: providerText(p.place_id),
+    });
+  }
+  return places;
+}
+
+/** Ola Geocoding results as place results, under the same omission rules as autocomplete. */
+export function mapGeocodeResults(data: unknown): OlaPlacePrediction[] {
+  const body = (data ?? {}) as { results?: unknown; geocodingResults?: unknown };
+  const results = body.results ?? body.geocodingResults;
+  if (!Array.isArray(results)) return [];
+  const places: OlaPlacePrediction[] = [];
+  for (const r of results.slice(0, 6) as OlaGeocodeResult[]) {
+    const point = toValidLatLng(r?.geometry?.location?.lat, r?.geometry?.location?.lng);
+    const name = providerText(r?.formatted_address) ?? providerText(r?.name);
+    if (!point || !name) continue;
+    places.push({ name, latitude: point.latitude, longitude: point.longitude });
+  }
+  return places;
+}
+
+/**
  * Live search using Ola Places Autocomplete / Geocoding API with Komoot fallback.
  */
 export async function searchOlaPlaces(
@@ -84,25 +128,8 @@ export async function searchOlaPlaces(
 
     const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
     if (res.ok) {
-      const data = await res.json();
-      const predictions = data?.predictions || data?.results || [];
-      if (Array.isArray(predictions) && predictions.length > 0) {
-        return predictions.slice(0, 8).map((p: OlaAutocompleteResult) => {
-          const lat = Number(p.geometry?.location?.lat || p.lat || 0);
-          const lng = Number(p.geometry?.location?.lng || p.lng || 0);
-          const desc = p.description || p.name || query;
-          const terms = p.terms || [];
-          const state = terms.length > 1 ? terms[terms.length - 2]?.value : 'India';
-
-          return {
-            name: desc,
-            state: state || 'India',
-            latitude: lat,
-            longitude: lng,
-            placeId: p.place_id,
-          };
-        });
-      }
+      const places = mapAutocompletePredictions(await res.json());
+      if (places.length > 0) return places;
     }
   } catch {
     // Failover silently to geocoding or photon
@@ -116,16 +143,8 @@ export async function searchOlaPlaces(
 
     const geoRes = await fetch(geoUrl, { signal, headers: { Accept: 'application/json' } });
     if (geoRes.ok) {
-      const data = await geoRes.json();
-      const results = data?.results || data?.geocodingResults || [];
-      if (Array.isArray(results) && results.length > 0) {
-        return results.slice(0, 6).map((r: OlaGeocodeResult) => ({
-          name: r.formatted_address || r.name || query,
-          state: 'India',
-          latitude: Number(r.geometry?.location?.lat || 0),
-          longitude: Number(r.geometry?.location?.lng || 0),
-        }));
-      }
+      const places = mapGeocodeResults(await geoRes.json());
+      if (places.length > 0) return places;
     }
   } catch {
     // Failover to secondary geocoder

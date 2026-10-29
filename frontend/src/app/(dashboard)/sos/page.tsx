@@ -23,9 +23,15 @@ import {
   NATIONAL_HELPLINES_FALLBACK,
   SOS_CONTACTS_NOT_CONFIGURED,
   SOS_DISPATCH_NOT_CONNECTED,
+  SOS_FIX_UPDATE_HINT,
   SOS_LOCATION_REQUIRED,
+  SOS_LOCATION_SENT_NOTE,
+  type DeviceLocationFix,
+  describeLocationFix,
   describeRecordedIncident,
+  describeRecordedLocation,
   describeSosRecordFailure,
+  deviceFixFromPosition,
 } from '@/lib/emergency';
 
 /**
@@ -40,7 +46,14 @@ export default function SosPage() {
   // Selected Issue & Alert Form State
   const [selectedIssue, setSelectedIssue] = useState<SosIssueType>('BATTERY_DEPLETED');
   // A real device fix only; null until the device provides one. No default or trip-origin coordinates.
-  const [gpsCoords, setGpsCoords] = useState<{ lat: number; lng: number } | null>(null);
+  // The fix keeps its accuracy and time so its age can be shown; only the coordinates are sent.
+  const [locationFix, setLocationFix] = useState<DeviceLocationFix | null>(null);
+  // Clock for the fix age, refreshed while the page is open.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 5000);
+    return () => clearInterval(timer);
+  }, []);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [vehicleModel, setVehicleModel] = useState('');
   const [driverPhone, setDriverPhone] = useState('');
@@ -57,7 +70,13 @@ export default function SosPage() {
     setLocationError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setGpsCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        const fix = deviceFixFromPosition(pos);
+        if (fix) {
+          setLocationFix(fix);
+          setNowMs(Date.now());
+        } else {
+          setLocationError('The device reported an invalid location.');
+        }
         setIsLocating(false);
       },
       (err) => {
@@ -69,6 +88,8 @@ export default function SosPage() {
       { timeout: 10000, maximumAge: 60000 }
     );
   }, []);
+
+  const fixDescription = describeLocationFix(locationFix, nowMs);
 
   // Ask the browser for the device location on open (the browser prompts the traveler).
   useEffect(() => {
@@ -100,7 +121,7 @@ export default function SosPage() {
     e.preventDefault();
     setSubmitError(null);
     setSubmitNeedsSignIn(false);
-    if (!gpsCoords) {
+    if (!locationFix) {
       setSubmitError(SOS_LOCATION_REQUIRED);
       return;
     }
@@ -110,8 +131,8 @@ export default function SosPage() {
       const incident = await apiClient<SosIncidentResponse>('/sos', {
         method: 'POST',
         body: JSON.stringify({
-          latitude: gpsCoords.lat,
-          longitude: gpsCoords.lng,
+          latitude: locationFix.latitude,
+          longitude: locationFix.longitude,
           vehicleMode: 'EV',
           notes: [vehicleModel, driverPhone, notes, `Issue: ${selectedIssue}`].filter(Boolean).join(' | ').slice(0, 500),
         }),
@@ -248,6 +269,9 @@ export default function SosPage() {
           <p className="text-[11px] text-slate-500 font-semibold">
             Status: {recordedIncident.status} • Dispatch: {recordedIncident.dispatch.state}
           </p>
+          <p className="text-[11px] text-slate-500 font-semibold" data-testid="sos-recorded-location">
+            {describeRecordedLocation(recordedIncident)}
+          </p>
         </div>
       )}
 
@@ -336,17 +360,29 @@ export default function SosPage() {
                 </div>
                 <div
                   className="flex items-center gap-2 px-4 py-3 bg-slate-50 border-2 border-slate-200 rounded-2xl text-xs font-bold text-slate-900"
-                  data-testid={gpsCoords ? 'sos-location-known' : 'sos-location-unknown'}
+                  data-testid={locationFix ? 'sos-location-known' : 'sos-location-unknown'}
                 >
                   <MapPin className="w-4 h-4 text-rose-500 shrink-0" />
-                  {gpsCoords ? (
+                  {locationFix ? (
                     <span>
-                      {gpsCoords.lat.toFixed(5)}°, {gpsCoords.lng.toFixed(5)}° (device location)
+                      {locationFix.latitude.toFixed(5)}°, {locationFix.longitude.toFixed(5)}° (device location)
+                      <span className="block text-[11px] font-semibold text-slate-500" data-testid="sos-location-detail">
+                        {fixDescription.detail}
+                      </span>
                     </span>
                   ) : (
                     <span>{locationError ?? (isLocating ? 'Getting your location...' : 'Location not available')}</span>
                   )}
                 </div>
+                {locationFix && fixDescription.warning && (
+                  <p className="mt-1.5 text-[11px] font-bold text-amber-800" role="status" data-testid="sos-location-warning">
+                    {fixDescription.warning}
+                    {fixDescription.state === 'STALE' && ` ${SOS_FIX_UPDATE_HINT}`}
+                  </p>
+                )}
+                {locationFix && (
+                  <p className="mt-1 text-[11px] font-semibold text-slate-500">{SOS_LOCATION_SENT_NOTE}</p>
+                )}
               </div>
 
               {/* Grid: Vehicle & Contact Number */}
@@ -400,7 +436,7 @@ export default function SosPage() {
               {/* Record Alert Button: records only; nothing is dispatched */}
               <Button
                 type="submit"
-                disabled={isSubmitting || !gpsCoords}
+                disabled={isSubmitting || !locationFix}
                 className="w-full py-6 text-sm font-black bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 text-white border-2 border-slate-900 shadow-neo flex items-center justify-center space-x-2 group"
               >
                 <LifeBuoy className="w-5 h-5 text-white" />

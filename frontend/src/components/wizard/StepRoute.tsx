@@ -3,14 +3,15 @@
 import React from 'react';
 import { MapPin, ArrowRight, Sparkles, Navigation } from 'lucide-react';
 import { Waypoint } from '@safarai/types';
+import { DRIVE_TIME_UNKNOWN, ROUGH_DISTANCE_EXPLANATION, ROUGH_DISTANCE_LABEL } from '@/lib/trip-estimates';
 
 interface StepRouteProps {
   origin: Waypoint;
   destination: Waypoint;
   onUpdateOrigin: (origin: Waypoint) => void;
   onUpdateDestination: (destination: Waypoint) => void;
-  distanceKmEstimated?: number;
-  durationMinutesEstimated?: number;
+  /** Rough straight-line × 1.25 distance; null when it cannot be estimated. Never a route distance. */
+  distanceKmEstimated?: number | null;
 }
 
 const POPULAR_CORRIDORS = [
@@ -50,7 +51,6 @@ export const StepRoute: React.FC<StepRouteProps> = ({
   onUpdateOrigin,
   onUpdateDestination,
   distanceKmEstimated,
-  durationMinutesEstimated,
 }) => {
   const handleSelectCorridor = (corridor: (typeof POPULAR_CORRIDORS)[0]) => {
     onUpdateOrigin(corridor.origin);
@@ -127,20 +127,20 @@ export const StepRoute: React.FC<StepRouteProps> = ({
           </div>
         </div>
 
-        {/* Live Distance Estimate Banner */}
-        {distanceKmEstimated && distanceKmEstimated > 0 && (
-          <div className="mt-5 p-3.5 bg-slate-100 border border-slate-300 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm font-bold text-slate-900">
+        {/* Rough distance preview: an estimate, not a route. Drive time comes only from route planning. */}
+        {typeof distanceKmEstimated === 'number' && distanceKmEstimated > 0 && (
+          <div
+            className="mt-5 p-3.5 bg-slate-100 border border-slate-300 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm font-bold text-slate-900"
+            data-testid="wizard-rough-distance"
+          >
             <div className="flex items-center gap-2">
               <span className="px-2.5 py-0.5 bg-slate-900 text-white rounded-lg text-xs font-black">
-                Estimated Highway Corridor
+                {ROUGH_DISTANCE_LABEL}
               </span>
-              <span>~{distanceKmEstimated} km</span>
+              <span>≈ {distanceKmEstimated} km</span>
+              <span className="text-slate-500 font-medium">{ROUGH_DISTANCE_EXPLANATION}</span>
             </div>
-            {durationMinutesEstimated && (
-              <div className="text-slate-600 font-medium">
-                Drive Time: <span className="font-black text-slate-900">{Math.floor(durationMinutesEstimated / 60)}h {durationMinutesEstimated % 60}m</span>
-              </div>
-            )}
+            <div className="text-slate-600 font-medium">{DRIVE_TIME_UNKNOWN}</div>
           </div>
         )}
       </div>
