@@ -2,10 +2,11 @@ import { z } from 'zod';
 
 export const batteryLogIngestSchema = z.object({
   sohPercent: z.number().min(0).max(100),
-  fastChargeCount: z.number().int().min(0),
-  totalChargeCycles: z.number().int().min(0),
+  // Upper bounds (R1-E) keep values inside the database columns (int, Decimal(6,1)).
+  fastChargeCount: z.number().int().min(0).max(1_000_000),
+  totalChargeCycles: z.number().int().min(0).max(1_000_000),
   avgTemperatureC: z.number().min(-30).max(70),
-  highTempExposureHrs: z.number().min(0).default(0),
+  highTempExposureHrs: z.number().min(0).max(99_999).default(0),
 });
 
 export type BatteryLogIngestRequest = z.infer<typeof batteryLogIngestSchema>;

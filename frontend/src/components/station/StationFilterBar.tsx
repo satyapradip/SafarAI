@@ -155,7 +155,7 @@ export function StationFilterBar({
                 availableOnly ? 'bg-white' : 'bg-emerald-500'
               }`}
             />
-            <span>Available Bays Only</span>
+            <span>Reported Available Only</span>
           </button>
         </div>
       </div>

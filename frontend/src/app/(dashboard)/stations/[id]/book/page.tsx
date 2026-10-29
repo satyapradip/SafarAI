@@ -8,18 +8,28 @@ import {
   ArrowLeft,
   CheckCircle2,
   AlertCircle,
-  QrCode,
   Sparkles,
 } from 'lucide-react';
 import { ChargingStationDto, ChargingSessionDto, VehicleDto } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { StationBookingSkeleton } from '@/components/ui/skeletons/StationBookingSkeleton';
+import { useAuth } from '@/providers/AuthProvider';
+import {
+  NO_VEHICLE_FOR_HOLD,
+  SIGN_IN_FOR_HOLD,
+  SLOT_GRID_NOTE,
+  type SlotCell,
+  describeSlotHold,
+  isSlotSelectable,
+  slotCellLabel,
+} from '@/lib/slot-hold';
 
 export default function BookSlotPage() {
   const params = useParams();
   const router = useRouter();
   const stationId = params.id as string;
+  const { user } = useAuth();
 
   const [station, setStation] = useState<ChargingStationDto | null>(null);
   const [vehicles, setVehicles] = useState<VehicleDto[]>([]);
@@ -27,15 +37,7 @@ export default function BookSlotPage() {
   const [selectedDate, setSelectedDate] = useState<string>(
     new Date().toISOString().split('T')[0]
   );
-  const [slotGrid, setSlotGrid] = useState<
-    Array<{
-      startTime: string;
-      endTime: string;
-      bookedCount: number;
-      availableCount: number;
-      isAvailable: boolean;
-    }>
-  >([]);
+  const [slotGrid, setSlotGrid] = useState<SlotCell[]>([]);
 
   const [selectedSlotStart, setSelectedSlotStart] = useState<string | null>(null);
   const [durationMinutes, setDurationMinutes] = useState<'30' | '60'>('30');
@@ -81,21 +83,13 @@ export default function BookSlotPage() {
   useEffect(() => {
     async function loadSlots() {
       try {
-        const res = await apiClient<{
-          slots: Array<{
-            startTime: string;
-            endTime: string;
-            bookedCount: number;
-            availableCount: number;
-            isAvailable: boolean;
-          }>;
-        }>(`/stations/${stationId}/slots?date=${selectedDate}`);
+        const res = await apiClient<{ slots: SlotCell[] }>(`/stations/${stationId}/slots?date=${selectedDate}`);
 
         const slotData = (res as typeof res & { data?: typeof res })?.data || res;
         const slots = slotData?.slots || [];
         setSlotGrid(slots);
         // Auto-select first available slot if not selected
-        const firstAvail = slots.find((s) => s.isAvailable);
+        const firstAvail = slots.find(isSlotSelectable);
         if (firstAvail) {
           setSelectedSlotStart(firstAvail.startTime);
         }
@@ -132,6 +126,10 @@ export default function BookSlotPage() {
       setError('Please select an available charging time slot.');
       return;
     }
+    if (!selectedVehicleId) {
+      setError(user ? NO_VEHICLE_FOR_HOLD : SIGN_IN_FOR_HOLD);
+      return;
+    }
 
     try {
       setIsSubmitting(true);
@@ -142,7 +140,7 @@ export default function BookSlotPage() {
         {
           method: 'POST',
           body: JSON.stringify({
-            vehicleId: selectedVehicleId || vehicles[0]?.id,
+            vehicleId: selectedVehicleId,
             slotStartTime: selectedSlotStart,
             durationMinutes,
           }),
@@ -152,7 +150,7 @@ export default function BookSlotPage() {
       const bookingData = (res as typeof res & { data?: typeof res })?.data || res;
       setBookingSuccess(bookingData);
     } catch (err) {
-      setError((err instanceof Error && err.message) || 'Failed to lock charging slot. It may have just been reserved.');
+      setError((err instanceof Error && err.message) || 'The slot hold could not be recorded. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -190,7 +188,8 @@ export default function BookSlotPage() {
 
         <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-azure-50 text-azure-700 text-[11px] font-extrabold border border-azure-100">
           <Sparkles className="w-3 h-3 text-amber-500" />
-          <span>30-Min Zero-Queue Guaranteed Reservation</span>
+          {/* R1-E: a local SafarAI record, never a charger reservation (non-negotiable 6). */}
+          <span>Local slot hold · not a charger reservation</span>
         </div>
       </div>
 
@@ -198,10 +197,10 @@ export default function BookSlotPage() {
       <div className="rounded-3xl bg-white p-6 sm:p-8 shadow-[0_15px_35px_-5px_rgba(0,50,120,0.08)] border border-slate-100 space-y-6">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 font-display">
-            Lock Charging Bay Slot
+            Hold a Charging Slot in SafarAI
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Reserving at <span className="font-bold text-slate-800">{station.name}</span> (
+            Recorded in SafarAI only, at <span className="font-bold text-slate-800">{station.name}</span> (
             {station.networkName})
           </p>
         </div>
@@ -233,8 +232,14 @@ export default function BookSlotPage() {
                 ))}
               </select>
             ) : (
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700">
-                Tata Nexon EV Max (40.5 kWh Demo)
+              <div
+                className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800 space-y-2"
+                data-testid="hold-no-vehicle"
+              >
+                <p>{user ? NO_VEHICLE_FOR_HOLD : SIGN_IN_FOR_HOLD}</p>
+                <Link href={user ? `/stations/${stationId}` : '/login'} className="underline">
+                  {user ? 'Back to station details' : 'Sign in'}
+                </Link>
               </div>
             )}
           </div>
@@ -285,6 +290,8 @@ export default function BookSlotPage() {
             />
           </div>
 
+          <p className="text-[11px] text-slate-500" data-testid="hold-grid-note">{SLOT_GRID_NOTE}</p>
+
           {/* 30-Minute Interval Buttons Grid */}
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5 pt-2 max-h-64 overflow-y-auto pr-1">
             {slotGrid.map((slot, idx) => {
@@ -298,10 +305,10 @@ export default function BookSlotPage() {
                 <button
                   key={idx}
                   type="button"
-                  disabled={!slot.isAvailable}
+                  disabled={!isSlotSelectable(slot)}
                   onClick={() => setSelectedSlotStart(slot.startTime)}
                   className={`p-2.5 rounded-2xl text-center border flex flex-col items-center justify-center transition-all ${
-                    !slot.isAvailable
+                    !isSlotSelectable(slot)
                       ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60'
                       : isSelected
                       ? 'bg-gradient-to-r from-azure-600 to-sky-600 border-azure-600 text-white shadow-md shadow-azure-600/30 scale-105'
@@ -310,7 +317,7 @@ export default function BookSlotPage() {
                 >
                   <span className="text-xs font-extrabold">{startFormatted}</span>
                   <span className="text-[10px] font-semibold mt-0.5 opacity-90">
-                    {slot.isAvailable ? `${slot.availableCount} free` : 'Full'}
+                    {slotCellLabel(slot)}
                   </span>
                 </button>
               );
@@ -331,17 +338,17 @@ export default function BookSlotPage() {
               </span>
             </div>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Tariff: {station.tariffPerKwh === null ? 'unknown' : `₹${station.tariffPerKwh}/kWh`} • Billed upon completion
+              Tariff: {station.tariffPerKwh === null ? 'unknown' : `₹${station.tariffPerKwh}/kWh`} • Estimate only: SafarAI does not bill or start charging
             </p>
           </div>
 
           <Button
             onClick={handleConfirmBooking}
-            disabled={isSubmitting || !selectedSlotStart}
+            disabled={isSubmitting || !selectedSlotStart || !selectedVehicleId}
             className="py-6 px-8 rounded-2xl bg-gradient-to-r from-azure-600 to-sky-600 hover:from-azure-700 hover:to-sky-700 text-white font-extrabold shadow-lg shadow-azure-600/30 gap-2 shrink-0 transform hover:scale-[1.02] active:scale-[0.98] transition-all"
           >
             <CalendarCheck className="w-4 h-4" />
-            <span>{isSubmitting ? 'Locking Bay...' : 'Confirm Reservation'}</span>
+            <span>{isSubmitting ? 'Recording...' : 'Record Slot Hold'}</span>
           </Button>
         </div>
       </div>
@@ -357,17 +364,17 @@ export default function BookSlotPage() {
 
             <div>
               <h3 className="text-xl font-extrabold text-slate-900 font-display">
-                Charging Bay Locked!
+                {describeSlotHold(bookingSuccess).title}
               </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Your 30-minute reservation has been atomically confirmed on the network.
+              <p className="text-xs text-slate-500 mt-1" data-testid="hold-provenance">
+                {describeSlotHold(bookingSuccess).body}
               </p>
             </div>
 
-            {/* Visual QR Code Pass Card */}
+            {/* Hold details */}
             <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 text-left space-y-3">
               <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200">
-                <span className="font-bold text-slate-400">Booking ID</span>
+                <span className="font-bold text-slate-400">Hold reference</span>
                 <span className="font-mono font-bold text-slate-800">
                   {bookingSuccess.id.slice(0, 8).toUpperCase()}
                 </span>
@@ -393,13 +400,7 @@ export default function BookSlotPage() {
                 </div>
               </div>
 
-              {/* QR Code SVG Representation */}
-              <div className="w-28 h-28 bg-white p-2 rounded-xl mx-auto border border-slate-200 flex items-center justify-center mt-3 shadow-sm">
-                <QrCode className="w-20 h-20 text-slate-900" />
-              </div>
-              <div className="text-[10px] text-center text-slate-400 font-semibold">
-                Scan QR at station kiosk to initiate power
-              </div>
+              {/* R1-E: no operator integration exists, so there is no code to scan and nothing starts the charger. */}
             </div>
 
             {/* Modal Actions */}

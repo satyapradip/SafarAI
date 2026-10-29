@@ -129,7 +129,7 @@ export class StationService {
     const st = await stationRepository.findById(id);
 
     if (!st) {
-      throw new NotFoundError('Charging station', id);
+      throw new NotFoundError('Charging station');
     }
 
     return toStationDto(st);
@@ -157,7 +157,7 @@ export class StationService {
     const stationRow = await stationRepository.findById(stationId);
 
     if (!stationRow) {
-      throw new NotFoundError('Charging station', stationId);
+      throw new NotFoundError('Charging station');
     }
     const station = toStationDto(stationRow);
 
@@ -228,7 +228,9 @@ export class StationService {
   }
 
   /**
-   * Atomic 30-minute charging slot reservation with PostgreSQL transactional isolation.
+   * Atomic 30-minute local slot hold, recorded in SafarAI's database with transactional isolation.
+   * R1-G3 (D4): this is never a charger reservation. No charging operator is contacted, so the response is
+   * `holdKind: 'LOCAL_HOLD'`, `operatorConfirmed: false`.
    */
   public async bookSlot(
     userId: string,
@@ -256,7 +258,7 @@ export class StationService {
       const station = toStationDto(stationRow);
 
       if (station.status !== 'ACTIVE') {
-        throw new ConflictError(`Station is currently ${station.status} and cannot accept reservations.`);
+        throw new ConflictError(`Station is currently ${station.status}, so a slot hold cannot be recorded.`);
       }
 
       // A local booking needs a known capacity; UNKNOWN is never treated as "plenty" or "zero".
@@ -266,13 +268,14 @@ export class StationService {
         );
       }
 
-      // 2. Check Vehicle
-      const vehicle = await tx.vehicle.findUnique({
-        where: { id: vehicleId },
+      // 2. Check Vehicle: only the caller's own vehicle can be attached to their booking (R1-E). Another
+      // user's vehicle answers 404 like a missing one.
+      const vehicle = await tx.vehicle.findFirst({
+        where: { id: vehicleId, userId },
       });
 
       if (!vehicle) {
-        throw new NotFoundError('Vehicle', vehicleId);
+        throw new NotFoundError('Vehicle');
       }
 
       // 3. Concurrency Lock: Count active overlapping bookings
@@ -287,18 +290,12 @@ export class StationService {
 
       if (overlappingBookingsCount >= station.totalSlots) {
         throw new ConflictError(
-          `No available charging slots between ${startDateTime.toLocaleTimeString()} and ${endDateTime.toLocaleTimeString()}. All ${station.totalSlots} bays are booked locally.`
+          `No slot hold can be recorded between ${startDateTime.toLocaleTimeString()} and ${endDateTime.toLocaleTimeString()}: all ${station.totalSlots} bays already have a SafarAI slot hold. This says nothing about live charger availability.`
         );
       }
 
-      // 4. Estimates only when the inputs are known; otherwise they stay UNKNOWN (null).
-      const durationHours = durationMinutes / 60;
-      const estimatedEnergyKwh =
-        station.maxPowerKw === null ? null : Number((station.maxPowerKw * durationHours * 0.85).toFixed(2));
-      const totalCost =
-        estimatedEnergyKwh === null || station.tariffPerKwh === null
-          ? null
-          : Number((estimatedEnergyKwh * station.tariffPerKwh).toFixed(2));
+      // 4. R1-G3: a hold delivers no energy and charges nothing, so the delivered-energy and cost columns
+      // stay null. (Previously a planning estimate was stored there as if it had been delivered.)
 
       // 5. Create Charging Session
       const createdSession = await tx.chargingSession.create({
@@ -308,8 +305,9 @@ export class StationService {
           vehicleId,
           slotStartTime: startDateTime,
           slotEndTime: endDateTime,
-          energyDeliveredKwh: estimatedEnergyKwh,
-          totalCost,
+          energyDeliveredKwh: null,
+          totalCost: null,
+          // Kept for compatibility: BOOKED means "slot hold recorded in SafarAI" (see ChargingSessionDto).
           status: 'BOOKED',
         },
         include: {
@@ -333,11 +331,12 @@ export class StationService {
       vehicleModel: `${session.createdSession.vehicle.make} ${session.createdSession.vehicle.model}`,
       slotStartTime: session.createdSession.slotStartTime.toISOString(),
       slotEndTime: session.createdSession.slotEndTime.toISOString(),
-      energyDeliveredKwh: session.createdSession.energyDeliveredKwh
-        ? Number(session.createdSession.energyDeliveredKwh)
-        : null,
-      totalCost: session.createdSession.totalCost ? Number(session.createdSession.totalCost) : null,
+      energyDeliveredKwh: null,
+      totalCost: null,
       status: session.createdSession.status,
+      // This request recorded the hold itself, so its origin is known: local, never seen by an operator.
+      holdKind: 'LOCAL_HOLD',
+      operatorConfirmed: false,
       createdAt: session.createdSession.createdAt.toISOString(),
       updatedAt: session.createdSession.updatedAt.toISOString(),
     };
@@ -352,12 +351,9 @@ export class StationService {
       include: { station: true },
     });
 
-    if (!session) {
-      throw new NotFoundError('Booking', bookingId);
-    }
-
-    if (session.userId !== userId) {
-      throw new ForbiddenError('Unauthorized to cancel this booking.');
+    // Another user's booking answers 404 exactly like a missing one (R1-E), so booking ids cannot be probed.
+    if (!session || session.userId !== userId) {
+      throw new NotFoundError('Booking');
     }
 
     if (session.status !== 'BOOKED') {
@@ -376,11 +372,14 @@ export class StationService {
     });
     socketService.emitStationOccupancyChanged(session.stationId, null, station?.status ?? session.station.status);
 
-    return { success: true, message: 'Charging slot reservation successfully cancelled.' };
+    return { success: true, message: 'Slot hold cancelled in SafarAI. No charging operator was contacted.' };
   }
 
   /**
-   * List all reservations for the authenticated user.
+   * List the authenticated user's stored charging-session records (R1-G3).
+   * Their origin cannot be established (no origin column; deployed data may hold rows not created by
+   * SafarAI), so each is `holdKind: 'UNKNOWN'`, `operatorConfirmed: null`, never asserted to be a local hold
+   * or a reservation. Delivered energy and cost are reported only for a COMPLETED session.
    */
   public async getUserBookings(userId: string): Promise<ChargingSessionDto[]> {
     const sessions = await prisma.chargingSession.findMany({
@@ -401,9 +400,12 @@ export class StationService {
       vehicleModel: `${s.vehicle.make} ${s.vehicle.model}`,
       slotStartTime: s.slotStartTime.toISOString(),
       slotEndTime: s.slotEndTime.toISOString(),
-      energyDeliveredKwh: s.energyDeliveredKwh ? Number(s.energyDeliveredKwh) : null,
-      totalCost: s.totalCost ? Number(s.totalCost) : null,
+      energyDeliveredKwh:
+        s.status === 'COMPLETED' && s.energyDeliveredKwh !== null ? Number(s.energyDeliveredKwh) : null,
+      totalCost: s.status === 'COMPLETED' && s.totalCost !== null ? Number(s.totalCost) : null,
       status: s.status,
+      holdKind: 'UNKNOWN' as const,
+      operatorConfirmed: null,
       createdAt: s.createdAt.toISOString(),
       updatedAt: s.updatedAt.toISOString(),
     }));

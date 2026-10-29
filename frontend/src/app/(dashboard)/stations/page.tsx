@@ -1,133 +1,26 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { io, Socket } from 'socket.io-client';
 import { ChargingStationDto, ConnectorType } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
 import { StationCard } from '@/components/station/StationCard';
 import { StationCardSkeleton } from '@/components/ui/skeletons/StationCardSkeleton';
 import { StationFilterBar } from '@/components/station/StationFilterBar';
 import { DynamicStationMap } from '@/components/map/DynamicStationMap';
-import { Zap, MapPin, Radio } from 'lucide-react';
+import { Zap, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { NO_VERIFIED_CHARGING_DATA, isReportedAvailable } from '@/lib/station-availability';
 
-// DEMO ONLY: legacy fabricated fallback stations. They carry no connector, availability or
-// provenance facts (all UNKNOWN) and are tagged DEMO_FIXTURE_NOT_REAL_DATA. Removal is tracked for a later frontend phase.
-type MockStation = Omit<ChargingStationDto, 'connectors' | 'availability' | 'bookingCapability' | 'provenance'>;
-const asDemoStation = (s: MockStation): ChargingStationDto => ({
-  ...s,
-  connectors: [],
-  availability: { state: 'UNKNOWN', availableCount: null, totalCount: null, freshness: 'UNKNOWN', provenance: null },
-  bookingCapability: 'UNKNOWN',
-  provenance: { sourceType: 'USER_REPORTED', sourceName: 'DEMO_FIXTURE_NOT_REAL_DATA', fetchedAt: s.createdAt },
-});
-
-const FALLBACK_STATIONS: ChargingStationDto[] = ([
-  {
-    id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-    adminUserId: 'admin-1',
-    name: 'Tata Power EZ Charge - Bandra Kurla Complex',
-    networkName: 'Tata Power EZ',
-    address: 'G Block, BKC, Bandra East, Mumbai, Maharashtra 400051',
-    latitude: 19.0657,
-    longitude: 72.8688,
-    connectorTypes: ['CCS2', 'TYPE2'],
-    maxPowerKw: 60.0,
-    tariffPerKwh: 18.5,
-    totalSlots: 6,
-    availableSlots: 4,
-    status: 'ACTIVE',
-    distanceMeters: 1200,
-    averageRating: 4.8,
-    totalReviews: 28,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
-    adminUserId: 'admin-1',
-    name: 'Jio-bp pulse EV Charging Hub - Vashi Expressway',
-    networkName: 'Jio-bp pulse',
-    address: 'Sion-Panvel Highway, Sector 17, Vashi, Navi Mumbai 400703',
-    latitude: 19.0771,
-    longitude: 72.9986,
-    connectorTypes: ['CCS2', 'CHADEMO', 'TYPE2'],
-    maxPowerKw: 120.0,
-    tariffPerKwh: 21.0,
-    totalSlots: 8,
-    availableSlots: 6,
-    status: 'ACTIVE',
-    distanceMeters: 14500,
-    averageRating: 4.9,
-    totalReviews: 42,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: 'cccccccc-cccc-cccc-cccc-cccccccccccc',
-    adminUserId: 'admin-1',
-    name: 'Statiq Supercharger - Khalapur Food Plaza',
-    networkName: 'Statiq',
-    address: 'Mumbai-Pune Expressway, Khalapur Toll Plaza, MH 410203',
-    latitude: 18.8415,
-    longitude: 73.2872,
-    connectorTypes: ['CCS2'],
-    maxPowerKw: 150.0,
-    tariffPerKwh: 22.5,
-    totalSlots: 10,
-    availableSlots: 7,
-    status: 'ACTIVE',
-    distanceMeters: 62000,
-    averageRating: 4.7,
-    totalReviews: 35,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: 'dddddddd-dddd-dddd-dddd-dddddddddddd',
-    adminUserId: 'admin-1',
-    name: 'Zeon Fast Charging - Lonavala Hill Resort',
-    networkName: 'Zeon Charging',
-    address: 'Old Mumbai-Pune Highway, Valvan, Lonavala 410401',
-    latitude: 18.7557,
-    longitude: 73.4182,
-    connectorTypes: ['CCS2', 'TYPE2'],
-    maxPowerKw: 60.0,
-    tariffPerKwh: 19.0,
-    totalSlots: 4,
-    availableSlots: 2,
-    status: 'ACTIVE',
-    distanceMeters: 84000,
-    averageRating: 4.8,
-    totalReviews: 19,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee',
-    adminUserId: 'admin-1',
-    name: 'ChargeZone High-Speed Hub - Hinjewadi Phase 1',
-    networkName: 'ChargeZone',
-    address: 'Hinjewadi Rajiv Gandhi Infotech Park, Pune, Maharashtra 411057',
-    latitude: 18.5913,
-    longitude: 73.7389,
-    connectorTypes: ['CCS2', 'TYPE2'],
-    maxPowerKw: 120.0,
-    tariffPerKwh: 20.0,
-    totalSlots: 8,
-    availableSlots: 5,
-    status: 'ACTIVE',
-    distanceMeters: 138000,
-    averageRating: 4.9,
-    totalReviews: 53,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-] as MockStation[]).map(asDemoStation);
-
+/**
+ * Charging station list (R0 containment).
+ *
+ * Shows only stations returned by the SafarAI API. There is no client-side fallback: when the API returns
+ * nothing or fails, the page says so. Availability is read from the canonical `availability` section.
+ */
 export default function StationsPage() {
-  const [stations, setStations] = useState<ChargingStationDto[]>(FALLBACK_STATIONS);
+  const [stations, setStations] = useState<ChargingStationDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   // Filters State
   const [search, setSearch] = useState('');
@@ -137,9 +30,10 @@ export default function StationsPage() {
   const [sortBy, setSortBy] = useState<'distance' | 'power' | 'tariff' | 'rating'>('distance');
 
   // Selected Station State
-  const [selectedStationId, setSelectedStationId] = useState<string | null>(FALLBACK_STATIONS[0].id);
+  const [selectedStationId, setSelectedStationId] = useState<string | null>(null);
 
-  // Coordinates state (dynamic from active trip or geolocation)
+  // Search centre for the API query (last planned trip origin or geolocation). It is a query parameter
+  // only and is never presented as the traveler's position.
   const [centerCoords, setCenterCoords] = useState<{ lat: number; lng: number }>({
     lat: 19.076,
     lng: 72.8777,
@@ -181,40 +75,11 @@ export default function StationsPage() {
     }
   }, []);
 
-  const getDynamicFallback = useCallback((lat: number, lng: number): ChargingStationDto[] => {
-    const brands = [
-      { name: 'Tata Power EZ Charge - Highway Express Hub', network: 'Tata Power EZ', power: 120, tariff: 19.5 },
-      { name: 'Jio-bp pulse EV Supercharging Station', network: 'Jio-bp pulse', power: 60, tariff: 18.0 },
-      { name: 'Statiq Hypercharge - Express Plaza', network: 'Statiq', power: 150, tariff: 21.0 },
-      { name: 'Zeon Fast Charging - Highway Junction', network: 'Zeon Charging', power: 120, tariff: 19.0 },
-      { name: 'ChargeZone Dual Gun CCS2 Hub', network: 'ChargeZone', power: 60, tariff: 18.5 },
-    ];
-    return brands.map((b, i) => ({
-      id: `dyn-station-${i + 1}-${lat.toFixed(2)}-${lng.toFixed(2)}`,
-      adminUserId: 'admin-1',
-      name: b.name,
-      networkName: b.network,
-      address: `National Highway Corridor, KM ${(i * 18 + 12).toFixed(1)} Milestone`,
-      latitude: Number((lat + (i === 0 ? 0.015 : i === 1 ? -0.022 : i === 2 ? 0.035 : -0.041)).toFixed(5)),
-      longitude: Number((lng + (i === 0 ? 0.018 : i === 1 ? -0.019 : i === 2 ? 0.028 : -0.032)).toFixed(5)),
-      connectorTypes: ['CCS2', 'TYPE2'] as ConnectorType[],
-      maxPowerKw: b.power,
-      tariffPerKwh: b.tariff,
-      totalSlots: 6,
-      availableSlots: 4,
-      status: 'ACTIVE' as const,
-      distanceMeters: Math.round((i * 12 + 4.5) * 1000),
-      averageRating: 4.8,
-      totalReviews: 28,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    })).map(asDemoStation);
-  }, []);
-
-  // Fetch initial stations with seamless fallback
+  // Fetch stations from the API only. Empty or failed results are shown as such, never filled in.
   const fetchStations = useCallback(async () => {
     try {
       setIsLoading(true);
+      setLoadFailed(false);
 
       const params = new URLSearchParams();
       params.append('latitude', centerCoords.lat.toString());
@@ -224,60 +89,30 @@ export default function StationsPage() {
       if (minPowerKw) params.append('minPowerKw', minPowerKw.toString());
       if (availableOnly) params.append('availableOnly', 'true');
 
-      const dynamicFallback = getDynamicFallback(centerCoords.lat, centerCoords.lng);
       const res = await apiClient<ChargingStationDto[]>(
         `/stations?${params.toString()}`
-      ).catch(() => dynamicFallback);
+      );
 
-      const list = Array.isArray(res) && res.length > 0 ? res : dynamicFallback;
+      const list = Array.isArray(res) ? res : [];
       setStations(list);
       // Auto-select the first station only when none is selected (read from state, not a closure).
       if (list.length > 0) {
         setSelectedStationId((current) => current || list[0].id);
       }
     } catch {
-      setStations(getDynamicFallback(centerCoords.lat, centerCoords.lng));
+      setStations([]);
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
-  }, [centerCoords, minPowerKw, availableOnly, getDynamicFallback]);
+  }, [centerCoords, minPowerKw, availableOnly]);
 
   useEffect(() => {
     fetchStations();
   }, [fetchStations]);
 
-  // Setup Real-Time Socket.io Occupancy Listener
-  useEffect(() => {
-    const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:5000';
-    const socket: Socket = io(socketUrl, {
-      transports: ['websocket', 'polling'],
-    });
-
-    socket.on('connect', () => {
-      socket.emit('join_room', 'stations');
-    });
-
-    socket.on(
-      'station:occupancy_changed',
-      (payload: { stationId: string; availableSlots: number | null; status: ChargingStationDto['status'] }) => {
-        setStations((prev) =>
-          prev.map((st) =>
-            st.id === payload.stationId
-              ? {
-                  ...st,
-                  availableSlots: payload.availableSlots,
-                  status: payload.status,
-                }
-              : st
-          )
-        );
-      }
-    );
-
-    return () => {
-      socket.disconnect();
-    };
-  }, []);
+  // No realtime occupancy listener: availability is read from the REST response's canonical section
+  // (REST state is authoritative over realtime state, CLAUDE.md non-negotiable 5).
 
   const handleToggleConnector = (connector: ConnectorType) => {
     setSelectedConnectors((prev) =>
@@ -318,7 +153,7 @@ export default function StationsPage() {
         }
 
         // Available Only
-        if (availableOnly && ((st.availableSlots ?? 0) === 0 || st.status !== 'ACTIVE')) {
+        if (availableOnly && (!isReportedAvailable(st.availability) || st.status !== 'ACTIVE')) {
           return false;
         }
 
@@ -338,7 +173,10 @@ export default function StationsPage() {
           return a.tariffPerKwh - b.tariffPerKwh;
         }
         if (sortBy === 'rating') {
-          return (b.averageRating ?? 0) - (a.averageRating ?? 0);
+          // Unrated stations sort last; a missing rating is not treated as zero stars.
+          if (a.averageRating == null) return b.averageRating == null ? 0 : 1;
+          if (b.averageRating == null) return -1;
+          return b.averageRating - a.averageRating;
         }
         return 0;
       });
@@ -349,39 +187,24 @@ export default function StationsPage() {
       {/* Top Section Header with Antigravity Glassmorphism */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-soft-float">
         <div>
-          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-azure-50 text-azure-700 text-[11px] font-black uppercase tracking-wider mb-2 border border-azure-100">
-            <Radio className="w-3.5 h-3.5 text-emerald-500 animate-pulse" />
-            <span>Live PostGIS Spatial Radar & Socket.io Stream</span>
-          </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 font-display">
-            Fast Charging Station Locator
+            Charging Stations
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1">
-            Discover verified hyperchargers with guaranteed 30-minute slot locks and real-time bay availability.
+            Stations known to SafarAI within 150 km of the map centre. Availability is shown only when a source
+            reports it.
           </p>
         </div>
 
-        {/* Live Metrics Summary */}
+        {/* Result count: stations returned by the API, nothing derived */}
         <div className="flex items-center space-x-3 shrink-0">
-          <div className="px-4 py-2.5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center space-x-2.5">
-            <div className="p-1.5 rounded-xl bg-emerald-50 text-emerald-600">
-              <Zap className="w-4 h-4" />
-            </div>
-            <div className="text-left">
-              <div className="text-xs font-black text-slate-900">
-                {stations.reduce((acc, s) => acc + (s.availableSlots ?? 0), 0)} Known Free Bays
-              </div>
-              <div className="text-[10px] text-slate-500 font-bold uppercase">Across Network</div>
-            </div>
-          </div>
-
           <div className="px-4 py-2.5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center space-x-2.5">
             <div className="p-1.5 rounded-xl bg-azure-50 text-azure-600">
               <MapPin className="w-4 h-4" />
             </div>
             <div className="text-left">
-              <div className="text-xs font-black text-slate-900">{stations.length} Active Hubs</div>
-              <div className="text-[10px] text-slate-500 font-bold uppercase">In Corridor</div>
+              <div className="text-xs font-black text-slate-900">{stations.length} Stations</div>
+              <div className="text-[10px] text-slate-500 font-bold uppercase">Returned by SafarAI</div>
             </div>
           </div>
         </div>
@@ -408,7 +231,7 @@ export default function StationsPage() {
         {/* Left Column: Station Cards List */}
         <div className="lg:col-span-6 space-y-4">
           <div className="flex items-center justify-between text-xs font-bold text-slate-600 px-1">
-            <span>Showing {filteredStations.length} of {stations.length} Fast Charging Stations</span>
+            <span>Showing {filteredStations.length} of {stations.length} Charging Stations</span>
             {filteredStations.length > 0 && (
               <span className="text-azure-600 font-black">Sorted by {sortBy.toUpperCase()}</span>
             )}
@@ -420,12 +243,33 @@ export default function StationsPage() {
             </div>
           )}
 
-          {!isLoading && filteredStations.length === 0 && (
+          {!isLoading && stations.length === 0 && (
+            <div
+              className="p-10 rounded-3xl bg-white border border-slate-200/90 text-center space-y-3 shadow-soft-float"
+              role="status"
+              data-testid="stations-no-verified-data"
+            >
+              <Zap className="w-10 h-10 text-slate-300 mx-auto" />
+              <h4 className="text-base font-black text-slate-900">{NO_VERIFIED_CHARGING_DATA}</h4>
+              <p className="text-xs text-slate-600 max-w-sm mx-auto font-medium">
+                {loadFailed
+                  ? 'Charging stations could not be loaded. Nothing is shown in their place.'
+                  : 'SafarAI has no charging station records for this area yet.'}
+              </p>
+              {loadFailed && (
+                <Button onClick={fetchStations} variant="outline" size="sm" className="rounded-xl">
+                  Try Again
+                </Button>
+              )}
+            </div>
+          )}
+
+          {!isLoading && stations.length > 0 && filteredStations.length === 0 && (
             <div className="p-10 rounded-3xl bg-white border border-slate-200/90 text-center space-y-3 shadow-soft-float">
               <Zap className="w-10 h-10 text-slate-300 mx-auto" />
               <h4 className="text-base font-black text-slate-900">No charging stations match your filters</h4>
               <p className="text-xs text-slate-600 max-w-sm mx-auto font-medium">
-                Try widening your power threshold or plug standards to discover nearby charging hubs.
+                Try a lower power threshold or different plug types.
               </p>
               <Button onClick={handleResetFilters} variant="outline" size="sm" className="rounded-xl">
                 Reset All Filters

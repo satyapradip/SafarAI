@@ -26,12 +26,9 @@ export default function StationAdminPage() {
     try {
       setIsLoading(true);
       setError(null);
-      const res = await apiClient<ChargingStationDto[]>(
-        '/stations/admin/mine'
-      ).catch(async () => {
-        // Fallback to public list if admin specific route returns empty demo
-        return apiClient<ChargingStationDto[]>('/stations');
-      });
+      // Only the operator's own stations. A failure (signed out, not an operator) is shown as an error; it is
+      // never replaced by the public station list, which would present other operators' stations as managed here.
+      const res = await apiClient<ChargingStationDto[]>('/stations/admin/mine');
       const list = Array.isArray(res) ? res : (res as { data?: ChargingStationDto[] })?.data || [];
       setStations(list);
     } catch (err) {
@@ -66,9 +63,12 @@ export default function StationAdminPage() {
     }
   };
 
+  // Totals count only reported values; stations with an unreported value are counted separately.
   const totalBays = stations.reduce((acc, s) => acc + (s.totalSlots ?? 0), 0);
   const activeBays = stations.reduce((acc, s) => acc + (s.availableSlots ?? 0), 0);
   const totalPower = stations.reduce((acc, s) => acc + (s.maxPowerKw ?? 0), 0);
+  const baysUnreported = stations.filter((s) => s.availableSlots === null || s.totalSlots === null).length;
+  const powerUnreported = stations.filter((s) => s.maxPowerKw === null).length;
 
   if (isLoading && stations.length === 0) {
     return <AdminTableSkeleton />;
@@ -87,7 +87,7 @@ export default function StationAdminPage() {
             Station Fleet Operations
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Real-time telemetry, bay occupancy broadcasting, hardware status, and dynamic tariff controls.
+            Your stations as stored in SafarAI, with operational status controls.
           </p>
         </div>
 
@@ -98,7 +98,7 @@ export default function StationAdminPage() {
             className="rounded-2xl gap-1.5 text-xs font-bold"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Refresh Telemetry</span>
+            <span>Refresh</span>
           </Button>
 
           <Link href="/admin/stations/new">
@@ -118,7 +118,7 @@ export default function StationAdminPage() {
             <Building2 className="w-5 h-5 text-azure-600" />
           </div>
           <div className="text-3xl font-extrabold text-slate-900">{stations.length}</div>
-          <p className="text-[11px] text-slate-500 font-medium">Across Western Corridor</p>
+          <p className="text-[11px] text-slate-500 font-medium">Linked to your operator account</p>
         </div>
 
         <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-2">
@@ -129,7 +129,9 @@ export default function StationAdminPage() {
           <div className="text-3xl font-extrabold text-emerald-600">
             {activeBays} <span className="text-lg text-slate-400 font-normal">/ {totalBays} Free</span>
           </div>
-          <p className="text-[11px] text-slate-500 font-medium">Socket.io real-time broadcast</p>
+          <p className="text-[11px] text-slate-500 font-medium">
+            {baysUnreported > 0 ? `${baysUnreported} station(s) not reporting bays` : 'As last reported'}
+          </p>
         </div>
 
         <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-2">
@@ -138,16 +140,19 @@ export default function StationAdminPage() {
             <TrendingUp className="w-5 h-5 text-amber-500" />
           </div>
           <div className="text-3xl font-extrabold text-slate-900">{totalPower} kW</div>
-          <p className="text-[11px] text-slate-500 font-medium">100% CCS2 / Type 2 Compliant</p>
+          <p className="text-[11px] text-slate-500 font-medium">
+            {powerUnreported > 0 ? `${powerUnreported} station(s) without rated power` : 'Sum of rated maximum power'}
+          </p>
         </div>
 
         <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-400 uppercase">Uptime & Health</span>
-            <CheckCircle2 className="w-5 h-5 text-teal-600" />
+            <CheckCircle2 className="w-5 h-5 text-slate-400" />
           </div>
-          <div className="text-3xl font-extrabold text-slate-900">99.8%</div>
-          <p className="text-[11px] text-emerald-600 font-bold">Zero Fault Alerts</p>
+          {/* No uptime or fault source is connected: nothing is claimed. */}
+          <div className="text-xl font-extrabold text-slate-500">Not reported</div>
+          <p className="text-[11px] text-slate-500 font-medium">No uptime or fault data source is connected</p>
         </div>
       </div>
 
@@ -162,7 +167,7 @@ export default function StationAdminPage() {
         <div className="p-6 border-b border-slate-100 flex items-center justify-between">
           <div>
             <h3 className="text-base font-extrabold text-slate-900">Station Inventory & Live Controls</h3>
-            <p className="text-xs text-slate-500 mt-0.5">Toggle hardware operational status or adjust tariffs instantly.</p>
+            <p className="text-xs text-slate-500 mt-0.5">Set a station&apos;s operational status. Unreported values are shown as such.</p>
           </div>
         </div>
 
@@ -207,10 +212,10 @@ export default function StationAdminPage() {
                       {st.address}
                     </td>
                     <td className="py-4 px-4 font-extrabold text-slate-900">
-                      ⚡ {st.maxPowerKw} kW
+                      {st.maxPowerKw === null ? 'Not reported' : `⚡ ${st.maxPowerKw} kW`}
                     </td>
                     <td className="py-4 px-4 font-extrabold text-azure-600">
-                      ₹{st.tariffPerKwh}/kWh
+                      {st.tariffPerKwh === null ? 'Not reported' : `₹${st.tariffPerKwh}/kWh`}
                     </td>
                     <td className="py-4 px-4">
                       <span
@@ -220,7 +225,9 @@ export default function StationAdminPage() {
                             : 'bg-rose-50 text-rose-700 border border-rose-200'
                         }`}
                       >
-                        {st.availableSlots} / {st.totalSlots}
+                        {st.availableSlots === null || st.totalSlots === null
+                          ? 'Not reported'
+                          : `${st.availableSlots} / ${st.totalSlots}`}
                       </span>
                     </td>
                     <td className="py-4 px-4">

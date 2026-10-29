@@ -107,6 +107,19 @@ export const bookSlotRequestSchema = z.object({
 
 export type BookSlotRequest = z.infer<typeof bookSlotRequestSchema>;
 
+/**
+ * What a charging-session record is (R1-G3, D4).
+ * LOCAL_HOLD: a slot hold this request just recorded in SafarAI's own database. No charging operator was
+ *   contacted; it is not a charger reservation (non-negotiable 6).
+ * UNKNOWN: a stored record whose origin cannot be established. `ChargingSession` has no origin column, so
+ *   a stored row cannot show whether SafarAI created it; deployed data may hold rows from elsewhere.
+ */
+export const SlotHoldKindEnum = {
+  LOCAL_HOLD: 'LOCAL_HOLD',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+export type SlotHoldKind = (typeof SlotHoldKindEnum)[keyof typeof SlotHoldKindEnum];
+
 export interface ChargingSessionDto {
   id: string;
   stationId: string;
@@ -116,9 +129,22 @@ export interface ChargingSessionDto {
   vehicleModel: string;
   slotStartTime: string;
   slotEndTime: string;
+  /** Energy actually delivered: only for a COMPLETED session; null otherwise (a hold delivers nothing). */
   energyDeliveredKwh?: number | null;
+  /** Amount actually charged: only for a COMPLETED session; null otherwise. */
   totalCost?: number | null;
+  /**
+   * @deprecated as a reservation signal. `BOOKED` means "a slot hold recorded in SafarAI", never an
+   * operator-confirmed reservation. Read `holdKind` and `operatorConfirmed` instead. Kept for compatibility;
+   * the enum is renamed with the charging-provider integration.
+   */
   status: SessionStatus;
+  holdKind: SlotHoldKind;
+  /**
+   * Whether a charging operator confirmed this session. `false`: a LOCAL_HOLD, which no operator saw.
+   * `null`: UNKNOWN provenance. Never `true`: no operator integration exists.
+   */
+  operatorConfirmed: false | null;
   createdAt: string;
   updatedAt: string;
 }
