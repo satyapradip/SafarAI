@@ -63,6 +63,8 @@ export const ITINERARY_RESPONSE_FIELD_CLASSES = {
   netEnergyKwh: 'FACT',
   co2SavedKg: 'FACT',
   safetyScore: 'FACT',
+  corridorDataOrigin: 'FACT',
+  vehicleInputs: 'FACT',
   weatherOverview: 'FACT',
   days: 'NESTED',
   routeGeometry: 'FACT',

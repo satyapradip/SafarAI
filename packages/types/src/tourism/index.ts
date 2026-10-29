@@ -87,6 +87,11 @@ export const CorridorPlaceDtoSchema = HighwayPlaceSchema.omit({
   .extend({
     amenities: z.array(PlaceAmenityTagSchema),
     description: z.string().nullable(),
+    /**
+     * R1-G4 (D1): every runtime place is a SafarAI demo seed record, served only in explicit demo mode.
+     * Its rating, review count and cleanliness score are demo values, not verified real-world data.
+     */
+    dataOrigin: z.literal('DEMO_SEED'),
   })
   .strict();
 export type CorridorPlaceDto = z.infer<typeof CorridorPlaceDtoSchema>;

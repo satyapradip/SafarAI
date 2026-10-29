@@ -37,6 +37,8 @@ export function toCorridorPlace(source: HighwayPlaceDto): CorridorPlaceDto {
     avgDetourMinutes: source.avgDetourMinutes,
     detourDistanceKm: source.detourDistanceKm,
     description: claimsCharger ? null : source.description,
+    // R1-G4: a seed record is demo data, never verified real-world information.
+    dataOrigin: 'DEMO_SEED',
   });
 }
 

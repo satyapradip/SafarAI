@@ -64,17 +64,22 @@ export type AssistantActionType = (typeof AssistantActionTypeEnum)[keyof typeof 
 export const AssistantQueryRequestSchema = z.object({
   query: z.string().min(1).max(2000),
   language: z.enum(['en', 'hi']).default('en'),
-  currentLocation: z.object({
-    latitude: z.number().min(-90).max(90),
-    longitude: z.number().min(-180).max(180),
-  }),
+  /** A device position fix. Omitted when the client has none; never a default location. */
+  currentLocation: z
+    .object({
+      latitude: z.number().min(-90).max(90),
+      longitude: z.number().min(-180).max(180),
+    })
+    .optional(),
+  /** Battery level from an authoritative source. Omitted when unknown; never assumed. */
   currentSocPercent: z.number().min(0).max(100).optional(),
   vehicleMode: z.enum(['EV', 'PETROL']).default('EV'),
-  tripId: z.string().optional(),
-  originName: z.string().optional(),
-  destinationName: z.string().optional(),
-  routePlanDetails: z.string().optional(),
-  speedKmh: z.number().optional(),
+  // Bounds (R1-E): free text reaches the LLM prompt, so its size is capped.
+  tripId: z.string().max(100).optional(),
+  originName: z.string().max(200).optional(),
+  destinationName: z.string().max(200).optional(),
+  routePlanDetails: z.string().max(4000).optional(),
+  speedKmh: z.number().min(0).max(300).optional(),
 });
 export type AssistantQueryRequest = z.infer<typeof AssistantQueryRequestSchema>;
 

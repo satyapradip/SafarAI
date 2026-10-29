@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { tripModeSchema } from '../trip/index.js';
-import { energyAssessmentSchema } from '../route/index.js';
+import { energyAssessmentSchema, plannedVehicleInputsSchema } from '../route/index.js';
 import { chargingSectionSchema, planningPolicySchema } from '../plan/trip-plan.js';
 import { supportedConnectorsSchema } from '../plan/charging.js';
 import { itineraryGeneratorSchema } from '../plan/itinerary.js';
@@ -107,7 +107,18 @@ export const TripItineraryResponseSchema = z.object({
   totalEstimatedCost: z.number().min(0),
   netEnergyKwh: z.number().optional(),
   co2SavedKg: z.number().optional(),
-  safetyScore: z.number().min(0).max(100),
+  /**
+   * R1-G4 (D1): no safety source exists, so there is no corridor safety score: always null (UNKNOWN). The
+   * previous number was computed from seed-record counts.
+   */
+  safetyScore: z.number().min(0).max(100).nullable(),
+  /**
+   * Present ('DEMO_SEED') only when corridor places or advisories in this itinerary come from SafarAI demo
+   * seed data (explicit demo mode). Absent: no seed data was used.
+   */
+  corridorDataOrigin: z.literal('DEMO_SEED').optional(),
+  /** EV trips only: where every vehicle input of the energy estimate came from (R1-G5). */
+  vehicleInputs: plannedVehicleInputsSchema.optional(),
   weatherOverview: z.string(),
   days: z.array(DayPlanSchema),
   routeGeometry: z.object({

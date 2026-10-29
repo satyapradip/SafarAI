@@ -10,6 +10,7 @@ import {
   CorridorPlaceDto,
   ChargingStopRecommendation,
   CorridorSafetyReportDto,
+  PlannedVehicleInputs,
   VehicleConnectorCompatibility,
   TurnByTurnManeuverDto,
   ManeuverTypeEnum,
@@ -40,6 +41,7 @@ import { requestedVehicleCompatibility } from '../domain/routing/connector-compa
 import { detectChargingClaims, itineraryNarrativeChargingIssues } from '../domain/routing/itinerary-narrative-boundary.js';
 import { TopographicSynthesizer } from '../domain/routing/topographic-synthesizer.js';
 import { placesService } from './places.service.js';
+import { corridorSeedSourcesEnabled } from '../domain/corridor-sources.js';
 import { safetyService } from './safety.service.js';
 import { weatherService, CorridorWeatherReport } from './weather.service.js';
 
@@ -162,15 +164,28 @@ export class AiPlanningService {
     // Canonical charging result and the policy behind it (DEC-051); NOT_APPLICABLE / null for non-EV trips.
     let charging: ChargingSection = chargingSectionNotApplicable();
     let planningPolicy: PlanningPolicy | null = null;
+    let vehicleInputs: PlannedVehicleInputs | undefined;
 
     if (evInputs) {
       // The itinerary request carries no policy fields: every threshold is the configured system
       // default. HVAC is not a user choice here, so the policy records none (DEC-051).
       const policy = this.resolveDefaultPolicy();
+      // R1-G5 (D5): capacity and SOC are the request's; the usable share and the consumption are the
+      // documented planning assumption/estimate, reported in `vehicleInputs`.
+      vehicleInputs = {
+        startingSocPercent: { value: evInputs.startingSocPercent, source: 'USER_PROVIDED' },
+        ratedCapacityKwh: { value: evInputs.batteryCapacityKwh, source: 'USER_PROVIDED' },
+        usableCapacityKwh: {
+          value: Number((evInputs.batteryCapacityKwh * config.USABLE_CAPACITY_FRACTION).toFixed(2)),
+          source: 'PLANNING_ASSUMPTION',
+          usableFraction: config.USABLE_CAPACITY_FRACTION,
+        },
+        consumptionKwhPerKm: { value: config.PLANNING_CONSUMPTION_ESTIMATE_KWH_PER_KM, source: 'PLANNING_ESTIMATE' },
+      };
       const simulation = this.simulateOrReject({
-        usableBatteryCapacityKwh: evInputs.batteryCapacityKwh * 0.92,
+        usableBatteryCapacityKwh: vehicleInputs.usableCapacityKwh.value,
         currentSocPercent: evInputs.startingSocPercent,
-        baseConsumptionKwhKm: 0.145,
+        baseConsumptionKwhKm: vehicleInputs.consumptionKwhPerKm.value,
         ambientTemperatureC: 28,
         hvacActive: true,
         targetCabinTempC: 22,
@@ -196,7 +211,7 @@ export class AiPlanningService {
           stepRegenerationKwh: simulation.stepRegenerationKwh,
           departureSocPercent: simulation.departureSocPercent,
           coordinates: routeOutput.coordinates,
-          usableBatteryCapacityKwh: evInputs.batteryCapacityKwh * 0.92,
+          usableBatteryCapacityKwh: vehicleInputs.usableCapacityKwh.value,
         },
       });
       // Charging items come only from planned stops (STOPS_PLANNED); stations are never synthesized.
@@ -221,7 +236,10 @@ export class AiPlanningService {
       ? 'JAIN_FRIENDLY'
       : 'ALL';
 
-    const corridorPlaces = placesService.findCorridorPlaces({
+    // R1-G4 (D1): seed places and advisories are used only in explicit demo mode. Otherwise there is no
+    // places or safety source, so the itinerary has no corridor stops or advisories (never invented).
+    const seedSources = corridorSeedSourcesEnabled();
+    const corridorPlaces = !seedSources ? [] : placesService.findCorridorPlaces({
       originLat: origin.latitude,
       originLng: origin.longitude,
       destLat: destination.latitude,
@@ -239,15 +257,22 @@ export class AiPlanningService {
     const stays = narrativePlaces.filter((p) => p.category === 'STAY');
 
     // 4. Query corridor safety score and scam radar
-    const safetyReport = safetyService.getCorridorSafetyReport({
-      originLat: origin.latitude,
-      originLng: origin.longitude,
-      destLat: destination.latitude,
-      destLng: destination.longitude,
-      maxDetourKm: 20,
-    });
+    const safetyReport: CorridorSafetyReportDto | null = !seedSources
+      ? null
+      : safetyService.getCorridorSafetyReport({
+          originLat: origin.latitude,
+          originLng: origin.longitude,
+          destLat: destination.latitude,
+          destLng: destination.longitude,
+          maxDetourKm: 20,
+        });
     // The score stays the safety service's (owned facts); only the advisory text is filtered.
     const narrativeSafety = this.narrativeSafeSafetyReport(safetyReport);
+    // Labelled when any corridor stop or advisory in this itinerary comes from demo seed data.
+    const corridorDataOrigin =
+      seedSources && (narrativePlaces.length > 0 || (narrativeSafety?.scamAlerts.length ?? 0) > 0)
+        ? ('DEMO_SEED' as const)
+        : undefined;
 
     // 5. Query 5-day corridor weather forecast
     const corridorCoords = [
@@ -262,7 +287,8 @@ export class AiPlanningService {
       request,
       routeOutput,
       turnByTurnManeuvers,
-      safetyReport,
+      corridorDataOrigin,
+      vehicleInputs,
       weatherReport,
       netEnergyKwh,
       co2SavedKg,
@@ -355,10 +381,13 @@ export class AiPlanningService {
 
   /** The facts the deterministic planner owns (DEC-055); the heuristic's derivations are reused. */
   private ownedItineraryFacts(p: {
+    /** 'DEMO_SEED' when corridor stops or advisories come from demo seed data (R1-G4). */
+    corridorDataOrigin: 'DEMO_SEED' | undefined;
+    /** EV trips only: the source of every vehicle input (R1-G5). */
+    vehicleInputs: PlannedVehicleInputs | undefined;
     request: PlanItineraryRequest;
     routeOutput: { totalDistanceKm: number; totalDurationMinutes: number; coordinates: [number, number][] };
     turnByTurnManeuvers: TurnByTurnManeuverDto[];
-    safetyReport: CorridorSafetyReportDto;
     weatherReport: CorridorWeatherReport;
     netEnergyKwh: number;
     co2SavedKg: number;
@@ -389,7 +418,10 @@ export class AiPlanningService {
         startingSocPercent: ev ? request.startingSocPercent : undefined,
         netEnergyKwh: ev ? p.netEnergyKwh : undefined,
         co2SavedKg: ev ? p.co2SavedKg : undefined,
-        safetyScore: p.safetyReport.overallSafetyScore,
+        // R1-G4 (D1): no safety source, so no corridor safety score (UNKNOWN).
+        safetyScore: null,
+        ...(p.corridorDataOrigin ? { corridorDataOrigin: p.corridorDataOrigin } : {}),
+        ...(ev && p.vehicleInputs ? { vehicleInputs: p.vehicleInputs } : {}),
         weatherOverview: this.weatherOverviewText(weather),
         energyAssessment: p.energyAssessment,
         charging: p.charging,
@@ -447,7 +479,8 @@ export class AiPlanningService {
   }
 
   /** The safety report with only advisories whose text makes no charging claim (DEC-055). */
-  private narrativeSafeSafetyReport(report: CorridorSafetyReportDto): CorridorSafetyReportDto {
+  private narrativeSafeSafetyReport(report: CorridorSafetyReportDto | null): CorridorSafetyReportDto | null {
+    if (!report) return null;
     const scamAlerts = report.scamAlerts.filter(
       (alert) =>
         [alert.title, alert.locationDescription, alert.tacticDescription, alert.howToAvoid].every(
@@ -514,7 +547,7 @@ export class AiPlanningService {
     dhabas: CorridorPlaceDto[];
     viewpoints: CorridorPlaceDto[];
     stays: CorridorPlaceDto[];
-    safetyReport: CorridorSafetyReportDto;
+    safetyReport: CorridorSafetyReportDto | null;
     weatherReport: CorridorWeatherReport;
     netEnergyKwh: number;
     co2SavedKg: number;
@@ -735,7 +768,7 @@ export class AiPlanningService {
       }
 
       // Add Scam Advisory to one item if safety alerts exist
-      if (safetyReport.scamAlerts && safetyReport.scamAlerts.length > 0) {
+      if (safetyReport && safetyReport.scamAlerts.length > 0) {
         const alert = safetyReport.scamAlerts[(dayIndex - 1) % safetyReport.scamAlerts.length];
         const targetItem = items.find((i) => i.type === 'DRIVE' || i.type === 'ATTRACTION' || i.type === 'FOOD_STOP');
         if (targetItem) {
@@ -787,7 +820,7 @@ export class AiPlanningService {
     dhabas: CorridorPlaceDto[];
     viewpoints: CorridorPlaceDto[];
     stays: CorridorPlaceDto[];
-    safetyReport: CorridorSafetyReportDto;
+    safetyReport: CorridorSafetyReportDto | null;
     weatherReport: CorridorWeatherReport;
     energyAssessment: EnergyAssessment | null;
     charging: ChargingSection;
@@ -855,7 +888,8 @@ CRITICAL RULES:
         stays: stays.map((s) => ({ name: s.name, amenities: s.amenities })),
       },
       safety: {
-        alerts: safetyReport.scamAlerts,
+        // Demo seed advisories only in demo mode (each carries dataOrigin 'DEMO_SEED'); none otherwise.
+        alerts: safetyReport ? safetyReport.scamAlerts : [],
       },
       weather:
         weatherReport.status === 'AVAILABLE'
@@ -1233,7 +1267,14 @@ CRITICAL RULES:
     startingSocPercent: number | undefined
   ): { batteryCapacityKwh: number; startingSocPercent: number } {
     if (batteryCapacityKwh === undefined || startingSocPercent === undefined) {
-      throw new BadRequestError('EV itinerary planning requires batteryCapacityKwh and startingSocPercent');
+      const missing = [
+        ...(batteryCapacityKwh === undefined ? ['batteryCapacityKwh'] : []),
+        ...(startingSocPercent === undefined ? ['startingSocPercent'] : []),
+      ];
+      throw new BadRequestError(
+        `EV itinerary planning requires the battery capacity and the starting battery level; missing: ${missing.join(', ')}`,
+        { reason: 'EV_INPUT_REQUIRED', missing }
+      );
     }
     return { batteryCapacityKwh, startingSocPercent };
   }

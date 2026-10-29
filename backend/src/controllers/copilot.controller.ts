@@ -1,6 +1,17 @@
 import { Request, Response, NextFunction } from 'express';
 import { AssistantQueryRequestSchema, ApiResponse } from '@safarai/types';
+import { z } from 'zod';
 import { copilotService } from '../services/copilot.service.js';
+
+/** A query-string number: a non-empty string that parses (an empty string is not 0). */
+const queryNumber = (min: number, max: number) => z.string().trim().min(1).pipe(z.coerce.number().min(min).max(max));
+
+const corridorContextQuerySchema = z.object({
+  lat: queryNumber(-90, 90),
+  lng: queryNumber(-180, 180),
+  mode: z.enum(['EV', 'PETROL']).default('EV'),
+  soc: queryNumber(0, 100).optional(),
+});
 
 export class CopilotController {
   /**
@@ -28,18 +39,16 @@ export class CopilotController {
    */
   async getContext(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const lat = Number(req.query.lat);
-      const lng = Number(req.query.lng);
-      const mode = (req.query.mode as 'EV' | 'PETROL') || 'EV';
-      const soc = req.query.soc ? Number(req.query.soc) : undefined;
-
-      if (isNaN(lat) || isNaN(lng)) {
+      // R1-E: validated at runtime, not cast; an out-of-range or unparsable value is 400.
+      const parsed = corridorContextQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
         res.status(400).json({
           success: false,
           error: { code: 'VALIDATION_ERROR', message: 'lat and lng query parameters are required' },
         });
         return;
       }
+      const { lat, lng, mode, soc } = parsed.data;
 
       const context = await copilotService.getCorridorContext({ latitude: lat, longitude: lng }, mode, soc);
       res.status(200).json({ success: true, data: context });

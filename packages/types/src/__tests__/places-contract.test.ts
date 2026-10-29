@@ -28,6 +28,8 @@ const place = () => ({
   avgDetourMinutes: 2,
   detourDistanceKm: 0.5,
   description: 'Roadside dhaba (test data).',
+  // R1-G4 (D1): every runtime place is labelled demo seed data.
+  dataOrigin: 'DEMO_SEED' as const,
 });
 
 describe('CorridorPlaceDtoSchema (runtime place output, DEC-053)', () => {
@@ -35,6 +37,13 @@ describe('CorridorPlaceDtoSchema (runtime place output, DEC-053)', () => {
     const parsed = CorridorPlaceDtoSchema.parse({ ...place(), specialtyDishes: ['Thali'] });
     expect(parsed.amenities).toEqual(['CLEAN_WASHROOM', 'PARKING']);
     expect(parsed.specialtyDishes).toEqual(['Thali']);
+  });
+
+  it('requires the DEMO_SEED origin label: an unlabelled or "verified" place is rejected (R1-G4)', () => {
+    const { dataOrigin: _origin, ...unlabelled } = place();
+    void _origin;
+    expect(CorridorPlaceDtoSchema.safeParse(unlabelled).success).toBe(false);
+    expect(CorridorPlaceDtoSchema.safeParse({ ...place(), dataOrigin: 'VERIFIED' }).success).toBe(false);
   });
 
   it('accepts a null (UNKNOWN) description', () => {

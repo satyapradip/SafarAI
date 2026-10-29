@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
 import { CorridorPlaceDtoSchema, type HighwayPlaceDto } from '@safarai/types';
 import { PlacesService, toCorridorPlace } from '../../services/places.service.js';
 import { HIGHWAY_PLACES_SEED } from '../../db/seed-places.js';
 import { createApp } from '../../app.js';
+import { config } from '../../config/index.js';
 
 // Hermetic: no Redis connection from importing the app. Vitest hoists vi.mock above the imports.
 vi.mock('../../db/redis.js', () => ({
@@ -244,6 +245,15 @@ describe('GET /api/v1/places/corridor', () => {
   let app: Express;
   beforeAll(() => {
     app = createApp();
+  });
+  // R1-G4 (D1): seed places are served only in explicit demo mode (production: 503, see
+  // corridor-sources.test.ts).
+  const configuredDemoMode = config.DEMO_MODE;
+  beforeEach(() => {
+    config.DEMO_MODE = true;
+  });
+  afterEach(() => {
+    config.DEMO_MODE = configuredDemoMode;
   });
   const query = 'originLat=19.076&originLng=72.8777&destLat=18.5204&destLng=73.8567&maxDetourKm=25';
 

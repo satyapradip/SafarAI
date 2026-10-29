@@ -5,6 +5,13 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { CorridorPlaceDto } from '@safarai/types';
 import {
+  DEMO_DATA_LABEL,
+  DEMO_PLACES_NOTE,
+  PLACES_SOURCE_UNAVAILABLE,
+  SOURCE_LOAD_FAILED,
+  isSourceUnavailable,
+} from '@/lib/corridor-sources';
+import {
   Utensils,
   Star,
   ShieldCheck,
@@ -27,7 +34,7 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
   const [cleanWashroomOnly, setCleanWashroomOnly] = useState<boolean>(false);
 
   // Fetch corridor places from backend API
-  const { data: places, isLoading } = useQuery<CorridorPlaceDto[]>({
+  const { data: places, isLoading, error } = useQuery<CorridorPlaceDto[]>({
     queryKey: [
       'corridorPlaces',
       origin.latitude,
@@ -50,7 +57,20 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
     },
     enabled: Boolean(origin.latitude && destination.latitude),
     staleTime: 5 * 60 * 1000,
+    retry: false,
   });
+
+  // R1-G4 (D1): no verified places source exists. Unavailable is stated as such, never as "no stops".
+  if (error) {
+    return (
+      <div className="rounded-3xl bg-white border border-slate-200/90 p-5 sm:p-7 space-y-2" data-testid="places-source-unavailable">
+        <h3 className="text-base font-black text-slate-900 font-display">Corridor stops</h3>
+        <p className="text-xs text-slate-600 font-medium">
+          {isSourceUnavailable(error, 'PLACES_PROVIDER_UNAVAILABLE') ? PLACES_SOURCE_UNAVAILABLE : SOURCE_LOAD_FAILED}
+        </p>
+      </div>
+    );
+  }
 
   // Client-side quick filter tabs
   const filteredPlaces = (places || []).filter((place) => {
@@ -106,19 +126,20 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
           <div>
             <h3 className="text-base sm:text-lg font-black text-slate-900 font-display flex items-center gap-2">
               <span>Highway Dhabas, Scenic Spots & Stays</span>
-              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                Verified
+              <span
+                className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300"
+                data-testid="places-demo-label"
+              >
+                {DEMO_DATA_LABEL}
               </span>
             </h3>
-            <p className="text-xs text-slate-600 font-medium mt-0.5">
-              Curated stops situated directly along your corridor with zero detour anxiety
-            </p>
+            <p className="text-xs text-slate-600 font-medium mt-0.5">{DEMO_PLACES_NOTE}</p>
           </div>
         </div>
 
         {places && (
           <div className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 self-start sm:self-center">
-            <span>{filteredPlaces.length} verified stops found</span>
+            <span>{filteredPlaces.length} demo records</span>
           </div>
         )}
       </div>
@@ -175,7 +196,7 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />
-            <span>Clean Washrooms (4.0+)</span>
+            <span>Clean washroom (demo score 4.0+)</span>
             {cleanWashroomOnly && <Check className="w-3 h-3" />}
           </button>
         </div>
@@ -236,12 +257,12 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
                     <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-bold border border-amber-200">
                       <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
                       <span>{place.rating.toFixed(1)}</span>
-                      <span className="text-slate-400 font-normal">({place.reviewCount})</span>
+                      <span className="text-slate-400 font-normal">({place.reviewCount}) · demo</span>
                     </div>
 
                     {place.cleanlinessScore >= 4.0 && (
                       <div className="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-800 text-[10px] font-bold border border-blue-200">
-                        🚻 {place.cleanlinessScore.toFixed(1)} Cleanliness
+                        🚻 {place.cleanlinessScore.toFixed(1)} cleanliness · demo
                       </div>
                     )}
 

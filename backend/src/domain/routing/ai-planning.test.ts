@@ -224,10 +224,15 @@ const confirmedInputsService = new AiPlanningService(undefined, { energyInputsCo
 
 let routeSpy: ReturnType<typeof vi.spyOn>;
 const configuredGeminiKey = config.GEMINI_API_KEY;
+const configuredDemoMode = config.DEMO_MODE;
 
 beforeEach(() => {
   // Hermetic: the deterministic planner path, never a live Gemini call from a developer's .env.
   config.GEMINI_API_KEY = '';
+  // R1-G4 (D1): seed places and advisories are used only in explicit demo mode. These suites exercise that
+  // seed pipeline and its guards; production behaviour (no seed at all) is covered in
+  // itinerary-corridor-sources.test.ts.
+  config.DEMO_MODE = true;
   routeSpy = vi.spyOn(ResilientRoutingProvider, 'getRouteWithElevations').mockResolvedValue(routeFixture);
   // A successful, empty station query: the real charging planner runs on it.
   vi.spyOn(stationRepository, 'findIdsAlongCorridor').mockResolvedValue([]);
@@ -238,6 +243,7 @@ beforeEach(() => {
 
 afterEach(() => {
   config.GEMINI_API_KEY = configuredGeminiKey;
+  config.DEMO_MODE = configuredDemoMode;
   vi.restoreAllMocks();
 });
 
@@ -2328,9 +2334,11 @@ describe('deterministic fallback copy and grounding (DEC-055, CP6)', () => {
       // Withheld (UNKNOWN), never rewritten: no text stands in for it.
       expect(viewpoint.description).toBe('');
       expect(itemText(plan)).not.toMatch(/charging station|CCS2/i);
-      // The FASTag advisory (a recharge that is not charging) is kept; the score is the service's.
+      // The FASTag advisory (a recharge that is not charging) is kept. R1-G4 (D1): there is no safety score
+      // (previously the seed-count score was carried through); the advisories are labelled demo seed data.
       expect(items(plan).some((i) => i.scamAdvisory?.includes('FASTag'))).toBe(true);
-      expect(plan.safetyScore).toBe(realReport.overallSafetyScore);
+      expect(plan.safetyScore).toBeNull();
+      expect(plan.corridorDataOrigin).toBe('DEMO_SEED');
       expect(itineraryNarrativeChargingIssues(plan, plan.chargingNotice)).toEqual([]);
     });
 
@@ -2576,5 +2584,76 @@ describe('coordinate context and place grounding (DEC-055, CP9)', () => {
         expect.objectContaining({ title: '⚡ Charging stop at Fixture Station', description: 'Fixture Network · CCS2', chargingPowerKw: 60, socExpectedPercent: 70, estimatedCost: 412 }),
       ]);
     });
+  });
+});
+
+describe('R1-G4 (D1): production mode uses no seed places or advisories', () => {
+  // The top-level beforeEach enables demo mode for the seed-pipeline suites; production is DEMO_MODE=false.
+  beforeEach(() => {
+    config.DEMO_MODE = false;
+  });
+
+  it('never consults the seed sources, invents no stop or advisory, and reports no safety score', async () => {
+    const places = vi.mocked(placesService.findCorridorPlaces);
+    const safety = vi.spyOn(safetyService, 'getCorridorSafetyReport');
+
+    const plan = await aiPlanningService.planItinerary(evRequest);
+    const allItems = plan.days.flatMap((d) => d.items);
+
+    expect(places).not.toHaveBeenCalled();
+    expect(safety).not.toHaveBeenCalled();
+    expect(plan.safetyScore).toBeNull();
+    expect(plan).not.toHaveProperty('corridorDataOrigin');
+    expect(allItems.some((i) => i.scamAdvisory)).toBe(false);
+    expect(allItems.some((i) => i.type === 'FOOD_STOP' || i.type === 'ATTRACTION' || i.type === 'HOTEL')).toBe(false);
+  });
+
+  it('the AI prompt carries no seed place or advisory either', async () => {
+    config.GEMINI_API_KEY = 'test-key-not-real';
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{}' }] } }] }), { status: 200 })
+    );
+
+    await aiPlanningService.planItinerary(evRequest);
+
+    expect(fetchSpy).toHaveBeenCalled();
+    const text = JSON.parse(String((fetchSpy.mock.calls[0][1] as RequestInit).body)).contents[0].parts[0].text as string;
+    const context = JSON.parse(text.slice(text.indexOf('Context Data:\n') + 'Context Data:\n'.length)) as {
+      curatedPlaces: { dhabas: unknown[]; viewpoints: unknown[]; stays: unknown[] };
+      safety: { alerts: unknown[] };
+    };
+    expect(context.curatedPlaces).toEqual({ dhabas: [], viewpoints: [], stays: [] });
+    expect(context.safety.alerts).toEqual([]);
+    for (const seed of HIGHWAY_PLACES_SEED) expect(text).not.toContain(seed.name);
+  });
+});
+
+describe('R1-G5 (D5): EV itinerary inputs are reported with their source, never defaulted', () => {
+  it('an EV itinerary reports where each vehicle input came from', async () => {
+    const plan = await aiPlanningService.planItinerary(evRequest);
+
+    expect(plan.vehicleInputs).toEqual({
+      startingSocPercent: { value: 85, source: 'USER_PROVIDED' },
+      ratedCapacityKwh: { value: 40.5, source: 'USER_PROVIDED' },
+      usableCapacityKwh: { value: 37.26, source: 'PLANNING_ASSUMPTION', usableFraction: config.USABLE_CAPACITY_FRACTION },
+      consumptionKwhPerKm: { value: config.PLANNING_CONSUMPTION_ESTIMATE_KWH_PER_KM, source: 'PLANNING_ESTIMATE' },
+    });
+  });
+
+  it('a petrol itinerary carries no vehicle inputs', async () => {
+    const plan = await aiPlanningService.planItinerary({ ...evRequest, mode: 'PETROL', batteryCapacityKwh: undefined, startingSocPercent: undefined });
+    expect(plan).not.toHaveProperty('vehicleInputs');
+  });
+
+  it.each([
+    ['capacity', { batteryCapacityKwh: undefined }, ['batteryCapacityKwh']],
+    ['starting SOC', { startingSocPercent: undefined }, ['startingSocPercent']],
+    ['both', { batteryCapacityKwh: undefined, startingSocPercent: undefined }, ['batteryCapacityKwh', 'startingSocPercent']],
+  ] as const)('missing %s is 400 EV_INPUT_REQUIRED naming what is missing; nothing is planned', async (_label, gap, missing) => {
+    await expect(aiPlanningService.planItinerary({ ...evRequest, ...gap })).rejects.toMatchObject({
+      statusCode: 400,
+      details: { reason: 'EV_INPUT_REQUIRED', missing: [...missing] },
+    });
+    expect(routeSpy).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,15 @@ import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
+import { ITINERARY_DEMO_NOTICE, safetyScoreLabel } from '@/lib/corridor-sources';
+import {
+  NO_TRIP_SELECTED,
+  TripPlanUnavailableError,
+  requireEvItineraryFacts,
+  intentLoadFailure,
+  parseStoredTrip,
+  resolveTripEndpoints,
+} from '@/lib/trip-session';
 import {
   TripItineraryResponse,
   ItineraryItemDto,
@@ -64,76 +73,72 @@ function TripItineraryContent() {
   const { data: itinerary, isLoading, error } = useQuery({
     queryKey: ['itinerary', tripId, intentSessionId, originLat, originLng, destLat, destLng],
     queryFn: async () => {
-      // Check stored active trip if URL parameters were not provided
-      let fallbackOrigin = { name: 'Mumbai BKC', latitude: 19.0657, longitude: 72.8688 };
-      let fallbackDest = { name: 'Pune Hinjewadi', latitude: 18.5913, longitude: 73.7389 };
-
+      // R1-F: endpoints come only from the intent session, the URL or the trip stored on this device.
+      // There is no default corridor.
+      let storedTrip: ReturnType<typeof parseStoredTrip> = null;
       if (typeof window !== 'undefined') {
         try {
-          const stored = localStorage.getItem('safarai_last_active_trip');
-          if (stored) {
-            const parsed = JSON.parse(stored);
-            if (parsed.originCoords && parsed.destCoords) {
-              fallbackOrigin = {
-                name: parsed.originName || 'Origin',
-                latitude: parsed.originCoords[0],
-                longitude: parsed.originCoords[1],
-              };
-              fallbackDest = {
-                name: parsed.destinationName || 'Destination',
-                latitude: parsed.destCoords[0],
-                longitude: parsed.destCoords[1],
-              };
-            }
-          }
+          storedTrip = parseStoredTrip(localStorage.getItem('safarai_last_active_trip'));
         } catch {
-          // Storage unavailable or a malformed stored trip: no stored fallback endpoints.
+          // Storage unavailable: no stored fallback endpoints.
         }
       }
+      const endpoints = resolveTripEndpoints(
+        { originName, originLat, originLng, destName, destLat, destLng },
+        storedTrip
+      );
 
       // 1. If intentSessionId exists, hydrate intent first or plan directly
       const payload: Record<string, unknown> = {
         intentSessionId: intentSessionId || undefined,
-        origin: {
-          name: originName ? decodeURIComponent(originName) : fallbackOrigin.name,
-          latitude: originLat ? Number(originLat) : fallbackOrigin.latitude,
-          longitude: originLng ? Number(originLng) : fallbackOrigin.longitude,
-        },
-        destination: {
-          name: destName ? decodeURIComponent(destName) : fallbackDest.name,
-          latitude: destLat ? Number(destLat) : fallbackDest.latitude,
-          longitude: destLng ? Number(destLng) : fallbackDest.longitude,
-        },
+        origin: endpoints?.origin,
+        destination: endpoints?.destination,
         mode: modeParam || 'EV',
         durationDays: 2,
         travelerCount: 2,
         budgetTier: 'BALANCED',
         dietaryPreferences: ['PURE_VEG'],
         interests: ['NATURE', 'FOOD'],
-        batteryCapacityKwh: 40.5,
-        startingSocPercent: 85,
+        // R1-G5 (D5): no default vehicle facts. An EV trip uses only the intent's own facts (below).
       };
 
+      if (!intentSessionId && !endpoints) {
+        throw new TripPlanUnavailableError('NO_TRIP_SELECTED', NO_TRIP_SELECTED);
+      }
+
       if (intentSessionId) {
+        // An expired or inaccessible session is reported, never replaced by other values (R1-F).
+        let intentData: TripIntentResponse;
         try {
-          const intentData = await apiClient<TripIntentResponse>(`/trips/intent/${intentSessionId}`);
-          if (intentData && intentData.intent) {
-            payload.origin = intentData.intent.origin;
-            payload.destination = intentData.intent.destination;
-            payload.mode = intentData.intent.mode;
-            payload.durationDays = intentData.intent.durationDays;
-            payload.travelerCount = intentData.intent.travelerCount;
-            payload.budgetTier = intentData.intent.budgetTier;
-            payload.dietaryPreferences = intentData.intent.dietaryPreferences;
-            payload.interests = intentData.intent.interests;
-            if (intentData.intent.evParams) {
-              payload.batteryCapacityKwh = intentData.intent.evParams.batteryCapacityKwh;
-              payload.startingSocPercent = intentData.intent.evParams.startingSocPercent;
-            }
-          }
-        } catch {
-          // Continue with default corridor if intent lookup fails
+          intentData = await apiClient<TripIntentResponse>(`/trips/intent/${intentSessionId}`);
+        } catch (err) {
+          throw intentLoadFailure(err);
         }
+        if (intentData && intentData.intent) {
+          payload.origin = intentData.intent.origin;
+          payload.destination = intentData.intent.destination;
+          payload.mode = intentData.intent.mode;
+          payload.durationDays = intentData.intent.durationDays;
+          payload.travelerCount = intentData.intent.travelerCount;
+          payload.budgetTier = intentData.intent.budgetTier;
+          payload.dietaryPreferences = intentData.intent.dietaryPreferences;
+          payload.interests = intentData.intent.interests;
+          if (intentData.intent.evParams) {
+            payload.batteryCapacityKwh = intentData.intent.evParams.batteryCapacityKwh;
+            payload.startingSocPercent = intentData.intent.evParams.startingSocPercent;
+          }
+        }
+      }
+
+      // An EV itinerary is requested only with the traveler's own facts; otherwise nothing is planned.
+      if (payload.mode === 'EV') {
+        Object.assign(
+          payload,
+          requireEvItineraryFacts({
+            batteryCapacityKwh: payload.batteryCapacityKwh as number | undefined,
+            startingSocPercent: payload.startingSocPercent as number | undefined,
+          })
+        );
       }
 
       return await apiClient<TripItineraryResponse>('/itinerary/plan', {
@@ -208,6 +213,15 @@ function TripItineraryContent() {
         <p className="text-sm text-slate-500 mb-6">
           {(error as Error)?.message || 'Could not retrieve multi-day trip schedule. Please try again.'}
         </p>
+        {error instanceof TripPlanUnavailableError && (
+          <Link
+            href={error.reason === 'SIGN_IN_REQUIRED' ? '/login' : '/trips/plan'}
+            className="mb-3 px-5 py-2.5 rounded-xl bg-azure-600 text-white text-sm font-medium hover:bg-azure-700 transition-colors"
+            data-testid="trip-plan-recovery"
+          >
+            {error.reason === 'SIGN_IN_REQUIRED' ? 'Sign in' : 'Start a new trip plan'}
+          </Link>
+        )}
         <Link
           href="/routes/planner"
           className="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 transition-colors"
@@ -318,6 +332,16 @@ function TripItineraryContent() {
           </div>
         )}
 
+        {/* R1-G4 (D1): corridor stops and advisories from demo seed data are labelled as such. */}
+        {itinerary.corridorDataOrigin === 'DEMO_SEED' && (
+          <div
+            className="mb-6 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800"
+            data-testid="itinerary-demo-notice"
+          >
+            {ITINERARY_DEMO_NOTICE}
+          </div>
+        )}
+
         {/* Quick Trip Intelligence Stats Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-6">
           <div className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-xs">
@@ -332,7 +356,8 @@ function TripItineraryContent() {
             <span className="text-xs font-medium text-slate-500 block mb-1">Corridor Safety Score</span>
             <div className="flex items-center gap-1.5 text-lg font-bold text-slate-900">
               <Shield className="w-4 h-4 text-blue-600" />
-              {itinerary.safetyScore} / 100
+              {/* R1-G4 (D1): no safety source, so no corridor safety score. */}
+              {safetyScoreLabel(itinerary.safetyScore)}
             </div>
           </div>
 
