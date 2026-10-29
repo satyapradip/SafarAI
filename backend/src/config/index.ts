@@ -32,6 +32,13 @@ const envSchema = z.object({
   // Hard cap on one route calculation (cache + all provider attempts and retries). RULES §24 targets
   // ~5 s for a fresh route; the cap leaves room for one fallback after a primary timeout.
   ROUTE_DEADLINE_MS: z.coerce.number().int().min(1000).max(30000).default(8000),
+  // R1-G5 (D5) planning parameters. Both are documented assumptions, never measurements of a vehicle, and
+  // every plan reports where it used them (`vehicleInputs`).
+  // Share of a KNOWN rated battery capacity treated as usable (PLANNING_ASSUMPTION).
+  USABLE_CAPACITY_FRACTION: z.coerce.number().gt(0.5).max(1).default(0.92),
+  // Generic energy consumption used only when the traveler gives none (PLANNING_ESTIMATE). A stored
+  // vehicle's consumption is never used: the schema default (0.150) cannot be told from an entered value.
+  PLANNING_CONSUMPTION_ESTIMATE_KWH_PER_KM: z.coerce.number().positive().max(1).default(0.145),
   OPEN_ELEVATION_API_URL: z.string().default('https://api.open-elevation.com/api/v1/lookup'),
   OPEN_CHARGE_MAP_API_KEY: z.string().optional().default(''),
   OLA_MAPS_API_KEY: z.string().optional().default(''),

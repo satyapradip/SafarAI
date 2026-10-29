@@ -392,16 +392,25 @@ describe('RangePredictor energy input guard', () => {
 });
 
 describe('SohEstimator Unit Tests', () => {
-  it('estimates baseline for new vehicle', () => {
+  // R0: this test previously asserted a 100% SOH "baseline" (plus assumed capacity, 250,000 km lifetime,
+  // 25°C and tips) for a vehicle with no battery logs. With no recorded history, health is UNKNOWN.
+  it('reports health as UNKNOWN, with no assumed values, when no battery history exists', () => {
     const result = SohEstimator.estimate({
       vehicleId: 'test-v1',
       nominalCapacityKwh: 60,
       logs: [],
     });
 
-    expect(result.currentSohPercent).toBe(100.0);
-    expect(result.totalFastChargeSessions).toBe(0);
-    expect(result.actionableTips.length).toBeGreaterThan(0);
+    expect(result).toEqual({
+      healthStatus: 'UNKNOWN',
+      reason: 'NO_BATTERY_HISTORY',
+      vehicleId: 'test-v1',
+      nominalCapacityKwh: 60,
+      historicalLogs: [],
+    });
+    for (const assumed of ['currentSohPercent', 'currentUsableCapacityKwh', 'estimatedRemainingLifetimeKm', 'avgOperatingTempC', 'actionableTips']) {
+      expect(result).not.toHaveProperty(assumed);
+    }
   });
 
   it('calculates realistic degradation for vehicle with high fast-charge and heat cycles', () => {
@@ -422,6 +431,9 @@ describe('SohEstimator Unit Tests', () => {
       ],
     });
 
+    expect(result.healthStatus).toBe('ESTIMATED');
+    if (result.healthStatus !== 'ESTIMATED') throw new Error('expected an estimate from a recorded log');
+    expect(result.historicalLogs).toHaveLength(1);
     expect(result.currentSohPercent).toBeLessThan(100);
     expect(result.degradationBreakdown.fastChargeStressLossPercent).toBeGreaterThan(0);
     expect(result.degradationBreakdown.thermalStressLossPercent).toBeGreaterThan(0);

@@ -13,30 +13,17 @@ export class SohEstimator {
   public static EXTREME_DWELL_RATE_PERCENT = 0.002; // Dwell at 100% or < 10% SOC
 
   /**
-   * Calculates SOH degradation breakdown and estimated current SOH percent
+   * Calculates SOH degradation breakdown and estimated current SOH percent.
+   * Without any recorded battery log, health is UNKNOWN: no SOH, capacity, lifetime, temperature or
+   * tips are assumed (R0: a vehicle with no history is not reported as 100% healthy).
    */
   public static estimate(input: SohEstimatorInput): BatteryHealthResponse {
     if (input.logs.length === 0) {
-      // Baseline new vehicle
       return {
+        healthStatus: 'UNKNOWN',
+        reason: 'NO_BATTERY_HISTORY',
         vehicleId: input.vehicleId,
-        currentSohPercent: 100.0,
         nominalCapacityKwh: input.nominalCapacityKwh,
-        currentUsableCapacityKwh: input.nominalCapacityKwh * 0.92,
-        estimatedRemainingLifetimeKm: 250000,
-        totalFastChargeSessions: 0,
-        fastChargeRatioPercent: 0,
-        avgOperatingTempC: 25.0,
-        degradationBreakdown: {
-          cycleAgingLossPercent: 0,
-          fastChargeStressLossPercent: 0,
-          thermalStressLossPercent: 0,
-          extremeDwellLossPercent: 0,
-        },
-        actionableTips: [
-          'Keep standard daily charging limit to 80% to prolong battery life.',
-          'Prefer AC Level-2 overnight charging over DC fast charging for routine commutes.',
-        ],
         historicalLogs: [],
       };
     }
@@ -78,6 +65,7 @@ export class SohEstimator {
     const actionableTips = this.generateActionableTips(breakdown, fastChargeRatio, latest.avgTemperatureC);
 
     return {
+      healthStatus: 'ESTIMATED',
       vehicleId: input.vehicleId,
       currentSohPercent: finalSoh,
       nominalCapacityKwh: input.nominalCapacityKwh,

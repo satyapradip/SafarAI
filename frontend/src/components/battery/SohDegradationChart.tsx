@@ -12,7 +12,7 @@ import {
   Legend,
   ReferenceLine,
 } from 'recharts';
-import { TrendingDown, Sparkles } from 'lucide-react';
+import { TrendingDown } from 'lucide-react';
 import { BatteryHealthLogDto } from '@safarai/types';
 
 interface SohDegradationChartProps {
@@ -21,66 +21,15 @@ interface SohDegradationChartProps {
 }
 
 export function SohDegradationChart({ currentSoh, logs }: SohDegradationChartProps) {
-  // Generate 8-year projection timeline data points incorporating actual historical logs
-  const historicalPoints =
-    logs && logs.length > 0
-      ? logs.map((log, index) => ({
-          timeline: `Month ${(index + 1) * 3}`,
-          actualSoh: log.sohPercent,
-          projectedSoh: log.sohPercent,
-          warrantyThreshold: 70,
-        }))
-      : [
-          { timeline: 'Factory New', actualSoh: 100.0, projectedSoh: 100.0, warrantyThreshold: 70 },
-          { timeline: 'Year 0.5', actualSoh: 98.5, projectedSoh: 98.5, warrantyThreshold: 70 },
-          { timeline: 'Year 1.0', actualSoh: 97.2, projectedSoh: 97.2, warrantyThreshold: 70 },
-        ];
-
+  // Recorded logs plus the current model estimate only. No forward projection is drawn: there is no
+  // validated degradation model behind one, so a future curve would be invented.
   const chartData = [
-    ...historicalPoints,
-    { timeline: 'Current', actualSoh: currentSoh, projectedSoh: currentSoh, warrantyThreshold: 70 },
-    {
-      timeline: 'Year 2',
-      actualSoh: null,
-      projectedSoh: Math.max(70, Number((currentSoh - 1.8).toFixed(1))),
+    ...(logs ?? []).map((log) => ({
+      timeline: new Date(log.recordedAt).toLocaleDateString([], { month: 'short', year: 'numeric' }),
+      actualSoh: log.sohPercent,
       warrantyThreshold: 70,
-    },
-    {
-      timeline: 'Year 3',
-      actualSoh: null,
-      projectedSoh: Math.max(70, Number((currentSoh - 3.5).toFixed(1))),
-      warrantyThreshold: 70,
-    },
-    {
-      timeline: 'Year 4',
-      actualSoh: null,
-      projectedSoh: Math.max(70, Number((currentSoh - 5.2).toFixed(1))),
-      warrantyThreshold: 70,
-    },
-    {
-      timeline: 'Year 5',
-      actualSoh: null,
-      projectedSoh: Math.max(70, Number((currentSoh - 6.8).toFixed(1))),
-      warrantyThreshold: 70,
-    },
-    {
-      timeline: 'Year 6',
-      actualSoh: null,
-      projectedSoh: Math.max(70, Number((currentSoh - 8.3).toFixed(1))),
-      warrantyThreshold: 70,
-    },
-    {
-      timeline: 'Year 7',
-      actualSoh: null,
-      projectedSoh: Math.max(70, Number((currentSoh - 9.7).toFixed(1))),
-      warrantyThreshold: 70,
-    },
-    {
-      timeline: 'Year 8 (Warranty)',
-      actualSoh: null,
-      projectedSoh: Math.max(70, Number((currentSoh - 11.0).toFixed(1))),
-      warrantyThreshold: 70,
-    },
+    })),
+    { timeline: 'Current estimate', actualSoh: currentSoh, warrantyThreshold: 70 },
   ];
 
   return (
@@ -91,17 +40,12 @@ export function SohDegradationChart({ currentSoh, logs }: SohDegradationChartPro
           <div className="flex items-center space-x-2">
             <TrendingDown className="w-4 h-4 text-azure-600" />
             <h3 className="text-base font-extrabold text-slate-900">
-              8-Year SOH Degradation Forecast & Warranty Benchmark
+              Recorded SOH History
             </h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Linear electrochemical aging model vs standard 8-Year / 160,000 km 70% SOH manufacturer warranty threshold.
+            State of health from recorded battery logs and the current model estimate, with a 70% reference line.
           </p>
-        </div>
-
-        <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-extrabold border border-emerald-200 shrink-0">
-          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-          <span>On Track: +15.4% Above Warranty Floor</span>
         </div>
       </div>
 
@@ -136,29 +80,27 @@ export function SohDegradationChart({ currentSoh, logs }: SohDegradationChartPro
               }}
               formatter={(value: number | string, name: string) => {
                 if (name === 'actualSoh') return [`${value}%`, 'Recorded SOH'];
-                if (name === 'projectedSoh') return [`${value}%`, 'Projected SOH'];
-                if (name === 'warrantyThreshold') return [`${value}%`, '70% Warranty Floor'];
+                if (name === 'warrantyThreshold') return [`${value}%`, '70% reference'];
                 return [value, name];
               }}
             />
             <Legend
               wrapperStyle={{ fontSize: '11px', fontWeight: 700, paddingTop: '10px' }}
               formatter={(value) => {
-                if (value === 'actualSoh') return 'Recorded Telemetry SOH';
-                if (value === 'projectedSoh') return 'AI Forward Projection';
-                if (value === 'warrantyThreshold') return '70% Warranty Baseline';
+                if (value === 'actualSoh') return 'Recorded SOH';
+                if (value === 'warrantyThreshold') return '70% reference';
                 return value;
               }}
             />
 
-            {/* Reference Line for 70% Warranty */}
+            {/* 70% reference line */}
             <ReferenceLine
               y={70}
               stroke="#ef4444"
               strokeDasharray="4 4"
               strokeWidth={1.5}
               label={{
-                value: '70% Warranty Threshold',
+                value: '70% reference',
                 position: 'insideBottomRight',
                 fill: '#ef4444',
                 fontSize: 10,
@@ -177,27 +119,10 @@ export function SohDegradationChart({ currentSoh, logs }: SohDegradationChartPro
               connectNulls={false}
             />
 
-            {/* Projected Forward SOH */}
-            <Line
-              type="monotone"
-              dataKey="projectedSoh"
-              stroke="#0066cc"
-              strokeWidth={2.5}
-              strokeDasharray="6 6"
-              dot={{ r: 3, fill: '#0066cc' }}
-            />
           </ComposedChart>
         </ResponsiveContainer>
       </div>
 
-      {/* Chart Footer Insight */}
-      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
-        <div className="flex items-center space-x-2 text-slate-700 font-semibold">
-          <span className="w-2 h-2 rounded-full bg-emerald-500" />
-          <span>Current Degradation Slope: <strong>~1.4% SOH / year</strong> (35% slower than fleet average)</span>
-        </div>
-        <span className="font-extrabold text-azure-600">8-Year Retention: 85.4%</span>
-      </div>
     </div>
   );
 }
