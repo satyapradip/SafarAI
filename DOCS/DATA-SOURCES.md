@@ -139,7 +139,7 @@ cabin and 75 kg per traveler, because the itinerary request carries no trip cond
 
 ## 5. Release-readiness status (R1-G6, 2026-10-28)
 
-Verified in the code on `refactor/trip-plan-contract` (committed 2026-10-29, `ee7a8ff`..`cc11f02`; not pushed). A passing test does not resolve a risk
+Verified in the code on `refactor/trip-plan-contract` (committed 2026-10-29, `ee7a8ff`..`543e441` plus documentation commits; not pushed). A passing test does not resolve a risk
 listed here. **Production readiness is not established.**
 
 ### Resolved in R1-G6
@@ -156,6 +156,10 @@ listed here. **Production readiness is not established.**
   an unexpired access token could still connect and join that user's private rooms. The handshake, room joins
   and delivery-time revalidation now apply `isIssuedBeforeRevocation` (`socket-auth.ts`); a revoked socket is
   anonymous, and a failed lookup never grants access (`socket.security.test.ts`).
+- Enforcement is lazy: a revoked socket is not disconnected, but every later join and every private delivery
+  treats it as anonymous, so it keeps the public station rooms only. A failed revocation lookup denies private
+  joins and skips private delivery (the member is kept and delivery resumes once the lookup succeeds); public
+  rooms never depend on the lookup.
 
 ### Production blockers
 
@@ -190,5 +194,12 @@ SAFARAI_INTEGRATION_DB=1 pnpm exec vitest run src/repositories/station.repositor
 docker stop safarai-it
 ```
 
-No Prisma schema change or migration was made in R0–R1-G6 (`backend/prisma` is identical to HEAD), so none
-is required for the current contracts.
+No Prisma schema change or migration was made in R0–R1-G6 (`backend/prisma` is identical to `21e2c1f`), so
+none is required for the current contracts.
+
+### Known test-infrastructure issue: intermittent worker crash (Windows / Node 24)
+
+The backend suite runs in forked processes (`backend/vitest.config.ts`). On Windows with Node 24 a forked
+worker occasionally exits unexpectedly ("Worker exited unexpectedly"): seen once in about 16 full runs on
+2026-10-29, with no failing test but one test file left unreported. Vitest then exits non-zero. Treat a run
+whose file count is short of the total as incomplete and rerun it; never read it as a pass.
