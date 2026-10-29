@@ -1,13 +1,14 @@
 /**
  * SafarAI Ola Maps Integration Provider
- * Handles Ola Maps raster & vector tile layers, style variants (Light, Dark HUD, Satellite),
- * and live Ola Places autocomplete/geocoding with fallback resilience.
+ * Live Ola Places autocomplete/geocoding with fallback resilience. Map tiles do not come
+ * from Ola: Ola documents no z/x/y raster tile endpoint (only vector styles for MapLibre
+ * and single static images), so the Leaflet maps use OpenStreetMap raster tiles.
  */
 
 /**
  * Ola Maps key, read only from NEXT_PUBLIC_OLA_MAPS_API_KEY. There is no
- * built-in fallback: when unset, Ola features are disabled (tiles use the
- * OpenStreetMap-based fallback; place search returns no Ola results).
+ * built-in fallback: when unset, Ola place search is disabled and returns
+ * no Ola results.
  * Note: NEXT_PUBLIC_* values ship to the browser, so restrict the key by
  * domain/referrer at the provider.
  */
@@ -21,22 +22,6 @@ export const OLA_MAPS_ATTRIBUTION =
 
 export const FALLBACK_MAP_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-
-/**
- * Returns the Ola Maps rendered tile endpoint for the specified style.
- */
-export function getOlaMapsTileUrl(style: OlaMapStyle = 'light'): string {
-  if (!OLA_MAPS_API_KEY) return getFallbackTileUrl(style);
-
-  const stylePath =
-    style === 'dark'
-      ? 'default-dark-standard'
-      : style === 'satellite'
-      ? 'satellite'
-      : 'default-light-standard';
-
-  return `https://api.olamaps.io/tiles/vector/v1/styles/${stylePath}/rendered/{z}/{x}/{y}.png?api_key=${encodeURIComponent(OLA_MAPS_API_KEY)}`;
-}
 
 /**
  * High-reliability backup tile URL (CartoDB Positron for light, Dark Matter for dark).

@@ -47,3 +47,13 @@ describe('Ola Maps key comes only from the environment', () => {
     expect(looksLikeCredential('0b0b0b0b-0000-4000-8000-0000000000b2')).toBe(false);
   });
 });
+
+describe('Ola Maps endpoints', () => {
+  it('frontend source calls only the documented Ola endpoints it uses (Places autocomplete and geocode)', () => {
+    // Ola documents no z/x/y raster tile endpoint; a guessed one returned HTTP 400 with a valid key.
+    const paths = sourceFiles(srcDir).flatMap((file) =>
+      [...readFileSync(file, 'utf8').matchAll(/https:\/\/api\.olamaps\.io(\/[^?`'"\s]*)/g)].map(([, path]) => path)
+    );
+    expect(new Set(paths)).toEqual(new Set(['/places/v1/autocomplete', '/places/v1/geocode']));
+  });
+});
