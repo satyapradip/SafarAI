@@ -174,7 +174,7 @@ listed here. **Production readiness is not established.**
 | Legacy booking status `BOOKED`; no origin column for stored holds | `SessionStatus` enum, `ChargingSession` has no origin | Origin column + enum rename with the provider integration (schema change, needs approval) |
 | Vehicle model cannot record provenance (SOC, consumption, usable capacity, odometer defaults) | `schema.prisma` `Vehicle` defaults 80 / 0.150 / 0 / 0 | Vehicle v2 (CP-13) |
 | Itinerary energy assumes trip conditions | `ai-planning.service.ts`: 28 °C, HVAC on, 22 °C cabin, 75 kg/traveler | Add trip conditions to the itinerary request |
-| Ola Maps key in git history; `NEXT_PUBLIC_*` key in browsers | `CLAUDE.md` Known blocker | Revoke/rotate; use a domain-restricted key |
+| Ola Maps key committed in `128372b`: still in `main`'s current source until PR #1 merges, and in history on every remote branch; `NEXT_PUBLIC_*` key readable in browsers | `CLAUDE.md` Known blocker | Revoke/rotate at the provider; separate, domain-whitelisted browser credential, never the server `OLA_MAPS_API_KEY` |
 | Database integration tests never run in this environment | 12 skipped (below) | Run against a disposable local PostGIS database |
 
 ### Blocked verification: database integration tests

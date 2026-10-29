@@ -38,7 +38,7 @@ SafarAI is an **existing project**. It is migrated **incrementally** toward the 
 
 ## Known blocker
 
-The hardcoded Ola Maps fallback credential is no longer in source (verified 2026-10-28: `frontend/src/lib/olamaps.ts` reads only `NEXT_PUBLIC_OLA_MAPS_API_KEY`), but a commit in git history still contains it. Treat it as exposed: it must be revoked/rotated at the provider. A `NEXT_PUBLIC_*` key is visible to every browser, so it must be a domain-restricted browser key. Do not copy or print any key.
+A hardcoded Ola Maps fallback credential was committed in `frontend/src/lib/olamaps.ts` (`128372b`, 2026-10-04). On `refactor/trip-plan-contract` the file reads only `NEXT_PUBLIC_OLA_MAPS_API_KEY` (fixed in `3bbbcea`; re-verified 2026-10-29), but the literal is **still in the current source of `main`** (`8d50c71`, the default branch) until PR #1 is merged, and it stays in history reachable from every remote branch. The repository is private, but any frontend built from `main` without the variable set would ship the key in public JavaScript. Treat it as exposed: revoke/rotate it at the provider (Krutrim Cloud credentials). History is not rewritten. A `NEXT_PUBLIC_*` key is visible to every browser, so it must be a separate, domain-whitelisted browser credential, never the backend's `OLA_MAPS_API_KEY`. Do not copy or print any key.
 
 ## Monorepo
 
