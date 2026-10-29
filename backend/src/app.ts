@@ -11,6 +11,11 @@ import { apiRoutes } from './routes/index.js';
 export function createApp(): Express {
   const app = express();
 
+  // Client IP for rate limiting: forwarded headers are trusted only through the configured proxy hops.
+  if (config.TRUST_PROXY_HOPS > 0) {
+    app.set('trust proxy', config.TRUST_PROXY_HOPS);
+  }
+
   // Security & HTTP Hardening
   app.use(
     helmet({

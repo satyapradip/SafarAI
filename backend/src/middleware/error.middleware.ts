@@ -67,6 +67,18 @@ export class ServiceUnavailableError extends AppError {
   }
 }
 
+/** The only message an unhandled (non-AppError) failure ever returns to a client (R1-E). */
+export const INTERNAL_ERROR_MESSAGE = 'An unexpected internal error occurred';
+
+/** Request-body failures raised by express.json() / body-parser, mapped to safe client errors. */
+const BODY_PARSER_ERRORS: Record<string, { status: number; code: string; message: string }> = {
+  'entity.parse.failed': { status: 400, code: 'VALIDATION_ERROR', message: 'Request body is not valid JSON' },
+  'entity.too.large': { status: 413, code: 'PAYLOAD_TOO_LARGE', message: 'Request body is too large' },
+  'encoding.unsupported': { status: 415, code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Unsupported request encoding' },
+  'charset.unsupported': { status: 415, code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Unsupported request charset' },
+  'request.aborted': { status: 400, code: 'BAD_REQUEST', message: 'Request was aborted' },
+};
+
 /** The fields of a Zod issue the error handler reports. */
 interface ZodLikeIssue {
   path?: unknown;
@@ -106,6 +118,17 @@ export function errorHandler(
     return;
   }
 
+  // Request-body parse failures: client errors, reported without parser internals or the raw body.
+  const bodyError = BODY_PARSER_ERRORS[String((err as Error & { type?: unknown }).type)];
+  if (bodyError) {
+    const errorResponse: ApiErrorResponse = {
+      success: false,
+      error: { code: bodyError.code, message: bodyError.message, timestamp: new Date().toISOString() },
+    };
+    res.status(bodyError.status).json(errorResponse);
+    return;
+  }
+
   // Handle Custom AppError
   if (err instanceof AppError) {
     const errorResponse: ApiErrorResponse = {
@@ -121,14 +144,16 @@ export function errorHandler(
     return;
   }
 
-  // Handle Unhandled Internal Server Errors
+  // Handle Unhandled Internal Server Errors. The client never receives the internal message, in any
+  // environment (NODE_ENV defaults to development, so an environment check would leak in a misconfigured
+  // deployment): it can carry ORM errors, SQL, file paths or provider responses. Details go to the log only.
   logger.error({ err, path: req.path, method: req.method }, 'Unhandled internal server error');
 
   const genericResponse: ApiErrorResponse = {
     success: false,
     error: {
       code: 'INTERNAL_SERVER_ERROR',
-      message: process.env.NODE_ENV === 'production' ? 'An unexpected internal error occurred' : err.message,
+      message: INTERNAL_ERROR_MESSAGE,
       timestamp: new Date().toISOString(),
     },
   };

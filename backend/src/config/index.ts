@@ -18,6 +18,10 @@ const envSchema = z.object({
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  // Number of reverse proxies in front of the API whose X-Forwarded-For entry is trusted for the client IP
+  // (rate limiting, R1-D). 0 (default) trusts no forwarded header: req.ip is the socket address, so a client
+  // cannot choose its own rate-limit key. Set it to the exact hop count of the deployment's proxies.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
   // Routing (DEC-048). OSRM is used only when OSRM_API_URL is set explicitly: there is no implicit
   // public-server fallback. Empty = not configured.
   OSRM_API_URL: z.string().optional().default(''),
