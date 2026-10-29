@@ -7,9 +7,10 @@ import request from 'supertest';
 import pino from 'pino';
 import pinoHttp from 'pino-http';
 import {
-  LOG_REDACT_PATHS,
+  LOG_REDACTED,
   httpLogSerializers,
   logger,
+  redactLogObject,
   requestLogSerializer,
   responseLogSerializer,
 } from './error.middleware.js';
@@ -33,7 +34,7 @@ function memoryLogger() {
       cb();
     },
   });
-  const log = pino({ level: 'info', redact: { paths: LOG_REDACT_PATHS, censor: '[REDACTED]' } }, sink);
+  const log = pino({ level: 'info', formatters: { log: (object) => redactLogObject(object) } }, sink);
   return { log, text: () => lines.join('\n'), records: () => lines.map((l) => JSON.parse(l) as Record<string, unknown>) };
 }
 
@@ -132,9 +133,87 @@ describe('log redaction (backstop)', () => {
     expect(text).toContain('[REDACTED]');
   });
 
-  it('the app logger uses the same redaction paths', () => {
-    const src = readFileSync(fileURLToPath(new URL('./error.middleware.ts', import.meta.url)), 'utf8');
-    expect(src).toMatch(/redact: \{ paths: LOG_REDACT_PATHS, censor: '\[REDACTED\]' \}/);
+  // Realistic nesting: request bodies, provider/HTTP-client errors and option objects put credentials three
+  // to five levels deep, and headers may be capitalised. pino `redact` paths (one level per `*`) missed these.
+  it.each([
+    ['a request body (depth 3)', { req: { body: { password: 'DEEP-pw' } } }],
+    ['an HTTP-client error config (depth 4)', { err: { config: { headers: { authorization: 'DEEP-auth' } } } }],
+    ['a provider error response (depth 5)', { err: { response: { config: { headers: { Authorization: 'DEEP-auth5' } } } } }],
+    ['a capitalised header', { headers: { Authorization: 'DEEP-cap' } }],
+    ['a nested Set-Cookie', { err: { res: { headers: { 'set-cookie': 'DEEP-cookie' } } } }],
+    ['provider options', { provider: { options: { apiKey: 'DEEP-key', appid: 'DEEP-appid' } } }],
+    ['an array of records', { sessions: [{ refreshToken: 'DEEP-rt1' }, { REFRESHTOKEN: 'DEEP-rt2' }] }],
+    ['a config-like object', { cfg: { DATABASE_URL: 'DEEP-db', JWT_SECRET: 'DEEP-jwt' } }],
+  ])('censors a credential inside %s', (_label, payload) => {
+    const mem = memoryLogger();
+    mem.log.info(payload, 'nested redaction check');
+    expect(mem.text()).not.toMatch(/DEEP-/);
+    expect(mem.text()).toContain(LOG_REDACTED);
+  });
+
+  it('keeps an Error reportable (type, message, stack) while censoring its credential properties', () => {
+    const mem = memoryLogger();
+    const err = Object.assign(new Error('provider failed'), { config: { headers: { Authorization: 'ERR-auth' } } });
+    mem.log.warn({ err }, 'error with credential');
+    const [record] = mem.records();
+    const loggedErr = record.err as { type: string; message: string; stack: string; config: { headers: { Authorization: string } } };
+    expect(loggedErr.type).toBe('Error');
+    expect(loggedErr.message).toBe('provider failed');
+    expect(loggedErr.stack).toContain('provider failed');
+    expect(loggedErr.config.headers.Authorization).toBe(LOG_REDACTED);
+  });
+
+  it('keeps non-credential fields and never mutates the logged object', () => {
+    const payload = { incidentId: 'abc', nested: { password: 'MUT-pw', city: 'Pune' } };
+    const redacted = redactLogObject(payload);
+    expect(redacted).toEqual({ incidentId: 'abc', nested: { password: LOG_REDACTED, city: 'Pune' } });
+    expect(payload.nested.password).toBe('MUT-pw');
+  });
+
+  it('logs an object referenced twice (not a cycle) both times', () => {
+    const shared = { region: 'west', token: 'SHARED-t' };
+    const out = redactLogObject({ a: shared, b: shared });
+    expect(out).toEqual({ a: { region: 'west', token: LOG_REDACTED }, b: { region: 'west', token: LOG_REDACTED } });
+  });
+
+  it('keeps an error cause chain and an AggregateError list, redacted', () => {
+    const mem = memoryLogger();
+    const root = new Error('root cause', { cause: Object.assign(new Error('inner'), { config: { headers: { Authorization: 'CAUSE-auth' } } }) });
+    const many = new AggregateError([new Error('first'), new Error('second')], 'several failed');
+    mem.log.error({ err: root, agg: many }, 'chained');
+    const text = mem.text();
+    expect(text).toContain('root cause');
+    expect(text).toContain('inner');
+    expect(text).toContain('first');
+    expect(text).toContain('second');
+    expect(text).not.toContain('CAUSE-auth');
+  });
+
+  it('passes non-plain values (Date, Buffer) through unchanged', () => {
+    const when = new Date('2026-10-30T00:00:00.000Z');
+    const buf = Buffer.from('ab');
+    const out = redactLogObject({ when, buf });
+    expect(out.when).toBe(when);
+    expect(out.buf).toBe(buf);
+  });
+
+  it('survives cycles and very deep objects', () => {
+    const cyclic: Record<string, unknown> = { token: 'CYC-t' };
+    cyclic.self = cyclic;
+    let deep: Record<string, unknown> = { password: 'BOTTOM' };
+    for (let i = 0; i < 20; i += 1) deep = { next: deep };
+    const out = JSON.stringify(redactLogObject({ cyclic, deep }));
+    expect(out).not.toMatch(/CYC-t|BOTTOM/);
+    expect(out).toContain('[Truncated]');
+  });
+
+  it('the app logger instance itself applies this redaction', () => {
+    const formatters = (logger as unknown as Record<symbol, { log: (o: Record<string, unknown>) => Record<string, unknown> }>)[
+      pino.symbols.formattersSym
+    ];
+    const out = formatters.log({ err: { response: { config: { headers: { Authorization: 'APP-auth' } } } }, path: '/x' });
+    expect(JSON.stringify(out)).not.toContain('APP-auth');
+    expect(out.path).toBe('/x');
   });
 });
 

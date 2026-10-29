@@ -4,34 +4,82 @@ import { ApiErrorResponse } from '@safarai/types';
 import pino from 'pino';
 
 /**
- * Credential-bearing fields that must never reach a log line, wherever they appear in a logged object
- * (Phase 2). A backstop: code should not log them in the first place. Paths are pino `redact` syntax.
+ * Keys whose values must never reach a log line, matched case-insensitively at any depth (Phase 2). A
+ * backstop: code should not log them in the first place. pino's own `redact` paths match one level per
+ * `*`, so a credential nested deeper (for example `err.config.headers.Authorization`) would pass them.
  */
-export const LOG_REDACT_PATHS = [
+const LOG_REDACTED_KEYS: ReadonlySet<string> = new Set([
   'password',
-  '*.password',
   'token',
-  '*.token',
-  'accessToken',
-  '*.accessToken',
-  'refreshToken',
-  '*.refreshToken',
-  'apiKey',
-  '*.apiKey',
+  'accesstoken',
+  'refreshtoken',
+  'apikey',
   'api_key',
-  '*.api_key',
+  'x-api-key',
+  'appid',
   'authorization',
-  '*.authorization',
-  '*.headers.authorization',
-  '*.headers.cookie',
-  '*.headers["set-cookie"]',
   'cookie',
-  '*.cookie',
-];
+  'set-cookie',
+  'secret',
+  'client_secret',
+  'jwt_secret',
+  'jwt_refresh_secret',
+  'database_url',
+  'direct_url',
+]);
+
+export const LOG_REDACTED = '[REDACTED]';
+const MAX_LOG_DEPTH = 10;
+
+const isPlainObject = (v: object): boolean => {
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+};
+
+/**
+ * A copy of a log object with every `LOG_REDACTED_KEYS` value censored, at any depth and inside arrays.
+ * The input is never mutated. An Error keeps its prototype, name, message and stack so pino's error
+ * serializer still reports it; cycles and objects deeper than `MAX_LOG_DEPTH` are truncated.
+ *
+ * Only plain objects, arrays and Errors are copied. Other instances (an HTTP request or response, a Date,
+ * a Buffer) are passed through unchanged: pino applies this before its serializers, and the request and
+ * response serializers reduce those objects to method, path and status themselves.
+ */
+export function redactLogObject<T>(value: T): T {
+  // Only the objects on the current path: a real cycle is cut, but an object referenced twice from
+  // different places (not a cycle) is logged both times.
+  const ancestors = new Set<object>();
+  const visit = (v: unknown, depth: number): unknown => {
+    if (v === null || typeof v !== 'object') return v;
+    if (!Array.isArray(v) && !(v instanceof Error) && !isPlainObject(v)) return v;
+    if (ancestors.has(v) || depth > MAX_LOG_DEPTH) return '[Truncated]';
+    ancestors.add(v);
+    try {
+      if (Array.isArray(v)) return v.map((item) => visit(item, depth + 1));
+      const out: Record<string, unknown> =
+        v instanceof Error
+          ? Object.assign(Object.create(Object.getPrototypeOf(v)) as object, { name: v.name, message: v.message, stack: v.stack })
+          : {};
+      for (const key of Object.keys(v)) {
+        out[key] = LOG_REDACTED_KEYS.has(key.toLowerCase()) ? LOG_REDACTED : visit((v as Record<string, unknown>)[key], depth + 1);
+      }
+      if (v instanceof Error) {
+        // Non-enumerable, so Object.keys skips them; pino's error serializer reports both.
+        if ('cause' in v && v.cause !== undefined) out.cause = visit(v.cause, depth + 1);
+        if (v instanceof AggregateError) out.errors = visit(v.errors, depth + 1);
+      }
+      return out;
+    } finally {
+      ancestors.delete(v);
+    }
+  };
+  return visit(value, 0) as T;
+}
 
 export const logger = pino({
   level: process.env.LOG_LEVEL || 'info',
-  redact: { paths: LOG_REDACT_PATHS, censor: '[REDACTED]' },
+  // Applied to every logged object before pino's serializers (the error serializer still sees an Error).
+  formatters: { log: (object) => redactLogObject(object) },
   transport:
     process.env.NODE_ENV === 'development'
       ? {

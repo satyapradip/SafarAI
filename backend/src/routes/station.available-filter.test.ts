@@ -110,6 +110,10 @@ describe('GET /stations?availableOnly=true', () => {
       stationRow(ID(5), { state: 'AVAILABLE', availableCount: 0 }),
       stationRow(ID(6), { state: 'AVAILABLE', availableCount: 2, expiresAt: past() }), // expired observation
       stationRow(ID(7), null), // no observation at all
+      stationRow(ID(8), { state: 'OCCUPIED', availableCount: 2 }), // a free count on a non-AVAILABLE state
+      stationRow(ID(9), { state: 'FAULTED', availableCount: 1 }),
+      stationRow('aaaaaaaa-0000-4000-8000-0000000000aa', { state: 'OFFLINE', availableCount: 1 }),
+      stationRow('bbbbbbbb-0000-4000-8000-0000000000bb', { state: 'UNKNOWN', availableCount: null }),
     ];
     vi.spyOn(stationRepository, 'findMany').mockResolvedValue(rows);
 
@@ -119,6 +123,10 @@ describe('GET /stations?availableOnly=true', () => {
     const ids = (res.body.data as { id: string }[]).map((s) => s.id);
     expect(ids).toEqual([ID(1), ID(2)]);
   });
+
+  // STALE is covered by the isReportedAvailable unit test above: the station mapper evaluates freshness
+  // without a stale threshold (an unexpired observation is FRESH, an expired one EXPIRED), so the API
+  // cannot produce a STALE availability today.
 
   it('does not filter when availableOnly is not requested', async () => {
     const rows = [stationRow(ID(1), { state: 'AVAILABLE', availableCount: 2 }), stationRow(ID(3), { state: 'UNKNOWN', availableCount: 3 })];

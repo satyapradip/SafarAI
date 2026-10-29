@@ -3,7 +3,7 @@ import { config } from '../config/index.js';
 import { logger } from '../middleware/error.middleware.js';
 
 /** The OpenWeather 5-day forecast envelope: a non-empty list of timed entries (other fields ignored). */
-export const openWeatherForecastEnvelopeSchema = z
+const openWeatherForecastEnvelopeSchema = z
   .object({
     list: z.array(z.object({ dt_txt: z.string().min(1) }).passthrough()).min(1),
     city: z.object({ name: z.string().optional() }).passthrough().optional(),
@@ -13,7 +13,7 @@ export const openWeatherForecastEnvelopeSchema = z
 const finite = z.number().finite();
 
 /** One forecast entry, complete enough to report: every value read below is present and in range. */
-export const openWeatherForecastEntrySchema = z
+const openWeatherForecastEntrySchema = z
   .object({
     dt_txt: z.string().min(1),
     main: z.object({ temp: finite, humidity: finite.min(0).max(100) }).passthrough(),

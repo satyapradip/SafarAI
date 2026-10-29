@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { weatherService } from '../../services/weather.service.js';
 import { config } from '../../config/index.js';
+import { logger } from '../../middleware/error.middleware.js';
 
 // Phase 2: the OpenWeather response is validated at runtime (CLAUDE.md non-negotiable 3). A malformed
 // payload or selected entry is UNKNOWN weather (null), never NaN readings, a crash, or a different
@@ -72,6 +73,31 @@ describe('OpenWeather response validation', () => {
   ])('treats a selected entry with %s as UNKNOWN', async (_label, overrides) => {
     respondWith({ list: [entry(overrides)] });
     expect(await weatherService.getPointForecast(28.63, 77.21)).toBeNull();
+  });
+
+  it.each([
+    ['an HTML error page', '<html><body>502 Bad Gateway</body></html>'],
+    ['a truncated JSON body', '{"list":[{"dt_txt":"2026-10-10 12:00:00","main":'],
+    ['an empty body', ''],
+  ])('treats %s (not parseable JSON) as UNKNOWN, reading the body once', async (_label, raw) => {
+    const response = new Response(raw, { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const json = vi.spyOn(response, 'json');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    expect(await weatherService.getPointForecast(28.6315, 77.2167)).toBeNull();
+
+    expect(json).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls.map(([obj]) => Object.keys(obj as object)))).not.toMatch(/latitude|longitude/);
+  });
+
+  it('reads the response body exactly once for a valid forecast', async () => {
+    const response = new Response(JSON.stringify({ list: [entry()] }), { status: 200 });
+    const json = vi.spyOn(response, 'json');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
+
+    expect(await weatherService.getPointForecast(28.63, 77.21)).not.toBeNull();
+    expect(json).toHaveBeenCalledTimes(1);
   });
 
   it('never substitutes another entry when the requested date entry is malformed', async () => {
