@@ -10,9 +10,12 @@ import { sosService } from '../services/sos.service.js';
  *
  * A connection without a token is anonymous: it may use public rooms only. A connection presenting a token
  * must present a valid, unexpired access token whose session has not been revoked, otherwise it is refused
- * (never downgraded to anonymous). Every private room is authorized on the server for the exact resource it names; a client-supplied user
- * id, role or room name is never proof of access. Denials for a resource the caller may not access and for
- * a missing one are identical.
+ * (never downgraded to anonymous). Every private room is authorized on the server for the exact resource it
+ * names; a client-supplied user id, role or room name is never proof of access. Denials for a resource the
+ * caller may not access and for a missing one are identical.
+ *
+ * Session revocation (refresh-token replay, R1-D) is enforced lazily: a revoked socket is not disconnected,
+ * but every later join and every private delivery treats it as anonymous, so it keeps public rooms only.
  */
 
 /** Who the socket belongs to, from the verified handshake token only. null = anonymous. */
@@ -43,7 +46,7 @@ export interface SocketAuthData {
   user?: SocketUser;
   /** When the handshake token expires (ms). After that the socket is treated as anonymous. */
   tokenExpiresAtMs?: number;
-  /** When the handshake token was issued (s): a session revocation recorded after it evicts the socket. */
+  /** When the handshake token was issued (s): a session revocation recorded after it makes the socket anonymous. */
   tokenIssuedAtSec?: number;
 }
 
@@ -114,6 +117,20 @@ export type RoomDecision =
 
 const uuidSchema = z.string().uuid();
 
+/** Rooms any connection may use, anonymous included: public station data, no identity needed. */
+function isPublicRoom(room: unknown): boolean {
+  if (room === 'stations') return true;
+  return typeof room === 'string' && room.startsWith('station:') && uuidSchema.safeParse(room.slice('station:'.length)).success;
+}
+
+/**
+ * The identity an authorization decision for `room` needs: none for a public room (so a failed revocation
+ * lookup never blocks public data), otherwise `currentSocketUser`, which throws when the lookup fails.
+ */
+async function userForRoom(room: unknown, data: SocketAuthData): Promise<SocketUser> {
+  return isPublicRoom(room) ? null : currentSocketUser(data);
+}
+
 /**
  * Whether `user` may join `room`.
  *
@@ -128,10 +145,8 @@ const uuidSchema = z.string().uuid();
 export async function authorizeRoom(room: unknown, user: SocketUser): Promise<RoomDecision> {
   if (typeof room !== 'string' || room.length === 0 || room.length > 200) return { ok: false, code: 'NOT_FOUND' };
 
-  if (room === 'stations') return { ok: true, room };
-  if (room.startsWith('station:')) {
-    return uuidSchema.safeParse(room.slice('station:'.length)).success ? { ok: true, room } : { ok: false, code: 'NOT_FOUND' };
-  }
+  if (isPublicRoom(room)) return { ok: true, room };
+  if (room.startsWith('station:')) return { ok: false, code: 'NOT_FOUND' };
 
   if (room.startsWith('trip:')) {
     if (!user) return { ok: false, code: 'UNAUTHORIZED' };
@@ -171,7 +186,7 @@ const replyTo = (ack: unknown): Ack | null => (typeof ack === 'function' ? (ack 
 export async function handleJoin(socket: RoomSocket, room: unknown, ack: unknown): Promise<RoomDecision> {
   let decision: RoomDecision;
   try {
-    decision = await authorizeRoom(room, await currentSocketUser(socket.data));
+    decision = await authorizeRoom(room, await userForRoom(room, socket.data));
   } catch {
     // Any unexpected failure (including a revocation lookup that cannot be completed) denies the join.
     decision = { ok: false, code: 'UNAVAILABLE' };
@@ -193,7 +208,7 @@ export async function handleJoin(socket: RoomSocket, room: unknown, ack: unknown
 export async function revalidateMembership(data: SocketAuthData, room: string): Promise<'DELIVER' | 'EVICT' | 'SKIP'> {
   let decision: RoomDecision;
   try {
-    decision = await authorizeRoom(room, await currentSocketUser(data));
+    decision = await authorizeRoom(room, await userForRoom(room, data));
   } catch {
     return 'SKIP';
   }

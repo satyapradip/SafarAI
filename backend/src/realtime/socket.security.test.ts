@@ -245,6 +245,32 @@ describe('R1-C/R1-D: a revoked session cannot use Socket.IO', () => {
     expect(await a.ask('trip:join', TRIP_A)).toEqual({ ok: false, code: 'UNAUTHORIZED' });
     expect(await a.ask('join_room', 'stations')).toEqual({ ok: true, room: 'stations' });
   });
+
+  it('a revocation lookup that fails on join denies private rooms but not public ones', async () => {
+    const a = track(await connected({ token: tokenFor(USER_A) }));
+    vi.spyOn(redis, 'get').mockRejectedValue(new Error('redis down'));
+
+    expect(await a.ask('trip:join', TRIP_A)).toEqual({ ok: false, code: 'UNAVAILABLE' });
+    expect(await roomSize(`trip:${TRIP_A}`)).toBe(0);
+    expect(await a.ask('join_room', 'stations')).toEqual({ ok: true, room: 'stations' });
+    expect(await a.ask('join_room', `station:${STATION}`)).toEqual({ ok: true, room: `station:${STATION}` });
+  });
+
+  it('a revocation lookup that fails at delivery delivers nothing, keeps the member, and resumes after', async () => {
+    const a = track(await connected({ token: tokenFor(USER_A) }));
+    expect(await a.ask('trip:join', TRIP_A)).toEqual({ ok: true, room: `trip:${TRIP_A}` });
+
+    const get = vi.spyOn(redis, 'get').mockRejectedValue(new Error('redis down'));
+    await socketService.emitTripTelemetry(TRIP_A, { currentSocPercent: 50 } as never);
+    await settle();
+    expect(a.received).toEqual([]);
+    expect(await roomSize(`trip:${TRIP_A}`)).toBe(1);
+
+    get.mockRestore();
+    await socketService.emitTripTelemetry(TRIP_A, { currentSocPercent: 48, timestamp: '2026-10-28T00:00:00.000Z' } as never);
+    await settle();
+    expect(a.received).toEqual([{ event: 'telemetry:update', args: [{ currentSocPercent: 48, timestamp: '2026-10-28T00:00:00.000Z' }] }]);
+  });
 });
 
 // ---- Room authorization ------------------------------------------------------------------------------

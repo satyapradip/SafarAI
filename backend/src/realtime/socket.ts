@@ -63,8 +63,9 @@ export class SocketService {
   /**
    * Delivers a private event only to members of `room` that are still authorized for it, re-checked now
    * (R1-C): joining once is not a standing grant. A member that is definitively no longer authorized
-   * (expired token, expired session, resource gone) is evicted; when the check cannot be completed the
-   * member gets nothing this time. Never rejects.
+   * (expired token, revoked session, expired intent session, resource gone) is evicted; when the check
+   * (including the session-revocation lookup) cannot be completed, the member gets nothing this time.
+   * Never rejects.
    */
   private async emitToAuthorizedMembers(room: string, event: string, payload: unknown): Promise<void> {
     if (!this.io) return;
@@ -124,8 +125,9 @@ export class SocketService {
   }
 
   /**
-   * Server-only `sos:support` room. No client can join it until staff roles are trustworthy (R1-D); this
-   * is an internal channel, not a dispatch provider, and confirms nothing to the traveler.
+   * Server-only `sos:support` room. No client can join it: there is no verified staff provisioning path or
+   * support console (socket-auth.ts). It is an internal channel, not a dispatch provider, and confirms
+   * nothing to the traveler.
    */
   public emitSosNewRequest(sosRequest: unknown): Promise<void> {
     return this.emitToAuthorizedMembers('sos:support', 'sos:new_request', {
