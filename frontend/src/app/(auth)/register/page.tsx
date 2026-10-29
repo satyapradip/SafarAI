@@ -31,7 +31,7 @@ export default function RegisterPage() {
 
   // Authentication Submission Handler
   // Enforces client-side pre-validation matching backend Zod schema constraints
-  // (Min 8 chars, 1 uppercase letter, 1 numeric digit) to guarantee zero 400 validation failures.
+  // (Min 8 chars, 1 uppercase letter, 1 numeric digit) so the backend's validation rules are checked before submit.
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -91,7 +91,7 @@ export default function RegisterPage() {
     {
       mode: 'EV' as const,
       title: '⚡ Electric Odyssey',
-      desc: 'EV range physics, guaranteed fast chargers & battery longevity coaching.',
+      desc: 'EV energy estimates, charger checks from labelled sources & battery health insights.',
       badge: 'EV Owner',
     },
     {
@@ -139,7 +139,7 @@ export default function RegisterPage() {
             </div>
 
             <h2 className="text-2xl font-black text-slate-900 font-display leading-snug">
-              Unlock Intelligent Road Trips with Zero Anxiety
+              Plan Road Trips with Clear, Labelled Information
             </h2>
 
             <div className="space-y-4 pt-2">
@@ -160,9 +160,9 @@ export default function RegisterPage() {
                   <CheckCircle2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-black text-slate-900">Dynamic Weather & Rain Swaps</div>
+                  <div className="text-xs font-black text-slate-900">Weather-Aware Itineraries</div>
                   <div className="text-[11px] text-slate-600 font-medium mt-0.5">
-                    AI automatically swaps outdoor attractions to indoor cafes when rain is forecasted.
+                    When a weather forecast is available, itineraries can suggest indoor alternatives for rainy days.
                   </div>
                 </div>
               </div>
@@ -172,9 +172,9 @@ export default function RegisterPage() {
                   <CheckCircle2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-black text-slate-900">Women Safety & Scam Radar</div>
+                  <div className="text-xs font-black text-slate-900">Safety Information</div>
                   <div className="text-[11px] text-slate-600 font-medium mt-0.5">
-                    Verified safe-haven highway stops and real-time localized warnings for tourist traps.
+                    Safety notes appear only from a configured source, and national emergency numbers are always shown.
                   </div>
                 </div>
               </div>

@@ -50,7 +50,7 @@ const DIETARY_OPTIONS: Array<{
   { key: 'PURE_VEG', label: '100% Pure Veg', icon: '🥗', desc: 'Strict vegetarian eateries only' },
   { key: 'LOCAL_FLAVORS', label: 'Local Regional Specialties', icon: '🍲', desc: 'Authentic local highway food' },
   { key: 'JAIN', label: 'Jain Friendly', icon: '🥕', desc: 'No onion, garlic or root crops' },
-  { key: 'HALAL', label: 'Halal Friendly', icon: '🥩', desc: 'Certified halal meal options' },
+  { key: 'HALAL', label: 'Halal Friendly', icon: '🥩', desc: 'Prefer halal meal options' },
   { key: 'VEGAN', label: 'Plant-Based Vegan', icon: '🥑', desc: 'Zero dairy or animal products' },
 ];
 
@@ -70,7 +70,7 @@ export const StepBudgetFood: React.FC<StepBudgetFoodProps> = ({
           How Do You Like to Dine & Spend?
         </h2>
         <p className="text-slate-600 text-xs sm:text-sm max-w-lg mx-auto mt-1">
-          Select your spending comfort level and dietary needs. SafarAI guarantees you never stop at an unhygienic or incompatible restaurant.
+          Select your spending comfort level and dietary needs. Your preferences guide the suggestions; check each place yourself before you stop.
         </p>
       </div>
 

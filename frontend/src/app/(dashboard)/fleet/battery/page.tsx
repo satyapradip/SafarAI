@@ -113,9 +113,10 @@ export default function FleetBatteryPage() {
             <span>Export Fleet CSV</span>
           </Button>
 
-          <Link href="/fleet">
+          {/* There is no /fleet page: return to the dashboard. */}
+          <Link href="/dashboard">
             <Button className="rounded-2xl gap-2 text-xs font-extrabold bg-azure-600 hover:bg-azure-700 text-white shadow-lg shadow-azure-600/25">
-              <span>Back to Fleet Telemetry</span>
+              <span>Back to Dashboard</span>
             </Button>
           </Link>
         </div>
