@@ -11,7 +11,6 @@ import {
   AlertTriangle,
   Radio,
   Award,
-  Compass,
 } from 'lucide-react';
 import { parseLastPlannedTrip, type LastPlannedTrip } from '@/lib/dashboard';
 import { liveTripHref, tripSummaryHref } from '@/lib/trip-navigation';
@@ -59,7 +58,6 @@ export function Sidebar() {
       items: [
         { href: '/battery', label: 'Battery Health (SOH)', icon: <Activity className="w-4 h-4 text-emerald-500" /> },
         { href: '/sos', label: 'Emergency SOS', icon: <AlertTriangle className="w-4 h-4 text-rose-500" /> },
-        { href: '/404', label: 'Horizon 404 Preview', icon: <Compass className="w-4 h-4 text-sky-400" /> },
       ],
     },
   ];

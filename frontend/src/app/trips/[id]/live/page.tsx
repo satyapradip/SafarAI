@@ -16,6 +16,7 @@ import { AIAssistantDrawer } from '@/components/copilot/AIAssistantDrawer';
 import { TripExpenseTracker } from '@/components/copilot/TripExpenseTracker';
 import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
 import { LIVE_TELEMETRY_NOT_CONNECTED, formatPlannedDuration, speedFromDevice } from '@/lib/live-trip';
+import type { DeviceLocationFix } from '@/lib/emergency';
 
 import {
   ArrowLeft,
@@ -93,9 +94,20 @@ export default function LiveTripHudPage() {
     longitude: number;
     accuracyM: number | null;
     speedKmh: number | null;
+    /** When the device measured this position (ms since epoch); null when not reported. */
+    timestamp: number | null;
   } | null>(null);
   const [deviceLocationError, setDeviceLocationError] = useState<string | null>(null);
   const currentLocation = deviceFix ? { latitude: deviceFix.latitude, longitude: deviceFix.longitude } : null;
+  // The SOS control shows the fix's accuracy and age; a fix stops updating when the device loses it.
+  const sosLocationFix: DeviceLocationFix | null = deviceFix
+    ? {
+        latitude: deviceFix.latitude,
+        longitude: deviceFix.longitude,
+        accuracyMeters: deviceFix.accuracyM,
+        timestamp: deviceFix.timestamp,
+      }
+    : null;
 
   // Build API URL with query params to pass origin/dest to backend
   const tripApiUrl = useMemo(() => {
@@ -183,6 +195,7 @@ export default function LiveTripHudPage() {
           accuracyM: Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null,
           // Speed only when the device reports it; it is never derived, modelled or assumed.
           speedKmh: speedFromDevice(pos.coords.speed),
+          timestamp: Number.isFinite(pos.timestamp) ? pos.timestamp : null,
         });
       },
       (err) => {
@@ -262,7 +275,7 @@ export default function LiveTripHudPage() {
 
         {/* SOS Button (no battery level is passed: telemetry is not connected) */}
         <div className="flex items-center gap-2 sm:gap-3">
-          <QuickSOSButton currentLocation={currentLocation} tripId={tripId} />
+          <QuickSOSButton currentLocation={sosLocationFix} tripId={tripId} />
         </div>
       </header>
 

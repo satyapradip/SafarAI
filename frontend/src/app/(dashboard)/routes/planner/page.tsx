@@ -100,6 +100,8 @@ import {
   searchLocationsDynamic,
   LocationHub,
 } from '@/lib/geocoding';
+import { isValidLatLng } from '@/lib/place-coordinates';
+import { PLANNER_SESSION_REQUIRED, plannerItineraryHref, plannerLiveHref } from '@/lib/trip-navigation';
 import { EV_FACTS_REQUIRED, SOC_REQUIRED, parsePositiveInput, parseSocInput, plannerVehicleFields } from '@/lib/ev-inputs';
 
 const PRESET_ROUTES: PresetRoute[] = [
@@ -463,6 +465,8 @@ function RoutePlannerContent() {
   };
 
   const handleSelectCity = (type: 'origin' | 'destination', hub: LocationHub) => {
+    // A place without valid coordinates is never a trip endpoint (no 0,0 or default point).
+    if (!isValidLatLng(hub)) return;
     const point = {
       latitude: hub.latitude,
       longitude: hub.longitude,
@@ -513,6 +517,9 @@ function RoutePlannerContent() {
     type: 'origin' | 'destination',
     coords: { latitude: number; longitude: number; name: string }
   ) => {
+    // Map clicks are not wrapped by Leaflet (a panned world copy can give |longitude| > 180), so a
+    // clicked point is validated like a search result before it becomes a trip endpoint.
+    if (!isValidLatLng(coords)) return;
     setSelectedPresetId(''); // unselect preset button since custom point is chosen
     if (type === 'origin') {
       setOrigin(coords);
@@ -566,6 +573,10 @@ function RoutePlannerContent() {
     connectorFieldsetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     connectorFieldsetRef.current?.querySelector('input')?.focus();
   };
+
+  // Links exist only for a real trip session from the setup wizard; never a placeholder trip id.
+  const itineraryHref = plannerItineraryHref(intentSessionId, origin, destination);
+  const liveHref = plan ? plannerLiveHref(intentSessionId, origin, destination, plan) : null;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -1329,13 +1340,30 @@ function RoutePlannerContent() {
                 </p>
               </div>
 
-              <Link
-                href={`/trips/${intentSessionId || 'plan-corridor'}?intentSession=${intentSessionId || ''}&originLat=${origin.latitude}&originLng=${origin.longitude}&destLat=${destination.latitude}&destLng=${destination.longitude}&originName=${encodeURIComponent(origin.name)}&destName=${encodeURIComponent(destination.name)}`}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 active:scale-95 transition-all shrink-0 w-full sm:w-auto"
-              >
-                <Calendar className="w-4 h-4" />
-                <span>Open Multi-Day AI Itinerary</span>
-              </Link>
+              {itineraryHref ? (
+                <Link
+                  href={itineraryHref}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 active:scale-95 transition-all shrink-0 w-full sm:w-auto"
+                >
+                  <Calendar className="w-4 h-4" />
+                  <span>Open Multi-Day AI Itinerary</span>
+                </Link>
+              ) : (
+                <div className="shrink-0 w-full sm:w-auto sm:max-w-[220px] space-y-1.5">
+                  <button
+                    type="button"
+                    disabled
+                    title={PLANNER_SESSION_REQUIRED}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-slate-800 text-slate-400 font-extrabold text-xs sm:text-sm border border-slate-700 opacity-60 cursor-not-allowed"
+                  >
+                    <Calendar className="w-4 h-4" />
+                    <span>Itinerary not available</span>
+                  </button>
+                  <p className="text-[11px] text-slate-400" data-testid="planner-itinerary-unavailable">
+                    {PLANNER_SESSION_REQUIRED}
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
@@ -1379,13 +1407,26 @@ function RoutePlannerContent() {
                   Save Plan (not available yet)
                 </button>
 
-                <Link
-                  href={`/trips/${intentSessionId || 'active'}/live?originLat=${origin.latitude}&originLng=${origin.longitude}&destLat=${destination.latitude}&destLng=${destination.longitude}&originName=${encodeURIComponent(origin.name)}&destName=${encodeURIComponent(destination.name)}&totalDistanceKm=${plan.totalDistanceKm}&totalDurationMinutes=${plan.totalDurationMinutes}`}
-                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white font-black text-xs shadow-lg shadow-cyan-600/25 transition-all active:scale-95"
-                >
-                  <Navigation className="w-4 h-4" />
-                  Start Live Navigation ➔
-                </Link>
+                {liveHref ? (
+                  <Link
+                    href={liveHref}
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white font-black text-xs shadow-lg shadow-cyan-600/25 transition-all active:scale-95"
+                  >
+                    <Navigation className="w-4 h-4" />
+                    Start Live Navigation ➔
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    title={PLANNER_SESSION_REQUIRED}
+                    data-testid="planner-live-unavailable"
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-800 text-slate-400 font-semibold text-xs border border-slate-700 opacity-50 cursor-not-allowed"
+                  >
+                    <Navigation className="w-4 h-4" />
+                    Live navigation (needs a trip session)
+                  </button>
+                )}
               </div>
             </div>
           )}

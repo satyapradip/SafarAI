@@ -2,7 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseLastPlannedTrip } from './dashboard';
-import { liveTripHref, realTripId, tripSummaryHref } from './trip-navigation';
+import {
+  PLANNER_SESSION_REQUIRED,
+  liveTripHref,
+  plannerItineraryHref,
+  plannerLiveHref,
+  realIntentSessionId,
+  realTripId,
+  tripSummaryHref,
+} from './trip-navigation';
 
 // R1-G1 (D3): navigation to a trip's live view or summary exists only for a real stored trip. There is no
 // 'demo' trip id, no default distance (previously `|| 164`) and no invented endpoint coordinates.
@@ -69,5 +77,51 @@ describe('source guards: shared navigation (R1-G1)', () => {
 
   it('the sidebar summary link comes only from tripSummaryHref', () => {
     expect(read('../components/shared/Sidebar.tsx')).toMatch(/tripSummaryHref\(activeTrip\)/);
+  });
+});
+
+// Phase 1: the route planner links to an itinerary or live view only with a real trip session from the
+// setup wizard. Previously a missing session became `/trips/plan-corridor` or `/trips/active/live`.
+describe('route planner links', () => {
+  const origin = { latitude: 12.9716, longitude: 77.5946, name: 'Bengaluru, Karnataka' };
+  const destination = { latitude: 12.2958, longitude: 76.6394, name: 'Mysuru & Co' };
+  const plan = { totalDistanceKm: 145.2, totalDurationMinutes: 190 };
+  const session = 'intent_0b0b0b0b-0000-4000-8000-0000000000b2';
+
+  it('has no session for a missing, blank or placeholder id', () => {
+    for (const id of [null, undefined, '', '   ', 'plan-corridor', 'active', 'demo', 'live']) {
+      expect(realIntentSessionId(id), String(id)).toBeNull();
+      expect(plannerItineraryHref(id, origin, destination), String(id)).toBeNull();
+      expect(plannerLiveHref(id, origin, destination, plan), String(id)).toBeNull();
+    }
+  });
+
+  it('builds the itinerary link for a real session with encoded endpoints', () => {
+    const href = plannerItineraryHref(session, origin, destination);
+    expect(href).not.toBeNull();
+    const url = new URL(href as string, 'http://localhost');
+    expect(url.pathname).toBe(`/trips/${session}`);
+    expect(url.searchParams.get('intentSession')).toBe(session);
+    expect(url.searchParams.get('originLat')).toBe('12.9716');
+    expect(url.searchParams.get('destLng')).toBe('76.6394');
+    expect(url.searchParams.get('destName')).toBe('Mysuru & Co');
+  });
+
+  it('builds the live link for a real session and carries the planned route figures', () => {
+    const url = new URL(plannerLiveHref(session, origin, destination, plan) as string, 'http://localhost');
+    expect(url.pathname).toBe(`/trips/${session}/live`);
+    expect(url.searchParams.get('totalDistanceKm')).toBe('145.2');
+    expect(url.searchParams.get('totalDurationMinutes')).toBe('190');
+    expect(url.pathname).not.toMatch(/plan-corridor|\/active\//);
+  });
+
+  it('has no link when an endpoint lacks valid coordinates', () => {
+    const bad = { ...destination, latitude: 0, longitude: 0 };
+    expect(plannerItineraryHref(session, origin, bad)).toBeNull();
+    expect(plannerLiveHref(session, { ...origin, latitude: NaN }, destination, plan)).toBeNull();
+  });
+
+  it('explains why the links are unavailable', () => {
+    expect(PLANNER_SESSION_REQUIRED).toMatch(/trip setup wizard/);
   });
 });

@@ -4,12 +4,42 @@
  * tourist corridors, and provides live geocoding fallback for pinpoint accuracy.
  */
 
+import { isValidLatLng, providerText, toValidLatLng } from './place-coordinates';
+
 export interface LocationHub {
   name: string;
-  state: string;
+  /** Region of a curated hub, or the provider's own region term; undefined when none is known. */
+  state?: string;
   latitude: number;
   longitude: number;
   isGeocoded?: boolean;
+}
+
+/** Photon GeoJSON features as place results: a feature without valid coordinates or a name is omitted. */
+export function mapPhotonFeatures(json: unknown): LocationHub[] {
+  const features = (json as { features?: unknown } | null)?.features;
+  if (!Array.isArray(features)) return [];
+  const hubs: LocationHub[] = [];
+  // Only these properties are read, and any may be missing.
+  for (const f of features as {
+    properties?: { name?: string; city?: string; district?: string; state?: string };
+    geometry?: { coordinates?: unknown };
+  }[]) {
+    const coords = f?.geometry?.coordinates;
+    // GeoJSON order is [longitude, latitude].
+    const point = Array.isArray(coords) ? toValidLatLng(coords[1], coords[0]) : null;
+    const props = f?.properties ?? {};
+    const nameParts = [props.name, props.city, props.district].map(providerText).filter(Boolean);
+    if (!point || nameParts.length === 0) continue;
+    hubs.push({
+      name: nameParts.join(', '),
+      state: providerText(props.state),
+      latitude: point.latitude,
+      longitude: point.longitude,
+      isGeocoded: true,
+    });
+  }
+  return hubs;
 }
 
 export const COMPREHENSIVE_INDIAN_HUBS: LocationHub[] = [
@@ -107,7 +137,7 @@ export async function searchLocationsDynamic(
   const localMatches = COMPREHENSIVE_INDIAN_HUBS.filter(
     (hub) =>
       hub.name.toLowerCase().includes(trimmed) ||
-      hub.state.toLowerCase().includes(trimmed)
+      (hub.state ?? '').toLowerCase().includes(trimmed)
   );
 
   // If we already have 3 or more high-quality local matches, return immediately
@@ -121,9 +151,9 @@ export async function searchLocationsDynamic(
       const { searchOlaPlaces } = await import('./olamaps');
       const olaResults = await searchOlaPlaces(query, abortSignal);
       if (olaResults && olaResults.length > 0) {
-        const mappedOla: LocationHub[] = olaResults.map((p) => ({
+        const mappedOla: LocationHub[] = olaResults.filter((p) => isValidLatLng(p)).map((p) => ({
           name: p.name,
-          state: p.state || 'India',
+          state: p.state,
           latitude: p.latitude,
           longitude: p.longitude,
           isGeocoded: true,
@@ -141,25 +171,7 @@ export async function searchLocationsDynamic(
       const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5&lat=20.5937&lon=78.9629`;
       const res = await fetch(url, { signal: abortSignal });
       if (res.ok) {
-        const json = await res.json();
-        // Photon returns GeoJSON features; only these properties are read, and any may be missing.
-        const features: {
-          properties?: { name?: string; city?: string; district?: string; state?: string; country?: string };
-          geometry?: { coordinates?: [number, number] };
-        }[] = json.features || [];
-        const geocodedHubs: LocationHub[] = features.map((f) => {
-          const props = f.properties || {};
-          const coords = f.geometry?.coordinates || [78.9629, 20.5937];
-          const nameParts = [props.name, props.city, props.district].filter(Boolean);
-          const fullName = nameParts.length > 0 ? nameParts.join(', ') : query;
-          return {
-            name: fullName,
-            state: props.state || props.country || 'India',
-            latitude: coords[1],
-            longitude: coords[0],
-            isGeocoded: true,
-          };
-        });
+        const geocodedHubs = mapPhotonFeatures(await res.json());
 
         // Combine local matches + geocoded results (deduplicating by coordinate proximity)
         const combined = [...localMatches];

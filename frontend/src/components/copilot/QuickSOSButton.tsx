@@ -17,13 +17,18 @@ import {
   NATIONAL_HELPLINES_FALLBACK,
   SOS_DISPATCH_NOT_CONNECTED,
   SOS_LOCATION_REQUIRED,
+  SOS_LOCATION_SENT_NOTE,
+  type DeviceLocationFix,
+  describeFixWhenSent,
+  describeLocationFix,
   describeRecordedIncident,
+  describeRecordedLocation,
   describeSosRecordFailure,
 } from '@/lib/emergency';
 
 interface QuickSOSButtonProps {
-  /** A real device position fix, or null when none exists. Never a default location. */
-  currentLocation: { latitude: number; longitude: number } | null;
+  /** A real device position fix with its accuracy and time, or null when none exists. Never a default location. */
+  currentLocation: DeviceLocationFix | null;
   /** Battery level from a real source; omitted when unknown. */
   currentSocPercent?: number;
   tripId?: string;
@@ -39,6 +44,17 @@ export function QuickSOSButton({
   const [isHolding, setIsHolding] = useState(false);
   const [progress, setProgress] = useState(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  // Clock for the fix age, refreshed while the SOS panel is open.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!isModalOpen) return;
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 5000);
+    return () => clearInterval(timer);
+  }, [isModalOpen]);
+  const fixDescription = describeLocationFix(currentLocation, nowMs);
+  // The fix's accuracy and age at the moment the alert was sent; kept so they stay visible after recording.
+  const [sentFix, setSentFix] = useState<ReturnType<typeof describeFixWhenSent>>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [incident, setIncident] = useState<SosIncidentResponse | null>(null);
   const [recordError, setRecordError] = useState<string | null>(null);
@@ -96,8 +112,12 @@ export function QuickSOSButton({
   const triggerSosActivation = async () => {
     cancelHold();
     playAlertChime();
+    const sentAtMs = Date.now();
+    // Set with the panel opening so its first render already shows the real fix age.
+    setNowMs(sentAtMs);
     setIsModalOpen(true);
     setIncident(null);
+    setSentFix(null);
     setRecordError(null);
     setRecordNeedsSignIn(false);
 
@@ -107,6 +127,7 @@ export function QuickSOSButton({
       return;
     }
 
+    setSentFix(describeFixWhenSent(currentLocation, sentAtMs));
     setIsSubmitting(true);
     try {
       const recorded = await apiClient<SosIncidentResponse>('/sos', {
@@ -228,10 +249,12 @@ export function QuickSOSButton({
             <div className="mt-4 p-3 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-3 text-xs font-mono">
               <div className="flex items-center gap-2 text-slate-300">
                 <MapPin className="h-4 w-4 text-cyan-400 flex-shrink-0" />
-                <span>
-                  {currentLocation
-                    ? `${currentLocation.latitude.toFixed(5)}°, ${currentLocation.longitude.toFixed(5)}° (device)`
-                    : 'Location not available'}
+                <span data-testid="quick-sos-location">
+                  {incident
+                    ? describeRecordedLocation(incident)
+                    : currentLocation
+                      ? `${currentLocation.latitude.toFixed(5)}°, ${currentLocation.longitude.toFixed(5)}° (device) • ${fixDescription.detail}`
+                      : 'Location not available'}
                 </span>
               </div>
               {isSubmitting ? (
@@ -246,6 +269,25 @@ export function QuickSOSButton({
                 </span>
               ) : null}
             </div>
+
+            {incident && sentFix && (
+              <p className="mt-2 text-[11px] text-slate-400" data-testid="quick-sos-sent-fix">
+                {sentFix.detail}
+                {sentFix.warning && (
+                  <span className="block mt-1 text-xs font-bold text-amber-300" role="status">
+                    {sentFix.warning}
+                  </span>
+                )}
+              </p>
+            )}
+            {!incident && currentLocation && fixDescription.warning && (
+              <p className="mt-2 text-xs font-bold text-amber-300" role="status" data-testid="quick-sos-location-warning">
+                {fixDescription.warning}
+              </p>
+            )}
+            {!incident && currentLocation && (
+              <p className="mt-1 text-[11px] text-slate-400">{SOS_LOCATION_SENT_NOTE}</p>
+            )}
 
             {incident && (
               <p className="mt-3 text-xs text-slate-300" data-testid="sos-recorded-incident">

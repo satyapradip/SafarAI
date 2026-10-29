@@ -14,11 +14,12 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { TripIntentRequest } from '@safarai/types';
+import { DRIVE_TIME_UNKNOWN, ROUGH_DISTANCE_EXPLANATION, ROUGH_DISTANCE_LABEL } from '@/lib/trip-estimates';
 
 interface WizardSummaryCardProps {
   intent: TripIntentRequest;
-  distanceKmEstimated: number;
-  durationMinutesEstimated: number;
+  /** Rough straight-line × 1.25 distance; null when it cannot be estimated. Never a route distance. */
+  distanceKmEstimated: number | null;
   isSubmitting: boolean;
   onGenerateTrip: () => void;
   canSubmit: boolean;
@@ -27,7 +28,6 @@ interface WizardSummaryCardProps {
 export const WizardSummaryCard: React.FC<WizardSummaryCardProps> = ({
   intent,
   distanceKmEstimated,
-  durationMinutesEstimated,
   isSubmitting,
   onGenerateTrip,
   canSubmit,
@@ -69,8 +69,10 @@ export const WizardSummaryCard: React.FC<WizardSummaryCardProps> = ({
               <div className="text-xs sm:text-sm font-black text-slate-900 truncate">
                 {intent.origin.name} → {intent.destination.name}
               </div>
-              <div className="text-[11px] font-bold text-slate-500">
-                ~{distanceKmEstimated} km • {Math.floor(durationMinutesEstimated / 60)}h {durationMinutesEstimated % 60}m highway drive
+              <div className="text-[11px] font-bold text-slate-500" data-testid="wizard-summary-distance">
+                {distanceKmEstimated !== null
+                  ? `${ROUGH_DISTANCE_LABEL}: ≈ ${distanceKmEstimated} km (${ROUGH_DISTANCE_EXPLANATION}) • ${DRIVE_TIME_UNKNOWN}`
+                  : DRIVE_TIME_UNKNOWN}
               </div>
             </div>
           </div>

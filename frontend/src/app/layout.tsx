@@ -8,8 +8,9 @@ const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
   title: 'SafarAI — Unified EV Journey Intelligence Platform',
-  description:
-    'Energy-aware route planning, live multi-network charger booking, battery degradation analytics, and roadside assistance support.',
+  // Only implemented capabilities: holds are local (never charger reservations) and no dispatch or
+  // roadside-assistance provider is connected (DOCS/PAGES.md §7.3, §6.6).
+  description: 'Energy-aware EV route planning, charging station discovery, and battery health analytics.',
   keywords: ['EV', 'Electric Vehicle', 'Route Planner', 'Charging Station', 'Battery Health', 'SOH', 'PostGIS'],
 };
 

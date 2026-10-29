@@ -24,6 +24,7 @@ import {
 } from '@safarai/types';
 import { ModeSelectorCard } from '@/components/wizard/ModeSelectorCard';
 import { EV_FACTS_REQUIRED, emptyEvDraft, toEvParams, type EvParamsDraft } from '@/lib/ev-inputs';
+import { roughRoadDistanceKm } from '@/lib/trip-estimates';
 import { StepRoute } from '@/components/wizard/StepRoute';
 import { StepDates } from '@/components/wizard/StepDates';
 import { StepGroupVibe } from '@/components/wizard/StepGroupVibe';
@@ -84,23 +85,8 @@ export default function TripPlanPage() {
   const [evParams, setEvParams] = useState<EvParamsDraft>(emptyEvDraft);
   const [touristParams, setTouristParams] = useState<TouristParams>(DEFAULT_TOURIST_PARAMS);
 
-  // Approximate distance (Haversine x 1.25 winding factor)
-  const calculateDistanceKm = () => {
-    const R = 6371;
-    const dLat = ((destination.latitude - origin.latitude) * Math.PI) / 180;
-    const dLon = ((destination.longitude - origin.longitude) * Math.PI) / 180;
-    const a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos((origin.latitude * Math.PI) / 180) *
-        Math.cos((destination.latitude * Math.PI) / 180) *
-        Math.sin(dLon / 2) *
-        Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return Math.max(10, Math.round(R * c * 1.25));
-  };
-
-  const distanceKmEstimated = calculateDistanceKm();
-  const durationMinutesEstimated = Math.round((distanceKmEstimated / 60) * 60);
+  // A labelled rough distance only (straight-line × 1.25). No drive time exists before route planning.
+  const distanceKmEstimated = roughRoadDistanceKm(origin, destination);
 
   // Restore State from LocalStorage
   useEffect(() => {
@@ -375,7 +361,6 @@ export default function TripPlanPage() {
                 onUpdateOrigin={setOrigin}
                 onUpdateDestination={setDestination}
                 distanceKmEstimated={distanceKmEstimated}
-                durationMinutesEstimated={durationMinutesEstimated}
               />
             )}
 
@@ -474,7 +459,6 @@ export default function TripPlanPage() {
             <WizardSummaryCard
               intent={compiledIntent}
               distanceKmEstimated={distanceKmEstimated}
-              durationMinutesEstimated={durationMinutesEstimated}
               isSubmitting={isSubmitting}
               onGenerateTrip={handleGenerateTrip}
               canSubmit={origin.name.trim().length > 0 && destination.name.trim().length > 0}
