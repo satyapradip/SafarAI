@@ -3,8 +3,35 @@ import { ZodError } from 'zod';
 import { ApiErrorResponse } from '@safarai/types';
 import pino from 'pino';
 
+/**
+ * Credential-bearing fields that must never reach a log line, wherever they appear in a logged object
+ * (Phase 2). A backstop: code should not log them in the first place. Paths are pino `redact` syntax.
+ */
+export const LOG_REDACT_PATHS = [
+  'password',
+  '*.password',
+  'token',
+  '*.token',
+  'accessToken',
+  '*.accessToken',
+  'refreshToken',
+  '*.refreshToken',
+  'apiKey',
+  '*.apiKey',
+  'api_key',
+  '*.api_key',
+  'authorization',
+  '*.authorization',
+  '*.headers.authorization',
+  '*.headers.cookie',
+  '*.headers["set-cookie"]',
+  'cookie',
+  '*.cookie',
+];
+
 export const logger = pino({
   level: process.env.LOG_LEVEL || 'info',
+  redact: { paths: LOG_REDACT_PATHS, censor: '[REDACTED]' },
   transport:
     process.env.NODE_ENV === 'development'
       ? {
@@ -17,6 +44,32 @@ export const logger = pino({
         }
       : undefined,
 });
+
+/**
+ * The request as the HTTP log records it: method and path only (Phase 2). The query string is dropped
+ * because it carries coordinates (station search, itinerary and live-trip endpoints) and other request
+ * data; headers are never logged.
+ */
+export function requestLogSerializer(req: { method?: string; url?: string }): { method?: string; path: string } {
+  const url = req.url ?? '';
+  const queryStart = url.indexOf('?');
+  const path = queryStart === -1 ? url : url.slice(0, queryStart);
+  // A trip-intent session id (`intent_` + 122 random bits) grants read access to a guest's trip, like a
+  // bearer token (services/trip-access.service.ts), so it is masked in logged paths.
+  return { method: req.method, path: path.replace(/(^|\/)intent_[^/]+/g, '$1intent_[REDACTED]') };
+}
+
+/**
+ * The response as the HTTP log records it: status code only (Phase 2). pino-http's default response
+ * serializer logs every response header, including `Set-Cookie`, which carries the refresh token on
+ * register, login and refresh.
+ */
+export function responseLogSerializer(res: { statusCode?: number }): { statusCode?: number } {
+  return { statusCode: res.statusCode };
+}
+
+/** The serializers the HTTP request logger uses (app.ts). */
+export const httpLogSerializers = { req: requestLogSerializer, res: responseLogSerializer };
 
 export class AppError extends Error {
   constructor(
@@ -147,7 +200,8 @@ export function errorHandler(
   // Handle Unhandled Internal Server Errors. The client never receives the internal message, in any
   // environment (NODE_ENV defaults to development, so an environment check would leak in a misconfigured
   // deployment): it can carry ORM errors, SQL, file paths or provider responses. Details go to the log only.
-  logger.error({ err, path: req.path, method: req.method }, 'Unhandled internal server error');
+  // The same masking as the HTTP log: no query string, no trip-intent session id.
+  logger.error({ err, ...requestLogSerializer({ method: req.method, url: req.originalUrl }) }, 'Unhandled internal server error');
 
   const genericResponse: ApiErrorResponse = {
     success: false,

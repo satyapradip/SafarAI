@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
 import { config } from './config/index.js';
-import { logger, errorHandler, NotFoundError } from './middleware/error.middleware.js';
+import { logger, errorHandler, NotFoundError, httpLogSerializers } from './middleware/error.middleware.js';
 import { envelopeMiddleware } from './middleware/envelope.middleware.js';
 import { apiRoutes } from './routes/index.js';
 
@@ -42,12 +42,9 @@ export function createApp(): Express {
     pinoHttp({
       logger,
       autoLogging: config.NODE_ENV !== 'test',
-      serializers: {
-        req: (req) => ({
-          method: req.method,
-          url: req.url,
-        }),
-      },
+      // Method, path and status only: no query string (coordinates) and no headers (Set-Cookie carries the
+      // refresh token).
+      serializers: httpLogSerializers,
     })
   );
 

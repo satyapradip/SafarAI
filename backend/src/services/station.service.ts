@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 import {
+  isReportedAvailable,
   stationRepository,
   toStationDto,
   type NewConnectorInput,
@@ -104,11 +105,10 @@ export class StationService {
       return dto;
     });
 
-    // Unknown availability never satisfies an "available only" filter.
+    // Only fresh, reported availability satisfies an "available only" filter; a free count alone (for
+    // example on an UNKNOWN or stale observation) never does.
     if (availableOnly) {
-      stationDtos = stationDtos.filter(
-        (st) => st.availability.state === 'AVAILABLE' || (st.availableSlots ?? 0) > 0
-      );
+      stationDtos = stationDtos.filter((st) => isReportedAvailable(st.availability));
     }
 
     // Apply radius filtering and sort by distance if coordinates provided

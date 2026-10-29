@@ -87,7 +87,8 @@ export class SosService {
     });
 
     logger.info(
-      { incidentId, latitude, longitude, vehicleMode },
+      // No coordinates in logs (Phase 2): the location is in the incident record, readable only by its owner.
+      { incidentId, vehicleMode },
       'SOS incident recorded; no dispatch provider connected'
     );
 
