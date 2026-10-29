@@ -6,15 +6,21 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "prisma generate && tsc",
+    "build": "tsc",
     "start": "node dist/index.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
-    "seed": "tsx src/db/seed.ts",
-    "clean": "rimraf dist"
+    "db:phase1:check": "tsx src/db/phase1-db.ts check",
+    "db:phase1:status": "tsx src/db/phase1-db.ts status",
+    "db:phase1:reset": "tsx src/db/phase1-db.ts reset",
+    "db:phase1:deploy": "tsx src/db/phase1-db.ts deploy",
+    "seed:demo": "tsx src/db/seed.demo.ts",
+    "clean": "rimraf dist",
+    "lint": "eslint src --ext .ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@prisma/client": "^5.16.1",

@@ -1,6 +1,21 @@
 import { Request, Response, NextFunction } from 'express';
 import { CreateExpenseRequestSchema, ApiResponse } from '@safarai/types';
 import { expenseService } from '../services/expense.service.js';
+import { assertTripScopeOwnedBy } from '../services/trip-access.service.js';
+import { NotFoundError, UnauthorizedError } from '../middleware/error.middleware.js';
+
+/**
+ * The trip whose expenses the request addresses, once the caller is confirmed as its owner (R1-B).
+ * Another user's trip answers 404 before the expense store is read or changed.
+ */
+async function ownedTripId(req: Request): Promise<string> {
+  if (!req.user) {
+    throw new UnauthorizedError();
+  }
+  const { tripId } = req.params;
+  await assertTripScopeOwnedBy(tripId, req.user.sub);
+  return tripId;
+}
 
 export class ExpenseController {
   /**
@@ -9,9 +24,10 @@ export class ExpenseController {
    */
   async addExpense(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      const tripId = await ownedTripId(req);
       const validated = CreateExpenseRequestSchema.parse({
         ...req.body,
-        tripId: req.params.tripId,
+        tripId,
       });
       const expense = expenseService.addExpense(validated);
 
@@ -19,6 +35,7 @@ export class ExpenseController {
         success: true,
         data: expense,
       };
+
       res.status(201).json(response);
     } catch (err) {
       next(err);
@@ -29,31 +46,42 @@ export class ExpenseController {
    * List all expenses for a trip.
    * GET /api/v1/trips/:tripId/expenses
    */
-  async listExpenses(req: Request, res: Response, _next: NextFunction): Promise<void> {
-    const expenses = expenseService.getTripExpenses(req.params.tripId);
-    res.status(200).json({ success: true, data: expenses });
+  async listExpenses(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const expenses = expenseService.getTripExpenses(await ownedTripId(req));
+      res.status(200).json({ success: true, data: expenses });
+    } catch (err) {
+      next(err);
+    }
   }
 
   /**
    * Get settlement matrix (who-owes-who).
    * GET /api/v1/trips/:tripId/expenses/settlement
    */
-  async getSettlement(req: Request, res: Response, _next: NextFunction): Promise<void> {
-    const settlement = expenseService.getSettlement(req.params.tripId);
-    res.status(200).json({ success: true, data: settlement });
+  async getSettlement(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const settlement = expenseService.getSettlement(await ownedTripId(req));
+      res.status(200).json({ success: true, data: settlement });
+    } catch (err) {
+      next(err);
+    }
   }
 
   /**
    * Delete a specific expense.
    * DELETE /api/v1/trips/:tripId/expenses/:expenseId
    */
-  async deleteExpense(req: Request, res: Response, _next: NextFunction): Promise<void> {
-    const success = expenseService.deleteExpense(req.params.tripId, req.params.expenseId);
-    if (!success) {
-      res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Expense not found' } });
-      return;
+  async deleteExpense(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const success = expenseService.deleteExpense(await ownedTripId(req), req.params.expenseId);
+      if (!success) {
+        throw new NotFoundError('Expense');
+      }
+      res.status(200).json({ success: true, data: { deleted: true } });
+    } catch (err) {
+      next(err);
     }
-    res.status(200).json({ success: true, data: { deleted: true } });
   }
 }
 

@@ -76,18 +76,22 @@ describe('CarbonAnalyticsService (Phase 6A: ESG & Carbon Offset Benchmark Engine
     expect(savings.percentageSaved).toBeGreaterThanOrEqual(70);
   });
 
-  it('should calculate downhill Western Ghats regenerative braking recovery', () => {
+  // R1-G1: this test previously asserted a Western Ghats corridor nobody reported (18.5 % regen, 640 m /
+  // 580 m elevation, 14.5 kWh/100 km). Without reported values those figures are UNKNOWN, and the energy
+  // used is a flagged planning estimate.
+  it('reports no regeneration, elevation or efficiency that were not supplied; energy is a flagged estimate', () => {
     const distanceKm = 164;
     const energyMetrics = carbonAnalyticsService.calculateEnergyMetrics(distanceKm);
 
     expect(energyMetrics.energyUsedKwh).toBeGreaterThan(20);
-    expect(energyMetrics.regenEnergyKwh).toBeGreaterThan(3.5); // ~18.5% recovery
-    expect(energyMetrics.elevationGainMeters).toBe(640);
-    expect(energyMetrics.elevationLossMeters).toBe(580);
-    expect(energyMetrics.efficiencyKwhPer100Km).toBeCloseTo(14.5, 1);
+    expect(energyMetrics.energyUsedSource).toBe('ESTIMATED');
+    expect(energyMetrics.regenEnergyKwh).toBeNull();
+    expect(energyMetrics.elevationGainMeters).toBeNull();
+    expect(energyMetrics.elevationLossMeters).toBeNull();
+    expect(energyMetrics.efficiencyKwhPer100Km).toBeNull();
   });
 
-  it('should integrate live group expense settlements and generate verification certificate', async () => {
+  it('should integrate live group expense settlements and issue a summary reference (not a certificate)', async () => {
     const tripId = `test-trip-${Date.now()}`;
 
     // Add sample group expenses
@@ -119,8 +123,10 @@ describe('CarbonAnalyticsService (Phase 6A: ESG & Carbon Offset Benchmark Engine
       ],
     });
 
+    // R1-E: a summary needs the trip's real distance and duration; no default duration is assumed.
     const summary = await carbonAnalyticsService.getPostTripSummary(tripId, {
       distanceKm: 164,
+      durationMinutes: 185,
       vehicleMode: 'EV',
       originName: 'Mumbai BKC',
       destinationName: 'Pune Hinjewadi',
@@ -133,8 +139,12 @@ describe('CarbonAnalyticsService (Phase 6A: ESG & Carbon Offset Benchmark Engine
     expect(summary.expenseSettlement.settlementDebts[0].to).toBe('Satya');
     expect(summary.expenseSettlement.settlementDebts[0].amount).toBe(410);
 
-    // Milestones and certificate
-    expect(summary.milestones.certificateId).toMatch(/^SAFAR-ESG-[A-F0-9]{12}$/);
-    expect(summary.milestones.scenicStops.length).toBeGreaterThanOrEqual(3);
+    // Milestones and a summary reference (R1-G1: nothing is verified, so it is not a certificate)
+    expect(summary.milestones.summaryReference).toMatch(/^SAFAR-SUM-[A-F0-9]{12}$/);
+    expect(summary.milestones).not.toHaveProperty('certificateId');
+    expect(summary.milestones.highestElevationReachedMeters).toBeNull();
+    // R1-E: no stops were recorded, so none are invented (previously 3 named Mumbai-Pune stops).
+    expect(summary.milestones.scenicStops).toEqual([]);
+    expect(summary.milestones.stopsVisitedCount).toBe(0);
   });
 });

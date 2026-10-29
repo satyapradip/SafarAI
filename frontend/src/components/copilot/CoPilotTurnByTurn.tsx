@@ -5,6 +5,7 @@ import {
   ArrowUp,
   ArrowUpLeft,
   ArrowUpRight,
+  CircleHelp,
   RotateCcw,
   Compass,
   Zap,
@@ -17,12 +18,15 @@ interface CoPilotTurnByTurnProps {
   currentManeuver?: TurnByTurnManeuverDto | null;
   nextManeuver?: TurnByTurnManeuverDto | null;
   highContrastMode?: boolean;
+  /** Why no current maneuver is shown, when the reason is not "the provider supplied none". */
+  unavailableMessage?: string;
 }
 
 export function CoPilotTurnByTurn({
   currentManeuver,
   nextManeuver,
   highContrastMode = true,
+  unavailableMessage = 'Turn-by-turn guidance unavailable • The routing provider supplied no maneuvers',
 }: CoPilotTurnByTurnProps) {
   if (!currentManeuver) {
     return (
@@ -33,7 +37,9 @@ export function CoPilotTurnByTurn({
             : 'bg-slate-900/80 border-slate-800 text-slate-400'
         }`}
       >
-        <p className="text-sm font-mono">Follow highway signage • Route guidance active</p>
+        <p className="text-sm font-mono" data-testid="turn-by-turn-unavailable">
+          {unavailableMessage}
+        </p>
       </div>
     );
   }
@@ -62,8 +68,11 @@ export function CoPilotTurnByTurn({
       case 'TOLL_AHEAD':
         return <Ticket className={`${size} text-amber-400`} />;
       case 'STRAIGHT':
-      default:
         return <ArrowUp className={`${size} text-cyan-400`} />;
+      case 'UNKNOWN':
+      default:
+        // No direction is implied for a maneuver the provider did not specify.
+        return <CircleHelp className={`${size} text-slate-400`} aria-label="Maneuver not specified" />;
     }
   };
 
@@ -93,12 +102,16 @@ export function CoPilotTurnByTurn({
           </div>
 
           <h2 className="text-base sm:text-lg font-bold text-slate-100 truncate mt-0.5">
-            {currentManeuver.instruction}
+            {currentManeuver.instruction ?? (
+              <span className="text-slate-400 font-medium italic">No instruction from the routing provider</span>
+            )}
           </h2>
 
-          <p className="text-xs sm:text-sm text-slate-400 font-medium truncate mt-0.5">
-            {currentManeuver.roadName}
-          </p>
+          {currentManeuver.roadName && (
+            <p className="text-xs sm:text-sm text-slate-400 font-medium truncate mt-0.5">
+              {currentManeuver.roadName}
+            </p>
+          )}
         </div>
       </div>
 
@@ -108,7 +121,7 @@ export function CoPilotTurnByTurn({
           <div className="flex items-center gap-1.5 truncate">
             <span className="text-slate-500">THEN:</span>
             {getManeuverIcon(nextManeuver.maneuverType, 'h-3.5 w-3.5')}
-            <span className="truncate text-slate-300">{nextManeuver.instruction}</span>
+            <span className="truncate text-slate-300">{nextManeuver.instruction ?? '—'}</span>
           </div>
           <span className="flex-shrink-0 text-slate-500 flex items-center gap-1">
             {formatDistance(nextManeuver.distanceMeters)}

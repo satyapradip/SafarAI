@@ -33,14 +33,14 @@ export function LandingFooter() {
             </Link>
 
             <p className="text-slate-400 max-w-sm text-xs leading-relaxed">
-              Pioneering the future of electric mobility with deterministic range physics, multi-network fast charger
-              reservations, predictive battery health, and 24/7 emergency recovery.
+              Road-trip planning across India with provider routes, deterministic energy estimates and charging
+              checks. Unknown data is shown as unknown.
             </p>
 
-            {/* Live System Status Indicator */}
+            {/* Data note (no live status is claimed) */}
             <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-slate-800/90 border border-slate-700 text-slate-300 text-[11px]">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>12,480+ Charging Bays Online • PostGIS GiST</span>
+              <span className="w-2 h-2 rounded-full bg-slate-400" />
+              <span>Station data is shown with its source</span>
             </div>
           </div>
 
@@ -87,17 +87,17 @@ export function LandingFooter() {
               </li>
               <li>
                 <Link href="/battery" className="hover:text-azure-400 transition">
-                  Battery SOH Diagnostics
+                  Battery Health
                 </Link>
               </li>
               <li>
                 <Link href="/stations" className="hover:text-azure-400 transition">
-                  Fast Bay Slot Booking
+                  Charging Stations
                 </Link>
               </li>
               <li>
                 <Link href="/routes/planner" className="hover:text-azure-400 transition">
-                  Elevation Regen Modeling
+                  Route Planner
                 </Link>
               </li>
             </ul>
@@ -109,22 +109,22 @@ export function LandingFooter() {
             <ul className="space-y-2">
               <li>
                 <Link href="/sos" className="text-rose-400 hover:text-rose-300 font-semibold transition">
-                  🚨 Instant Roadside SOS
+                  🚨 Emergency Help
                 </Link>
               </li>
               <li>
                 <Link href="/sos" className="hover:text-azure-400 transition">
-                  Mobile Booster Van Dispatch
+                  Emergency Numbers
                 </Link>
               </li>
               <li>
                 <Link href="/battery" className="hover:text-azure-400 transition">
-                  Thermal Runaway Alerts
+                  Battery Health Records
                 </Link>
               </li>
               <li>
-                <a href="tel:18007232738" className="text-emerald-400 hover:text-emerald-300 font-bold transition">
-                  📞 24/7 Helpline: 1800-SAFAR-EV
+                <a href="tel:112" className="text-emerald-400 hover:text-emerald-300 font-bold transition">
+                  📞 National Emergency Number: 112
                 </a>
               </li>
             </ul>
@@ -134,7 +134,7 @@ export function LandingFooter() {
         {/* Bottom Bar */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-500">
           <div>
-            &copy; {new Date().getFullYear()} SafarAI Technologies Inc. All rights reserved. Zero Range Anxiety.
+            &copy; {new Date().getFullYear()} SafarAI Technologies Inc. All rights reserved.
           </div>
 
           <div className="flex items-center space-x-4">

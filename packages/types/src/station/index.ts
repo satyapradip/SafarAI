@@ -3,10 +3,37 @@ import {
   ConnectorType,
   StationStatus,
   SessionStatus,
+  BookingCapability,
   connectorTypeSchema,
   stationStatusSchema,
+  availabilityStateSchema,
+  freshnessStateSchema,
 } from '../enums.js';
+import { Provenance, provenanceSchema } from '../provenance/index.js';
 
+export const stationConnectorSchema = z.object({
+  id: z.string().uuid(),
+  connectorType: connectorTypeSchema,
+  powerKw: z.number().positive().nullable(),
+  tariffPerKwh: z.number().nonnegative().nullable(),
+  quantity: z.number().int().positive().nullable(),
+});
+export type StationConnectorDto = z.infer<typeof stationConnectorSchema>;
+
+/** Latest usable availability observation. `state: 'UNKNOWN'` when none exists or it has expired. */
+export const stationAvailabilitySchema = z.object({
+  state: availabilityStateSchema,
+  availableCount: z.number().int().nonnegative().nullable(),
+  totalCount: z.number().int().nonnegative().nullable(),
+  freshness: freshnessStateSchema,
+  provenance: provenanceSchema.nullable(),
+});
+export type StationAvailabilityDto = z.infer<typeof stationAvailabilitySchema>;
+
+/**
+ * Station view model. Connector / tariff / slot fields are DERIVED from StationConnector and
+ * StationAvailability rows; `null` means UNKNOWN and must not be rendered or computed as 0.
+ */
 export interface ChargingStationDto {
   id: string;
   adminUserId?: string | null;
@@ -15,14 +42,20 @@ export interface ChargingStationDto {
   address: string;
   latitude: number;
   longitude: number;
+  connectors: StationConnectorDto[];
+  /** Derived from `connectors`; empty array means no connector facts are known. */
   connectorTypes: ConnectorType[];
-  maxPowerKw: number;
-  tariffPerKwh: number;
-  totalSlots: number;
-  availableSlots: number;
+  maxPowerKw: number | null;
+  /** Lowest known connector tariff; null when no tariff is known. */
+  tariffPerKwh: number | null;
+  totalSlots: number | null;
+  availableSlots: number | null;
+  availability: StationAvailabilityDto;
+  bookingCapability: BookingCapability;
   status: StationStatus;
+  provenance: Provenance;
   distanceMeters?: number;
-  averageRating?: number;
+  averageRating?: number | null;
   totalReviews?: number;
   createdAt: string;
   updatedAt: string;
@@ -74,6 +107,19 @@ export const bookSlotRequestSchema = z.object({
 
 export type BookSlotRequest = z.infer<typeof bookSlotRequestSchema>;
 
+/**
+ * What a charging-session record is (R1-G3, D4).
+ * LOCAL_HOLD: a slot hold this request just recorded in SafarAI's own database. No charging operator was
+ *   contacted; it is not a charger reservation (non-negotiable 6).
+ * UNKNOWN: a stored record whose origin cannot be established. `ChargingSession` has no origin column, so
+ *   a stored row cannot show whether SafarAI created it; deployed data may hold rows from elsewhere.
+ */
+export const SlotHoldKindEnum = {
+  LOCAL_HOLD: 'LOCAL_HOLD',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+export type SlotHoldKind = (typeof SlotHoldKindEnum)[keyof typeof SlotHoldKindEnum];
+
 export interface ChargingSessionDto {
   id: string;
   stationId: string;
@@ -83,9 +129,22 @@ export interface ChargingSessionDto {
   vehicleModel: string;
   slotStartTime: string;
   slotEndTime: string;
+  /** Energy actually delivered: only for a COMPLETED session; null otherwise (a hold delivers nothing). */
   energyDeliveredKwh?: number | null;
+  /** Amount actually charged: only for a COMPLETED session; null otherwise. */
   totalCost?: number | null;
+  /**
+   * @deprecated as a reservation signal. `BOOKED` means "a slot hold recorded in SafarAI", never an
+   * operator-confirmed reservation. Read `holdKind` and `operatorConfirmed` instead. Kept for compatibility;
+   * the enum is renamed with the charging-provider integration.
+   */
   status: SessionStatus;
+  holdKind: SlotHoldKind;
+  /**
+   * Whether a charging operator confirmed this session. `false`: a LOCAL_HOLD, which no operator saw.
+   * `null`: UNKNOWN provenance. Never `true`: no operator integration exists.
+   */
+  operatorConfirmed: false | null;
   createdAt: string;
   updatedAt: string;
 }

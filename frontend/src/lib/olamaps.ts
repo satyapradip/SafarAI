@@ -1,11 +1,19 @@
 /**
  * SafarAI Ola Maps Integration Provider
- * Handles Ola Maps raster & vector tile layers, style variants (Light, Dark HUD, Satellite),
- * and live Ola Places autocomplete/geocoding with fallback resilience.
+ * Live Ola Places autocomplete/geocoding with fallback resilience. Map tiles do not come
+ * from Ola: Ola documents no z/x/y raster tile endpoint (only vector styles for MapLibre
+ * and single static images), so the Leaflet maps use OpenStreetMap raster tiles.
  */
 
-export const OLA_MAPS_API_KEY =
-  process.env.NEXT_PUBLIC_OLA_MAPS_API_KEY || 'kgxd9ZRnnR5dKo1hU1zDT0SWQ5BojWe8KDPKcGhx';
+/**
+ * Ola Maps key, read only from NEXT_PUBLIC_OLA_MAPS_API_KEY. There is no
+ * built-in fallback: when unset, Ola place search is disabled and returns
+ * no Ola results.
+ * Note: NEXT_PUBLIC_* values ship to the browser, so restrict the key by
+ * domain/referrer at the provider.
+ */
+export const OLA_MAPS_API_KEY: string | undefined =
+  process.env.NEXT_PUBLIC_OLA_MAPS_API_KEY?.trim() || undefined;
 
 export type OlaMapStyle = 'light' | 'dark' | 'satellite';
 
@@ -14,20 +22,6 @@ export const OLA_MAPS_ATTRIBUTION =
 
 export const FALLBACK_MAP_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-
-/**
- * Returns the Ola Maps rendered tile endpoint for the specified style.
- */
-export function getOlaMapsTileUrl(style: OlaMapStyle = 'light'): string {
-  const stylePath =
-    style === 'dark'
-      ? 'default-dark-standard'
-      : style === 'satellite'
-      ? 'satellite'
-      : 'default-light-standard';
-
-  return `https://api.olamaps.io/tiles/vector/v1/styles/${stylePath}/rendered/{z}/{x}/{y}.png?api_key=${OLA_MAPS_API_KEY}`;
-}
 
 /**
  * High-reliability backup tile URL (CartoDB Positron for light, Dark Matter for dark).
@@ -47,6 +41,30 @@ export interface OlaPlacePrediction {
   placeId?: string;
 }
 
+/** Coordinates as the Ola Maps APIs return them (numbers, or numeric strings). */
+interface OlaLatLng {
+  lat?: number | string;
+  lng?: number | string;
+}
+
+/** The fields of an Ola Places Autocomplete prediction read below; any of them may be missing. */
+interface OlaAutocompleteResult {
+  description?: string;
+  name?: string;
+  place_id?: string;
+  lat?: number | string;
+  lng?: number | string;
+  geometry?: { location?: OlaLatLng };
+  terms?: { value?: string }[];
+}
+
+/** The fields of an Ola Geocoding result read below; any of them may be missing. */
+interface OlaGeocodeResult {
+  formatted_address?: string;
+  name?: string;
+  geometry?: { location?: OlaLatLng };
+}
+
 /**
  * Live search using Ola Places Autocomplete / Geocoding API with Komoot fallback.
  */
@@ -56,19 +74,20 @@ export async function searchOlaPlaces(
 ): Promise<OlaPlacePrediction[]> {
   const trimmed = (query || '').trim();
   if (trimmed.length < 2) return [];
+  if (!OLA_MAPS_API_KEY) return [];
 
   // 1. Attempt Ola Maps Places Autocomplete API
   try {
     const url = `https://api.olamaps.io/places/v1/autocomplete?input=${encodeURIComponent(
       trimmed
-    )}&api_key=${OLA_MAPS_API_KEY}`;
+    )}&api_key=${encodeURIComponent(OLA_MAPS_API_KEY)}`;
 
     const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
     if (res.ok) {
       const data = await res.json();
       const predictions = data?.predictions || data?.results || [];
       if (Array.isArray(predictions) && predictions.length > 0) {
-        return predictions.slice(0, 8).map((p: any) => {
+        return predictions.slice(0, 8).map((p: OlaAutocompleteResult) => {
           const lat = Number(p.geometry?.location?.lat || p.lat || 0);
           const lng = Number(p.geometry?.location?.lng || p.lng || 0);
           const desc = p.description || p.name || query;
@@ -93,14 +112,14 @@ export async function searchOlaPlaces(
   try {
     const geoUrl = `https://api.olamaps.io/places/v1/geocode?address=${encodeURIComponent(
       trimmed
-    )}&api_key=${OLA_MAPS_API_KEY}`;
+    )}&api_key=${encodeURIComponent(OLA_MAPS_API_KEY)}`;
 
     const geoRes = await fetch(geoUrl, { signal, headers: { Accept: 'application/json' } });
     if (geoRes.ok) {
       const data = await geoRes.json();
       const results = data?.results || data?.geocodingResults || [];
       if (Array.isArray(results) && results.length > 0) {
-        return results.slice(0, 6).map((r: any) => ({
+        return results.slice(0, 6).map((r: OlaGeocodeResult) => ({
           name: r.formatted_address || r.name || query,
           state: 'India',
           latitude: Number(r.geometry?.location?.lat || 0),

@@ -3,6 +3,7 @@ import { Server as SocketIOServer, Socket } from 'socket.io';
 import { config } from '../config/index.js';
 import { logger } from '../middleware/error.middleware.js';
 import { TelemetryUpdateDto, LowBatteryAlertDto } from '@safarai/types';
+import { authenticateSocket, handleClientTelemetry, handleJoin, handleLeave, revalidateMembership } from './socket-auth.js';
 
 export class SocketService {
   private io: SocketIOServer | null = null;
@@ -17,43 +18,32 @@ export class SocketService {
       pingInterval: 10000,
     });
 
+    // R1-C: verify the handshake token (if any) before any event is handled.
+    this.io.use((socket, next) => authenticateSocket(socket, next));
+
     this.io.on('connection', (socket: Socket) => {
-      logger.info({ socketId: socket.id }, 'Client connected to WebSocket server');
+      logger.info({ socketId: socket.id, authenticated: Boolean(socket.data.user) }, 'Client connected to WebSocket server');
 
-      socket.on('join_room', (roomName: string) => {
-        socket.join(roomName);
-        logger.debug({ socketId: socket.id, room: roomName }, 'Socket joined room');
+      // Every join is authorized on the server for the exact room; the room name is never proof of access.
+      socket.on('join_room', async (roomName: unknown, ack?: unknown) => {
+        const decision = await handleJoin(socket, roomName, ack);
+        logger.debug({ socketId: socket.id, ok: decision.ok }, 'Socket room join decided');
       });
 
-      socket.on('leave_room', (roomName: string) => {
-        socket.leave(roomName);
-        logger.debug({ socketId: socket.id, room: roomName }, 'Socket left room');
+      socket.on('leave_room', (roomName: unknown) => handleLeave(socket, roomName));
+
+      // Live trip room: the trip's owner only.
+      socket.on('trip:join', async (tripId: unknown, ack?: unknown) => {
+        const decision = await handleJoin(socket, typeof tripId === 'string' ? `trip:${tripId}` : null, ack);
+        logger.debug({ socketId: socket.id, ok: decision.ok }, 'Socket live trip join decided');
       });
 
-      // Live trip telemetry: client pushes GPS + battery data, we broadcast to co-travelers
-      socket.on('telemetry:push', (data: { tripId: string; telemetry: TelemetryUpdateDto }) => {
-        if (data.tripId && data.telemetry) {
-          socket.to(`trip:${data.tripId}`).emit('telemetry:update', {
-            ...data.telemetry,
-            timestamp: data.telemetry.timestamp || new Date().toISOString(),
-          });
-          logger.debug(
-            { socketId: socket.id, tripId: data.tripId, soc: data.telemetry.currentSocPercent },
-            'Telemetry update broadcast to trip room'
-          );
-        }
+      socket.on('trip:leave', (tripId: unknown) => {
+        if (typeof tripId === 'string') handleLeave(socket, `trip:${tripId}`);
       });
 
-      // Join a live trip room
-      socket.on('trip:join', (tripId: string) => {
-        socket.join(`trip:${tripId}`);
-        logger.info({ socketId: socket.id, tripId }, 'Socket joined live trip room');
-      });
-
-      socket.on('trip:leave', (tripId: string) => {
-        socket.leave(`trip:${tripId}`);
-        logger.debug({ socketId: socket.id, tripId }, 'Socket left live trip room');
-      });
+      // Client telemetry is never relayed: trip state is server-owned (R1-C).
+      socket.on('telemetry:push', (_data: unknown, ack?: unknown) => handleClientTelemetry(ack));
 
       socket.on('disconnect', (reason) => {
         logger.info({ socketId: socket.id, reason }, 'Socket disconnected');
@@ -71,33 +61,54 @@ export class SocketService {
   }
 
   /**
-   * Broadcast telemetry update to all co-travelers in a trip room.
+   * Delivers a private event only to members of `room` that are still authorized for it, re-checked now
+   * (R1-C): joining once is not a standing grant. A member that is definitively no longer authorized
+   * (expired token, revoked session, expired intent session, resource gone) is evicted; when the check
+   * (including the session-revocation lookup) cannot be completed, the member gets nothing this time.
+   * Never rejects.
    */
-  public emitTripTelemetry(tripId: string, telemetry: TelemetryUpdateDto): void {
+  private async emitToAuthorizedMembers(room: string, event: string, payload: unknown): Promise<void> {
     if (!this.io) return;
-    this.io.to(`trip:${tripId}`).emit('telemetry:update', {
+    try {
+      const members = await this.io.in(room).fetchSockets();
+      await Promise.all(
+        members.map(async (member) => {
+          const verdict = await revalidateMembership(member.data, room);
+          if (verdict === 'DELIVER') member.emit(event, payload);
+          else if (verdict === 'EVICT') member.leave(room);
+        })
+      );
+    } catch (err) {
+      logger.error({ err, room, event }, 'Private realtime delivery failed; nothing was delivered');
+    }
+  }
+
+  /**
+   * Broadcast telemetry update to the authorized members of a trip room.
+   */
+  public emitTripTelemetry(tripId: string, telemetry: TelemetryUpdateDto): Promise<void> {
+    return this.emitToAuthorizedMembers(`trip:${tripId}`, 'telemetry:update', {
       ...telemetry,
       timestamp: telemetry.timestamp || new Date().toISOString(),
     });
   }
 
   /**
-   * Broadcast low battery alert to all co-travelers in a trip room.
+   * Broadcast low battery alert to the authorized members of a trip room.
    * Triggers when SOC < 15%, includes nearest charger recommendation.
    */
-  public emitLowBatteryAlert(tripId: string, alertData: LowBatteryAlertDto): void {
-    if (!this.io) return;
-    this.io.to(`trip:${tripId}`).emit('trip:low_battery_alert', {
-      ...alertData,
-      timestamp: new Date().toISOString(),
-    });
+  public emitLowBatteryAlert(tripId: string, alertData: LowBatteryAlertDto): Promise<void> {
     logger.warn(
       { tripId, soc: alertData.currentSocPercent, alertLevel: alertData.alertLevel },
       'Low battery alert broadcast to trip room'
     );
+    return this.emitToAuthorizedMembers(`trip:${tripId}`, 'trip:low_battery_alert', {
+      ...alertData,
+      timestamp: new Date().toISOString(),
+    });
   }
 
-  public emitStationOccupancyChanged(stationId: string, availableSlots: number, status: string): void {
+  public emitStationOccupancyChanged(stationId: string, availableSlots: number | null, status: string): void {
     if (!this.io) return;
     this.io.to('stations').emit('station:occupancy_changed', {
       stationId,
@@ -113,28 +124,22 @@ export class SocketService {
     });
   }
 
-  public emitSosNewRequest(sosRequest: unknown): void {
-    if (!this.io) return;
-    this.io.to('sos:support').emit('sos:new_request', {
+  /**
+   * Server-only `sos:support` room. No client can join it: there is no verified staff provisioning path or
+   * support console (socket-auth.ts). It is an internal channel, not a dispatch provider, and confirms
+   * nothing to the traveler.
+   */
+  public emitSosNewRequest(sosRequest: unknown): Promise<void> {
+    return this.emitToAuthorizedMembers('sos:support', 'sos:new_request', {
       request: sosRequest,
       timestamp: new Date().toISOString(),
     });
   }
 
-  public emitSosStatusChanged(ticketId: string, status: string, assignedStaffName?: string | null): void {
-    if (!this.io) return;
-    this.io.to('sos:support').emit('sos:status_changed', {
-      ticketId,
-      status,
-      assignedStaffName,
-      timestamp: new Date().toISOString(),
-    });
-    this.io.to(`sos:ticket:${ticketId}`).emit('sos:status_changed', {
-      ticketId,
-      status,
-      assignedStaffName,
-      timestamp: new Date().toISOString(),
-    });
+  public async emitSosStatusChanged(ticketId: string, status: string, assignedStaffName?: string | null): Promise<void> {
+    const payload = { ticketId, status, assignedStaffName, timestamp: new Date().toISOString() };
+    await this.emitToAuthorizedMembers('sos:support', 'sos:status_changed', payload);
+    await this.emitToAuthorizedMembers(`sos:ticket:${ticketId}`, 'sos:status_changed', payload);
   }
 }
 

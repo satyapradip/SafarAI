@@ -16,24 +16,24 @@ export function FloatingTravelConsole() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<'routes' | 'chargers' | 'battery' | 'sos'>('routes');
 
-  // Route Planner State
-  const [origin, setOrigin] = useState('Mumbai, Maharashtra');
-  const [destination, setDestination] = useState('Goa Green Corridor');
-  const [soc, setSoc] = useState(85);
-  const [vehicle, setVehicle] = useState('Tata Nexon EV Max (40.5 kWh)');
+  // Route Planner State. R0: inputs start empty; nothing is prefilled as if it were the traveler's data.
+  const [origin, setOrigin] = useState('');
+  const [destination, setDestination] = useState('');
+  const [soc, setSoc] = useState('');
+  const [vehicle, setVehicle] = useState('');
 
   // Station Locator State
-  const [stationLocation, setStationLocation] = useState('Pune Expressway, MH');
+  const [stationLocation, setStationLocation] = useState('');
   const [connectorType, setConnectorType] = useState('CCS2');
   const [minPower, setMinPower] = useState('50 kW+');
 
   // Battery SOH State
-  const [batteryModel, setBatteryModel] = useState('Tata Nexon EV Max');
-  const [odometerKm, setOdometerKm] = useState('24,500 km');
-  const [dcfcRatio, setDcfcRatio] = useState('30% DCFC');
+  const [batteryModel, setBatteryModel] = useState('');
+  const [odometerKm, setOdometerKm] = useState('');
+  const [dcfcRatio, setDcfcRatio] = useState('');
 
-  // SOS State
-  const [sosLocation, setSosLocation] = useState('18.5204° N, 73.8567° E (Locked)');
+  // SOS State. No location is shown or "locked" here; the emergency page uses the device location.
+  const [sosLocation, setSosLocation] = useState('');
   const [sosIssue, setSosIssue] = useState('BATTERY_DEPLETED');
 
   const handleSwap = () => {
@@ -52,9 +52,6 @@ export function FloatingTravelConsole() {
       router.push(`/sos`);
     }
   };
-
-  // Compute Estimated Usable Range based on SOC
-  const estimatedRangeKm = Math.round((soc / 100) * 400);
 
   // Dynamic SOC color
   const getSocColor = (level: number) => {
@@ -166,7 +163,6 @@ export function FloatingTravelConsole() {
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                   Battery SOC
                 </span>
-                <span className="text-[10px] font-bold text-slate-500">~{estimatedRangeKm} km</span>
               </div>
               <div className="flex items-center space-x-2 pt-1">
                 <input
@@ -174,16 +170,19 @@ export function FloatingTravelConsole() {
                   min="10"
                   max="100"
                   value={soc}
-                  onChange={(e) => setSoc(Number(e.target.value))}
+                  placeholder="%"
+                  onChange={(e) => setSoc(e.target.value)}
                   className="w-12 font-extrabold text-slate-900 text-sm focus:outline-none bg-transparent"
                 />
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${getSocColor(
-                    soc
-                  )}`}
-                >
-                  {soc}% Charge
-                </span>
+                {soc !== '' && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${getSocColor(
+                      Number(soc)
+                    )}`}
+                  >
+                    {soc}% Charge
+                  </span>
+                )}
               </div>
             </div>
 
@@ -198,6 +197,7 @@ export function FloatingTravelConsole() {
                   onChange={(e) => setVehicle(e.target.value)}
                   className="w-full bg-slate-50 hover:bg-slate-100 border border-slate-200/80 rounded-xl px-2.5 py-1.5 font-bold text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-azure-500 cursor-pointer appearance-none truncate pr-6"
                 >
+                  <option value="">Select vehicle</option>
                   <option value="Tata Nexon EV Max (40.5 kWh)">Tata Nexon EV (40.5 kWh)</option>
                   <option value="MG ZS EV (50.3 kWh)">MG ZS EV (50.3 kWh)</option>
                   <option value="Hyundai Ioniq 5 (72.6 kWh)">Hyundai Ioniq 5 (72.6 kWh)</option>
@@ -215,7 +215,7 @@ export function FloatingTravelConsole() {
                 className="w-full py-5 rounded-2xl bg-gradient-to-r from-azure-600 to-sky-600 hover:from-azure-700 hover:to-sky-700 text-white font-extrabold shadow-lg shadow-azure-600/30 gap-2 shrink-0 transform hover:scale-[1.02] active:scale-[0.98] transition-all"
               >
                 <Navigation className="w-4 h-4" />
-                <span>Calculate Route</span>
+                <span>Start Planning</span>
               </Button>
             </div>
           </div>
@@ -291,6 +291,7 @@ export function FloatingTravelConsole() {
               <input
                 type="text"
                 value={batteryModel}
+                placeholder="Your EV model"
                 onChange={(e) => setBatteryModel(e.target.value)}
                 className="w-full font-bold text-slate-900 text-sm focus:outline-none bg-transparent pt-0.5"
               />
@@ -303,6 +304,7 @@ export function FloatingTravelConsole() {
               <input
                 type="text"
                 value={odometerKm}
+                placeholder="km"
                 onChange={(e) => setOdometerKm(e.target.value)}
                 className="w-full font-bold text-slate-900 text-sm focus:outline-none bg-transparent pt-0.5"
               />
@@ -315,6 +317,7 @@ export function FloatingTravelConsole() {
               <input
                 type="text"
                 value={dcfcRatio}
+                placeholder="% of sessions"
                 onChange={(e) => setDcfcRatio(e.target.value)}
                 className="w-full font-bold text-slate-900 text-sm focus:outline-none bg-transparent pt-0.5"
               />
@@ -326,7 +329,7 @@ export function FloatingTravelConsole() {
                 className="w-full py-5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-extrabold shadow-lg shadow-amber-500/30 gap-2 shrink-0 transform hover:scale-[1.02] active:scale-[0.98] transition-all"
               >
                 <BatteryCharging className="w-4 h-4" />
-                <span>Scan SOH</span>
+                <span>View Battery Health</span>
               </Button>
             </div>
           </div>
@@ -337,11 +340,12 @@ export function FloatingTravelConsole() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3 items-center divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
             <div className="lg:col-span-5 px-3 py-2">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-500 block">
-                Live GPS Location Lock
+                Location
               </span>
               <input
                 type="text"
                 value={sosLocation}
+                placeholder="Shared on the emergency page"
                 onChange={(e) => setSosLocation(e.target.value)}
                 className="w-full font-bold text-slate-900 text-sm focus:outline-none bg-transparent pt-0.5"
               />
@@ -369,7 +373,7 @@ export function FloatingTravelConsole() {
                 className="w-full py-5 rounded-2xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 text-white font-extrabold shadow-lg shadow-rose-600/30 gap-2 shrink-0 animate-pulse"
               >
                 <LifeBuoy className="w-4 h-4" />
-                <span>Dispatch SOS (<span className="text-amber-200">3 min SLA</span>)</span>
+                <span>Open Emergency Help</span>
               </Button>
             </div>
           </div>

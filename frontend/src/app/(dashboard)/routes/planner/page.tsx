@@ -1,14 +1,24 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api-client';
-import { RoutePlanRequest, RoutePlanResponse, TripIntentResponse } from '@safarai/types';
+import { apiClient, ApiError } from '@/lib/api-client';
+import {
+  ARCHITECTURE_POLICY_DEFAULTS,
+  CONNECTOR_TYPES,
+  RoutePlanRequest,
+  RoutePlanResponse,
+  TripIntentResponse,
+  deriveChargingUiState,
+  plannerOptionalRequestFields,
+  resolvedPolicyDisplay,
+  type ConnectorType,
+} from '@safarai/types';
 import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
 import { ElevationSocChart } from '@/components/route/ElevationSocChart';
-import { ChargingRecommendationCard } from '@/components/route/ChargingRecommendationCard';
+import { ChargingPlanCard } from '@/components/route/ChargingPlanCard';
 import { EnergyBreakdownCard } from '@/components/route/EnergyBreakdownCard';
 import { CorridorPlacesCard } from '@/components/route/CorridorPlacesCard';
 import { SafetyRadarBadge } from '@/components/safety/SafetyRadarBadge';
@@ -23,7 +33,6 @@ import {
   Shield,
   Zap,
   TrendingDown,
-  CheckCircle2,
   AlertTriangle,
   BookmarkPlus,
   RotateCcw,
@@ -39,6 +48,45 @@ import {
   X,
 } from 'lucide-react';
 
+/**
+ * Whether the plan's energy estimate includes terrain. A missing assessment (older backend) is
+ * treated as not modelled, so an unconfirmed estimate is never shown as reliable.
+ */
+function terrainModelled(plan: RoutePlanResponse): boolean {
+  return plan.energyAssessment?.terrain === 'MODELLED';
+}
+
+/** The charging decision; UNKNOWN unless the backend decided it with terrain modelled. */
+function chargingRequirement(plan: RoutePlanResponse): 'REQUIRED' | 'NOT_REQUIRED' | 'UNKNOWN' {
+  return terrainModelled(plan) ? plan.energyAssessment.chargingRequirement : 'UNKNOWN';
+}
+
+/** Display names for the canonical connector types. */
+const CONNECTOR_LABELS: Readonly<Record<ConnectorType, string>> = {
+  CCS2: 'CCS2',
+  TYPE2: 'Type 2',
+  CHADEMO: 'CHAdeMO',
+  AC_TYPE1: 'Type 1',
+  GB_T: 'GB/T',
+};
+
+/** Plain-language message for a failed route plan, keyed by the backend's canonical route codes. */
+function routeErrorMessage(error: unknown): string {
+  const code = error instanceof ApiError ? error.code : null;
+  switch (code) {
+    case 'NO_ROUTE_FOUND':
+      return 'No drivable route exists between these points. Check the start and destination.';
+    case 'ROUTE_PROVIDER_UNAVAILABLE':
+      return 'The routing service is temporarily unavailable. Please try again shortly.';
+    case 'INVALID_PROVIDER_RESPONSE':
+      return 'The routing service returned an unusable route, so none is shown. Please try again.';
+    case 'PROVIDER_NOT_CONFIGURED':
+      return 'Route planning is not available on this server: no routing provider is configured.';
+    default:
+      return error instanceof Error && error.message ? error.message : 'The route could not be calculated.';
+  }
+}
+
 interface PresetRoute {
   id: string;
   name: string;
@@ -52,6 +100,7 @@ import {
   searchLocationsDynamic,
   LocationHub,
 } from '@/lib/geocoding';
+import { EV_FACTS_REQUIRED, SOC_REQUIRED, parsePositiveInput, parseSocInput, plannerVehicleFields } from '@/lib/ev-inputs';
 
 const PRESET_ROUTES: PresetRoute[] = [
   {
@@ -112,47 +161,13 @@ const PRESET_ROUTES: PresetRoute[] = [
   },
 ];
 
-const POPULAR_HUBS = COMPREHENSIVE_INDIAN_HUBS;
-
+/** One of the signed-in traveler's own vehicles (GET /vehicles). Only its rated capacity is read. */
 interface VehicleOption {
   id: string;
   make: string;
   model: string;
   batteryCapacityKwh: number;
-  usableCapacityKwh: number;
-  baseConsumptionKwhKm: number;
-  currentSocPercent: number;
 }
-
-const DEFAULT_VEHICLES: VehicleOption[] = [
-  {
-    id: '11111111-1111-1111-1111-111111111111',
-    make: 'Tata Motors',
-    model: 'Nexon EV Max',
-    batteryCapacityKwh: 40.5,
-    usableCapacityKwh: 38.0,
-    baseConsumptionKwhKm: 0.145,
-    currentSocPercent: 80,
-  },
-  {
-    id: '22222222-2222-2222-2222-222222222222',
-    make: 'Hyundai',
-    model: 'Ioniq 5 Long Range',
-    batteryCapacityKwh: 72.6,
-    usableCapacityKwh: 70.0,
-    baseConsumptionKwhKm: 0.160,
-    currentSocPercent: 85,
-  },
-  {
-    id: '33333333-3333-3333-3333-333333333333',
-    make: 'Mahindra',
-    model: 'XUV400 EL',
-    batteryCapacityKwh: 39.4,
-    usableCapacityKwh: 37.0,
-    baseConsumptionKwhKm: 0.152,
-    currentSocPercent: 45,
-  },
-];
 
 function PlannerLoadingSkeleton() {
   return <RoutePlannerSkeleton />;
@@ -162,13 +177,15 @@ function RoutePlannerContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const intentSessionId = searchParams.get('intentSession');
+  // A corridor link (e.g. from the landing page) names one of the presets below; unknown ids are ignored.
+  const initialPreset = PRESET_ROUTES.find((p) => p.id === searchParams.get('preset')) ?? PRESET_ROUTES[0];
 
   // Route selection state
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('mumbai-pune');
-  const [origin, setOrigin] = useState(PRESET_ROUTES[0].origin);
-  const [destination, setDestination] = useState(PRESET_ROUTES[0].destination);
-  const [originQuery, setOriginQuery] = useState<string>(PRESET_ROUTES[0].origin.name);
-  const [destQuery, setDestQuery] = useState<string>(PRESET_ROUTES[0].destination.name);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(initialPreset.id);
+  const [origin, setOrigin] = useState(initialPreset.origin);
+  const [destination, setDestination] = useState(initialPreset.destination);
+  const [originQuery, setOriginQuery] = useState<string>(initialPreset.origin.name);
+  const [destQuery, setDestQuery] = useState<string>(initialPreset.destination.name);
   const [activeDropdown, setActiveDropdown] = useState<'origin' | 'destination' | null>(null);
 
   // Dynamic geocoding search results
@@ -228,18 +245,26 @@ function RoutePlannerContent() {
   }, [destQuery]);
 
   // Vehicle state
-  const [selectedVehicleId, setSelectedVehicleId] = useState<string>(DEFAULT_VEHICLES[0].id);
+  // R1-G5 (D5): '' = facts typed below. Only the traveler's own saved vehicles are listed; none is invented.
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string>('');
+  const [typedCapacityKwh, setTypedCapacityKwh] = useState<number | null>(null);
+  const [typedConsumptionKwhKm, setTypedConsumptionKwhKm] = useState<number | null>(null);
+  // What is missing before a plan can be requested; nothing is defaulted to fill it.
+  const [plannerMissing, setPlannerMissing] = useState<Array<'batteryCapacityKwh' | 'currentSocPercent'>>([]);
 
   // Journey parameters
-  const [currentSocPercent, setCurrentSocPercent] = useState<number>(75);
+  // Entered for this trip; no starting value (previously 75 %), and a saved vehicle's stored SOC is never used.
+  const [currentSocPercent, setCurrentSocPercent] = useState<number | null>(null);
   const [ambientTemperatureC, setAmbientTemperatureC] = useState<number>(28);
   const [hvacActive, setHvacActive] = useState<boolean>(true);
   const [targetCabinTempC, setTargetCabinTempC] = useState<number>(22);
   const [payloadKg, setPayloadKg] = useState<number>(150);
-  const [safetyMarginPercent, setSafetyMarginPercent] = useState<number>(15);
+  // Reserve the user explicitly chose; null = the configured system default (sent as nothing, DEC-054).
+  const [reserveOverride, setReserveOverride] = useState<number | null>(null);
+  // Connectors the user explicitly selected; empty = unknown. Never pre-filled (DEC-052).
+  const [selectedConnectors, setSelectedConnectors] = useState<ConnectorType[]>([]);
+  const connectorFieldsetRef = useRef<HTMLFieldSetElement>(null);
 
-  // Save trip notification feedback
-  const [tripSavedMessage, setTripSavedMessage] = useState<string | null>(null);
 
   // Fetch available vehicles from backend
   const { data: dbVehicles } = useQuery({
@@ -248,13 +273,14 @@ function RoutePlannerContent() {
       try {
         return await apiClient<VehicleOption[]>('/vehicles');
       } catch {
-        return DEFAULT_VEHICLES;
+        // No list: no saved vehicle is offered, and none is invented.
+        return [];
       }
     },
   });
 
-  const vehicles = dbVehicles && dbVehicles.length > 0 ? dbVehicles : DEFAULT_VEHICLES;
-  const activeVehicle = vehicles.find((v) => v.id === selectedVehicleId) || vehicles[0];
+  const vehicles = useMemo(() => dbVehicles ?? [], [dbVehicles]);
+  const activeVehicle = vehicles.find((v) => v.id === selectedVehicleId) ?? null;
 
   // Fetch Trip Intent Session if provided in query params
   const { data: intentData, isLoading: isIntentLoading } = useQuery({
@@ -289,8 +315,9 @@ function RoutePlannerContent() {
     }
 
     if (intent.evParams) {
-      setCurrentSocPercent(intent.evParams.startingSocPercent ?? 85);
-      setSafetyMarginPercent(intent.evParams.targetArrivalSocPercent ?? 15);
+      // The SOC the traveler entered in the wizard; never a fallback value.
+      setCurrentSocPercent(intent.evParams.startingSocPercent);
+      // The intent's target arrival SOC is not the minimum reserve, so it does not pre-fill the reserve.
       if (intent.evParams.acComfortLevel === 'ECO') {
         setTargetCabinTempC(24);
         setHvacActive(true);
@@ -347,95 +374,56 @@ function RoutePlannerContent() {
           })
         );
         window.dispatchEvent(new Event('safarai_active_trip_updated'));
-      } catch {}
+      } catch {
+        // Best-effort: storage may be full or blocked; the plan itself is unaffected.
+      }
     },
   });
 
-  // Save Trip Mutation
-  const saveTripMutation = useMutation({
-    mutationFn: async (plan: RoutePlanResponse) => {
-      const iceCost = Math.round(plan.totalDistanceKm * 8.5); // Approx ₹8.5/km ICE benchmark
-      const evCost = Math.round(plan.netEnergyConsumedKwh * 18.0); // Approx ₹18/kWh EV charging
-      const co2Saved = Math.round(plan.totalDistanceKm * 0.12 * 10) / 10; // ~120g CO2 saved per km
+  // R1-G6: no save-trip call. The only trip store is the legacy completed-trip log (DEC-045: its metrics
+  // are NOT NULL and it cannot hold a planned trip), so saving a plan wrote planned estimates (energy, a
+  // ₹18/kWh cost, a ₹8.5/km ICE baseline, 120 g/km CO2) as a COMPLETED trip. Saving plans waits for trip-plan
+  // persistence.
 
-      return await apiClient('/trips', {
-        method: 'POST',
-        body: JSON.stringify({
-          vehicleId: activeVehicle.id,
-          startLocationName: origin.name,
-          endLocationName: destination.name,
-          startLatitude: origin.latitude,
-          startLongitude: origin.longitude,
-          endLatitude: destination.latitude,
-          endLongitude: destination.longitude,
-          distanceKm: plan.totalDistanceKm,
-          durationMinutes: plan.totalDurationMinutes,
-          energyUsedKwh: plan.netEnergyConsumedKwh,
-          avgSpeedKmh: Math.round((plan.totalDistanceKm / (plan.totalDurationMinutes / 60)) * 10) / 10,
-          costIncurred: evCost,
-          iceCostBaseline: iceCost,
-          co2SavedKg: co2Saved,
-        }),
-      });
-    },
-    onSuccess: (res: any) => {
-      setTripSavedMessage('Trip successfully saved to your Journey History!');
-      try {
-        const savedId = res?.data?.id || res?.id;
-        localStorage.setItem(
-          'safarai_last_active_trip',
-          JSON.stringify({
-            id: savedId,
-            tripId: savedId,
-            originName: origin.name,
-            destinationName: destination.name,
-            destName: destination.name,
-            originCoords: [origin.latitude, origin.longitude],
-            destCoords: [destination.latitude, destination.longitude],
-            originLat: origin.latitude,
-            originLng: origin.longitude,
-            destLat: destination.latitude,
-            destLng: destination.longitude,
-            corridorName: `${origin.name} ➔ ${destination.name}`,
-            mode: 'EV',
-          })
-        );
-        window.dispatchEvent(new Event('safarai_active_trip_updated'));
-      } catch {}
-      setTimeout(() => setTripSavedMessage(null), 4000);
-    },
-  });
+  // Automatically trigger calculation on initial page load or parameter changes. Every value read
+  // below is a dependency; `mutate` is stable (TanStack Query), so the callback changes only when
+  // a planning input does.
+  const mutatePlan = planMutation.mutate;
+  const resetPlan = planMutation.reset;
+  const triggerCalculation = useCallback(() => {
+    // R1-G5 (D5): only explicit facts (no 50 kWh, 0.15 kWh/km or 75 % fallback, no invented vehicle id).
+    const vehicle = plannerVehicleFields({
+      savedVehicleId: activeVehicle ? activeVehicle.id : null,
+      intentCapacityKwh: intentData?.intent.evParams?.batteryCapacityKwh ?? null,
+      typedCapacityKwh,
+      typedConsumptionKwhKm,
+      startingSocPercent: currentSocPercent,
+    });
+    if (!vehicle.ok) {
+      setPlannerMissing(vehicle.missing);
+      resetPlan();
+      return;
+    }
+    setPlannerMissing([]);
 
-  // Automatically trigger calculation on initial page load or parameter changes
-  const triggerCalculation = () => {
-    const batteryCapacity =
-      intentData?.intent.evParams?.batteryCapacityKwh ??
-      Number(activeVehicle.batteryCapacityKwh) ??
-      50;
-
-    planMutation.mutate({
+    mutatePlan({
       origin,
       destination,
-      vehicleId: activeVehicle.id,
-      currentSocPercent,
-      batteryCapacityKwh: batteryCapacity,
-      baseConsumptionKwhKm: Number(activeVehicle.baseConsumptionKwhKm) || 0.15,
+      ...vehicle.fields,
       ambientTemperatureC,
       hvacActive,
       targetCabinTempC,
       payloadKg,
-      safetyMarginPercent,
+      // Reserve and connectors only when the user supplied them.
+      ...plannerOptionalRequestFields({ reserveOverride, selectedConnectors }),
     });
-  };
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      triggerCalculation();
-    }, 400);
-    return () => clearTimeout(timer);
   }, [
-    selectedPresetId,
-    selectedVehicleId,
+    mutatePlan,
+    resetPlan,
+    intentData,
+    activeVehicle,
+    typedCapacityKwh,
+    typedConsumptionKwhKm,
     origin,
     destination,
     currentSocPercent,
@@ -443,8 +431,17 @@ function RoutePlannerContent() {
     hvacActive,
     targetCabinTempC,
     payloadKg,
-    safetyMarginPercent,
+    reserveOverride,
+    selectedConnectors,
   ]);
+
+  // Debounced: recalculate 400 ms after the last planning-input change.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      triggerCalculation();
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [triggerCalculation]);
 
   const handleSelectPreset = (preset: PresetRoute) => {
     setSelectedPresetId(preset.id);
@@ -537,6 +534,38 @@ function RoutePlannerContent() {
   };
 
   const plan = planMutation.data;
+
+  // Charging comes from the canonical section only (DEC-051, DEC-054), never from legacy `chargingStops`.
+  // The planner sends the selected stored vehicle and the user's own inputs, so its inputs are confirmed.
+  const chargingUiState = useMemo(
+    () =>
+      plan
+        ? deriveChargingUiState({
+            charging: plan.charging,
+            energyAssessment: plan.energyAssessment,
+            planningPolicy: plan.planningPolicy,
+            vehicleInputsConfirmed: true,
+          })
+        : null,
+    [plan],
+  );
+
+  // What the backend actually used (DEC-051): thresholds and their provenance are read back, never assumed.
+  const resolvedPolicy = plan ? resolvedPolicyDisplay(plan.planningPolicy) : null;
+  const resolvedReserve = resolvedPolicy?.minimumArrivalSocPercent ?? null;
+  // Slider position only: before any response the architecture default is shown, labelled "System default".
+  const reserveSliderValue =
+    reserveOverride ?? resolvedReserve?.value ?? ARCHITECTURE_POLICY_DEFAULTS.minimumArrivalSocPercent;
+
+  const toggleConnector = (connector: ConnectorType) =>
+    setSelectedConnectors((current) =>
+      current.includes(connector) ? current.filter((c) => c !== connector) : [...current, connector],
+    );
+
+  const focusConnectorInput = () => {
+    connectorFieldsetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    connectorFieldsetRef.current?.querySelector('input')?.focus();
+  };
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -859,21 +888,84 @@ function RoutePlannerContent() {
               <label className="text-xs font-semibold text-slate-300 flex items-center justify-between">
                 <span>Active Electric Vehicle</span>
                 <span className="text-[10px] text-emerald-400 font-normal">
-                  {intentData?.intent.evParams?.batteryCapacityKwh ?? Number(activeVehicle.batteryCapacityKwh)} kWh Pack
+                  {(() => {
+                    const kwh = intentData?.intent.evParams?.batteryCapacityKwh ?? activeVehicle?.batteryCapacityKwh ?? typedCapacityKwh;
+                    return kwh === null || kwh === undefined ? 'Capacity not set' : `${Number(kwh)} kWh Pack`;
+                  })()}
                 </span>
               </label>
               <select
                 value={selectedVehicleId}
-                onChange={(e) => setSelectedVehicleId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedVehicleId(e.target.value);
+                  // Connectors were stated for the previous vehicle; they are not carried over.
+                  setSelectedConnectors([]);
+                }}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 transition-colors"
               >
+                <option value="">Enter my battery facts</option>
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.make} {v.model} ({Number(v.batteryCapacityKwh)} kWh)
                   </option>
                 ))}
               </select>
+              {selectedVehicleId === '' && (
+                <div className="grid grid-cols-2 gap-2 pt-1" data-testid="planner-typed-facts">
+                  <label className="text-[10px] text-slate-400 space-y-1">
+                    <span>Battery capacity (kWh)</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={1}
+                      placeholder="e.g. 40.5"
+                      value={typedCapacityKwh ?? ''}
+                      onChange={(e) => setTypedCapacityKwh(parsePositiveInput(e.target.value))}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200"
+                    />
+                  </label>
+                  <label className="text-[10px] text-slate-400 space-y-1">
+                    <span>Consumption (kWh/km, optional)</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0.01}
+                      step={0.005}
+                      placeholder="blank = planning estimate"
+                      value={typedConsumptionKwhKm ?? ''}
+                      onChange={(e) => setTypedConsumptionKwhKm(parsePositiveInput(e.target.value))}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200"
+                    />
+                  </label>
+                </div>
+              )}
             </div>
+
+            {/* Vehicle connectors: explicit user input only (DEC-052); none selected = unknown */}
+            <fieldset ref={connectorFieldsetRef} data-testid="planner-connector-input" className="space-y-1.5">
+              <legend className="text-xs font-semibold text-slate-300">Connectors your vehicle supports (optional)</legend>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {CONNECTOR_TYPES.map((connector) => (
+                  <label
+                    key={connector}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-950 text-[11px] text-slate-200 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedConnectors.includes(connector)}
+                      onChange={() => toggleConnector(connector)}
+                      className="accent-emerald-500"
+                    />
+                    {CONNECTOR_LABELS[connector]}
+                  </label>
+                ))}
+              </div>
+              <p className="text-[10px] text-slate-500">
+                {selectedConnectors.length === 0
+                  ? 'None selected: charger compatibility stays unknown and no stop can be confirmed.'
+                  : 'Used only for this plan; not saved to your vehicle.'}
+              </p>
+            </fieldset>
 
             {/* Starting SOC Slider */}
             <div className="space-y-1.5">
@@ -883,30 +975,30 @@ function RoutePlannerContent() {
                 </span>
                 <span
                   className={`font-black px-2 py-0.5 rounded text-[11px] ${
-                    currentSocPercent < 25
+                    currentSocPercent === null
+                      ? 'bg-slate-700/40 text-slate-300'
+                      : currentSocPercent < 25
                       ? 'bg-rose-500/20 text-rose-300'
                       : currentSocPercent < 50
                       ? 'bg-amber-500/20 text-amber-300'
                       : 'bg-emerald-500/20 text-emerald-300'
                   }`}
                 >
-                  {currentSocPercent}%
+                  {currentSocPercent === null ? 'Not entered' : `${currentSocPercent}%`}
                 </span>
               </div>
+              {/* Typed for this trip: no starting value, and a saved vehicle's stored SOC is never used. */}
               <input
-                type="range"
-                min="10"
-                max="100"
-                step="1"
-                value={currentSocPercent}
-                onChange={(e) => setCurrentSocPercent(Number(e.target.value))}
-                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-500"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={100}
+                placeholder="Current battery %, e.g. 72"
+                value={currentSocPercent ?? ''}
+                onChange={(e) => setCurrentSocPercent(parseSocInput(e.target.value))}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200"
+                data-testid="planner-soc-input"
               />
-              <div className="flex justify-between text-[10px] text-slate-500">
-                <span>10% Reserve</span>
-                <span>50%</span>
-                <span>100% Full</span>
-              </div>
             </div>
 
             {/* Ambient Temperature Slider */}
@@ -1008,20 +1100,40 @@ function RoutePlannerContent() {
                 <span className="font-semibold text-slate-300 flex items-center gap-1.5">
                   <Shield className="w-3.5 h-3.5 text-purple-400" /> Battery Safety Buffer
                 </span>
-                <span className="font-bold text-purple-400 text-[11px]">{safetyMarginPercent}%</span>
+                {/* The resolved value and its source come from the response's planningPolicy. */}
+                <span data-testid="planner-reserve-resolved" className="font-bold text-purple-400 text-[11px]">
+                  {resolvedReserve
+                    ? `${resolvedReserve.value}% · ${resolvedReserve.sourceLabel}`
+                    : reserveOverride !== null
+                      ? `${reserveOverride}% · Your choice`
+                      : 'System default'}
+                  {planMutation.isPending && ' · updating'}
+                </span>
               </div>
               <input
                 type="range"
                 min="5"
                 max="30"
                 step="5"
-                value={safetyMarginPercent}
-                onChange={(e) => setSafetyMarginPercent(Number(e.target.value))}
+                value={reserveSliderValue}
+                aria-label="Minimum arrival battery reserve"
+                onChange={(e) => setReserveOverride(Number(e.target.value))}
                 className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-purple-500"
               />
+              {reserveOverride !== null && (
+                <button
+                  type="button"
+                  data-testid="planner-reserve-use-default"
+                  onClick={() => setReserveOverride(null)}
+                  className="text-[10px] font-semibold text-purple-300 hover:text-purple-200 underline"
+                >
+                  Use default
+                </button>
+              )}
               <div className="flex justify-between text-[10px] text-slate-500">
                 <span>5% Aggressive</span>
-                <span>15% Recommended</span>
+                {/* A scale mark only: the reserve in use is the resolved planningPolicy value above. */}
+                <span>15%</span>
                 <span>30% Conservative</span>
               </div>
             </div>
@@ -1030,6 +1142,37 @@ function RoutePlannerContent() {
 
         {/* Visualizations Panel (Right 8 cols) */}
         <div className="lg:col-span-8 space-y-6">
+          {/* R1-G5 (D5): no plan without the traveler's own facts; nothing is defaulted. */}
+          {plannerMissing.length > 0 && (
+            <div
+              role="status"
+              data-testid="planner-facts-missing"
+              className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm"
+            >
+              <div className="font-bold">Battery facts needed</div>
+              <p className="mt-0.5">
+                {plannerMissing.includes('batteryCapacityKwh')
+                  ? EV_FACTS_REQUIRED
+                  : SOC_REQUIRED}
+              </p>
+            </div>
+          )}
+
+          {/* Route failure state: no route is drawn or estimated when routing fails */}
+          {planMutation.isError && !planMutation.isPending && (
+            <div
+              role="alert"
+              data-testid="route-plan-error"
+              className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-3"
+            >
+              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <div className="font-bold">Route unavailable</div>
+                <p className="mt-0.5 text-rose-800">{routeErrorMessage(planMutation.error)}</p>
+              </div>
+            </div>
+          )}
+
           {/* Quick Stats Banner */}
           {plan && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1055,28 +1198,63 @@ function RoutePlannerContent() {
                 <div className="text-[10px] uppercase font-bold text-slate-600 flex items-center gap-1">
                   <Battery className="w-3 h-3 text-purple-600" /> Arrival SOC
                 </div>
-                <div
-                  className={`text-xl font-black mt-1 flex items-center gap-1.5 ${
-                    plan.projectedArrivalSocPercent < safetyMarginPercent
-                      ? 'text-rose-600'
-                      : 'text-slate-900'
-                  }`}
-                >
-                  {plan.projectedArrivalSocPercent < safetyMarginPercent && (
-                    <AlertTriangle className="w-4 h-4 text-rose-500 animate-pulse shrink-0" />
-                  )}
-                  <span>{plan.projectedArrivalSocPercent}%</span>
-                </div>
+                {terrainModelled(plan) ? (
+                  <div
+                    className={`text-xl font-black mt-1 flex items-center gap-1.5 ${
+                      plan.projectedArrivalSocPercent < plan.planningPolicy.minimumArrivalSocPercent.value
+                        ? 'text-rose-600'
+                        : 'text-slate-900'
+                    }`}
+                  >
+                    {plan.projectedArrivalSocPercent < plan.planningPolicy.minimumArrivalSocPercent.value && (
+                      <AlertTriangle className="w-4 h-4 text-rose-500 animate-pulse shrink-0" />
+                    )}
+                    <span>{plan.projectedArrivalSocPercent}%</span>
+                  </div>
+                ) : (
+                  <div className="mt-1" data-testid="arrival-soc-terrain-not-modelled">
+                    <div className="text-xl font-black text-slate-500 flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span>~{plan.projectedArrivalSocPercent}%</span>
+                    </div>
+                    <div className="text-[10px] font-semibold text-amber-700">Terrain not modelled: unreliable</div>
+                  </div>
+                )}
               </div>
 
               <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-soft-float">
                 <div className="text-[10px] uppercase font-bold text-slate-600 flex items-center gap-1">
                   <TrendingDown className="w-3 h-3 text-cyan-600" /> Max Climb
                 </div>
-                <div className="text-xl font-black text-slate-900 mt-1">
-                  +{plan.elevationProfile.totalElevationGainMeters}{' '}
-                  <span className="text-xs font-semibold text-slate-600">m</span>
-                </div>
+                {plan.elevationProfile ? (
+                  <div className="text-xl font-black text-slate-900 mt-1">
+                    +{plan.elevationProfile.totalElevationGainMeters}{' '}
+                    <span className="text-xs font-semibold text-slate-600">m</span>
+                  </div>
+                ) : (
+                  <div className="text-sm font-bold text-slate-500 mt-1" title="Elevation data unavailable; energy excludes terrain">
+                    Unavailable
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Charging decision could not be made: never present it as "no charging needed" */}
+          {plan && chargingRequirement(plan) === 'UNKNOWN' && (
+            <div
+              role="status"
+              data-testid="charging-requirement-unknown"
+              className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-3"
+            >
+              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <div className="font-bold">Charging need not confirmed</div>
+                <p className="mt-0.5 text-amber-800">
+                  Elevation data was unavailable, so climbs and regeneration are not in this battery estimate. Do not
+                  assume the trip can be completed without a charging stop.
+                  {chargingUiState?.kind === 'STOPS_PLANNED' && ' The stops shown come from the same terrain-blind estimate.'}
+                </p>
               </div>
             </div>
           )}
@@ -1119,16 +1297,15 @@ function RoutePlannerContent() {
               origin={origin}
               destination={destination}
               routeCoordinates={plan?.routePolylineGeoJson.coordinates}
-              chargingStops={plan?.chargingStops}
+              chargingStops={chargingUiState?.kind === 'STOPS_PLANNED' ? plan?.chargingStops : undefined}
+              chargingCandidates={chargingUiState?.kind === 'COMPATIBILITY_UNKNOWN' ? chargingUiState.candidates : undefined}
               arrivalSocPercent={plan?.projectedArrivalSocPercent}
               onSelectPoint={handleSelectPoint}
             />
           </div>
 
-          {/* Recommended Charging Stop Card (if stops exist) */}
-          {plan && plan.chargingStops.length > 0 && (
-            <ChargingRecommendationCard stops={plan.chargingStops} />
-          )}
+          {/* Canonical charging result: every state, including REQUIRED without a stop */}
+          {chargingUiState && <ChargingPlanCard state={chargingUiState} onEnterConnectors={focusConnectorInput} />}
 
           {/* Women Safety & Highway Scam Radar */}
           <SafetyRadarBadge origin={origin} destination={destination} />
@@ -1166,7 +1343,7 @@ function RoutePlannerContent() {
           {plan && (
             <ElevationSocChart
               waypoints={plan.waypoints}
-              safetyMarginPercent={safetyMarginPercent}
+              safetyMarginPercent={plan.planningPolicy.minimumArrivalSocPercent.value}
             />
           )}
 
@@ -1186,19 +1363,20 @@ function RoutePlannerContent() {
                 <div className="text-xs font-bold text-slate-200">
                   Journey plan ready for navigation
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Save this route to your trip logs or start real-time telemetry tracking.
+                <div className="text-[11px] text-slate-400 mt-0.5" data-testid="planner-save-unavailable">
+                  Saving a plan is not available yet: SafarAI cannot store a planned trip, and a plan is never recorded as a completed trip.
                 </div>
               </div>
 
               <div className="flex items-center gap-3 w-full sm:w-auto">
                 <button
-                  onClick={() => saveTripMutation.mutate(plan)}
-                  disabled={saveTripMutation.isPending}
-                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition-all active:scale-95 disabled:opacity-50"
+                  type="button"
+                  disabled
+                  title="Saving plans is not available yet"
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 text-slate-400 font-semibold text-xs border border-slate-700 opacity-50 cursor-not-allowed"
                 >
-                  <BookmarkPlus className="w-4 h-4 text-emerald-400" />
-                  {saveTripMutation.isPending ? 'Saving...' : 'Save Trip Plan'}
+                  <BookmarkPlus className="w-4 h-4" />
+                  Save Plan (not available yet)
                 </button>
 
                 <Link
@@ -1212,13 +1390,6 @@ function RoutePlannerContent() {
             </div>
           )}
 
-          {/* Toast Notification */}
-          {tripSavedMessage && (
-            <div className="p-3.5 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-xs font-semibold text-emerald-300 flex items-center gap-2 animate-fade-in shadow-xl">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              {tripSavedMessage}
-            </div>
-          )}
         </div>
       </div>
     </div>

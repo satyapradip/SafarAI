@@ -1,15 +1,45 @@
 import {
+  CorridorSafeHavenDto,
   CorridorSafetyQuery,
   CorridorSafetyReportDto,
+  CorridorScamAlertDto,
   SafeHavenStopDto,
   ScamAlertDto,
-  SafetyLevel,
 } from '@safarai/types';
 import {
   SAFE_HAVENS_SEED,
   SCAM_ALERTS_SEED,
   NATIONAL_EMERGENCY_HELPLINES,
 } from '../db/seed-safety.js';
+
+/** A seed safe haven as served: identity and position only, labelled demo (R1-G4). Field by field. */
+export function toCorridorSafeHaven(h: SafeHavenStopDto): CorridorSafeHavenDto {
+  return {
+    id: h.id,
+    name: h.name,
+    type: h.type,
+    highway: h.highway,
+    location: { latitude: h.location.latitude, longitude: h.location.longitude, address: h.location.address },
+    detourDistanceKm: h.detourDistanceKm,
+    dataOrigin: 'DEMO_SEED',
+  };
+}
+
+/** A seed scam advisory as served: no verification count, labelled demo (R1-G4). Field by field. */
+export function toCorridorScamAlert(a: ScamAlertDto): CorridorScamAlertDto {
+  return {
+    id: a.id,
+    title: a.title,
+    category: a.category,
+    severity: a.severity,
+    locationDescription: a.locationDescription,
+    highway: a.highway,
+    approxCoordinates: { latitude: a.approxCoordinates.latitude, longitude: a.approxCoordinates.longitude },
+    tacticDescription: a.tacticDescription,
+    howToAvoid: a.howToAvoid,
+    dataOrigin: 'DEMO_SEED',
+  };
+}
 
 export class SafetyService {
   private safeHavens: SafeHavenStopDto[];
@@ -21,8 +51,8 @@ export class SafetyService {
   }
 
   /**
-   * Generates a comprehensive corridor safety evaluation for a given origin & destination.
-   * Matches verified safe-havens and real-time scam radar advisories within a buffer distance.
+   * The demo seed safe havens and scam advisories within a buffer of the corridor (R1-G4). Seed data only:
+   * no record is verified or live, and no safety score or verdict is derived from them.
    */
   public getCorridorSafetyReport(query: CorridorSafetyQuery): CorridorSafetyReportDto {
     const { originLat, originLng, destLat, destLng, maxDetourKm = 20 } = query;
@@ -53,46 +83,6 @@ export class SafetyService {
       return dist <= maxDetourKm;
     });
 
-    // 3. Compute empirical safety sub-factors
-    const havenCount = matchedHavens.length;
-    const has24HourHavens = matchedHavens.some((h) => h.isOpen24Hours && h.hasCctv);
-
-    // Factors scaled 0 to 10
-    const safeHavenDensityScore = Math.min(10, Math.max(3, havenCount * 2.5));
-    const highwayPatrolScore = havenCount >= 2 ? 9.2 : havenCount === 1 ? 7.5 : 5.0;
-    const lightingScore = havenCount >= 3 ? 9.0 : havenCount >= 1 ? 7.8 : 6.2;
-    const networkConnectivityScore = 9.0; // Major Indian NH corridors maintain strong 4G/5G
-    const avgEmergencyResponseMinutes = havenCount >= 2 ? 10 : havenCount === 1 ? 16 : 28;
-
-    // Weighted Overall Safety Score (0-100)
-    const rawScore =
-      lightingScore * 2.5 +
-      highwayPatrolScore * 3.0 +
-      networkConnectivityScore * 2.0 +
-      safeHavenDensityScore * 2.5;
-    const overallSafetyScore = Math.min(100, Math.max(20, Math.round(rawScore)));
-
-    // Safety Level Categorization
-    let safetyLevel: SafetyLevel = 'SAFE';
-    if (overallSafetyScore >= 88) {
-      safetyLevel = 'EXCELLENT';
-    } else if (overallSafetyScore >= 70) {
-      safetyLevel = 'SAFE';
-    } else if (overallSafetyScore >= 50) {
-      safetyLevel = 'MODERATE';
-    } else {
-      safetyLevel = 'CAUTION';
-    }
-
-    // Night travel advisories
-    const nightTravelSafe = overallSafetyScore >= 72 && has24HourHavens;
-    const nightTravelAdvisory = nightTravelSafe
-      ? 'Verified safe for solo and nighttime driving. Multiple 24/7 monitored toll plazas, CCTV coverage, and continuous highway patrols active.'
-      : 'Exercise caution if traveling after 10 PM. Plan fuel and charging stops at major illuminated highway hubs.';
-
-    // Corridor name approximation
-    const corridorName = `${this.approximateCityName(originLat, originLng)} → ${this.approximateCityName(destLat, destLng)} Highway Corridor`;
-
     // Sort safe-havens sequentially along the route
     const sortedHavens = [...matchedHavens].sort((a, b) => {
       const distA = this.haversineDistanceKm(originLat, originLng, a.location.latitude, a.location.longitude);
@@ -100,35 +90,16 @@ export class SafetyService {
       return distA - distB;
     });
 
+    // R1-G4 (D1): no safety score, level, night-travel verdict or "factors" (previously computed from the
+    // number of seed records, e.g. "Verified safe for solo and nighttime driving") and no corridor name
+    // (previously guessed from coordinate boxes). Every record is labelled demo seed data, and the
+    // unsourced phone numbers, opening hours, CCTV, women-desk, feature and verification claims are dropped.
     return {
-      corridorName,
-      overallSafetyScore,
-      safetyLevel,
-      nightTravelSafe,
-      nightTravelAdvisory,
-      factors: {
-        lightingScore,
-        highwayPatrolScore,
-        networkConnectivityScore,
-        safeHavenDensityScore,
-        avgEmergencyResponseMinutes,
-      },
-      safeHavens: sortedHavens,
-      scamAlerts: matchedScams,
+      dataOrigin: 'DEMO_SEED',
+      safeHavens: sortedHavens.map(toCorridorSafeHaven),
+      scamAlerts: matchedScams.map(toCorridorScamAlert),
       emergencyHelplines: NATIONAL_EMERGENCY_HELPLINES,
     };
-  }
-
-  private approximateCityName(lat: number, lng: number): string {
-    if (lat >= 18.8 && lat <= 19.3 && lng >= 72.7 && lng <= 73.1) return 'Mumbai';
-    if (lat >= 18.4 && lat <= 18.7 && lng >= 73.7 && lng <= 74.0) return 'Pune';
-    if (lat >= 28.4 && lat <= 28.8 && lng >= 76.9 && lng <= 77.4) return 'Delhi NCR';
-    if (lat >= 26.8 && lat <= 27.0 && lng >= 75.6 && lng <= 76.0) return 'Jaipur';
-    if (lat >= 27.1 && lat <= 27.3 && lng >= 77.9 && lng <= 78.2) return 'Agra';
-    if (lat >= 12.8 && lat <= 13.1 && lng >= 77.4 && lng <= 77.8) return 'Bengaluru';
-    if (lat >= 12.2 && lat <= 12.4 && lng >= 76.5 && lng <= 76.8) return 'Mysuru';
-    if (lat >= 15.2 && lat <= 15.7 && lng >= 73.7 && lng <= 74.2) return 'Goa';
-    return 'Highway';
   }
 
   public haversineDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {

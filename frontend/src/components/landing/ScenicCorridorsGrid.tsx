@@ -2,57 +2,58 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { MapPin, ArrowRight, Star, Zap, Gauge } from 'lucide-react';
+import { MapPin, ArrowRight, Zap, Gauge } from 'lucide-react';
 
 export function ScenicCorridorsGrid() {
   const corridors = [
     {
       title: 'Mumbai to Goa Coastal Corridor',
+      href: '/routes/planner?preset=mumbai-goa',
       location: 'Western Ghats Coastal Highway',
-      specs: '580 km • 2 Fast Charges',
-      regen: '⚡ 120 kW Hypercharge',
-      price: '₹1,240',
-      unit: 'Est. Energy Cost',
-      rating: '4.9',
+      specs: 'Distance calculated when you plan',
+      regen: 'Charging checked in your plan',
+      price: 'Calculated in your plan',
+      unit: 'Energy & Cost',
       image:
         'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=800&q=80',
       tag: '🌊 Ocean View Corridor',
     },
     {
       title: 'Delhi to Jaipur Heritage Express',
+      href: '/routes/planner?preset=delhi-jaipur',
       location: 'NH 48 High-Speed Expressway',
-      specs: '280 km • 1 Fast Stop',
-      regen: '🌱 100% Solar Canopy Hub',
-      price: '₹580',
-      unit: 'Est. Energy Cost',
-      rating: '4.8',
+      specs: 'Distance calculated when you plan',
+      regen: 'Charging checked in your plan',
+      price: 'Calculated in your plan',
+      unit: 'Energy & Cost',
       image:
         'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?auto=format&fit=crop&w=800&q=80',
-      tag: '🚅 150 kW DC Fast Hub',
+      tag: '🏰 Heritage Route',
     },
     {
       title: 'Bangalore to Ooty Nilgiri Ascent',
+      // No planner preset covers this corridor: the wizard asks for both ends instead of opening an unrelated route.
+      href: '/trips/plan',
       location: 'Nilgiri Mountain Ghat Road',
-      specs: '270 km • Mountain Terrain',
-      regen: '🏔️ +18% Downhill Regen',
-      price: '₹490',
-      unit: 'Est. Energy Cost',
-      rating: '4.9',
+      specs: 'Distance calculated when you plan',
+      regen: 'Charging checked in your plan',
+      price: 'Calculated in your plan',
+      unit: 'Energy & Cost',
       image:
         'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80',
-      tag: '🌲 Mountain Elevation Mode',
+      tag: '🌲 Mountain Route',
     },
     {
       title: 'Chandigarh to Manali Himalayan Trail',
+      href: '/trips/plan',
       location: 'NH 3 Mountain Pass Express',
-      specs: '310 km • Elevation Mode',
-      regen: '🏔️ High-Altitude Sub-Zero Model',
-      price: '₹980',
-      unit: 'Est. Energy Cost',
-      rating: '4.9',
+      specs: 'Distance calculated when you plan',
+      regen: 'Charging checked in your plan',
+      price: 'Calculated in your plan',
+      unit: 'Energy & Cost',
       image:
         'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=800&q=80',
-      tag: '❄️ Himalayan Snow Corridor',
+      tag: '❄️ Himalayan Route',
     },
   ];
 
@@ -62,13 +63,13 @@ export function ScenicCorridorsGrid() {
       <div className="flex items-center justify-between mb-8">
         <div>
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-azure-600 mb-1">
-            Verified Energy Corridors
+            Route Ideas
           </div>
           <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 uppercase font-display">
             Popular EV Corridors
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Pre-computed, energy-optimized travel corridors with guaranteed fast charging slot reservations.
+            Destination ideas. Distance, energy and charging are calculated only when you plan a trip.
           </p>
         </div>
 
@@ -125,7 +126,7 @@ export function ScenicCorridorsGrid() {
                 </div>
               </div>
 
-              {/* Card Footer: Price & Rating */}
+              {/* Card Footer: Plan CTA (no invented price or rating) */}
               <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-between">
                 <div>
                   <div className="text-[10px] text-slate-500 font-bold uppercase">{pkg.unit}</div>
@@ -133,13 +134,8 @@ export function ScenicCorridorsGrid() {
                 </div>
 
                 <div className="flex items-center space-x-2">
-                  <div className="flex items-center space-x-1 px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 text-xs font-black border border-amber-200">
-                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                    <span>{pkg.rating}</span>
-                  </div>
-
                   <Link
-                    href={`/routes/planner?dest=${encodeURIComponent(pkg.title)}`}
+                    href={pkg.href}
                     className="w-8 h-8 rounded-xl bg-slate-900 hover:bg-azure-600 text-white flex items-center justify-center transition shadow-neo-sm active:translate-x-[1px] active:translate-y-[1px]"
                     title="Plan this route"
                   >

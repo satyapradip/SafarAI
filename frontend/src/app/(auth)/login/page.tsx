@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/providers/AuthProvider';
 import { Zap, Lock, Mail, ArrowRight, AlertCircle, ArrowLeft, Eye, EyeOff, Sparkles, Compass, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { DEMO_SIGN_IN_ENABLED } from '@/lib/demo-access';
 
 /**
  * SafarAI Consumer Traveler Login Portal
@@ -13,7 +14,7 @@ import { Button } from '@/components/ui/button';
  * Features:
  * - Neo-Brutalist & Glassmorphic Split-Screen layout with warm beige canvas
  * - Multi-device responsive design (Mobile 360-430px, Tablet 768px, Desktop 1280px+)
- * - 1-Click Instant Demo Explorer Access (zero role confusion)
+ * - Development-only demo sign-in (never in production builds; DOCS/PAGES.md §8)
  * - Secure credential authentication with real-time feedback
  */
 export default function LoginPage() {
@@ -127,12 +128,12 @@ export default function LoginPage() {
                 <div className="text-[9px] text-slate-500 font-bold uppercase">EV + Scenic</div>
               </div>
               <div className="p-2 rounded-xl bg-beige-50 border border-beige-200">
-                <div className="text-xs font-black text-slate-900">Weather-AI</div>
-                <div className="text-[9px] text-slate-500 font-bold uppercase">Dynamic Swap</div>
+                <div className="text-xs font-black text-slate-900">Weather</div>
+                <div className="text-[9px] text-slate-500 font-bold uppercase">When Available</div>
               </div>
               <div className="p-2 rounded-xl bg-beige-50 border border-beige-200">
-                <div className="text-xs font-black text-slate-900">14,200+</div>
-                <div className="text-[9px] text-slate-500 font-bold uppercase">Fast Chargers</div>
+                <div className="text-xs font-black text-slate-900">Chargers</div>
+                <div className="text-[9px] text-slate-500 font-bold uppercase">Source-Labelled</div>
               </div>
             </div>
           </div>
@@ -155,27 +156,29 @@ export default function LoginPage() {
               </p>
             </div>
 
-            {/* 1-Click Instant Demo Explorer Card */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 text-white border-2 border-slate-900 shadow-neo-sm relative overflow-hidden group">
+            {/* Demo sign-in: development builds only, labelled as such (DOCS/PAGES.md §8) */}
+            {DEMO_SIGN_IN_ENABLED && (
+            <>
+            <div data-testid="demo-sign-in" className="p-4 sm:p-5 rounded-2xl bg-slate-900 text-white border-2 border-slate-900 shadow-neo-sm relative overflow-hidden group">
               <div className="absolute -top-12 -right-12 w-32 h-32 bg-azure-500/20 rounded-full blur-2xl pointer-events-none" />
               <div className="flex items-center justify-between mb-3 relative z-10">
                 <span className="text-[10px] uppercase font-black tracking-wider text-slate-400 flex items-center space-x-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Instant Demo Access</span>
+                  <span>Demo Account • Development Only</span>
                 </span>
                 <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-800/80 px-2 py-0.5 rounded-full">
-                  1-Click Entry
+                  Not in production
                 </span>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 relative z-10">
                 <div className="space-y-0.5">
                   <div className="text-sm font-black text-slate-100 flex items-center space-x-2">
-                    <span>Aarav Mehta (Demo Explorer)</span>
+                    <span>Aarav Mehta (Demo Account)</span>
                     <Check className="w-3.5 h-3.5 text-emerald-400" />
                   </div>
                   <p className="text-xs text-slate-400">
-                    Preloaded with Mumbai → Goa route, Nexon EV Max garage & active itineraries.
+                    Signs in to the seeded development account. Its data is demo seed data, not real trips.
                   </p>
                 </div>
 
@@ -197,6 +200,8 @@ export default function LoginPage() {
                 Or Sign In with Credentials
               </span>
             </div>
+            </>
+            )}
 
             {/* Standard Email & Password Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -229,9 +234,8 @@ export default function LoginPage() {
                   <label className="block text-xs font-black text-slate-900 uppercase tracking-wider">
                     Password
                   </label>
-                  <span className="text-[11px] font-bold text-azure-600 hover:underline cursor-pointer">
-                    Forgot password?
-                  </span>
+                  {/* No password-reset endpoint exists yet, so nothing is offered as a link. */}
+                  <span className="text-[11px] font-semibold text-slate-500">Password reset not available yet</span>
                 </div>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />

@@ -5,10 +5,16 @@ import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
 import { config } from './config/index.js';
 import { logger, errorHandler, NotFoundError } from './middleware/error.middleware.js';
+import { envelopeMiddleware } from './middleware/envelope.middleware.js';
 import { apiRoutes } from './routes/index.js';
 
 export function createApp(): Express {
   const app = express();
+
+  // Client IP for rate limiting: forwarded headers are trusted only through the configured proxy hops.
+  if (config.TRUST_PROXY_HOPS > 0) {
+    app.set('trust proxy', config.TRUST_PROXY_HOPS);
+  }
 
   // Security & HTTP Hardening
   app.use(
@@ -24,9 +30,12 @@ export function createApp(): Express {
       origin: config.CORS_ORIGIN,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Request-Id'],
     })
   );
+
+  // Request id + canonical response envelope meta
+  app.use(envelopeMiddleware);
 
   // Structured HTTP Request Logging
   app.use(

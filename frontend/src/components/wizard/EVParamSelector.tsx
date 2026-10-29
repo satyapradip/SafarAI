@@ -2,11 +2,15 @@
 
 import React from 'react';
 import { Battery, Zap, Wind, ShieldAlert, Check } from 'lucide-react';
-import { EvParams } from '@safarai/types';
+import { type EvParamsDraft, parseSocInput } from '@/lib/ev-inputs';
 
+/**
+ * EV step of the trip wizard (R1-G5, D5). Nothing is preselected: a preset counts only once the traveler
+ * selects it, and the starting battery level is typed for this trip. No default vehicle or SOC exists.
+ */
 interface EVParamSelectorProps {
-  evParams: EvParams;
-  onUpdateEvParams: (params: EvParams) => void;
+  evParams: EvParamsDraft;
+  onUpdateEvParams: (params: EvParamsDraft) => void;
 }
 
 const POPULAR_EVS = [
@@ -40,7 +44,8 @@ export const EVParamSelector: React.FC<EVParamSelectorProps> = ({
   evParams,
   onUpdateEvParams,
 }) => {
-  const getSocColor = (soc: number) => {
+  const getSocColor = (soc: number | null) => {
+    if (soc === null) return 'text-slate-400';
     if (soc < 25) return 'text-rose-600';
     if (soc < 60) return 'text-amber-600';
     return 'text-emerald-600';
@@ -56,7 +61,7 @@ export const EVParamSelector: React.FC<EVParamSelectorProps> = ({
           Vehicle Battery & Climate Setup
         </h2>
         <p className="text-slate-600 text-xs sm:text-sm max-w-lg mx-auto mt-1">
-          SafarAI models aerodynamic drag, Western Ghats elevation climb, and AC thermal load to guarantee zero range anxiety.
+          SafarAI estimates energy use from the battery facts you give here. Choose your vehicle and enter your current battery level.
         </p>
       </div>
 
@@ -69,7 +74,7 @@ export const EVParamSelector: React.FC<EVParamSelectorProps> = ({
               1. Select Your Electric Vehicle Model
             </span>
             <span className="text-[11px] font-bold text-azure-700">
-              {evParams.batteryCapacityKwh} kWh Pack
+              {evParams.batteryCapacityKwh === null ? 'Not selected' : `${evParams.batteryCapacityKwh} kWh Pack`}
             </span>
           </label>
 
@@ -128,31 +133,24 @@ export const EVParamSelector: React.FC<EVParamSelectorProps> = ({
               2. Starting Battery Level (State of Charge)
             </label>
             <span className={`text-base sm:text-lg font-black ${getSocColor(evParams.startingSocPercent)}`}>
-              {evParams.startingSocPercent}%
+              {evParams.startingSocPercent === null ? 'Not entered' : `${evParams.startingSocPercent}%`}
             </span>
           </div>
 
           <div className="space-y-2">
+            {/* Typed for this trip: no starting value exists until the traveler enters one. */}
             <input
-              type="range"
-              min={10}
+              type="number"
+              inputMode="decimal"
+              min={0}
               max={100}
-              step={5}
-              value={evParams.startingSocPercent}
-              onChange={(e) =>
-                onUpdateEvParams({
-                  ...evParams,
-                  startingSocPercent: parseInt(e.target.value, 10),
-                })
-              }
-              className="w-full h-3 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-azure-600 min-h-[44px]"
+              placeholder="Current battery level, e.g. 72"
+              value={evParams.startingSocPercent ?? ''}
+              onChange={(e) => onUpdateEvParams({ ...evParams, startingSocPercent: parseSocInput(e.target.value) })}
+              className="w-full bg-white border-2 border-slate-200 rounded-2xl px-4 py-3 text-sm font-bold text-slate-900 min-h-[44px]"
+              data-testid="wizard-soc-input"
             />
-            <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
-              <span>10% (Low)</span>
-              <span>50% (Half)</span>
-              <span>80% (Fast-Charge Peak)</span>
-              <span>100% (Full)</span>
-            </div>
+            <p className="text-[10px] font-bold text-slate-500">Read it from your vehicle display (0–100 %).</p>
           </div>
         </div>
 
@@ -201,11 +199,11 @@ export const EVParamSelector: React.FC<EVParamSelectorProps> = ({
           </div>
         </div>
 
-        {/* Physics Guarantee Banner */}
+        {/* Planning-estimate notice (R1-G5: no guarantee is made) */}
         <div className="p-4 bg-azure-50 border border-azure-200 rounded-2xl flex items-start gap-3">
           <ShieldAlert className="w-5 h-5 text-azure-700 shrink-0 mt-0.5" />
           <div className="text-xs font-medium text-azure-950 leading-relaxed">
-            <span className="font-black">Physics-Backed Safety Buffer:</span> SafarAI reserves a minimum 15% safety SoC buffer upon reaching any charger so you never risk a zero-battery breakdown in remote ghats.
+            <span className="font-black">Planning estimate, not a guarantee:</span> energy use is estimated from the facts you enter and generic assumptions (shown with the plan). Real consumption varies; always keep a margin and check charger availability yourself.
           </div>
         </div>
       </div>

@@ -32,7 +32,7 @@ describe('ExpenseService & Bilateral Debt Settlement Engine (Phase 5C)', () => {
     expect(exp1.category).toBe('CHARGING');
 
     // 2. Dhaba Dinner paid by Priya
-    const exp2 = expenseService.addExpense({
+    expenseService.addExpense({
       tripId,
       title: 'Dinner at Royal Dhaba',
       amount: 1200,
@@ -48,7 +48,7 @@ describe('ExpenseService & Bilateral Debt Settlement Engine (Phase 5C)', () => {
     });
 
     // 3. Toll paid by Amit
-    const exp3 = expenseService.addExpense({
+    expenseService.addExpense({
       tripId,
       title: 'Expressway Toll Plaza',
       amount: 320,

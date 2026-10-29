@@ -1,0 +1,10 @@
+{
+  "root": true,
+  "extends": [
+    "../packages/config/eslint/base.js",
+    "plugin:react-hooks/recommended",
+    "plugin:@next/next/core-web-vitals"
+  ],
+  "env": { "browser": true, "node": true, "es2022": true },
+  "ignorePatterns": ["node_modules", ".next", "next-env.d.ts"]
+}

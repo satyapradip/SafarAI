@@ -17,26 +17,14 @@ if (config.NODE_ENV !== 'production') {
 }
 
 /**
- * Ensures the PostgreSQL database enums natively support TRAVELER without requiring manual migrations.
- */
-export async function syncDatabaseEnums(): Promise<void> {
-  try {
-    await prisma.$executeRawUnsafe(`ALTER TYPE "UserRole" ADD VALUE IF NOT EXISTS 'TRAVELER';`);
-  } catch {
-    // Enums are already up-to-date or managed externally
-  }
-}
-
-/**
- * Resilient initialization that warms up Neon serverless PostgreSQL connection with retry.
+ * Resilient initialization that connects to PostgreSQL with retry. Schema is managed by `prisma migrate`.
  */
 export async function initDatabase(maxRetries = 5, delayMs = 1500): Promise<void> {
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       await prisma.$connect();
-      await syncDatabaseEnums();
       return;
-    } catch (err: any) {
+    } catch (err) {
       if (attempt === maxRetries) {
         throw err;
       }

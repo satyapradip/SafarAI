@@ -8,6 +8,7 @@ build/
 # Next.js
 .next/
 out/
+frontend/next-env.d.ts
 
 # Environment files
 .env
@@ -15,6 +16,7 @@ out/
 .env.development.local
 .env.test.local
 .env.production.local
+.env.*.local
 
 # Logs & OS artifacts
 *.log
@@ -29,6 +31,7 @@ Thumbs.db
 coverage/
 .nyc_output/
 *.tsbuildinfo
+/.playwright-mcp/
 
 # IDE
 .idea/

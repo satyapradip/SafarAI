@@ -7,6 +7,8 @@ import { useSocket } from '@/providers/SocketProvider';
 import { RoleBadge } from './RoleBadge';
 import { Zap, LogOut, Radio, Home } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { parseLastPlannedTrip, type LastPlannedTrip } from '@/lib/dashboard';
+import { liveTripHref } from '@/lib/trip-navigation';
 
 /**
  * SafarAI Core Dashboard Top Navigation Bar
@@ -16,32 +18,25 @@ export function Navbar() {
   const { user, logout } = useAuth();
   const { isConnected } = useSocket();
 
-  const [activeTrip, setActiveTrip] = useState<{
-    originName: string;
-    destinationName: string;
-    originCoords: [number, number];
-    destCoords: [number, number];
-    tripId?: string;
-  } | null>(null);
+  // R1-G1: the stored trip with only the facts it stored; no invented endpoints or demo id.
+  const [activeTrip, setActiveTrip] = useState<LastPlannedTrip | null>(null);
 
   useEffect(() => {
     const syncTrip = () => {
       if (typeof window === 'undefined') return;
       try {
-        const stored = localStorage.getItem('safarai_last_active_trip');
-        if (stored) {
-          setActiveTrip(JSON.parse(stored));
-        }
-      } catch {}
+        setActiveTrip(parseLastPlannedTrip(localStorage.getItem('safarai_last_active_trip')));
+      } catch {
+        // Storage unavailable (e.g. blocked site data): keep the current trip context.
+      }
     };
     syncTrip();
     window.addEventListener('safarai_active_trip_updated', syncTrip);
     return () => window.removeEventListener('safarai_active_trip_updated', syncTrip);
   }, []);
 
-  const liveHudHref = activeTrip?.originCoords
-    ? `/trips/${activeTrip.tripId || 'demo'}/live?originLat=${activeTrip.originCoords[0]}&originLng=${activeTrip.originCoords[1]}&destLat=${activeTrip.destCoords[0]}&destLng=${activeTrip.destCoords[1]}&originName=${encodeURIComponent(activeTrip.originName)}&destName=${encodeURIComponent(activeTrip.destinationName)}`
-    : '/trips/demo/live';
+  // The HUD quick launch is shown only for a real stored trip (R1-G1), never a demo trip.
+  const liveHudHref = liveTripHref(activeTrip);
 
   return (
     <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b-2 border-slate-900/10 bg-white/95 backdrop-blur-xl px-4 sm:px-6 shadow-xs">
@@ -68,14 +63,16 @@ export function Navbar() {
 
       <div className="flex items-center space-x-3 sm:space-x-4">
         {/* Co-Pilot HUD Quick Launch */}
-        <Link
-          href={liveHudHref}
-          className="hidden sm:inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl text-xs font-black bg-slate-900 text-white hover:bg-slate-800 border-2 border-slate-900 shadow-neo-sm hover:shadow-none hover:translate-x-[1px] hover:translate-y-[1px] transition-all"
-          title="Launch Live In-Cabin Co-Pilot HUD"
-        >
-          <Zap className="w-3.5 h-3.5 text-cyan-300 fill-cyan-300" />
-          <span>Co-Pilot HUD</span>
-        </Link>
+        {liveHudHref && (
+          <Link
+            href={liveHudHref}
+            className="hidden sm:inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl text-xs font-black bg-slate-900 text-white hover:bg-slate-800 border-2 border-slate-900 shadow-neo-sm hover:shadow-none hover:translate-x-[1px] hover:translate-y-[1px] transition-all"
+            title="Launch Live In-Cabin Co-Pilot HUD"
+          >
+            <Zap className="w-3.5 h-3.5 text-cyan-300 fill-cyan-300" />
+            <span>Co-Pilot HUD</span>
+          </Link>
+        )}
 
         {/* Real-time WebSocket connection status badge */}
         <div

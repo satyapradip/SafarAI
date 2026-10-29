@@ -8,10 +8,12 @@ import {
   FinancialSavingsDto,
   ExpenseSettlementSummaryDto,
   JourneyMilestonesDto,
+  MetricSource,
 } from '@safarai/types';
 import { prisma } from '../db/prisma.js';
 import { expenseService } from './expense.service.js';
-import { logger } from '../middleware/error.middleware.js';
+import { logger, NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
+import { getOwnedTrip } from './trip-access.service.js';
 
 // Physical and Economic Constants for Indian Highway Driving (2026 Baseline)
 export const ICE_FUEL_ECONOMY_KM_PER_LITER = 14.0; // Typical 1.2L - 1.5L Indian Petrol Sedan / CUV
@@ -26,13 +28,16 @@ export class CarbonAnalyticsService {
   private inMemorySummaries = new Map<string, PostTripSummaryDto>();
 
   /**
-   * Calculates ESG carbon abatement metrics comparing EV vs ICE baseline.
+   * Calculates ESG carbon abatement metrics comparing EV vs ICE baseline. Every figure is a modelled
+   * estimate (fixed emission factors). `energyInputSource` states whether the EV energy behind it was
+   * reported or itself estimated (R1-G1). Unknown regeneration (null) is no recovery: nothing is assumed.
    */
   public calculateEsgBenchmark(
     distanceKm: number,
     energyUsedKwh: number,
     vehicleMode: 'EV' | 'PETROL' = 'EV',
-    regenEnergyKwh: number = 0
+    regenEnergyKwh: number | null = null,
+    energyInputSource: MetricSource = 'REPORTED'
   ): CarbonMetricsDto {
     const iceBaselineEmissionsKg = Number(
       (distanceKm * ICE_EMISSION_FACTOR_KG_CO2_PER_KM).toFixed(2)
@@ -43,7 +48,7 @@ export class CarbonAnalyticsService {
       evGridEmissionsKg = iceBaselineEmissionsKg;
     } else {
       // Net grid energy = total energy used minus regenerative braking captured
-      const netGridKwh = Math.max(0, energyUsedKwh - regenEnergyKwh * 0.5);
+      const netGridKwh = Math.max(0, energyUsedKwh - (regenEnergyKwh ?? 0) * 0.5);
       evGridEmissionsKg = Number((netGridKwh * EV_GRID_INTENSITY_KG_CO2_PER_KWH).toFixed(2));
     }
 
@@ -70,6 +75,8 @@ export class CarbonAnalyticsService {
     }
 
     return {
+      method: 'MODELLED_ESTIMATE',
+      energyInputSource: vehicleMode === 'PETROL' ? null : energyInputSource,
       iceBaselineEmissionsKg,
       evGridEmissionsKg,
       co2SavedKg,
@@ -108,7 +115,10 @@ export class CarbonAnalyticsService {
         : 0;
 
     return {
+      iceCostBaselineMethod: 'MODELLED_ESTIMATE',
       iceCostBaselineInr,
+      // Supplied for this trip, or derived (PETROL: the ICE model; EV: energy x tariff, possibly estimated).
+      actualCostSource: actualCostIncurredInr === undefined ? 'ESTIMATED' : 'REPORTED',
       actualCostIncurredInr: actualCost,
       netFinancialSavingsInr,
       percentageSaved,
@@ -116,7 +126,10 @@ export class CarbonAnalyticsService {
   }
 
   /**
-   * Calculates energy efficiency, regenerative braking recovery, and elevation dynamics.
+   * Energy figures for a trip (R1-G1). Energy used is the reported value, or a planning estimate from
+   * distance (flagged ESTIMATED). Regeneration and elevation are only ever the reported values: without
+   * them they are null (UNKNOWN), never a default corridor (previously 640 m / 580 m and 18.5 % regen).
+   * Efficiency needs reported energy and a non-zero distance; otherwise it is null.
    */
   public calculateEnergyMetrics(
     distanceKm: number,
@@ -125,28 +138,22 @@ export class CarbonAnalyticsService {
     elevationGainMeters?: number,
     elevationLossMeters?: number
   ): EnergyMetricsDto {
+    const energyUsedSource: MetricSource = energyUsedKwh === undefined ? 'ESTIMATED' : 'REPORTED';
     const calculatedEnergyKwh = Number(
       (energyUsedKwh ?? distanceKm * EV_BASE_CONSUMPTION_KWH_PER_KM).toFixed(2)
     );
 
-    // If down Khandala/Western Ghats, regen recovers ~18% of consumed energy
-    const calculatedRegenKwh = Number(
-      (regenEnergyKwh ?? (distanceKm > 30 ? calculatedEnergyKwh * 0.185 : 0)).toFixed(2)
-    );
-
-    const gainMeters = elevationGainMeters ?? 640; // Western Ghats Khandala pass ascent
-    const lossMeters = elevationLossMeters ?? 580; // Pune plateau descent
-
     const efficiencyKwhPer100Km =
-      distanceKm > 0
+      energyUsedSource === 'REPORTED' && distanceKm > 0
         ? Number(((calculatedEnergyKwh / distanceKm) * 100).toFixed(1))
-        : 14.5;
+        : null;
 
     return {
       energyUsedKwh: calculatedEnergyKwh,
-      regenEnergyKwh: calculatedRegenKwh,
-      elevationGainMeters: gainMeters,
-      elevationLossMeters: lossMeters,
+      energyUsedSource,
+      regenEnergyKwh: regenEnergyKwh === undefined ? null : Number(regenEnergyKwh.toFixed(2)),
+      elevationGainMeters: elevationGainMeters ?? null,
+      elevationLossMeters: elevationLossMeters ?? null,
       efficiencyKwhPer100Km,
     };
   }
@@ -162,13 +169,19 @@ export class CarbonAnalyticsService {
     const cached = this.inMemorySummaries.get(tripId);
     if (cached) return cached;
 
-    // Default corridor baseline (Mumbai -> Pune Western Ghats corridor)
-    const distanceKm = params?.distanceKm ?? 164;
-    const durationMinutes = params?.durationMinutes ?? 185;
-    const avgSpeedKmh = params?.avgSpeedKmh ?? 64;
-    const vehicleMode = params?.vehicleMode ?? 'EV';
-    const originName = params?.originName ?? 'Mumbai BKC';
-    const destinationName = params?.destinationName ?? 'Pune Hinjewadi';
+    // R1-E: a summary needs the trip's real distance and duration. Without them there is no summary (404);
+    // a default corridor (previously Mumbai -> Pune, 164 km, 185 min) is never substituted.
+    if (params?.distanceKm === undefined || params?.durationMinutes === undefined) {
+      throw new NotFoundError('Trip summary');
+    }
+    const distanceKm = params.distanceKm;
+    const durationMinutes = params.durationMinutes;
+    // Derived from the supplied distance and duration when not given; never a fixed default speed.
+    const avgSpeedKmh = params.avgSpeedKmh ?? Number((distanceKm / (durationMinutes / 60)).toFixed(1));
+    const vehicleMode = params.vehicleMode ?? 'EV';
+    // Unknown place names stay empty; no default place is named.
+    const originName = params.originName ?? '';
+    const destinationName = params.destinationName ?? '';
 
     // 1. Energy Metrics
     const energyMetrics = this.calculateEnergyMetrics(
@@ -184,7 +197,8 @@ export class CarbonAnalyticsService {
       distanceKm,
       energyMetrics.energyUsedKwh,
       vehicleMode,
-      energyMetrics.regenEnergyKwh
+      energyMetrics.regenEnergyKwh,
+      energyMetrics.energyUsedSource
     );
 
     // 3. Financial Savings
@@ -211,8 +225,8 @@ export class CarbonAnalyticsService {
       })),
     };
 
-    // 5. Journey Milestones & Verification Certificate
-    const certHash = crypto
+    // 5. Journey Milestones and a summary reference (R1-G1: not a certificate; nothing is verified)
+    const referenceHash = crypto
       .createHash('sha256')
       .update(`${tripId}-${distanceKm}-${carbonMetrics.co2SavedKg}-${Date.now()}`)
       .digest('hex')
@@ -220,15 +234,13 @@ export class CarbonAnalyticsService {
       .toUpperCase();
 
     const milestones: JourneyMilestonesDto = {
-      stopsVisitedCount: params?.stopsVisitedCount ?? 3,
-      scenicStops: params?.scenicStops ?? [
-        'Vashi Creek Viewpoint',
-        'Khandala Ghat Elevation Pass (640m)',
-        'Lonavala High-Speed EV Rest Stop',
-      ],
-      highestElevationReachedMeters: 640,
+      // R1-E: only recorded stops; none are invented (previously 3 named Mumbai-Pune stops).
+      stopsVisitedCount: params?.stopsVisitedCount ?? params?.scenicStops?.length ?? 0,
+      scenicStops: params?.scenicStops ?? [],
+      // No elevation source exists, so the highest point reached is UNKNOWN (previously always 640 m).
+      highestElevationReachedMeters: null,
       completedAt: new Date().toISOString(),
-      certificateId: `SAFAR-ESG-${certHash}`,
+      summaryReference: `SAFAR-SUM-${referenceHash}`,
     };
 
     const summary: PostTripSummaryDto = {
@@ -251,41 +263,64 @@ export class CarbonAnalyticsService {
   }
 
   /**
-   * Finalizes a completed trip, updates database record if available, and returns summary.
+   * The post-trip summary of a stored trip owned by `userId` (R1-B). Another user's trip answers 404
+   * before any summary is read or computed, so the tripId-keyed summary cache is never reached for it.
    */
-  public async completeTrip(
-    userId: string | null,
-    input: CompleteTripInput
+  public async getOwnedPostTripSummary(
+    userId: string,
+    tripId: string,
+    params?: Partial<CompleteTripInput>
   ): Promise<PostTripSummaryDto> {
-    const summary = await this.getPostTripSummary(input.tripId, input);
+    const trip = await getOwnedTrip(tripId, userId);
+    // Place names default to the stored trip's own names, never to an invented corridor.
+    return this.getPostTripSummary(trip.id, {
+      ...params,
+      originName: params?.originName ?? trip.startLocationName,
+      destinationName: params?.destinationName ?? trip.endLocationName,
+    });
+  }
 
-    // If authenticated and database is available, persist or update Trip model
-    if (userId) {
-      try {
-        const existingTrip = await prisma.trip.findUnique({
-          where: { id: input.tripId },
-        });
+  /**
+   * Finalizes a stored trip owned by `userId` and returns its summary (R1-B). Another user's trip answers
+   * 404 and nothing is computed, cached or written. A failed write is an error, never a reported success.
+   */
+  public async completeTrip(userId: string, input: CompleteTripInput): Promise<PostTripSummaryDto> {
+    const trip = await getOwnedTrip(input.tripId, userId);
+    // Recompute from this completion's inputs, never from an earlier cached summary.
+    this.inMemorySummaries.delete(trip.id);
+    const summary = await this.getPostTripSummary(trip.id, {
+      ...input,
+      originName: input.originName ?? trip.startLocationName,
+      destinationName: input.destinationName ?? trip.endLocationName,
+    });
 
-        if (existingTrip) {
-          await prisma.trip.update({
-            where: { id: input.tripId },
-            data: {
-              distanceKm: summary.distanceKm,
-              durationMinutes: summary.durationMinutes,
-              energyUsedKwh: summary.energyMetrics.energyUsedKwh,
-              avgSpeedKmh: summary.avgSpeedKmh,
-              costIncurred: summary.financialSavings.actualCostIncurredInr,
-              iceCostBaseline: summary.financialSavings.iceCostBaselineInr,
-              co2SavedKg: summary.carbonMetrics.co2SavedKg,
-            },
-          });
-        }
-      } catch (dbErr) {
-        logger.warn({ dbErr, tripId: input.tripId }, 'Could not persist trip completion to database; using in-memory summary');
-      }
+    // R1-G1: the stored trip keeps only figures backed by this completion's reported inputs. An estimate
+    // (energy from distance, cost from estimated energy, carbon from estimated energy) never overwrites
+    // a stored value as if it were measured; those columns are left unchanged.
+    const energyReported = summary.energyMetrics.energyUsedSource === 'REPORTED';
+    const carbonBasisReported = summary.carbonMetrics.energyInputSource !== 'ESTIMATED';
+    try {
+      await prisma.trip.update({
+        where: { id: trip.id },
+        data: {
+          distanceKm: summary.distanceKm,
+          durationMinutes: summary.durationMinutes,
+          avgSpeedKmh: summary.avgSpeedKmh,
+          ...(energyReported ? { energyUsedKwh: summary.energyMetrics.energyUsedKwh } : {}),
+          ...(summary.financialSavings.actualCostSource === 'REPORTED'
+            ? { costIncurred: summary.financialSavings.actualCostIncurredInr }
+            : {}),
+          ...(carbonBasisReported
+            ? { iceCostBaseline: summary.financialSavings.iceCostBaselineInr, co2SavedKg: summary.carbonMetrics.co2SavedKg }
+            : {}),
+        },
+      });
+    } catch {
+      this.inMemorySummaries.delete(trip.id);
+      throw new ServiceUnavailableError('TRIPS_UNAVAILABLE', 'Trip data is temporarily unavailable');
     }
 
-    this.inMemorySummaries.set(input.tripId, summary);
+    this.inMemorySummaries.set(trip.id, summary);
     logger.info({ tripId: input.tripId, co2SavedKg: summary.carbonMetrics.co2SavedKg }, 'Trip marked as completed with ESG carbon metrics');
     return summary;
   }

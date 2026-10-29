@@ -4,8 +4,16 @@ import React from 'react';
 import { RotateCw, Zap, Flame, BatteryWarning } from 'lucide-react';
 import { DegradationBreakdown } from '@safarai/types';
 
+/** The canonical breakdown fields, or the older field names some responses still use. */
+type DegradationBreakdownInput = Partial<DegradationBreakdown> & {
+  cycleAgingPercent?: number;
+  fastChargingStressPercent?: number;
+  highTemperatureAgingPercent?: number;
+  calendarAgingPercent?: number;
+};
+
 interface DegradationBreakdownCardsProps {
-  breakdown?: DegradationBreakdown | any;
+  breakdown?: DegradationBreakdownInput;
   fastChargeCount?: number;
   fastChargeRatio?: number;
   avgTempC?: number;

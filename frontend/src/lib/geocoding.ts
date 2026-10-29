@@ -142,8 +142,12 @@ export async function searchLocationsDynamic(
       const res = await fetch(url, { signal: abortSignal });
       if (res.ok) {
         const json = await res.json();
-        const features = json.features || [];
-        const geocodedHubs: LocationHub[] = features.map((f: any) => {
+        // Photon returns GeoJSON features; only these properties are read, and any may be missing.
+        const features: {
+          properties?: { name?: string; city?: string; district?: string; state?: string; country?: string };
+          geometry?: { coordinates?: [number, number] };
+        }[] = json.features || [];
+        const geocodedHubs: LocationHub[] = features.map((f) => {
           const props = f.properties || {};
           const coords = f.geometry?.coordinates || [78.9629, 20.5937];
           const nameParts = [props.name, props.city, props.district].filter(Boolean);

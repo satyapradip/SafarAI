@@ -20,8 +20,8 @@ server.listen(config.PORT, async () => {
   try {
     await initDatabase();
     logger.info('✅ Database connected and schema synchronized successfully');
-  } catch (e: any) {
-    logger.warn(`⚠️ Database initialization warning: ${e.message}`);
+  } catch (e) {
+    logger.warn(`⚠️ Database initialization warning: ${e instanceof Error ? e.message : String(e)}`);
   }
 });
 

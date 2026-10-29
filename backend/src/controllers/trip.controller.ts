@@ -6,11 +6,19 @@ import {
   TripDto,
   TripIntentResponse,
   PlanItineraryInput,
-  TripItineraryResponse,
 } from '@safarai/types';
 import { tripService } from '../services/trip.service.js';
 import { aiPlanningService } from '../services/ai-planning.service.js';
-import { redis } from '../db/redis.js';
+import { config } from '../config/index.js';
+import {
+  cacheItinerary,
+  findAccessibleIntent,
+  findCachedItinerary,
+  getAccessibleIntent,
+  isIntentSessionId,
+  newIntentSessionId,
+  saveIntentSession,
+} from '../services/trip-access.service.js';
 import { UnauthorizedError, BadRequestError, NotFoundError } from '../middleware/error.middleware.js';
 
 function calculateEstimatedRoadDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -58,7 +66,7 @@ export class TripController {
           ? '⚡ Electric Odyssey — Range Physics & Guaranteed Charging Bays'
           : '🚗 Scenic Explorer — Curated Dhabas, Scenic Corridors & Stays';
 
-      const sessionId = `intent_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+      const sessionId = newIntentSessionId();
 
       const tripIntentResponse: TripIntentResponse = {
         sessionId,
@@ -70,8 +78,8 @@ export class TripController {
         createdAt: new Date().toISOString(),
       };
 
-      // Cache session in Redis with 24h TTL
-      await redis.set(`trip_intent:${sessionId}`, JSON.stringify(tripIntentResponse), 'EX', 86400);
+      // Cached 24h, recorded against the signed-in creator (R1-B); a guest session has no owner.
+      await saveIntentSession(tripIntentResponse, req.user?.sub ?? null);
 
       const response: ApiResponse<TripIntentResponse> = {
         success: true,
@@ -85,17 +93,11 @@ export class TripController {
   }
 
   /**
-   * Retrieve cached trip intent session
+   * Retrieve cached trip intent session. Another user's session answers 404 like a missing one (R1-B).
    */
   public async getTripIntent(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { sessionId } = req.params;
-      const cached = await redis.get(`trip_intent:${sessionId}`);
-      if (!cached) {
-        throw new NotFoundError('Trip intent session', sessionId);
-      }
-
-      const data: TripIntentResponse = JSON.parse(cached);
+      const { response: data } = await getAccessibleIntent(req.params.sessionId, req.user?.sub);
       const response: ApiResponse<TripIntentResponse> = {
         success: true,
         data,
@@ -118,7 +120,7 @@ export class TripController {
         throw new BadRequestError('Invalid trip payload parameters', parseResult.error.format());
       }
 
-      const trip = await tripService.createTrip(req.user.sub, parseResult.data);
+      const trip = await tripService.createTrip(req.user, parseResult.data);
 
       const response: ApiResponse<TripDto> = {
         success: true,
@@ -157,21 +159,20 @@ export class TripController {
   public async getTripById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { tripId } = req.params;
+      const callerUserId = req.user?.sub;
 
-      // 1. Check Redis for cached trip itinerary
-      const cachedItinerary = await redis.get(`trip_itinerary:${tripId}`);
-      if (cachedItinerary) {
-        const data: TripItineraryResponse = JSON.parse(cachedItinerary);
-        res.status(200).json({ success: true, data });
-        return;
-      }
+      // 1-2. Intent session: only the session's creator (or anyone holding a guest session id) may read
+      // its itinerary (R1-B). Another user's session answers 404 below, like a missing one.
+      if (isIntentSessionId(tripId)) {
+        const accessible = await findAccessibleIntent(tripId, callerUserId);
+        if (accessible) {
+          const cachedItinerary = await findCachedItinerary(tripId, callerUserId);
+          if (cachedItinerary) {
+            res.status(200).json({ success: true, data: cachedItinerary });
+            return;
+          }
 
-      // 2. Intent Session ID (e.g. intent_172658...)
-      if (tripId.startsWith('intent_')) {
-        const cachedIntent = await redis.get(`trip_intent:${tripId}`);
-        if (cachedIntent) {
-          const parsedIntent: TripIntentResponse = JSON.parse(cachedIntent);
-          const { intent } = parsedIntent;
+          const { intent } = accessible.response;
           const planInput: PlanItineraryInput = {
             intentSessionId: tripId,
             origin: intent.origin,
@@ -183,26 +184,29 @@ export class TripController {
             budgetTier: intent.budgetTier || 'BALANCED',
             dietaryPreferences: intent.dietaryPreferences || ['PURE_VEG'],
             interests: intent.interests || ['NATURE'],
-            startingSocPercent: intent.evParams?.startingSocPercent ?? 85,
-            batteryCapacityKwh: intent.evParams?.batteryCapacityKwh ?? 40.5,
-            vehicleModel: intent.evParams?.vehicleModel ?? 'Tata Nexon EV Max',
+            // Vehicle facts come only from the intent; EV planning rejects missing values.
+            startingSocPercent: intent.evParams?.startingSocPercent,
+            batteryCapacityKwh: intent.evParams?.batteryCapacityKwh,
+            vehicleModel: intent.evParams?.vehicleModel,
           };
 
           const itinerary = await aiPlanningService.planItinerary(planInput);
           itinerary.tripId = tripId;
-          await redis.set(`trip_itinerary:${tripId}`, JSON.stringify(itinerary), 'EX', 86400);
+          await cacheItinerary(tripId, accessible.ownerUserId, itinerary);
 
           res.status(200).json({ success: true, data: itinerary });
           return;
         }
       }
 
-      // 3. Dynamic / Demo / In-Memory Trip fallback (e.g. demo, demo-trip, itinerary, live, active, or any query params)
+      // 3. DEMO ONLY: demo trip ids or ad-hoc query-param trips with a hardcoded demo vehicle.
+      // Disabled unless DEMO_MODE is explicitly enabled, so production never treats an arbitrary
+      // trip id as a demo trip.
       const q = req.query;
       const hasQueryParams = Boolean(q.originLat && q.originLng && q.destLat && q.destLng);
       const isDynamicTripId = ['demo', 'demo-trip', 'itinerary', 'live', 'active', 'custom-intent'].includes(tripId);
 
-      if (hasQueryParams || isDynamicTripId) {
+      if (config.DEMO_MODE && (hasQueryParams || isDynamicTripId)) {
         const originLat = q.originLat ? Number(q.originLat) : 19.0657;
         const originLng = q.originLng ? Number(q.originLng) : 72.8688;
         const destLat = q.destLat ? Number(q.destLat) : 18.5913;
@@ -215,7 +219,8 @@ export class TripController {
           intentSessionId: tripId,
           origin: { name: originName, latitude: originLat, longitude: originLng },
           destination: { name: destName, latitude: destLat, longitude: destLng },
-          mode: (q.mode as any) || 'EV',
+          // Validated by PlanItineraryRequestSchema in planItinerary; an unknown mode is rejected there.
+          mode: (q.mode as PlanItineraryInput['mode'] | undefined) || 'EV',
           durationDays,
           travelerCount: q.travelers ? Number(q.travelers) : 2,
           budgetTier: 'BALANCED',
@@ -231,38 +236,9 @@ export class TripController {
         return;
       }
 
-      // 4. Saved Trip from Database
-      const dbTrip = await tripService.getTripById(tripId);
-      if (dbTrip) {
-        const tripInput: PlanItineraryInput = {
-          intentSessionId: tripId,
-          origin: {
-            name: dbTrip.startLocationName,
-            latitude: dbTrip.startLatitude,
-            longitude: dbTrip.startLongitude,
-          },
-          destination: {
-            name: dbTrip.endLocationName,
-            latitude: dbTrip.endLatitude,
-            longitude: dbTrip.endLongitude,
-          },
-          mode: 'EV',
-          durationDays: Math.max(1, Math.round(dbTrip.durationMinutes / 480)),
-          travelerCount: 2,
-          budgetTier: 'BALANCED',
-          dietaryPreferences: ['PURE_VEG'],
-          interests: ['SCENIC'],
-          startingSocPercent: 90,
-          batteryCapacityKwh: 40.5,
-          vehicleModel: dbTrip.vehicleModel,
-        };
-        const itinerary = await aiPlanningService.planItinerary(tripInput);
-        itinerary.tripId = tripId;
-        res.status(200).json({ success: true, data: itinerary });
-        return;
-      }
-
-      throw new NotFoundError('Trip or Itinerary', tripId);
+      // Saved trip-log rows (DEC-045) are completed logs, not plans: they have no itinerary and are
+      // not re-planned with an assumed vehicle/SOC.
+      throw new NotFoundError('Trip itinerary');
     } catch (err) {
       next(err);
     }

@@ -4,97 +4,78 @@ import {
   SosIncidentResponse,
   EmergencyHelplineEntry,
 } from '@safarai/types';
+import { z } from 'zod';
 import { logger } from '../middleware/error.middleware.js';
 import { socketService } from '../realtime/socket.js';
-import { safetyService } from './safety.service.js';
 
-// Indian national emergency helplines — verified 24/7 services
+// Indian national emergency numbers held in the project. Descriptions name the service only and make no
+// claim about availability hours, response times or what a service sends. The external source of this
+// list is still to be recorded in DOCS/DATA-SOURCES.md (DOCS/PAGES.md §6.6).
 const NATIONAL_HELPLINES: EmergencyHelplineEntry[] = [
   {
-    name: 'National Emergency Response',
+    name: 'National Emergency Number',
     number: '112',
-    description: '24/7 Unified Police, Ambulance & Fire Services across India',
+    description: 'Police, fire and ambulance',
     iconType: 'POLICE',
   },
   {
     name: 'National Highway Helpline (NHAI)',
     number: '1033',
-    description: '24/7 Roadside breakdown, towing, medical & emergency ambulance',
+    description: 'National highway assistance',
     iconType: 'HIGHWAY',
   },
   {
-    name: 'National Ambulance Service',
+    name: 'Ambulance',
     number: '108',
-    description: 'Emergency medical trauma care & fast paramedic dispatch',
+    description: 'Emergency medical services',
     iconType: 'AMBULANCE',
   },
   {
-    name: 'National Women Helpline',
+    name: 'Women Helpline',
     number: '1091',
-    description: '24/7 Dedicated Women Distress & Safety Helpline',
+    description: 'Women in distress',
     iconType: 'WOMEN',
   },
 ];
 
-// In-memory incident store (production would use Prisma SosRequest model)
-const incidentStore = new Map<string, SosIncidentResponse>();
+/** No dispatch provider is integrated (DOCS/ARCHITECTURE.md §20): a recorded incident notifies nobody. */
+export const SOS_DISPATCH_NOT_CONNECTED_MESSAGE =
+  'Emergency dispatch is not currently connected. No emergency service, rescue team or roadside assistance has been notified. Call a helpline directly.';
+
+// In-memory incident store: lost on restart. Persistence is a later checkpoint. Each incident records the
+// verified account that created it; only that account can read it (R1-C). The owner is never returned.
+const incidentStore = new Map<string, { ownerUserId: string; incident: SosIncidentResponse }>();
+
+const incidentIdSchema = z.string().uuid();
 
 export class SosService {
   /**
-   * Creates an emergency SOS incident, identifies nearest safe haven,
-   * broadcasts via Socket.io, and returns helplines + nearest shelter.
+   * Records an SOS incident. It dispatches nobody: no provider exists, so the dispatch state is
+   * NOT_CONNECTED. The location is exactly the client-supplied coordinates; no landmark or safe haven
+   * is derived from them. `ownerUserId` is the verified caller, never a client-supplied id.
    */
-  public async createSosIncident(request: SosEmergencyRequest): Promise<SosIncidentResponse> {
+  public async createSosIncident(ownerUserId: string, request: SosEmergencyRequest): Promise<SosIncidentResponse> {
     const incidentId = crypto.randomUUID();
     const { latitude, longitude, currentSocPercent, vehicleMode, notes } = request;
 
-    // Resolve nearest safe haven from safety corridor data
-    let nearestSafeHaven: SosIncidentResponse['nearestSafeHaven'] | undefined;
-    try {
-      const safetyReport = safetyService.getCorridorSafetyReport({
-        originLat: latitude - 0.1,
-        originLng: longitude - 0.1,
-        destLat: latitude + 0.1,
-        destLng: longitude + 0.1,
-        maxDetourKm: 30,
-      });
-
-      if (safetyReport.safeHavens.length > 0) {
-        const haven = safetyReport.safeHavens[0];
-        const distKm = this.haversineDistanceKm(
-          latitude, longitude,
-          haven.location.latitude, haven.location.longitude
-        );
-        nearestSafeHaven = {
-          name: haven.name,
-          distanceKm: Math.round(distKm * 10) / 10,
-          phone: haven.phone,
-        };
-      }
-    } catch (err) {
-      logger.warn({ err }, 'Failed to resolve nearest safe haven for SOS incident');
-    }
-
-    // Resolve nearest landmark (simple reverse approximation)
-    const nearestLandmark = this.resolveNearestLandmark(latitude, longitude);
-
     const incident: SosIncidentResponse = {
       incidentId,
-      status: 'BROADCAST',
-      broadcastTimestamp: new Date().toISOString(),
+      status: 'CREATED',
+      createdAt: new Date().toISOString(),
+      dispatch: {
+        state: 'NOT_CONNECTED',
+        message: SOS_DISPATCH_NOT_CONNECTED_MESSAGE,
+      },
       location: {
         latitude,
         longitude,
-        nearestLandmark,
       },
-      nearestSafeHaven,
       helplines: NATIONAL_HELPLINES,
     };
 
-    // Store in memory
-    incidentStore.set(incidentId, incident);
+    incidentStore.set(incidentId, { ownerUserId, incident });
 
-    // Broadcast via Socket.io
+    // Internal support channel only; it is not a dispatch provider and confirms nothing to the traveler.
     socketService.emitSosNewRequest({
       incidentId,
       latitude,
@@ -102,66 +83,37 @@ export class SosService {
       currentSocPercent,
       vehicleMode,
       notes,
-      nearestLandmark,
-      timestamp: incident.broadcastTimestamp,
+      timestamp: incident.createdAt,
     });
 
     logger.info(
       { incidentId, latitude, longitude, vehicleMode },
-      'SOS emergency incident created and broadcast'
+      'SOS incident recorded; no dispatch provider connected'
     );
 
     return incident;
   }
 
   /**
-   * Returns the verified 24/7 national emergency helplines.
+   * Returns the national emergency numbers held in the project.
    */
   public getHelplines(): EmergencyHelplineEntry[] {
     return NATIONAL_HELPLINES;
   }
 
   /**
-   * Retrieves a stored SOS incident by ID.
+   * Retrieves a stored SOS incident owned by `userId`. Another user's incident is undefined exactly like a
+   * missing one, so incident ids cannot be probed. A malformed id is undefined without a lookup.
    */
-  public getIncident(incidentId: string): SosIncidentResponse | undefined {
-    return incidentStore.get(incidentId);
+  public getIncident(incidentId: string, userId: string): SosIncidentResponse | undefined {
+    if (!incidentIdSchema.safeParse(incidentId).success) return undefined;
+    const stored = incidentStore.get(incidentId);
+    return stored && stored.ownerUserId === userId ? stored.incident : undefined;
   }
 
-  /**
-   * Simple reverse landmark resolution based on approximate coordinates.
-   * Production would integrate with a geocoding API.
-   */
-  private resolveNearestLandmark(lat: number, lng: number): string {
-    // Major Indian highway landmarks (approximate bounding)
-    const landmarks = [
-      { name: 'Khandala Ghat Section, Western Ghats', minLat: 18.7, maxLat: 18.85, minLng: 73.2, maxLng: 73.45 },
-      { name: 'Mumbai-Pune Expressway (KM 30-80)', minLat: 18.7, maxLat: 19.1, minLng: 73.1, maxLng: 73.6 },
-      { name: 'Yamuna Expressway (KM 50-120)', minLat: 27.3, maxLat: 28.5, minLng: 77.3, maxLng: 78.1 },
-      { name: 'NH 48 Delhi-Jaipur Corridor', minLat: 26.5, maxLat: 28.7, minLng: 75.5, maxLng: 77.2 },
-      { name: 'NH 66 Coastal Highway, Goa-Karnataka', minLat: 14.5, maxLat: 15.8, minLng: 73.5, maxLng: 74.3 },
-      { name: 'Chennai-Bangalore Expressway', minLat: 12.5, maxLat: 13.2, minLng: 77.3, maxLng: 80.3 },
-    ];
-
-    for (const lm of landmarks) {
-      if (lat >= lm.minLat && lat <= lm.maxLat && lng >= lm.minLng && lng <= lm.maxLng) {
-        return lm.name;
-      }
-    }
-
-    return `Highway coordinates ${lat.toFixed(4)}°N, ${lng.toFixed(4)}°E`;
-  }
-
-  private haversineDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-    const R = 6371;
-    const dLat = ((lat2 - lat1) * Math.PI) / 180;
-    const dLon = ((lon2 - lon1) * Math.PI) / 180;
-    const a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
+  /** Whether `userId` owns the incident: the only basis for subscribing to its realtime room (R1-C). */
+  public isIncidentOwner(incidentId: string, userId: string): boolean {
+    return this.getIncident(incidentId, userId) !== undefined;
   }
 }
 

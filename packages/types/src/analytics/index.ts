@@ -10,34 +10,68 @@ export const CarbonTierBadgeEnum = {
 export type CarbonTierBadge = (typeof CarbonTierBadgeEnum)[keyof typeof CarbonTierBadgeEnum];
 export const carbonTierBadgeSchema = z.nativeEnum(CarbonTierBadgeEnum);
 
+// Bounds (R1-E) keep inputs inside plausible ranges and the database columns.
 export const CompleteTripSchema = z.object({
-  tripId: z.string().min(1),
-  distanceKm: z.number().min(0),
-  durationMinutes: z.number().min(1),
-  energyUsedKwh: z.number().min(0).optional(),
-  avgSpeedKmh: z.number().min(0).optional(),
-  regenEnergyKwh: z.number().min(0).optional(),
-  actualCostIncurredInr: z.number().min(0).optional(),
+  tripId: z.string().min(1).max(100),
+  distanceKm: z.number().min(0).max(20_000),
+  durationMinutes: z.number().min(1).max(100_000),
+  energyUsedKwh: z.number().min(0).max(100_000).optional(),
+  avgSpeedKmh: z.number().min(0).max(300).optional(),
+  regenEnergyKwh: z.number().min(0).max(100_000).optional(),
+  actualCostIncurredInr: z.number().min(0).max(10_000_000).optional(),
   vehicleMode: z.enum(['EV', 'PETROL']).optional().default('EV'),
-  originName: z.string().optional(),
-  destinationName: z.string().optional(),
-  stopsVisitedCount: z.number().min(0).optional(),
-  scenicStops: z.array(z.string()).optional(),
-  elevationGainMeters: z.number().optional(),
-  elevationLossMeters: z.number().optional(),
+  originName: z.string().max(200).optional(),
+  destinationName: z.string().max(200).optional(),
+  stopsVisitedCount: z.number().int().min(0).max(1000).optional(),
+  scenicStops: z.array(z.string().max(200)).max(50).optional(),
+  elevationGainMeters: z.number().min(0).max(100_000).optional(),
+  elevationLossMeters: z.number().min(0).max(100_000).optional(),
+});
+
+/**
+ * Query of GET /trips/:tripId/summary. Numbers arrive as strings; an unparsable number is rejected
+ * (never silently NaN).
+ */
+export const PostTripSummaryQuerySchema = z.object({
+  distanceKm: z.coerce.number().min(0).max(20_000).optional(),
+  durationMinutes: z.coerce.number().min(1).max(100_000).optional(),
+  energyUsedKwh: z.coerce.number().min(0).max(100_000).optional(),
+  vehicleMode: z.enum(['EV', 'PETROL']).optional(),
+  originName: z.string().max(200).optional(),
+  destName: z.string().max(200).optional(),
+  destinationName: z.string().max(200).optional(),
 });
 
 export type CompleteTripInput = z.infer<typeof CompleteTripSchema>;
 
+/**
+ * Where a summary figure comes from (R1-G1). REPORTED: supplied for this trip by the caller (the trip's own
+ * record). ESTIMATED: computed by SafarAI from a planning constant because no value was supplied; it is a
+ * planning estimate, never a measurement.
+ */
+export type MetricSource = 'REPORTED' | 'ESTIMATED';
+
+/** A figure computed from a fixed model (emission factors, fuel economy, tariffs), never measured. */
+export type ModelledEstimate = 'MODELLED_ESTIMATE';
+
 export interface EnergyMetricsDto {
+  /** Energy used: as reported, or estimated from distance (see `energyUsedSource`). */
   energyUsedKwh: number;
-  regenEnergyKwh: number;
-  elevationGainMeters: number;
-  elevationLossMeters: number;
-  efficiencyKwhPer100Km: number;
+  energyUsedSource: MetricSource;
+  /** Regenerative recovery as reported; null (UNKNOWN) when not supplied. Never assumed. */
+  regenEnergyKwh: number | null;
+  /** Elevation gain / loss as reported; null (UNKNOWN) when not supplied. Never a default corridor. */
+  elevationGainMeters: number | null;
+  elevationLossMeters: number | null;
+  /** Only from reported energy over a non-zero distance; null otherwise (an estimate would echo the constant). */
+  efficiencyKwhPer100Km: number | null;
 }
 
 export interface CarbonMetricsDto {
+  /** Every carbon figure is a modelled estimate (fixed emission factors), never a measurement. */
+  method: ModelledEstimate;
+  /** The energy behind the EV figures: REPORTED or ESTIMATED; null for a PETROL trip (distance model only). */
+  energyInputSource: MetricSource | null;
   iceBaselineEmissionsKg: number;
   evGridEmissionsKg: number;
   co2SavedKg: number;
@@ -47,7 +81,11 @@ export interface CarbonMetricsDto {
 }
 
 export interface FinancialSavingsDto {
+  /** Modelled from distance with fixed fuel economy and price. */
+  iceCostBaselineMethod: ModelledEstimate;
   iceCostBaselineInr: number;
+  /** REPORTED when the trip's cost was supplied; ESTIMATED when derived from (possibly estimated) energy. */
+  actualCostSource: MetricSource;
   actualCostIncurredInr: number;
   netFinancialSavingsInr: number;
   percentageSaved: number;
@@ -67,9 +105,11 @@ export interface ExpenseSettlementSummaryDto {
 export interface JourneyMilestonesDto {
   stopsVisitedCount: number;
   scenicStops: string[];
-  highestElevationReachedMeters: number;
+  /** No elevation source exists: null (UNKNOWN). Never a fixed value. */
+  highestElevationReachedMeters: number | null;
   completedAt: string;
-  certificateId: string;
+  /** A reference for this summary. Not a certificate: nothing about the trip is verified. */
+  summaryReference: string;
 }
 
 export interface PostTripSummaryDto {

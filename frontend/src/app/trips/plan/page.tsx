@@ -20,10 +20,10 @@ import {
   DietaryPreference,
   TripInterest,
   Waypoint,
-  EvParams,
   TouristParams,
 } from '@safarai/types';
 import { ModeSelectorCard } from '@/components/wizard/ModeSelectorCard';
+import { EV_FACTS_REQUIRED, emptyEvDraft, toEvParams, type EvParamsDraft } from '@/lib/ev-inputs';
 import { StepRoute } from '@/components/wizard/StepRoute';
 import { StepDates } from '@/components/wizard/StepDates';
 import { StepGroupVibe } from '@/components/wizard/StepGroupVibe';
@@ -46,14 +46,6 @@ const DEFAULT_DESTINATION: Waypoint = {
   name: 'Panaji, Goa',
   latitude: 15.2993,
   longitude: 74.124,
-};
-
-const DEFAULT_EV_PARAMS: EvParams = {
-  vehicleModel: 'Tata Nexon EV Max',
-  batteryCapacityKwh: 40.5,
-  startingSocPercent: 90,
-  targetArrivalSocPercent: 15,
-  acComfortLevel: 'NORMAL',
 };
 
 const DEFAULT_TOURIST_PARAMS: TouristParams = {
@@ -88,7 +80,8 @@ export default function TripPlanPage() {
     'LOCAL_FLAVORS',
   ]);
   const [interests, setInterests] = useState<TripInterest[]>(['NATURE', 'FOOD']);
-  const [evParams, setEvParams] = useState<EvParams>(DEFAULT_EV_PARAMS);
+  // R1-G5 (D5): no preset vehicle or SOC (previously 40.5 kWh at 90 %). Facts count only once chosen.
+  const [evParams, setEvParams] = useState<EvParamsDraft>(emptyEvDraft);
   const [touristParams, setTouristParams] = useState<TouristParams>(DEFAULT_TOURIST_PARAMS);
 
   // Approximate distance (Haversine x 1.25 winding factor)
@@ -125,7 +118,7 @@ export default function TripPlanPage() {
         if (parsed.budgetTier) setBudgetTier(parsed.budgetTier);
         if (parsed.dietaryPreferences) setDietaryPreferences(parsed.dietaryPreferences);
         if (parsed.interests) setInterests(parsed.interests);
-        if (parsed.evParams) setEvParams(parsed.evParams);
+        // Vehicle facts are not restored: a stored value may be an old default, and SOC is a live state.
         if (parsed.touristParams) setTouristParams(parsed.touristParams);
       }
     } catch {
@@ -147,7 +140,8 @@ export default function TripPlanPage() {
         budgetTier,
         dietaryPreferences,
         interests,
-        evParams: mode === 'EV' ? evParams : undefined,
+        // Vehicle facts are not persisted (see the restore above).
+        evParams: undefined,
         touristParams: mode === 'PETROL' ? touristParams : undefined,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -198,8 +192,14 @@ export default function TripPlanPage() {
 
   // Submit Intent to Backend API
   const handleGenerateTrip = async () => {
-    setIsSubmitting(true);
     setSubmissionError(null);
+    // An EV trip is submitted only with an explicitly chosen vehicle and a typed starting battery level.
+    const chosenEvParams = toEvParams(evParams);
+    if (mode === 'EV' && !chosenEvParams) {
+      setSubmissionError(EV_FACTS_REQUIRED);
+      return;
+    }
+    setIsSubmitting(true);
 
     const intentPayload: TripIntentRequest = {
       mode,
@@ -212,7 +212,7 @@ export default function TripPlanPage() {
       budgetTier,
       dietaryPreferences,
       interests,
-      evParams: mode === 'EV' ? evParams : undefined,
+      evParams: mode === 'EV' && chosenEvParams ? chosenEvParams : undefined,
       touristParams: mode === 'PETROL' ? touristParams : undefined,
     };
 
@@ -246,7 +246,7 @@ export default function TripPlanPage() {
     budgetTier,
     dietaryPreferences,
     interests,
-    evParams: mode === 'EV' ? evParams : undefined,
+    evParams: mode === 'EV' ? toEvParams(evParams) ?? undefined : undefined,
     touristParams: mode === 'PETROL' ? touristParams : undefined,
   };
 

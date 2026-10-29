@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import { vehicleController } from '../controllers/vehicle.controller.js';
-import { optionalAuthenticate } from '../middleware/auth.middleware.js';
+import { authenticate, optionalAuthenticate } from '../middleware/auth.middleware.js';
 
 const router = Router();
 
+// A guest gets an empty list; a signed-in user gets only the vehicles they may access (R1).
 router.get('/', optionalAuthenticate, (req, res, next) => vehicleController.getVehicles(req, res, next));
-router.get('/:id', optionalAuthenticate, (req, res, next) => vehicleController.getVehicleById(req, res, next));
+// Another user's vehicle answers 404 like a missing one (R1).
+router.get('/:id', authenticate, (req, res, next) => vehicleController.getVehicleById(req, res, next));
 
 export const vehicleRoutes: Router = router;

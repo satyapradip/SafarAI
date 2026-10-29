@@ -4,29 +4,31 @@ import {
   EmergencyHelplineDto,
 } from '@safarai/types';
 
+// R1-E: descriptions name the service only, matching the SOS helplines (R0). No claim about availability
+// hours, response times or what a service dispatches: none of that is sourced.
 export const NATIONAL_EMERGENCY_HELPLINES: EmergencyHelplineDto[] = [
   {
     name: 'National Emergency Response',
     number: '112',
-    description: 'Unified 24/7 Police, Ambulance & Fire Services across India',
+    description: 'Police, fire and ambulance',
     iconType: 'POLICE',
   },
   {
     name: 'National Women Helpline',
     number: '1091',
-    description: '24/7 Dedicated Women Distress & Safety Helpline',
+    description: 'Women in distress',
     iconType: 'WOMEN',
   },
   {
     name: 'National Highway Helpline (NHAI)',
     number: '1033',
-    description: '24/7 Roadside breakdown, towing, medical & emergency ambulance',
+    description: 'National highway assistance',
     iconType: 'HIGHWAY',
   },
   {
     name: 'National Ambulance Service',
     number: '108',
-    description: 'Emergency medical trauma care & fast paramedic dispatch',
+    description: 'Emergency medical services',
     iconType: 'AMBULANCE',
   },
 ];

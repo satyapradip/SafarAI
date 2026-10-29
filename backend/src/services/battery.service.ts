@@ -1,31 +1,123 @@
+import type { Vehicle } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
+import { config } from '../config/index.js';
 import { SohEstimator } from '../domain/prediction/soh-estimator.js';
 import {
   BatteryHealthResponse,
   BatteryLogIngestRequest,
   BatteryHealthLogDto,
+  FleetBatteryMatrixDto,
+  FleetBatteryStatusTier,
+  FleetBatteryVehicleDto,
 } from '@safarai/types';
-import { NotFoundError } from '../middleware/error.middleware.js';
+import { NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
+import { findManagedFleetId, vehicleService, type VehicleActor } from './vehicle.service.js';
+
+/** Fleet classification limits (unchanged from the previous matrix). */
+export const FLEET_SOH_ATTENTION_BELOW = 85.0;
+export const FLEET_SOH_MODERATE_BELOW = 92.0;
+export const FLEET_TEMP_ALERT_ABOVE_C = 35.0;
+export const FLEET_FAST_CHARGE_ALERT_ABOVE_PERCENT = 40;
+
+/** The fields of a battery log the fleet matrix reads. */
+export interface FleetLogFacts {
+  sohPercent: number;
+  fastChargeCount: number;
+  totalChargeCycles: number;
+  avgTemperatureC: number;
+  recordedAt: Date;
+}
+
+/**
+ * Fleet battery facts for one vehicle from its latest battery log (R1-G2). Nothing is assumed: without a log
+ * every figure is null and the status is UNKNOWN (previously 98 % SOH, 50 cycles, 10 fast charges, 28 °C and
+ * OPTIMAL). The fast-charge ratio needs a positive cycle count and no more fast charges than cycles (the
+ * counts default to 0 in the database, so 0 cycles cannot be told apart from "not reported").
+ * The thermal alert is true when a recorded value breaches a limit, false only when every input is known and
+ * within limits, and null otherwise. OPTIMAL requires a known, non-alerting thermal state.
+ */
+export function classifyFleetVehicle(log: FleetLogFacts | null): Pick<
+  FleetBatteryVehicleDto,
+  'currentSohPercent' | 'fastChargeRatioPercent' | 'avgOperatingTempC' | 'thermalStressAlert' | 'statusTier' | 'measuredAt'
+> {
+  if (!log) {
+    return {
+      currentSohPercent: null,
+      fastChargeRatioPercent: null,
+      avgOperatingTempC: null,
+      thermalStressAlert: null,
+      statusTier: 'UNKNOWN',
+      measuredAt: null,
+    };
+  }
+
+  const soh = log.sohPercent;
+  const temp = log.avgTemperatureC;
+  const ratio =
+    log.totalChargeCycles > 0 && log.fastChargeCount >= 0 && log.fastChargeCount <= log.totalChargeCycles
+      ? Math.round((log.fastChargeCount / log.totalChargeCycles) * 100)
+      : null;
+
+  const breach = temp > FLEET_TEMP_ALERT_ABOVE_C || (ratio !== null && ratio > FLEET_FAST_CHARGE_ALERT_ABOVE_PERCENT);
+  const thermalStressAlert: boolean | null = breach ? true : ratio === null ? null : false;
+
+  let statusTier: FleetBatteryStatusTier;
+  if (soh < FLEET_SOH_ATTENTION_BELOW || thermalStressAlert === true) {
+    statusTier = 'ATTENTION_REQUIRED';
+  } else if (soh < FLEET_SOH_MODERATE_BELOW) {
+    statusTier = 'MODERATE_DEGRADATION';
+  } else {
+    // A healthy SOH with an unknown thermal state is not enough evidence for OPTIMAL.
+    statusTier = thermalStressAlert === false ? 'OPTIMAL' : 'UNKNOWN';
+  }
+
+  return {
+    currentSohPercent: soh,
+    fastChargeRatioPercent: ratio,
+    avgOperatingTempC: temp,
+    thermalStressAlert,
+    statusTier,
+    measuredAt: log.recordedAt.toISOString(),
+  };
+}
+
+/** Worst measured SOH first; unknown SOH last; ties by vehicle id, so the order is deterministic. */
+export function compareFleetVehicles(a: FleetBatteryVehicleDto, b: FleetBatteryVehicleDto): number {
+  if (a.currentSohPercent === null && b.currentSohPercent === null) return a.vehicleId.localeCompare(b.vehicleId);
+  if (a.currentSohPercent === null) return 1;
+  if (b.currentSohPercent === null) return -1;
+  return a.currentSohPercent - b.currentSohPercent || a.vehicleId.localeCompare(b.vehicleId);
+}
+
+const batteryDataUnavailable = () =>
+  new ServiceUnavailableError('BATTERY_DATA_UNAVAILABLE', 'Battery data is temporarily unavailable');
 
 export class BatteryService {
   /**
-   * Retrieves battery health analysis and SOH forecast for a vehicle.
+   * Retrieves battery health analysis and SOH forecast for a vehicle the caller may read (R1): the owner,
+   * or the manager of the vehicle's fleet. Any other vehicle answers 404 exactly like a missing one.
    */
-  public async getVehicleBatteryHealth(vehicleId: string): Promise<BatteryHealthResponse> {
-    const vehicle = await prisma.vehicle.findUnique({
-      where: { id: vehicleId },
-      include: {
-        batteryHealthLogs: {
-          orderBy: { recordedAt: 'asc' },
-        },
-      },
-    });
+  public async getVehicleBatteryHealth(vehicleId: string, actor: VehicleActor): Promise<BatteryHealthResponse> {
+    const vehicle = await vehicleService.getAccessibleVehicle(vehicleId, actor, 'READ');
+    return this.healthFor(vehicle);
+  }
 
-    if (!vehicle) {
-      throw new NotFoundError('Vehicle', vehicleId);
+  /**
+   * Battery health from the vehicle's recorded logs only. With no logs the estimator reports the health
+   * as unknown; nothing is invented here.
+   */
+  private async healthFor(vehicle: Pick<Vehicle, 'id' | 'batteryCapacityKwh'>): Promise<BatteryHealthResponse> {
+    let logs;
+    try {
+      logs = await prisma.batteryHealthLog.findMany({
+        where: { vehicleId: vehicle.id },
+        orderBy: { recordedAt: 'asc' },
+      });
+    } catch {
+      throw batteryDataUnavailable();
     }
 
-    const logsDto: BatteryHealthLogDto[] = vehicle.batteryHealthLogs.map((log) => ({
+    const logsDto: BatteryHealthLogDto[] = logs.map((log) => ({
       id: log.id,
       vehicleId: log.vehicleId,
       sohPercent: Number(log.sohPercent),
@@ -44,48 +136,42 @@ export class BatteryService {
   }
 
   /**
-   * Retrieves the battery health for the user's primary vehicle.
+   * Retrieves the battery health for the user's own primary (oldest) vehicle. A user without a vehicle
+   * gets 404; no other user's vehicle is ever substituted (R1: the previous code fell back to the first
+   * stored vehicle of any user).
    */
   public async getPrimaryVehicleHealth(userId: string): Promise<BatteryHealthResponse> {
-    const vehicle = await prisma.vehicle.findFirst({
-      where: { userId },
-      orderBy: { createdAt: 'asc' },
-    });
-
-    if (!vehicle) {
-      // Fallback to demo vehicle
-      const demoVehicle = await prisma.vehicle.findFirst({
+    let vehicle;
+    try {
+      vehicle = await prisma.vehicle.findFirst({
+        where: { userId },
         orderBy: { createdAt: 'asc' },
       });
-
-      if (!demoVehicle) {
-        throw new NotFoundError('Vehicle');
-      }
-
-      return this.getVehicleBatteryHealth(demoVehicle.id);
+    } catch {
+      throw new ServiceUnavailableError('VEHICLES_UNAVAILABLE', 'Vehicle data is temporarily unavailable');
     }
 
-    return this.getVehicleBatteryHealth(vehicle.id);
+    if (!vehicle) {
+      throw new NotFoundError('Vehicle');
+    }
+
+    return this.healthFor(vehicle);
   }
 
   /**
-   * Ingests a new telemetry log from the vehicle BMS or OBD-II reader.
+   * Ingests a new telemetry log from the vehicle BMS or OBD-II reader. Owner only (R1): a fleet manager
+   * may read a fleet vehicle's health but not write its telemetry.
    */
   public async ingestBatteryLog(
     vehicleId: string,
+    actor: VehicleActor,
     data: BatteryLogIngestRequest
   ): Promise<BatteryHealthResponse> {
-    const vehicle = await prisma.vehicle.findUnique({
-      where: { id: vehicleId },
-    });
-
-    if (!vehicle) {
-      throw new NotFoundError('Vehicle', vehicleId);
-    }
+    const vehicle = await vehicleService.getAccessibleVehicle(vehicleId, actor, 'WRITE');
 
     await prisma.batteryHealthLog.create({
       data: {
-        vehicleId,
+        vehicleId: vehicle.id,
         sohPercent: data.sohPercent,
         fastChargeCount: data.fastChargeCount,
         totalChargeCycles: data.totalChargeCycles,
@@ -96,96 +182,81 @@ export class BatteryService {
 
     // Update usable capacity on vehicle
     const updatedUsable = Number(
-      (Number(vehicle.batteryCapacityKwh) * (data.sohPercent / 100) * 0.92).toFixed(2)
+      (Number(vehicle.batteryCapacityKwh) * (data.sohPercent / 100) * config.USABLE_CAPACITY_FRACTION).toFixed(2)
     );
 
     await prisma.vehicle.update({
-      where: { id: vehicleId },
+      where: { id: vehicle.id },
       data: {
         usableCapacityKwh: updatedUsable,
       },
     });
 
-    return this.getVehicleBatteryHealth(vehicleId);
+    return this.healthFor(vehicle);
   }
 
   /**
-   * Aggregates and ranks all vehicles in a fleet by SOH percentage.
+   * Aggregates and ranks all vehicles in a fleet by SOH percentage. Only the manager of that fleet, as
+   * confirmed by the database, may read it (R1); any other fleet answers 404.
+   * R1-G2: every figure comes from recorded battery logs; vehicles without one are UNKNOWN and are excluded
+   * from the average and the high-risk count. An empty or unmeasured fleet has no average (null).
    */
-  public async getFleetBatteryMatrix(fleetId: string): Promise<{
-    fleetId: string;
-    totalVehicles: number;
-    avgFleetSohPercent: number;
-    highRiskVehiclesCount: number;
-    vehicles: Array<{
-      vehicleId: string;
-      make: string;
-      model: string;
-      year: number;
-      odometerKm: number;
-      currentSohPercent: number;
-      fastChargeRatioPercent: number;
-      avgOperatingTempC: number;
-      thermalStressAlert: boolean;
-      statusTier: 'OPTIMAL' | 'MODERATE_DEGRADATION' | 'ATTENTION_REQUIRED';
-    }>;
-  }> {
-    const vehicles = await prisma.vehicle.findMany({
-      where: { fleetId },
-      include: {
-        batteryHealthLogs: {
-          orderBy: { recordedAt: 'desc' },
-          take: 1,
+  public async getFleetBatteryMatrix(fleetId: string, actor: VehicleActor): Promise<FleetBatteryMatrixDto> {
+    const managedFleetId = await findManagedFleetId(actor);
+    if (!managedFleetId || managedFleetId !== fleetId) {
+      throw new NotFoundError('Fleet');
+    }
+
+    let vehicles;
+    try {
+      vehicles = await prisma.vehicle.findMany({
+        where: { fleetId },
+        include: {
+          batteryHealthLogs: {
+            orderBy: { recordedAt: 'desc' },
+            take: 1,
+          },
         },
-      },
-    });
+      });
+    } catch {
+      throw batteryDataUnavailable();
+    }
 
-    let totalSohSum = 0;
-    let highRiskCount = 0;
-
-    const vehicleRows = vehicles.map((v) => {
+    const rows: FleetBatteryVehicleDto[] = vehicles.map((v) => {
       const latestLog = v.batteryHealthLogs[0];
-      const soh = latestLog ? Number(latestLog.sohPercent) : 98.0;
-      const cycles = latestLog ? latestLog.totalChargeCycles : 50;
-      const fastCount = latestLog ? latestLog.fastChargeCount : 10;
-      const temp = latestLog ? Number(latestLog.avgTemperatureC) : 28.0;
-
-      const fastChargeRatio = cycles > 0 ? Math.round((fastCount / cycles) * 100) : 0;
-      const thermalStressAlert = temp > 35.0 || fastChargeRatio > 40;
-
-      let statusTier: 'OPTIMAL' | 'MODERATE_DEGRADATION' | 'ATTENTION_REQUIRED' = 'OPTIMAL';
-      if (soh < 85.0 || thermalStressAlert) {
-        statusTier = 'ATTENTION_REQUIRED';
-        highRiskCount++;
-      } else if (soh < 92.0) {
-        statusTier = 'MODERATE_DEGRADATION';
-      }
-
-      totalSohSum += soh;
-
       return {
         vehicleId: v.id,
         make: v.make,
         model: v.model,
         year: v.year,
         odometerKm: Number(v.odometerKm),
-        currentSohPercent: soh,
-        fastChargeRatioPercent: fastChargeRatio,
-        avgOperatingTempC: temp,
-        thermalStressAlert,
-        statusTier,
+        ...classifyFleetVehicle(
+          latestLog
+            ? {
+                sohPercent: Number(latestLog.sohPercent),
+                fastChargeCount: latestLog.fastChargeCount,
+                totalChargeCycles: latestLog.totalChargeCycles,
+                avgTemperatureC: Number(latestLog.avgTemperatureC),
+                recordedAt: latestLog.recordedAt,
+              }
+            : null
+        ),
       };
     });
 
-    const avgFleetSoh =
-      vehicles.length > 0 ? Number((totalSohSum / vehicles.length).toFixed(1)) : 98.0;
+    const measured = rows.filter((r): r is FleetBatteryVehicleDto & { currentSohPercent: number } => r.currentSohPercent !== null);
+    const avgFleetSohPercent =
+      measured.length > 0
+        ? Number((measured.reduce((sum, r) => sum + r.currentSohPercent, 0) / measured.length).toFixed(1))
+        : null;
 
     return {
       fleetId,
-      totalVehicles: vehicles.length,
-      avgFleetSohPercent: avgFleetSoh,
-      highRiskVehiclesCount: highRiskCount,
-      vehicles: vehicleRows.sort((a, b) => a.currentSohPercent - b.currentSohPercent),
+      totalVehicles: rows.length,
+      measuredVehiclesCount: measured.length,
+      avgFleetSohPercent,
+      highRiskVehiclesCount: rows.filter((r) => r.statusTier === 'ATTENTION_REQUIRED').length,
+      vehicles: [...rows].sort(compareFleetVehicles),
     };
   }
 }

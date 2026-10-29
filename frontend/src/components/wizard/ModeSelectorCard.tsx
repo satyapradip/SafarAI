@@ -23,7 +23,7 @@ export const ModeSelectorCard: React.FC<ModeSelectorCardProps> = ({
           How Are You Journeying?
         </h2>
         <p className="text-slate-600 text-xs sm:text-sm max-w-lg mx-auto mt-1">
-          Select your vehicle archetype. SafarAI custom-tailors energy physics or authentic scenic corridors with zero compromises.
+          Select your vehicle archetype. SafarAI tailors energy estimates for EVs or scenic corridor ideas for petrol and hybrid trips.
         </p>
       </div>
 
@@ -74,7 +74,7 @@ export const ModeSelectorCard: React.FC<ModeSelectorCardProps> = ({
                 selectedMode === 'EV' ? 'text-slate-300' : 'text-slate-600'
               }`}
             >
-              Deterministic battery consumption considering elevation gradients (Bhor Ghats), aerodynamic drag, and guaranteed high-speed DC fast-charging bays.
+              Deterministic battery consumption estimates considering elevation gradients, aerodynamic drag, and charging stops from source-labelled station data.
             </p>
           </div>
 
@@ -91,7 +91,7 @@ export const ModeSelectorCard: React.FC<ModeSelectorCardProps> = ({
                 selectedMode === 'EV' ? 'bg-white/10 text-azure-200' : 'bg-slate-100 text-slate-700'
               }`}
             >
-              <ShieldCheck className="w-3.5 h-3.5" /> Guaranteed Bays
+              <ShieldCheck className="w-3.5 h-3.5" /> Labelled Charger Data
             </span>
           </div>
         </button>
@@ -142,7 +142,7 @@ export const ModeSelectorCard: React.FC<ModeSelectorCardProps> = ({
                 selectedMode === 'PETROL' ? 'text-slate-300' : 'text-slate-600'
               }`}
             >
-              Zero battery worries. Tailored for family and tourist road-trippers: curated highway dhabas, boutique stays, dynamic weather rain-swaps, and scam radar.
+              No battery planning needed. For family and tourist road-trippers: highway food stops, stays and weather-aware ideas when sources are available.
             </p>
           </div>
 

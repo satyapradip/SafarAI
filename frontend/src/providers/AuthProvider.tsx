@@ -3,11 +3,12 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserDto, UserRole } from '@safarai/types';
 import { apiClient, setAccessToken, getAccessToken } from '@/lib/api-client';
+import { DEMO_SEED_PASSWORD, DEMO_SIGN_IN_UNAVAILABLE } from '@/lib/demo-access';
 
 interface AuthContextType {
   user: UserDto | null;
   isLoading: boolean;
-  login: (email: string, password?: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   switchDemoRole: (role: UserRole) => Promise<void>;
   loginAsDemoTraveler: () => Promise<void>;
@@ -85,7 +86,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     fetchCurrentUser();
   }, []);
 
-  const login = async (email: string, password = 'Password123!') => {
+  // No default password: a missing password is never replaced by the demo seed password.
+  const login = async (email: string, password: string) => {
     setIsLoading(true);
     try {
       const data = await apiClient<{ user: UserDto; accessToken: string }>('/auth/login', {
@@ -110,13 +112,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // Demo accounts exist only outside production builds (lib/demo-access.ts).
   const switchDemoRole = async (role: UserRole) => {
+    if (DEMO_SEED_PASSWORD === null) throw new Error(DEMO_SIGN_IN_UNAVAILABLE);
     const cred = DEMO_CREDENTIALS[role];
-    await login(cred.email, 'Password123!');
+    await login(cred.email, DEMO_SEED_PASSWORD);
   };
 
   const loginAsDemoTraveler = async () => {
-    await login('traveler@safarai.io', 'Password123!');
+    if (DEMO_SEED_PASSWORD === null) throw new Error(DEMO_SIGN_IN_UNAVAILABLE);
+    await login(DEMO_CREDENTIALS.TRAVELER.email, DEMO_SEED_PASSWORD);
   };
 
   return (

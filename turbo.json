@@ -1,12 +1,16 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
+    "db:generate": {
+      "cache": false
+    },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "db:generate"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },
     "test": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "db:generate"],
+      "env": ["SAFARAI_INTEGRATION_DB", "DATABASE_URL", "DIRECT_URL", "SAFARAI_PHASE1_ENDPOINT"],
       "outputs": []
     },
     "lint": {
@@ -14,10 +18,11 @@
       "outputs": []
     },
     "typecheck": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "db:generate"],
       "outputs": []
     },
     "dev": {
+      "dependsOn": ["^build", "db:generate"],
       "cache": false,
       "persistent": true
     },

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tripStatusSchema } from '../enums.js';
 
 export const createTripSchema = z.object({
   vehicleId: z.string().uuid(),
@@ -18,6 +19,32 @@ export const createTripSchema = z.object({
 });
 
 export type CreateTripRequest = z.infer<typeof createTripSchema>;
+
+/**
+ * Persisted Trip (Phase 1 canonical contract). `status` follows the ARCHITECTURE §37 state machine
+ * (see `canTransitionTripStatus`). The remaining fields are the existing trip-log columns, unchanged.
+ */
+export const tripSchema = z.object({
+  id: z.string().uuid(),
+  userId: z.string().uuid(),
+  vehicleId: z.string().uuid(),
+  status: tripStatusSchema,
+  startLocationName: z.string().min(1),
+  endLocationName: z.string().min(1),
+  startLatitude: z.number().min(-90).max(90),
+  startLongitude: z.number().min(-180).max(180),
+  endLatitude: z.number().min(-90).max(90),
+  endLongitude: z.number().min(-180).max(180),
+  distanceKm: z.number().min(0),
+  durationMinutes: z.number().int().min(0),
+  energyUsedKwh: z.number().min(0),
+  avgSpeedKmh: z.number().min(0),
+  costIncurred: z.number().min(0),
+  iceCostBaseline: z.number().min(0),
+  co2SavedKg: z.number().min(0),
+  createdAt: z.string().datetime(),
+});
+export type Trip = z.infer<typeof tripSchema>;
 
 export interface TripDto {
   id: string;
@@ -121,9 +148,10 @@ export const waypointSchema = z.object({
 export type Waypoint = z.infer<typeof waypointSchema>;
 
 export const evParamsSchema = z.object({
-  vehicleModel: z.string().default('Tata Nexon EV Max'),
-  batteryCapacityKwh: z.number().positive().default(40.5),
-  startingSocPercent: z.number().min(5).max(100).default(90),
+  // Vehicle facts have no defaults: a missing value is a validation error, never a stand-in vehicle.
+  vehicleModel: z.string(),
+  batteryCapacityKwh: z.number().positive(),
+  startingSocPercent: z.number().min(5).max(100),
   targetArrivalSocPercent: z.number().min(10).max(50).default(15),
   acComfortLevel: z.enum(['ECO', 'NORMAL', 'MAX']).default('NORMAL'),
 });
@@ -158,6 +186,7 @@ export type TripIntentRequest = z.infer<typeof tripIntentSchema>;
 export interface TripIntentResponse {
   sessionId: string;
   intent: TripIntentRequest;
+  /** @deprecated Crow-flies estimate, not a route fact. Route distance comes from `RouteResult`. */
   distanceKmEstimated: number;
   estimatedDriveTimeMinutes: number;
   modeHeadline: string;

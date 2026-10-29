@@ -6,6 +6,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { ChargingStationDto } from '@safarai/types';
 import Link from 'next/link';
+import { describeStationAvailability } from '@/lib/station-availability';
 
 interface StationLocatorMapProps {
   stations: ChargingStationDto[];
@@ -49,12 +50,19 @@ function MapRecenter({
 
 // Custom DivIcons for crisp styling
 function createStationMarkerIcon(st: ChargingStationDto, isSelected: boolean) {
-  const isAvailable = st.availableSlots > 0;
+  // Canonical availability only. Unknown is slate, never green: nothing is shown as free unless reported.
+  const availability = describeStationAvailability(st.availability);
   const color = isSelected
     ? '#2563eb' // Azure Blue selected
-    : isAvailable
-    ? '#10b981' // Green available
-    : '#f43f5e'; // Crimson full
+    : availability.tone === 'available'
+    ? '#10b981' // Green: fresh source report of availability
+    : availability.tone === 'unknown'
+    ? '#64748b' // Slate: availability not reported
+    : '#f43f5e'; // Crimson: reported occupied, faulted or offline
+  const markerCount =
+    availability.tone === 'available' && st.availability.availableCount !== null && st.availability.totalCount !== null
+      ? `${st.availability.availableCount}/${st.availability.totalCount}`
+      : '?';
 
   return L.divIcon({
     className: 'custom-station-marker',
@@ -78,7 +86,7 @@ function createStationMarkerIcon(st: ChargingStationDto, isSelected: boolean) {
           <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
         </svg>
         <span style="font-size: ${isSelected ? '10px' : '8px'}; font-weight: 900; line-height: 1; margin-top: 1px;">
-          ${st.availableSlots}/${st.totalSlots}
+          ${markerCount}
         </span>
       </div>
     `,
@@ -159,18 +167,18 @@ export function StationLocatorMap({
                   </p>
 
                   <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-100 text-xs">
-                    <span className="font-black text-slate-900">⚡ {st.maxPowerKw} kW</span>
-                    <span className="font-bold text-emerald-600">
-                      {st.availableSlots} / {st.totalSlots} Free
+                    <span className="font-black text-slate-900">⚡ {st.maxPowerKw === null ? 'Power unknown' : `${st.maxPowerKw} kW`}</span>
+                    <span className="font-bold text-slate-600">
+                      {describeStationAvailability(st.availability).label}
                     </span>
                   </div>
 
                   <div className="mt-3">
                     <Link
-                      href={`/stations/${st.id}/book`}
+                      href={`/stations/${st.id}`}
                       className="block w-full py-2.5 rounded-xl bg-gradient-to-r from-azure-600 to-sky-600 hover:from-azure-700 hover:to-sky-700 text-white font-black text-center text-xs shadow-md shadow-azure-600/20 active:scale-95 transition-all"
                     >
-                      Lock 30-Min Slot →
+                      View Station Details →
                     </Link>
                   </div>
                 </div>

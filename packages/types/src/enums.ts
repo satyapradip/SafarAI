@@ -51,6 +51,10 @@ export const SosIssueTypeEnum = {
 export type SosIssueType = (typeof SosIssueTypeEnum)[keyof typeof SosIssueTypeEnum];
 export const sosIssueTypeSchema = z.nativeEnum(SosIssueTypeEnum);
 
+/**
+ * @deprecated Mirrors the legacy Prisma `SosStatus` enum of the unused `SosRequest` table. It is not the
+ * SOS API contract; the API uses `SosIncidentStatus` + `SosDispatchState` (copilot/index.ts).
+ */
 export const SosStatusEnum = {
   OPEN: 'OPEN',
   ASSIGNED: 'ASSIGNED',
@@ -60,3 +64,80 @@ export const SosStatusEnum = {
 
 export type SosStatus = (typeof SosStatusEnum)[keyof typeof SosStatusEnum];
 export const sosStatusSchema = z.nativeEnum(SosStatusEnum);
+
+/** Trip lifecycle (ARCHITECTURE §37). Transitions: see `canTransitionTripStatus`. */
+export const TripStatusEnum = {
+  DRAFT: 'DRAFT',
+  PLANNING: 'PLANNING',
+  PLANNED: 'PLANNED',
+  ACTIVE: 'ACTIVE',
+  PAUSED: 'PAUSED',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type TripStatus = (typeof TripStatusEnum)[keyof typeof TripStatusEnum];
+export const tripStatusSchema = z.nativeEnum(TripStatusEnum);
+
+export const ProviderSourceTypeEnum = {
+  BEE: 'BEE',
+  OPEN_CHARGE_MAP: 'OPEN_CHARGE_MAP',
+  OCPI: 'OCPI',
+  OPERATOR_API: 'OPERATOR_API',
+  MANUAL_VERIFIED: 'MANUAL_VERIFIED',
+  USER_REPORTED: 'USER_REPORTED',
+} as const;
+
+export type ProviderSourceType = (typeof ProviderSourceTypeEnum)[keyof typeof ProviderSourceTypeEnum];
+export const providerSourceTypeSchema = z.nativeEnum(ProviderSourceTypeEnum);
+
+/**
+ * Source types for provenance across all domains (ARCHITECTURE §27). Superset of the charging
+ * source types (§10, mirrored by the Prisma `ProviderSourceType` enum) plus neutral kinds so routing,
+ * weather, places and safety providers can be described truthfully. The neutral kinds are not yet in
+ * the database enum; they must be added there by the migration that first persists such a record.
+ */
+export const DataSourceTypeEnum = {
+  ...ProviderSourceTypeEnum,
+  /** Paid/commercial provider API (e.g. a commercial routing or weather API). */
+  COMMERCIAL_API: 'COMMERCIAL_API',
+  /** Open-data or community-run provider API (e.g. a public OSRM or open elevation service). */
+  OPEN_DATA_API: 'OPEN_DATA_API',
+} as const;
+
+export type DataSourceType = (typeof DataSourceTypeEnum)[keyof typeof DataSourceTypeEnum];
+export const dataSourceTypeSchema = z.nativeEnum(DataSourceTypeEnum);
+
+export const AvailabilityStateEnum = {
+  AVAILABLE: 'AVAILABLE',
+  OCCUPIED: 'OCCUPIED',
+  FAULTED: 'FAULTED',
+  OFFLINE: 'OFFLINE',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+export type AvailabilityState = (typeof AvailabilityStateEnum)[keyof typeof AvailabilityStateEnum];
+export const availabilityStateSchema = z.nativeEnum(AvailabilityStateEnum);
+
+export const BookingCapabilityEnum = {
+  RESERVATION: 'RESERVATION',
+  START_SESSION: 'START_SESSION',
+  EXTERNAL_BOOKING: 'EXTERNAL_BOOKING',
+  NONE: 'NONE',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+export type BookingCapability = (typeof BookingCapabilityEnum)[keyof typeof BookingCapabilityEnum];
+export const bookingCapabilitySchema = z.nativeEnum(BookingCapabilityEnum);
+
+export const FreshnessStateEnum = {
+  FRESH: 'FRESH',
+  STALE: 'STALE',
+  EXPIRED: 'EXPIRED',
+  UNKNOWN: 'UNKNOWN',
+  CONFLICTING: 'CONFLICTING',
+  UNAVAILABLE: 'UNAVAILABLE',
+} as const;
+
+export type FreshnessState = (typeof FreshnessStateEnum)[keyof typeof FreshnessStateEnum];
+export const freshnessStateSchema = z.nativeEnum(FreshnessStateEnum);

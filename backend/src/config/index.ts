@@ -3,17 +3,42 @@ import { z } from 'zod';
 
 dotenv.config();
 
+const DEV_DATABASE_URL =
+  'postgresql://safarai_user:safarai_password@localhost:5432/safarai_db?schema=public';
+const DEV_JWT_SECRET = 'safarai-super-secret-access-token-jwt-key-2026';
+const DEV_JWT_REFRESH_SECRET = 'safarai-super-secret-refresh-token-jwt-key-2026';
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(5000),
-  DATABASE_URL: z.string().default('postgresql://safarai_user:safarai_password@localhost:5432/safarai_db?schema=public'),
+  DATABASE_URL: z.string().default(DEV_DATABASE_URL),
   REDIS_URL: z.string().default('redis://localhost:6379'),
-  JWT_SECRET: z.string().min(16).default('safarai-super-secret-access-token-jwt-key-2026'),
-  JWT_REFRESH_SECRET: z.string().min(16).default('safarai-super-secret-refresh-token-jwt-key-2026'),
+  JWT_SECRET: z.string().min(16).default(DEV_JWT_SECRET),
+  JWT_REFRESH_SECRET: z.string().min(16).default(DEV_JWT_REFRESH_SECRET),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
-  OSRM_API_URL: z.string().default('https://router.project-osrm.org'),
+  // Number of reverse proxies in front of the API whose X-Forwarded-For entry is trusted for the client IP
+  // (rate limiting, R1-D). 0 (default) trusts no forwarded header: req.ip is the socket address, so a client
+  // cannot choose its own rate-limit key. Set it to the exact hop count of the deployment's proxies.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+  // Routing (DEC-048). OSRM is used only when OSRM_API_URL is set explicitly: there is no implicit
+  // public-server fallback. Empty = not configured.
+  OSRM_API_URL: z.string().optional().default(''),
+  // Route cache TTL; capped at 30 min (ARCHITECTURE §24).
+  ROUTE_CACHE_TTL_SECONDS: z.coerce.number().int().min(1).max(1800).default(1800),
+  // Max distance between a returned route's geometry endpoints and the requested origin/destination.
+  ROUTE_ENDPOINT_TOLERANCE_METERS: z.coerce.number().positive().default(5000),
+  // Hard cap on one route calculation (cache + all provider attempts and retries). RULES §24 targets
+  // ~5 s for a fresh route; the cap leaves room for one fallback after a primary timeout.
+  ROUTE_DEADLINE_MS: z.coerce.number().int().min(1000).max(30000).default(8000),
+  // R1-G5 (D5) planning parameters. Both are documented assumptions, never measurements of a vehicle, and
+  // every plan reports where it used them (`vehicleInputs`).
+  // Share of a KNOWN rated battery capacity treated as usable (PLANNING_ASSUMPTION).
+  USABLE_CAPACITY_FRACTION: z.coerce.number().gt(0.5).max(1).default(0.92),
+  // Generic energy consumption used only when the traveler gives none (PLANNING_ESTIMATE). A stored
+  // vehicle's consumption is never used: the schema default (0.150) cannot be told from an entered value.
+  PLANNING_CONSUMPTION_ESTIMATE_KWH_PER_KM: z.coerce.number().positive().max(1).default(0.145),
   OPEN_ELEVATION_API_URL: z.string().default('https://api.open-elevation.com/api/v1/lookup'),
   OPEN_CHARGE_MAP_API_KEY: z.string().optional().default(''),
   OLA_MAPS_API_KEY: z.string().optional().default(''),
@@ -23,13 +48,67 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  // Explicit opt-in for demo/synthetic behaviour (demo trip ids, seasonal demo weather).
+  // OFF by default and refused in production.
+  DEMO_MODE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
-const parsed = envSchema.safeParse(process.env);
+export type AppConfig = z.infer<typeof envSchema>;
 
-if (!parsed.success) {
-  console.error('❌ Invalid environment variables configuration:', parsed.error.format());
+const isPlaceholder = (value: string): boolean => value.toLowerCase().startsWith('change-me');
+
+/**
+ * Returns the names (never the values) of settings that are not allowed in production
+ * because they are the known development defaults or documentation placeholders.
+ */
+export function findInsecureProductionSettings(cfg: AppConfig): string[] {
+  if (cfg.NODE_ENV !== 'production') return [];
+  const insecure: string[] = [];
+  if (cfg.JWT_SECRET === DEV_JWT_SECRET || isPlaceholder(cfg.JWT_SECRET)) {
+    insecure.push('JWT_SECRET');
+  }
+  if (cfg.JWT_REFRESH_SECRET === DEV_JWT_REFRESH_SECRET || isPlaceholder(cfg.JWT_REFRESH_SECRET)) {
+    insecure.push('JWT_REFRESH_SECRET');
+  }
+  if (cfg.DATABASE_URL === DEV_DATABASE_URL) {
+    insecure.push('DATABASE_URL');
+  }
+  return insecure;
+}
+
+export type LoadConfigResult =
+  { success: true; config: AppConfig } | { success: false; message: string };
+
+export function loadConfig(env: NodeJS.ProcessEnv): LoadConfigResult {
+  const parsed = envSchema.safeParse(env);
+  if (!parsed.success) {
+    const names = [...new Set(parsed.error.issues.map((issue) => issue.path.join('.')))];
+    return {
+      success: false,
+      message: `Invalid environment variables configuration: ${names.join(', ')}`,
+    };
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.DEMO_MODE) {
+    return { success: false, message: 'Refusing to start in production with DEMO_MODE enabled' };
+  }
+  const insecure = findInsecureProductionSettings(parsed.data);
+  if (insecure.length > 0) {
+    return {
+      success: false,
+      message: `Refusing to start in production with default or placeholder values for: ${insecure.join(', ')}`,
+    };
+  }
+  return { success: true, config: parsed.data };
+}
+
+const loaded = loadConfig(process.env);
+
+if (!loaded.success) {
+  console.error(`❌ ${loaded.message}`);
   process.exit(1);
 }
 
-export const config = parsed.data;
+export const config = loaded.config;

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { ChargingStopRecommendation } from '@safarai/types';
-import { Zap, Clock, Navigation, IndianRupee } from 'lucide-react';
+import { Zap, Clock, Navigation, Wallet } from 'lucide-react';
 
 interface ChargingRecommendationCardProps {
   stops: ChargingStopRecommendation[];
@@ -47,13 +47,17 @@ export function ChargingRecommendationCard({ stops }: ChargingRecommendationCard
                   {stop.networkName}
                 </span>
                 <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded font-semibold">
-                  {stop.chargerPowerKw} kW DC Fast
+                  Charging power {stop.chargerPowerKw} kW
                 </span>
               </div>
               <div className="text-[11px] text-slate-400 flex items-center gap-4 pt-1">
                 <span className="flex items-center gap-1">
                   <Navigation className="w-3.5 h-3.5 text-slate-500" />
-                  Detour: <strong className="text-slate-300">+{stop.detourDistanceKm} km</strong>
+                  {/* null = road detour UNKNOWN (DEC-052): never shown as a number. */}
+                  Detour:{' '}
+                  <strong className="text-slate-300">
+                    {stop.detourDistanceKm === null ? 'unknown' : `+${stop.detourDistanceKm} km`}
+                  </strong>
                 </span>
                 <span>•</span>
                 <span>Connector: <strong className="text-slate-300">{stop.connectorType}</strong></span>
@@ -75,16 +79,17 @@ export function ChargingRecommendationCard({ stops }: ChargingRecommendationCard
                   <Clock className="w-3 h-3" /> Charge Time
                 </div>
                 <div className="font-bold text-amber-300 mt-0.5">
-                  ~{stop.estimatedChargeMinutes} mins
+                  ~{stop.estimatedChargeMinutes} min (estimate)
                 </div>
               </div>
 
               <div>
                 <div className="text-[10px] text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                  <IndianRupee className="w-3 h-3" /> Est. Cost
+                  <Wallet className="w-3 h-3" /> Est. Cost
                 </div>
                 <div className="font-bold text-slate-100 mt-0.5">
-                  ₹{stop.estimatedCost}
+                  {/* The legacy view carries no currency, so none is assumed. */}
+                  {stop.estimatedCost === null ? 'Cost unknown' : `${stop.estimatedCost} (currency not reported)`}
                 </div>
               </div>
             </div>

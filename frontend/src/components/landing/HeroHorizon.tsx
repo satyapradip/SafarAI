@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button';
 
 /**
  * SafarAI Hero Horizon Component
- * Features Neo-Brutalist Glassmorphic Travel Showcase with high-contrast typography,
- * real-time EV telemetry cards, and multi-layer spatial depth.
+ * Neo-Brutalist Glassmorphic travel showcase with high-contrast typography and layered depth.
+ * R0: the showcase card is an illustrative example; it shows no live data, statistics or guarantees.
  */
 export function HeroHorizon() {
   return (
@@ -46,13 +46,13 @@ export function HeroHorizon() {
 
             {/* Script Subheader */}
             <p className="text-2xl sm:text-3xl text-sky-100 font-script tracking-wide italic drop-shadow-sm">
-              Zero Range Anxiety. Guaranteed Power. Pure Freedom.
+              Plan the road. Understand the journey.
             </p>
 
             {/* Subtext description */}
             <p className="text-sm sm:text-base text-sky-50 max-w-xl font-medium leading-relaxed drop-shadow-xs">
-              Deterministic physics-based energy routing, 30-minute guaranteed fast charging slot reservations,
-              predictive battery health diagnostics, and 24/7 roadside emergency recovery across India.
+              Road-trip planning across India with provider routes, deterministic energy estimates and charging
+              checks. Where SafarAI has no data, it says so instead of guessing.
             </p>
 
             {/* Tactile Neo-Brutalist Action Buttons */}
@@ -75,7 +75,7 @@ export function HeroHorizon() {
                   className="px-6 py-6 text-sm font-black gap-2 shadow-neo hover:bg-beige-50"
                 >
                   <Zap className="w-4 h-4 text-amber-500" />
-                  <span>Explore 14,200+ Fast Chargers</span>
+                  <span>Find Charging Stations</span>
                 </Button>
               </Link>
             </div>
@@ -84,11 +84,11 @@ export function HeroHorizon() {
             <div className="pt-2 flex flex-wrap items-center gap-6 text-xs font-bold text-sky-100">
               <div className="flex items-center space-x-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-300" />
-                <span>99.8% Charger Uptime SLA</span>
+                <span>Deterministic energy estimates</span>
               </div>
               <div className="flex items-center space-x-1.5">
                 <BatteryCharging className="w-4 h-4 text-amber-300" />
-                <span>8-Year Warranty SOH Engine</span>
+                <span>Unknown data shown as unknown</span>
               </div>
             </div>
           </div>
@@ -112,27 +112,22 @@ export function HeroHorizon() {
                   {/* Gradient Overlay */}
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
 
-                  {/* Live Status Chip on Image */}
+                  {/* Illustration label: not a live trip */}
                   <div className="absolute top-3 left-3 flex items-center space-x-2 px-3 py-1 rounded-full bg-white/90 backdrop-blur-md border border-slate-900/10 text-slate-950 text-[10px] font-black shadow-sm">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                    <span>MUMBAI → GOA EXPRESSWAY</span>
-                  </div>
-
-                  <div className="absolute top-3 right-3 px-2.5 py-1 rounded-xl bg-slate-900/80 backdrop-blur-md border border-white/20 text-white text-[10px] font-bold">
-                    587 km
+                    <span>ILLUSTRATIVE EXAMPLE</span>
                   </div>
 
                   {/* Bottom HUD inside Image */}
                   <div className="absolute bottom-3 inset-x-3 p-3 rounded-xl bg-slate-900/85 backdrop-blur-md border border-white/15 text-white flex items-center justify-between">
                     <div>
-                      <div className="text-[10px] text-sky-200 font-bold uppercase">Estimated Arrival SOC</div>
-                      <div className="text-base font-black text-white font-display">42% • 2 Fast Stops</div>
+                      <div className="text-[10px] text-sky-200 font-bold uppercase">Arrival SOC & Charging Stops</div>
+                      <div className="text-base font-black text-white font-display">Calculated in your plan</div>
                     </div>
                     <Link
                       href="/routes/planner"
                       className="px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-black flex items-center space-x-1 shadow-sm transition"
                     >
-                      <span>Simulate</span>
+                      <span>Plan</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>
@@ -145,13 +140,13 @@ export function HeroHorizon() {
                       <Zap className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="text-xs font-black text-slate-900">Tata Power EZ • Lonavala</div>
-                      <div className="text-[10px] text-slate-500 font-bold">Slot Locked: Bay #04</div>
+                      <div className="text-xs font-black text-slate-900">Charging Checks</div>
+                      <div className="text-[10px] text-slate-500 font-bold">From station data SafarAI holds</div>
                     </div>
                   </div>
                   <div className="text-right">
                     <span className="text-xs font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                      120 kW CCS2
+                      Source-labelled
                     </span>
                   </div>
                 </div>
@@ -163,8 +158,8 @@ export function HeroHorizon() {
                   <Navigation className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-black text-slate-900">+18% Downhill Regen</div>
-                  <div className="text-[10px] text-slate-500 font-bold">Khandala Ghats Physics</div>
+                  <div className="text-xs font-black text-slate-900">Terrain-Aware Energy</div>
+                  <div className="text-[10px] text-slate-500 font-bold">Estimated, not measured</div>
                 </div>
               </div>
 
@@ -174,8 +169,8 @@ export function HeroHorizon() {
                   <Zap className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-black text-white">Guaranteed Bay Lock</div>
-                  <div className="text-[10px] text-slate-300 font-bold">30-Min Hold Security</div>
+                  <div className="text-xs font-black text-white">Emergency Numbers</div>
+                  <div className="text-[10px] text-slate-300 font-bold">One tap to call 112</div>
                 </div>
               </div>
             </div>

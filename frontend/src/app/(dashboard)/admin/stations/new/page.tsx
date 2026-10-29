@@ -60,8 +60,8 @@ export default function NewStationPage() {
       });
 
       router.push('/admin/stations');
-    } catch (err: any) {
-      setError(err.message || 'Failed to create charging station');
+    } catch (err) {
+      setError((err instanceof Error && err.message) || 'Failed to create charging station');
     } finally {
       setIsSubmitting(false);
     }

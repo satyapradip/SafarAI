@@ -59,7 +59,7 @@ export const TouristParamSelector: React.FC<TouristParamSelectorProps> = ({
           Fuel Vehicle & Scenic Corridor Setup
         </h2>
         <p className="text-slate-600 text-xs sm:text-sm max-w-lg mx-auto mt-1">
-          Zero battery anxiety. We optimize fuel cost baselines, scenic vistas, iconic highway dhabas, and safety checkpoints.
+          No battery planning needed. Fuel cost is estimated from the mileage you set; stops are suggested only when a source is available.
         </p>
       </div>
 

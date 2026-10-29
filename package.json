@@ -4,7 +4,7 @@
   "private": true,
   "description": "SafarAI — Unified EV Journey Intelligence Platform Monorepo",
   "scripts": {
-    "dev": "turbo run dev --parallel",
+    "dev": "turbo run dev",
     "build": "turbo run build",
     "test": "turbo run test",
     "lint": "turbo run lint",
@@ -12,15 +12,20 @@
     "clean": "turbo run clean && rimraf node_modules",
     "db:generate": "pnpm --filter @safarai/backend db:generate",
     "db:push": "pnpm --filter @safarai/backend db:push",
-    "seed": "pnpm --filter @safarai/backend seed"
+    "seed:demo": "pnpm --filter @safarai/backend seed:demo",
+    "format:check": "prettier --check \"{backend,frontend,packages}/**/*.{ts,tsx,js,cjs,mjs,json}\""
   },
   "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
+    "eslint": "^8.57.1",
+    "prettier": "^3.9.9",
     "rimraf": "^5.0.5",
     "turbo": "^2.0.0",
     "typescript": "^5.4.5"
   },
   "packageManager": "pnpm@11.22.0",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=24 <25"
   }
 }

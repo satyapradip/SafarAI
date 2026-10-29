@@ -1,200 +1,156 @@
-import { redis } from '../../db/redis.js';
-import { logger } from '../../middleware/error.middleware.js';
+import type { RouteResult } from '@safarai/types';
 import { RouteStepInput } from '../prediction/range-predictor.js';
-import { OsrmClient } from './osrm-client.js';
-import { OlaMapsClient } from './ola-maps-client.js';
+import { routeOutcomeError, routingService } from '../../services/routing.service.js';
 import { ElevationClient } from './elevation-client.js';
 import { TopographicSynthesizer } from './topographic-synthesizer.js';
 
 export interface ResilientRouteOutput {
+  /** The canonical, validated provider route (geometry, totals, legs, steps, provenance). */
+  route: RouteResult;
+  /** Provider distance (km, 2 dp) and duration (min), from `route`. Never step sums or estimates. */
   totalDistanceKm: number;
   totalDurationMinutes: number;
-  coordinates: [number, number][]; // [lon, lat]
+  coordinates: [number, number][]; // [lon, lat], = route.geometry.coordinates
+  /** Energy-engine input segments derived from the provider route. Elevation null = UNAVAILABLE. */
   steps: RouteStepInput[];
-  tierUsed: 'CACHE' | 'LIVE_API' | 'SYNTHESIZER';
+  elevationAvailable: boolean;
+  tierUsed: 'CACHE' | 'LIVE_API';
 }
 
-export class ResilientRoutingProvider {
-  private static readonly ROUTE_CACHE_TTL_SECONDS = 86400; // 24 Hours
+/** Speed bounds of the legacy energy input (energy-model heuristic, unchanged; Energy step). */
+const MIN_SEGMENT_SPEED_KMH = 20;
+const MAX_SEGMENT_SPEED_KMH = 130;
+/** Geometry-only routes are cut into at most this many energy segments (as before). */
+const GEOMETRY_SEGMENTS = 20;
 
-  /**
-   * Orchestrates the 3-Tier resilient route and elevation fetch pipeline:
-   * Tier 1: Redis Geohash Key Cache Hit
-   * Tier 2: Live Routing (Ola Maps -> OSRM) + Open-Elevation (with 3.5s timeout)
-   * Tier 3: Topographic Synthesizer Fallback (Deterministic Haversine & Topography)
-   */
+interface Segment {
+  distanceKm: number;
+  durationMinutes: number;
+  start: [number, number];
+  end: [number, number];
+}
+
+/**
+ * Legacy compatibility adapter (DEC-048). Routing itself lives in `RoutingService`; this keeps the
+ * `getRouteWithElevations` signature for the existing route and itinerary planners:
+ * - the route is the canonical `RouteResult` (cache → primary → fallback → explicit error);
+ * - elevation is looked up afterwards, is never part of the route or the route cache, and is null
+ *   when the elevation provider gives nothing (no synthesized terrain);
+ * - a route that is not READY throws the canonical error (503/422/502).
+ */
+export class ResilientRoutingProvider {
   public static async getRouteWithElevations(
     origin: { latitude: number; longitude: number },
     destination: { latitude: number; longitude: number }
   ): Promise<ResilientRouteOutput> {
-    const cacheKey = this.generateCacheKey(origin, destination);
+    const outcome = await routingService.calculate({
+      origin: { latitude: origin.latitude, longitude: origin.longitude },
+      destination: { latitude: destination.latitude, longitude: destination.longitude },
+      profile: null,
+    });
+    if (outcome.route.status !== 'READY') throw routeOutcomeError(outcome.route, outcome.attempts);
+    const route = outcome.route.data;
 
-    // ==========================================
-    // Tier 1: Redis Cache Lookup
-    // ==========================================
-    try {
-      const cached = await redis.get(cacheKey);
-      if (cached) {
-        const parsed: ResilientRouteOutput = JSON.parse(cached);
-        return { ...parsed, tierUsed: 'CACHE' };
-      }
-    } catch (cacheErr) {
-      logger.warn({ cacheErr }, 'Redis cache read error in ResilientRoutingProvider; proceeding to live fetch');
-    }
+    const segments = this.mergeSegments(this.energySegments(route), ElevationClient.MAX_POINTS - 1);
+    const boundaries: [number, number][] = segments.length > 0 ? [segments[0].start, ...segments.map((s) => s.end)] : [];
+    const fetched = boundaries.length > 0 ? await ElevationClient.fetchElevations(boundaries) : null;
+    const elevations = fetched !== null && fetched.length === boundaries.length ? fetched : null;
+    const elevationAvailable = elevations !== null;
 
-    // ==========================================
-    // Tier 2: Live Routing APIs (Ola Maps primary -> OSRM fallback)
-    // ==========================================
-    const routingResult =
-      (await OlaMapsClient.fetchRoute(origin, destination)) ||
-      (await OsrmClient.fetchRoute(origin, destination));
+    const steps: RouteStepInput[] = segments.map((segment, i) => {
+      const speed = segment.distanceKm / (segment.durationMinutes / 60);
+      return {
+        distanceKm: Math.round(segment.distanceKm * 1000) / 1000,
+        durationMinutes: Math.round(segment.durationMinutes * 100) / 100,
+        averageSpeedKmh: Math.round(Math.min(MAX_SEGMENT_SPEED_KMH, Math.max(MIN_SEGMENT_SPEED_KMH, speed)) * 10) / 10,
+        startElevationMeters: elevations ? elevations[i] : null,
+        endElevationMeters: elevations ? elevations[i + 1] : null,
+        startCoordinate: segment.start,
+        endCoordinate: segment.end,
+      };
+    });
 
-    if (routingResult && routingResult.coordinates.length > 1) {
-      try {
-        // Fetch real-world elevations
-        const elevations =
-          (await ElevationClient.fetchElevations(routingResult.coordinates)) ||
-          routingResult.coordinates.map(([lon, lat]) =>
-            TopographicSynthesizer.synthesizeElevationMeters(lat, lon)
-          );
-
-        const steps = this.convertOsrmToRouteSteps(routingResult, elevations);
-
-        const result: ResilientRouteOutput = {
-          totalDistanceKm: Math.round((routingResult.distanceMeters / 1000) * 100) / 100,
-          totalDurationMinutes: Math.round(routingResult.durationSeconds / 60),
-          coordinates: routingResult.coordinates,
-          steps,
-          tierUsed: 'LIVE_API',
-        };
-
-        // Cache the live result
-        await this.cacheRoute(cacheKey, result);
-        return result;
-      } catch (err) {
-        logger.warn({ err }, 'Error processing live OSRM/Elevation response; falling back to synthesizer');
-      }
-    }
-
-    // ==========================================
-    // Tier 3: Offline Topographic Synthesizer
-    // ==========================================
-    logger.info({ origin, destination }, 'Invoking Tier 3 Topographic Synthesizer for route');
-    const synthResult = TopographicSynthesizer.generateSyntheticRoute(origin, destination);
-
-    const fallbackResult: ResilientRouteOutput = {
-      totalDistanceKm: synthResult.totalDistanceKm,
-      totalDurationMinutes: synthResult.totalDurationMinutes,
-      coordinates: synthResult.coordinates,
-      steps: synthResult.steps,
-      tierUsed: 'SYNTHESIZER',
+    return {
+      route,
+      totalDistanceKm: Math.round(route.distanceMeters / 10) / 100,
+      totalDurationMinutes: Math.round(route.durationSeconds / 60),
+      coordinates: route.geometry.coordinates,
+      steps,
+      elevationAvailable,
+      tierUsed: route.servedFrom === 'CACHE' ? 'CACHE' : 'LIVE_API',
     };
-
-    // Cache fallback result so subsequent requests are fast
-    await this.cacheRoute(cacheKey, fallbackResult);
-    return fallbackResult;
   }
 
-  private static convertOsrmToRouteSteps(
-    osrm: {
-      distanceMeters: number;
-      durationSeconds: number;
-      coordinates: [number, number][];
-      steps: Array<{
-        distance: number;
-        duration: number;
-        geometry?: { coordinates: [number, number][] };
-        maneuver?: { location: [number, number] };
-      }>;
-    },
-    elevations: number[]
-  ): RouteStepInput[] {
-    const routeSteps: RouteStepInput[] = [];
+  /**
+   * Merge consecutive segments so there are at most `maxSegments` (one measured elevation per
+   * boundary, within one lookup). A merged segment runs from its first start to its last end with the
+   * summed provider distance and duration: nothing is interpolated. Relief between merged boundaries
+   * is not resolved (a known resolution limit, recorded in DEC-048).
+   */
+  private static mergeSegments(segments: Segment[], maxSegments: number): Segment[] {
+    if (segments.length <= maxSegments) return segments;
+    const groupSize = Math.ceil(segments.length / maxSegments);
+    const merged: Segment[] = [];
+    for (let i = 0; i < segments.length; i += groupSize) {
+      const group = segments.slice(i, i + groupSize);
+      merged.push({
+        distanceKm: group.reduce((sum, s) => sum + s.distanceKm, 0),
+        durationMinutes: group.reduce((sum, s) => sum + s.durationMinutes, 0),
+        start: group[0].start,
+        end: group[group.length - 1].end,
+      });
+    }
+    return merged;
+  }
 
-    if (osrm.steps && osrm.steps.length > 0) {
-      // Convert OSRM turn-by-turn steps
-      let coordIndex = 0;
-      const coordStep = Math.max(1, Math.floor(osrm.coordinates.length / osrm.steps.length));
+  /**
+   * Energy segments from the provider route. With provider steps, each step runs from its own
+   * location to the next step's (the last one to the geometry end) with the provider's step distance
+   * and duration. Without steps, the geometry is cut into pieces and the provider's total distance and
+   * duration are shared out in proportion to each piece's length. Zero-length steps carry no energy
+   * and are skipped; a step with distance but no duration takes the route's average speed.
+   */
+  private static energySegments(route: RouteResult): Segment[] {
+    const coords = route.geometry.coordinates;
+    const routeEnd = coords[coords.length - 1];
+    const averageKmPerMinute = route.durationSeconds > 0 ? route.distanceMeters / 1000 / (route.durationSeconds / 60) : 0;
+    const steps = route.legs.flatMap((leg) => leg.steps);
 
-      for (let i = 0; i < osrm.steps.length; i++) {
-        const step = osrm.steps[i];
-        const stepDistKm = Math.max(0.1, step.distance / 1000);
-        const stepDurMin = Math.max(0.1, step.duration / 60);
-        const avgSpeed = Math.min(130, Math.max(20, (stepDistKm / (stepDurMin / 60))));
-
-        const startIdx = Math.min(coordIndex, osrm.coordinates.length - 1);
-        coordIndex = Math.min(coordIndex + coordStep, osrm.coordinates.length - 1);
-        const endIdx = coordIndex;
-
-        const startCoord = osrm.coordinates[startIdx] || osrm.coordinates[0];
-        const endCoord = osrm.coordinates[endIdx] || osrm.coordinates[osrm.coordinates.length - 1];
-
-        const startElev = elevations[startIdx] ?? 15;
-        const endElev = elevations[endIdx] ?? 15;
-
-        routeSteps.push({
-          distanceKm: Math.round(stepDistKm * 100) / 100,
-          durationMinutes: Math.round(stepDurMin * 10) / 10,
-          averageSpeedKmh: Math.round(avgSpeed * 10) / 10,
-          startElevationMeters: startElev,
-          endElevationMeters: endElev,
-          startCoordinate: startCoord,
-          endCoordinate: endCoord,
+    if (steps.length > 0) {
+      const segments: Segment[] = [];
+      steps.forEach((step, i) => {
+        if (step.distanceMeters <= 0) return;
+        const distanceKm = step.distanceMeters / 1000;
+        const durationMinutes =
+          step.durationSeconds > 0 ? step.durationSeconds / 60 : averageKmPerMinute > 0 ? distanceKm / averageKmPerMinute : 0;
+        if (durationMinutes <= 0) return;
+        segments.push({
+          distanceKm,
+          durationMinutes,
+          start: step.location,
+          end: i + 1 < steps.length ? steps[i + 1].location : routeEnd,
         });
-      }
-    } else {
-      // If OSRM returned geometry without granular steps, segment coordinates into chunks
-      const segmentSize = Math.max(2, Math.floor(osrm.coordinates.length / 20));
-      for (let i = 0; i < osrm.coordinates.length - 1; i += segmentSize) {
-        const endIdx = Math.min(i + segmentSize, osrm.coordinates.length - 1);
-        const startCoord = osrm.coordinates[i];
-        const endCoord = osrm.coordinates[endIdx];
-
-        const distKm = TopographicSynthesizer.calculateHaversineDistanceKm(
-          startCoord[1],
-          startCoord[0],
-          endCoord[1],
-          endCoord[0]
-        );
-
-        const avgSpeed = 65;
-        const durMin = (distKm / avgSpeed) * 60;
-
-        routeSteps.push({
-          distanceKm: Math.round(distKm * 100) / 100,
-          durationMinutes: Math.round(durMin * 10) / 10,
-          averageSpeedKmh: avgSpeed,
-          startElevationMeters: elevations[i] ?? 15,
-          endElevationMeters: elevations[endIdx] ?? 15,
-          startCoordinate: startCoord,
-          endCoordinate: endCoord,
-        });
-      }
+      });
+      if (segments.length > 0) return segments;
     }
 
-    return routeSteps.length > 0
-      ? routeSteps
-      : TopographicSynthesizer.generateSyntheticRoute(
-          { latitude: osrm.coordinates[0][1], longitude: osrm.coordinates[0][0] },
-          {
-            latitude: osrm.coordinates[osrm.coordinates.length - 1][1],
-            longitude: osrm.coordinates[osrm.coordinates.length - 1][0],
-          }
-        ).steps;
-  }
-
-  private static generateCacheKey(
-    origin: { latitude: number; longitude: number },
-    destination: { latitude: number; longitude: number }
-  ): string {
-    return `cache:route:${origin.latitude.toFixed(3)}_${origin.longitude.toFixed(3)}:${destination.latitude.toFixed(3)}_${destination.longitude.toFixed(3)}`;
-  }
-
-  private static async cacheRoute(key: string, data: ResilientRouteOutput): Promise<void> {
-    try {
-      await redis.set(key, JSON.stringify(data), 'EX', this.ROUTE_CACHE_TTL_SECONDS);
-    } catch (err) {
-      logger.warn({ err }, 'Failed to set route in Redis cache');
+    if (route.distanceMeters <= 0 || route.durationSeconds <= 0) return [];
+    const pieceSize = Math.max(1, Math.ceil((coords.length - 1) / GEOMETRY_SEGMENTS));
+    const pieces: Array<{ start: [number, number]; end: [number, number]; length: number }> = [];
+    for (let i = 0; i < coords.length - 1; i += pieceSize) {
+      const start = coords[i];
+      const end = coords[Math.min(i + pieceSize, coords.length - 1)];
+      pieces.push({ start, end, length: TopographicSynthesizer.calculateHaversineDistanceKm(start[1], start[0], end[1], end[0]) });
     }
+    const totalLength = pieces.reduce((sum, p) => sum + p.length, 0);
+    if (totalLength <= 0) return [];
+    return pieces
+      .filter((p) => p.length > 0)
+      .map((p) => ({
+        distanceKm: (route.distanceMeters / 1000) * (p.length / totalLength),
+        durationMinutes: (route.durationSeconds / 60) * (p.length / totalLength),
+        start: p.start,
+        end: p.end,
+      }));
   }
 }

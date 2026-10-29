@@ -3,121 +3,59 @@
 import React, { useState, useEffect } from 'react';
 import {
   BatteryCharging,
-  Download,
+  BatteryWarning,
   Car,
 } from 'lucide-react';
 import { BatteryHealthResponse, VehicleDto } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
-import { Button } from '@/components/ui/button';
 import { SohCircularGauge } from '@/components/battery/SohCircularGauge';
 import { SohDegradationChart } from '@/components/battery/SohDegradationChart';
 import { DegradationBreakdownCards } from '@/components/battery/DegradationBreakdownCards';
-import { AiBatteryCoach } from '@/components/battery/AiBatteryCoach';
-import { DcfcSimulator } from '@/components/battery/DcfcSimulator';
 import { BatteryDashboardSkeleton } from '@/components/ui/skeletons/BatteryDashboardSkeleton';
 import { Skeleton } from '@/components/ui/skeleton';
+import { BATTERY_STATE_COPY, deriveBatteryHealthState } from '@/lib/battery-health-state';
 
-const FALLBACK_VEHICLES: VehicleDto[] = [
-  {
-    id: '11111111-1111-1111-1111-111111111111',
-    userId: 'demo-driver',
-    make: 'Tata Motors',
-    model: 'Nexon EV Max',
-    year: 2024,
-    batteryCapacityKwh: 40.5,
-    usableCapacityKwh: 38.0,
-    baseConsumptionKwhKm: 0.145,
-    currentSocPercent: 85,
-    preferredConnector: 'CCS2',
-    odometerKm: 19800,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: '22222222-2222-2222-2222-222222222222',
-    userId: 'demo-driver',
-    make: 'Hyundai',
-    model: 'Ioniq 5',
-    year: 2024,
-    batteryCapacityKwh: 72.6,
-    usableCapacityKwh: 70.0,
-    baseConsumptionKwhKm: 0.160,
-    currentSocPercent: 90,
-    preferredConnector: 'CCS2',
-    odometerKm: 12400,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-];
-
-const FALLBACK_BATTERY_DATA: BatteryHealthResponse = {
-  vehicleId: '11111111-1111-1111-1111-111111111111',
-  currentSohPercent: 96.4,
-  nominalCapacityKwh: 40.5,
-  currentUsableCapacityKwh: 36.8,
-  estimatedRemainingLifetimeKm: 248000,
-  totalFastChargeSessions: 18,
-  fastChargeRatioPercent: 24.5,
-  avgOperatingTempC: 29.4,
-  degradationBreakdown: {
-    cycleAgingLossPercent: 1.1,
-    fastChargeStressLossPercent: 0.4,
-    thermalStressLossPercent: 0.7,
-    extremeDwellLossPercent: 1.4,
-  },
-  historicalLogs: [
-    { id: 'log-1', vehicleId: '11111111-1111-1111-1111-111111111111', recordedAt: new Date(Date.now() - 365 * 24 * 3600 * 1000).toISOString(), sohPercent: 100.0, fastChargeCount: 0, totalChargeCycles: 10, avgTemperatureC: 27, highTempExposureHrs: 0 },
-    { id: 'log-2', vehicleId: '11111111-1111-1111-1111-111111111111', recordedAt: new Date(Date.now() - 270 * 24 * 3600 * 1000).toISOString(), sohPercent: 99.1, fastChargeCount: 4, totalChargeCycles: 28, avgTemperatureC: 28, highTempExposureHrs: 2 },
-    { id: 'log-3', vehicleId: '11111111-1111-1111-1111-111111111111', recordedAt: new Date(Date.now() - 180 * 24 * 3600 * 1000).toISOString(), sohPercent: 98.2, fastChargeCount: 9, totalChargeCycles: 55, avgTemperatureC: 29, highTempExposureHrs: 5 },
-    { id: 'log-4', vehicleId: '11111111-1111-1111-1111-111111111111', recordedAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(), sohPercent: 97.4, fastChargeCount: 14, totalChargeCycles: 82, avgTemperatureC: 30, highTempExposureHrs: 8 },
-    { id: 'log-5', vehicleId: '11111111-1111-1111-1111-111111111111', recordedAt: new Date().toISOString(), sohPercent: 96.4, fastChargeCount: 18, totalChargeCycles: 110, avgTemperatureC: 29.4, highTempExposureHrs: 12 },
-  ],
-  actionableTips: [
-    'Maintain 20% to 80% daily charging window to reduce lithium plating stress and preserve cathode structure by up to 2.4x.',
-    'Pre-condition battery in hot summer ambient while plugged in to keep pack near optimal 25°C before expressway acceleration.',
-    'Moderate DC fast-charging frequency on routine city driving to keep electrolyte impedance minimal over an 8-year span.',
-  ],
-};
-
+/**
+ * Battery health (R0 containment).
+ *
+ * Shows only the signed-in traveler's vehicles and health derived from recorded battery logs. There is no
+ * fallback vehicle or dataset: without a vehicle, recorded history or a reachable API the page says so.
+ */
 export default function BatteryPage() {
   const [batteryData, setBatteryData] = useState<BatteryHealthResponse | null>(null);
-  const [vehicles, setVehicles] = useState<VehicleDto[]>(FALLBACK_VEHICLES);
-  const [selectedVehicleId, setSelectedVehicleId] = useState<string>(FALLBACK_VEHICLES[0].id);
+  const [healthFailed, setHealthFailed] = useState(false);
+  const [vehicles, setVehicles] = useState<VehicleDto[]>([]);
+  const [vehiclesLoaded, setVehiclesLoaded] = useState(false);
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Fetch Vehicles & Primary Battery Health with Seamless Fallback
+  const loadHealth = async (vehicleId: string) => {
+    try {
+      setHealthFailed(false);
+      setBatteryData(await apiClient<BatteryHealthResponse>(`/battery/vehicle/${vehicleId}`));
+    } catch {
+      // No fallback dataset: a failed load is shown as unavailable.
+      setBatteryData(null);
+      setHealthFailed(true);
+    }
+  };
+
+  // Fetch the traveler's vehicles and the first vehicle's battery health. No fallback data.
   useEffect(() => {
     async function loadData() {
+      setIsLoading(true);
       try {
-        setIsLoading(true);
-
-        const vehiclesRes = await apiClient<VehicleDto[]>('/vehicles').catch(
-          () => FALLBACK_VEHICLES
-        );
-        const vehList = Array.isArray(vehiclesRes)
-          ? vehiclesRes
-          : (vehiclesRes as any)?.data || FALLBACK_VEHICLES;
-
-        if (vehList.length > 0) {
-          setVehicles(vehList);
-          setSelectedVehicleId(vehList[0].id);
-
-          const healthRes = await apiClient<BatteryHealthResponse>(
-            `/battery/vehicle/${vehList[0].id}`
-          ).catch(() => FALLBACK_BATTERY_DATA);
-
-          const healthData = (healthRes as any)?.data || healthRes;
-          setBatteryData(healthData || FALLBACK_BATTERY_DATA);
-        } else {
-          setVehicles(FALLBACK_VEHICLES);
-          setSelectedVehicleId(FALLBACK_VEHICLES[0].id);
-          setBatteryData(FALLBACK_BATTERY_DATA);
+        const vehList = await apiClient<VehicleDto[]>('/vehicles');
+        const list = Array.isArray(vehList) ? vehList : [];
+        setVehicles(list);
+        setVehiclesLoaded(true);
+        if (list.length > 0) {
+          setSelectedVehicleId(list[0].id);
+          await loadHealth(list[0].id);
         }
-      } catch (err: any) {
-        console.warn('Using demo battery health telemetry fallback:', err);
-        setVehicles(FALLBACK_VEHICLES);
-        setSelectedVehicleId(FALLBACK_VEHICLES[0].id);
-        setBatteryData(FALLBACK_BATTERY_DATA);
+      } catch {
+        setVehicles([]);
+        setVehiclesLoaded(false);
       } finally {
         setIsLoading(false);
       }
@@ -128,23 +66,22 @@ export default function BatteryPage() {
 
   const handleVehicleChange = async (vehicleId: string) => {
     setSelectedVehicleId(vehicleId);
-    try {
-      setIsLoading(true);
-      const res = await apiClient<BatteryHealthResponse>(
-        `/battery/vehicle/${vehicleId}`
-      ).catch(() => FALLBACK_BATTERY_DATA);
-      const healthData = (res as any)?.data || res;
-      setBatteryData(healthData || FALLBACK_BATTERY_DATA);
-    } catch {
-      setBatteryData(FALLBACK_BATTERY_DATA);
-    } finally {
-      setIsLoading(false);
-    }
+    setIsLoading(true);
+    setBatteryData(null);
+    await loadHealth(vehicleId);
+    setIsLoading(false);
   };
 
-  if (isLoading && !batteryData) {
+  if (isLoading && !vehiclesLoaded && vehicles.length === 0) {
     return <BatteryDashboardSkeleton />;
   }
+
+  const view = deriveBatteryHealthState({
+    vehiclesLoaded,
+    vehicleCount: vehicles.length,
+    health: batteryData,
+    healthFailed,
+  });
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -153,43 +90,35 @@ export default function BatteryPage() {
         <div>
           <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-azure-50 text-azure-700 text-[11px] font-black uppercase tracking-wider mb-2 border border-azure-100">
             <BatteryCharging className="w-3.5 h-3.5 text-azure-600" />
-            <span>AI Predictive Battery Health & Degradation Engine</span>
+            <span>Battery Health</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 font-display">
-            Battery Health & SOH Analytics
+            Battery Health & SOH
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1">
-            Real-time electrochemical SOH diagnostics, 8-year warranty regression forecast, and preservation coaching.
+            Estimated from the battery logs recorded for your vehicle. Live vehicle telemetry is not connected.
           </p>
         </div>
 
-        {/* Vehicle Selector & Export Certificate */}
+        {/* Vehicle Selector */}
         <div className="flex flex-wrap items-center gap-3">
-          {vehicles.length > 0 && (
+          {vehicles.length > 0 && selectedVehicleId && (
             <div className="flex items-center space-x-2 bg-white px-3.5 py-2.5 rounded-2xl border border-slate-200 shadow-sm">
               <Car className="w-4 h-4 text-azure-600 shrink-0" />
               <select
                 value={selectedVehicleId}
                 onChange={(e) => handleVehicleChange(e.target.value)}
                 className="text-xs font-black text-slate-900 bg-transparent focus:outline-none cursor-pointer pr-4"
+                aria-label="Vehicle"
               >
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.make} {v.model} ({Number(v.batteryCapacityKwh)} kWh)
+                    {v.make} {v.model}
                   </option>
                 ))}
               </select>
             </div>
           )}
-
-          <Button
-            onClick={() => window.print()}
-            variant="outline"
-            className="rounded-2xl gap-2 text-xs font-black border-slate-200 hover:bg-slate-50 shadow-sm active:scale-95 transition-all"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export Health Audit</span>
-          </Button>
         </div>
       </div>
 
@@ -212,45 +141,53 @@ export default function BatteryPage() {
         </div>
       )}
 
-      {!isLoading && batteryData && (
+      {!isLoading && view.kind === 'ESTIMATED' && (
         <div className="space-y-8">
-          {/* Top Row: Circular SOH Gauge + Recharts Degradation Forecast */}
+          <p className="text-xs text-slate-500 font-semibold" data-testid="battery-health-basis">
+            Model estimate from {view.health.historicalLogs.length} recorded battery log
+            {view.health.historicalLogs.length === 1 ? '' : 's'}. Not a live reading or a diagnostic.
+          </p>
+
+          {/* Top Row: Circular SOH Gauge + Recorded SOH History */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             {/* Left: Circular Gauge */}
             <div className="lg:col-span-4 flex flex-col">
               <SohCircularGauge
-                sohPercent={batteryData.currentSohPercent}
-                usableKwh={batteryData.currentUsableCapacityKwh}
-                nominalKwh={batteryData.nominalCapacityKwh}
-                remainingKm={batteryData.estimatedRemainingLifetimeKm}
+                sohPercent={view.health.currentSohPercent}
+                usableKwh={view.health.currentUsableCapacityKwh}
+                nominalKwh={view.health.nominalCapacityKwh}
+                remainingKm={view.health.estimatedRemainingLifetimeKm}
               />
             </div>
 
-            {/* Right: 8-Year Forecast Chart */}
+            {/* Right: Recorded SOH History */}
             <div className="lg:col-span-8 flex flex-col">
               <SohDegradationChart
-                currentSoh={batteryData.currentSohPercent}
-                logs={batteryData.historicalLogs}
+                currentSoh={view.health.currentSohPercent}
+                logs={view.health.historicalLogs}
               />
             </div>
           </div>
 
-          {/* 4-Factor Degradation Root Cause Breakdown */}
+          {/* Degradation Breakdown (model, from recorded logs) */}
           <DegradationBreakdownCards
-            breakdown={batteryData.degradationBreakdown}
-            fastChargeCount={batteryData.totalFastChargeSessions}
-            fastChargeRatio={batteryData.fastChargeRatioPercent}
-            avgTempC={batteryData.avgOperatingTempC}
+            breakdown={view.health.degradationBreakdown}
+            fastChargeCount={view.health.totalFastChargeSessions}
+            fastChargeRatio={view.health.fastChargeRatioPercent}
+            avgTempC={view.health.avgOperatingTempC}
           />
+        </div>
+      )}
 
-          {/* AI Battery Preservation Coaching HUD */}
-          <AiBatteryCoach
-            tips={batteryData.actionableTips}
-            sohPercent={batteryData.currentSohPercent}
-          />
-
-          {/* Interactive DCFC & Climate Lifestyle Simulator */}
-          <DcfcSimulator currentSoh={batteryData.currentSohPercent} />
+      {!isLoading && view.kind !== 'ESTIMATED' && (
+        <div
+          className="p-10 rounded-3xl bg-white border border-slate-200/90 text-center space-y-3 shadow-soft-float"
+          role="status"
+          data-testid={`battery-state-${view.kind.toLowerCase()}`}
+        >
+          <BatteryWarning className="w-10 h-10 text-slate-300 mx-auto" />
+          <h2 className="text-base font-black text-slate-900">{BATTERY_STATE_COPY[view.kind].title}</h2>
+          <p className="text-xs text-slate-600 max-w-sm mx-auto font-medium">{BATTERY_STATE_COPY[view.kind].body}</p>
         </div>
       )}
     </div>

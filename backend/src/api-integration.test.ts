@@ -1,13 +1,89 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from './app.js';
 import { Express } from 'express';
+import { prisma } from './db/prisma.js';
+import { assertIntegrationTarget } from './db/target-guard.js';
+import { routingService } from './services/routing.service.js';
+import { ElevationClient } from './domain/routing/elevation-client.js';
+import { canonicalRoute, NOW } from './providers/routing/__fixtures__/routing.js';
+
+/**
+ * Routing and elevation are external providers: these API tests stub them with labelled test data
+ * (DEC-048) instead of calling live OSRM / Open-Elevation, which made them network-dependent. The
+ * routing boundary itself is covered hermetically in providers/routing and services/routing.
+ */
+function stubRoutingProviders() {
+  vi.spyOn(routingService, 'calculate').mockImplementation(async (query) => {
+    const coordinates: [number, number][] = [
+      [query.origin.longitude, query.origin.latitude],
+      [(query.origin.longitude + query.destination.longitude) / 2, (query.origin.latitude + query.destination.latitude) / 2],
+      [query.destination.longitude, query.destination.latitude],
+    ];
+    const lngs = coordinates.map((c) => c[0]);
+    const lats = coordinates.map((c) => c[1]);
+    const route = canonicalRoute({
+      geometry: { type: 'LineString', coordinates },
+      bounds: [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)],
+      legs: [{ distanceMeters: 150_000, durationSeconds: 9_000, steps: [] }],
+    });
+    return { route: { status: 'READY', data: route, completedAt: NOW.toISOString() }, source: 'PROVIDERS', attempts: [] };
+  });
+  // Test elevations (rising terrain), one per requested point.
+  vi.spyOn(ElevationClient, 'fetchElevations').mockImplementation(async (points) => points.map((_, i) => 500 + i * 100));
+}
+
+// The database-backed tests below run only on the explicit opt-in (SAFARAI_INTEGRATION_DB=1), and only
+// after the target guard accepts DATABASE_URL (a local database, or the Neon endpoint named by
+// SAFARAI_PHASE1_ENDPOINT); a rejected target fails this file. Without the opt-in no probe is sent.
+const integrationDbOptIn = process.env.SAFARAI_INTEGRATION_DB === '1';
+if (integrationDbOptIn) {
+  assertIntegrationTarget(process.env);
+}
+
+// Station endpoints read the Phase 1 tables. Until migration 0001 is applied to the configured
+// database (BLOCKED: no local PostgreSQL/PostGIS available), these tests cannot run and are
+// SKIPPED explicitly. They are NOT reported as passed.
+const phase1SchemaReady =
+  integrationDbOptIn &&
+  (await prisma
+    .$queryRaw<{ ok: string | null }[]>`SELECT to_regclass('public.station_connectors')::text AS ok`
+    .then((rows) => rows[0]?.ok != null)
+    .catch(() => false));
+if (!phase1SchemaReady) {
+  console.warn(
+    '[BLOCKED] SAFARAI_INTEGRATION_DB=1 not set, Phase 1 schema (station_connectors) not found, or database unreachable; station API tests are SKIPPED, not passed.'
+  );
+}
+
+// Login looks the user up in the `users` table, so a bad-credentials 401 can only be observed with
+// that table reachable; without a database the lookup fails and the API correctly answers 500. The
+// test is SKIPPED explicitly in that case (a clean CI checkout has no database), NOT reported as passed.
+const usersTableReady =
+  integrationDbOptIn &&
+  (await prisma
+    .$queryRaw<{ ok: string | null }[]>`SELECT to_regclass('public.users')::text AS ok`
+    .then((rows) => rows[0]?.ok != null)
+    .catch(() => false));
+if (!usersTableReady) {
+  console.warn(
+    '[BLOCKED] SAFARAI_INTEGRATION_DB=1 not set, users table not found, or database unreachable; the bad-credentials login test is SKIPPED, not passed.'
+  );
+}
 
 describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
   let app: Express;
 
   beforeAll(() => {
     app = createApp();
+  });
+
+  beforeEach(() => {
+    stubRoutingProviders();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   // -------------------------------------------------------------
@@ -145,7 +221,7 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
   // 4. Charging Stations Discovery API
   // -------------------------------------------------------------
   describe('Charging Stations API', () => {
-    it('should list charging stations with 200 status', async () => {
+    it.skipIf(!phase1SchemaReady)('[needs Phase 1 schema] should list charging stations with 200 status', async () => {
       const res = await request(app).get('/api/v1/stations');
 
       expect(res.status).toBe(200);
@@ -153,7 +229,7 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
       expect(Array.isArray(res.body.data)).toBe(true);
     });
 
-    it('should return 404 NOT_FOUND for nonexistent station ID', async () => {
+    it.skipIf(!phase1SchemaReady)('[needs Phase 1 schema] should return 404 NOT_FOUND for nonexistent station ID', async () => {
       const res = await request(app).get('/api/v1/stations/00000000-0000-0000-0000-000000000999');
 
       expect(res.status).toBe(404);
@@ -212,7 +288,7 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
       expect(res.body.error.code).toBe('UNAUTHORIZED');
     });
 
-    it('should return 401 UNAUTHORIZED when login fails with bad credentials', async () => {
+    it.skipIf(!usersTableReady)('[needs users table] should return 401 UNAUTHORIZED when login fails with bad credentials', async () => {
       const res = await request(app)
         .post('/api/v1/auth/login')
         .send({
@@ -315,7 +391,7 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
       expect(res.body.data.routeGeometry).toBeDefined();
     }, 15000);
 
-    it('GET /api/v1/itinerary/weather should return corridor forecast report', async () => {
+    it('GET /api/v1/itinerary/weather reports UNAVAILABLE (no invented weather) without a provider', async () => {
       const res = await request(app)
         .get('/api/v1/itinerary/weather')
         .query({
@@ -327,9 +403,42 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      expect(res.body.data.checkpoints).toBeInstanceOf(Array);
-      expect(res.body.data.checkpoints.length).toBeGreaterThan(0);
-      expect(res.body.data.avgTempC).toBeDefined();
+      expect(res.body.data.status).toBe('UNAVAILABLE');
+      expect(res.body.data.avgTempC).toBeUndefined();
+      expect(res.body.data.overallCondition).toBeUndefined();
+    });
+
+    it('POST /api/v1/itinerary/plan rejects EV planning without vehicle battery/SOC (no assumed vehicle)', async () => {
+      const res = await request(app)
+        .post('/api/v1/itinerary/plan')
+        .send({
+          origin: { name: 'Mumbai BKC', latitude: 19.0657, longitude: 72.8688 },
+          destination: { name: 'Pune Hinjewadi', latitude: 18.5913, longitude: 73.7389 },
+          mode: 'EV',
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('BAD_REQUEST');
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 9. Demo trips are isolated behind DEMO_MODE (off by default)
+  // -------------------------------------------------------------
+  describe('Demo trip isolation', () => {
+    it.each(['demo', 'demo-trip', 'live', 'active'])('GET /api/v1/trips/%s is not served as a demo trip', async (id) => {
+      const res = await request(app).get(`/api/v1/trips/${id}`);
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('NOT_FOUND');
+    });
+
+    it('does not plan an arbitrary trip id from query parameters', async () => {
+      const res = await request(app)
+        .get('/api/v1/trips/arbitrary-trip-id')
+        .query({ originLat: 19.0657, originLng: 72.8688, destLat: 18.5913, destLng: 73.7389 });
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('NOT_FOUND');
     });
   });
 });

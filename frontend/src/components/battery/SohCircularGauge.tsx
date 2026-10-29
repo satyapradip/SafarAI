@@ -26,31 +26,32 @@ export function SohCircularGauge({
   const strokeDashoffset = arcLength - (sohPercent / 100) * arcLength;
 
   const getHealthBadge = () => {
+    // Bands of the estimated value only; no cell chemistry or stress cause is measured.
     if (sohPercent >= 95) {
       return {
-        label: 'Pristine Health (Tier A+)',
+        label: 'Estimated 95% or above',
         color: 'text-emerald-700 bg-emerald-50 border-emerald-200',
-        desc: 'Negligible degradation • Anode SEI layer intact',
+        desc: 'Model estimate from recorded battery logs',
       };
     }
     if (sohPercent >= 88) {
       return {
-        label: 'Good Condition (Tier A)',
+        label: 'Estimated 88–95%',
         color: 'text-azure-700 bg-azure-50 border-azure-200',
-        desc: 'Normal linear aging • High capacity retention',
+        desc: 'Model estimate from recorded battery logs',
       };
     }
     if (sohPercent >= 80) {
       return {
-        label: 'Moderate Aging (Tier B)',
+        label: 'Estimated 80–88%',
         color: 'text-amber-700 bg-amber-50 border-amber-200',
-        desc: 'Elevated DCFC or thermal stress detected',
+        desc: 'Model estimate from recorded battery logs',
       };
     }
     return {
-      label: 'Attention Required (Tier C)',
+      label: 'Estimated below 80%',
       color: 'text-rose-700 bg-rose-50 border-rose-200',
-      desc: 'Approaching 70% warranty threshold',
+      desc: 'Model estimate from recorded battery logs',
     };
   };
 
@@ -69,7 +70,7 @@ export function SohCircularGauge({
             Battery State of Health (SOH)
           </span>
         </div>
-        <span className="text-[11px] font-bold text-slate-400">Deterministic Chemistry</span>
+        <span className="text-[11px] font-bold text-slate-400">Model Estimate</span>
       </div>
 
       {/* 3D Circular SVG Gauge */}
@@ -141,7 +142,7 @@ export function SohCircularGauge({
 
         {/* Remaining Useful Lifetime Pill */}
         <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
-          <span className="font-bold text-slate-500">Projected Usable Life:</span>
+          <span className="font-bold text-slate-500">Model-estimated remaining life:</span>
           <span className="font-extrabold text-slate-900 font-display">
             ~{remainingKm.toLocaleString()} km remaining
           </span>

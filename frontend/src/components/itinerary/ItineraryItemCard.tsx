@@ -67,13 +67,13 @@ export function ItineraryItemCard({
         };
       case 'WEATHER_SWAP':
         return {
-          label: '🌧️ Weather-Swap',
+          label: '🌧️ Weather Alternative',
           icon: <CloudRain className="w-4 h-4 text-rose-500" />,
           bgColor: 'bg-rose-50 border-rose-300 text-rose-800 font-semibold',
         };
       case 'HOTEL_CHECKIN':
         return {
-          label: '🏨 Verified Stay',
+          label: '🏨 Overnight Stay',
           icon: <BedDouble className="w-4 h-4 text-indigo-500" />,
           bgColor: 'bg-indigo-50 border-indigo-200 text-indigo-800',
         };
@@ -118,8 +118,8 @@ export function ItineraryItemCard({
           </span>
         </div>
 
-        {/* Cost Pill */}
-        {item.estimatedCost > 0 && (
+        {/* Cost Pill (an UNKNOWN cost is null: nothing is shown, never 0) */}
+        {item.estimatedCost !== null && item.estimatedCost > 0 && (
           <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg">
             <IndianRupee className="w-3 h-3" />
             {item.estimatedCost}
@@ -137,14 +137,14 @@ export function ItineraryItemCard({
         </p>
       </div>
 
-      {/* Weather-Swap Banner (If Rain Triggered Swap) */}
+      {/* Weather alternative banner (suggested indoor alternative for a rainy outdoor stop) */}
       {item.isSwapped && item.swapDetails && (
         <div className="mb-3 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200/90 p-3 text-xs text-amber-900">
           <div className="flex items-start gap-2">
             <CloudRain className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div>
-              <span className="font-bold text-amber-950">Dynamic Weather-Swap Active:</span>{' '}
-              Outdoor stop <span className="font-semibold underline decoration-amber-400">{item.swapDetails.originalTitle}</span> was automatically redirected to <span className="font-semibold">{item.swapDetails.indoorAlternative}</span>.
+              <span className="font-bold text-amber-950">Weather alternative suggested:</span>{' '}
+              Outdoor stop <span className="font-semibold underline decoration-amber-400">{item.swapDetails.originalTitle}</span> has a suggested alternative: <span className="font-semibold">{item.swapDetails.indoorAlternative}</span>.
               <p className="text-amber-800/90 mt-0.5">{item.swapDetails.reason}</p>
             </div>
           </div>

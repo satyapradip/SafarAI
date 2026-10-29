@@ -15,29 +15,30 @@ import {
 import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { FleetBatterySkeleton } from '@/components/ui/skeletons/FleetBatterySkeleton';
+import { useAuth } from '@/providers/AuthProvider';
+import type { FleetBatteryMatrixDto } from '@safarai/types';
+import {
+  FLEET_TIER_FILTERS,
+  FLEET_UNKNOWN,
+  type FleetTierFilter,
+  filterFleetVehicles,
+  fleetCsv,
+  formatFleetValue,
+  isFastChargeHigh,
+  isTempHigh,
+  sohBar,
+  tierBadgeClass,
+  tierLabel,
+} from '@/lib/fleet-battery';
 
-interface FleetBatteryData {
-  fleetId: string;
-  totalVehicles: number;
-  avgFleetSohPercent: number;
-  highRiskVehiclesCount: number;
-  vehicles: Array<{
-    vehicleId: string;
-    make: string;
-    model: string;
-    year: number;
-    odometerKm: number;
-    currentSohPercent: number;
-    fastChargeRatioPercent: number;
-    avgOperatingTempC: number;
-    thermalStressAlert: boolean;
-    statusTier: 'OPTIMAL' | 'MODERATE_DEGRADATION' | 'ATTENTION_REQUIRED';
-  }>;
-}
+/** Shown when the signed-in account manages no fleet; no demo fleet is substituted (R1-G2). */
+const NO_FLEET_LINKED = 'No fleet is linked to your account, so there is no fleet battery data to show.';
 
 export default function FleetBatteryPage() {
-  const [fleetData, setFleetData] = useState<FleetBatteryData | null>(null);
-  const [filterTier, setFilterTier] = useState<string>('ALL');
+  const { user } = useAuth();
+  const userFleetId = user?.fleetId ?? null;
+  const [fleetData, setFleetData] = useState<FleetBatteryMatrixDto | null>(null);
+  const [filterTier, setFilterTier] = useState<FleetTierFilter>('ALL');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,44 +46,35 @@ export default function FleetBatteryPage() {
     async function loadFleetBattery() {
       try {
         setIsLoading(true);
-        // Default fleet ID demo
-        const fleetId = '00000000-0000-0000-0000-000000000001';
-        const res = await apiClient<FleetBatteryData>(
-          `/battery/fleet/${fleetId}`
+        // The signed-in manager's own fleet; never a demo fleet id (R1-G2).
+        if (!userFleetId) {
+          setFleetData(null);
+          setError(NO_FLEET_LINKED);
+          return;
+        }
+        setError(null);
+        const res = await apiClient<FleetBatteryMatrixDto>(
+          `/battery/fleet/${encodeURIComponent(userFleetId)}`
         );
-        const fleetDataRes = (res as any)?.data || res;
+        const fleetDataRes = (res as typeof res & { data?: typeof res })?.data || res;
         setFleetData(fleetDataRes);
-      } catch (err: any) {
+      } catch (err) {
         console.error('Failed to load fleet battery matrix:', err);
-        setError(err.message || 'Failed to connect to fleet telemetry');
+        setError((err instanceof Error && err.message) || 'Failed to connect to fleet telemetry');
       } finally {
         setIsLoading(false);
       }
     }
 
     loadFleetBattery();
-  }, []);
+  }, [userFleetId]);
 
-  const filteredVehicles = fleetData
-    ? fleetData.vehicles.filter((v) => {
-        if (filterTier === 'ATTENTION_REQUIRED') return v.statusTier === 'ATTENTION_REQUIRED';
-        if (filterTier === 'MODERATE_DEGRADATION') return v.statusTier === 'MODERATE_DEGRADATION';
-        if (filterTier === 'OPTIMAL') return v.statusTier === 'OPTIMAL';
-        return true;
-      })
-    : [];
+  const filteredVehicles = fleetData ? filterFleetVehicles(fleetData.vehicles, filterTier) : [];
 
   const handleExportCsv = () => {
     if (!fleetData) return;
-    const headers = 'Vehicle ID,Make,Model,Year,Odometer (km),SOH (%),DCFC Ratio (%),Avg Temp (C),Status\n';
-    const rows = fleetData.vehicles
-      .map(
-        (v) =>
-          `"${v.vehicleId}","${v.make}","${v.model}",${v.year},${v.odometerKm},${v.currentSohPercent},${v.fastChargeRatioPercent},${v.avgOperatingTempC},"${v.statusTier}"`
-      )
-      .join('\n');
-
-    const blob = new Blob([headers + rows], { type: 'text/csv' });
+    // Unknown figures are blank cells, never "null" or a number (R1-G2).
+    const blob = new Blob([fleetCsv(fleetData.vehicles)], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -121,9 +113,10 @@ export default function FleetBatteryPage() {
             <span>Export Fleet CSV</span>
           </Button>
 
-          <Link href="/fleet">
+          {/* There is no /fleet page: return to the dashboard. */}
+          <Link href="/dashboard">
             <Button className="rounded-2xl gap-2 text-xs font-extrabold bg-azure-600 hover:bg-azure-700 text-white shadow-lg shadow-azure-600/25">
-              <span>Back to Fleet Telemetry</span>
+              <span>Back to Dashboard</span>
             </Button>
           </Link>
         </div>
@@ -140,13 +133,15 @@ export default function FleetBatteryPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-400 uppercase">Monitored Fleet</span>
+              <span className="text-xs font-bold text-slate-400 uppercase">Fleet Vehicles</span>
               <Car className="w-5 h-5 text-azure-600" />
             </div>
             <div className="text-3xl font-extrabold text-slate-900 font-display">
               {fleetData.totalVehicles} Vehicles
             </div>
-            <p className="text-[11px] text-slate-500">100% Telemetry Online</p>
+            <p className="text-[11px] text-slate-500">
+              {fleetData.measuredVehiclesCount} with a recorded battery log
+            </p>
           </div>
 
           <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-2">
@@ -154,30 +149,36 @@ export default function FleetBatteryPage() {
               <span className="text-xs font-bold text-slate-400 uppercase">Average Fleet SOH</span>
               <BatteryCharging className="w-5 h-5 text-emerald-500" />
             </div>
-            <div className="text-3xl font-extrabold text-emerald-600 font-display">
-              {fleetData.avgFleetSohPercent}%
+            <div className="text-3xl font-extrabold text-slate-900 font-display" data-testid="fleet-avg-soh">
+              {formatFleetValue(fleetData.avgFleetSohPercent, '%')}
             </div>
-            <p className="text-[11px] text-slate-500 font-medium">+12.4% above 70% floor</p>
+            <p className="text-[11px] text-slate-500 font-medium">
+              {fleetData.avgFleetSohPercent === null
+                ? 'No vehicle has a recorded battery log'
+                : `Across ${fleetData.measuredVehiclesCount} measured vehicles only`}
+            </p>
           </div>
 
           <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-400 uppercase">Degradation Alerts</span>
+              <span className="text-xs font-bold text-slate-400 uppercase">Attention Required</span>
               <AlertTriangle className="w-5 h-5 text-amber-500" />
             </div>
             <div className="text-3xl font-extrabold text-amber-600 font-display">
               {fleetData.highRiskVehiclesCount} Units
             </div>
-            <p className="text-[11px] text-amber-700 font-medium">Require AC shift protocol</p>
+            <p className="text-[11px] text-slate-500 font-medium">Recorded values beyond a limit</p>
           </div>
 
           <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-400 uppercase">Fleet Health Score</span>
-              <CheckCircle2 className="w-5 h-5 text-teal-600" />
+              <span className="text-xs font-bold text-slate-400 uppercase">Not Measured</span>
+              <CheckCircle2 className="w-5 h-5 text-slate-400" />
             </div>
-            <div className="text-3xl font-extrabold text-slate-900 font-display">9.2 / 10</div>
-            <p className="text-[11px] text-emerald-600 font-bold">Optimal Longevity</p>
+            <div className="text-3xl font-extrabold text-slate-900 font-display">
+              {fleetData.totalVehicles - fleetData.measuredVehiclesCount} Units
+            </div>
+            <p className="text-[11px] text-slate-500 font-medium">No battery log recorded: health unknown</p>
           </div>
         </div>
       )}
@@ -187,7 +188,7 @@ export default function FleetBatteryPage() {
         <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mr-2">
           Filter SOH Tier:
         </span>
-        {['ALL', 'ATTENTION_REQUIRED', 'MODERATE_DEGRADATION', 'OPTIMAL'].map((tier) => (
+        {FLEET_TIER_FILTERS.map((tier) => (
           <button
             key={tier}
             onClick={() => setFilterTier(tier)}
@@ -197,7 +198,7 @@ export default function FleetBatteryPage() {
                 : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
             }`}
           >
-            {tier.replace('_', ' ')}
+            {tierLabel(tier)}
           </button>
         ))}
       </div>
@@ -244,48 +245,33 @@ export default function FleetBatteryPage() {
                     <td className="py-4 px-4">
                       <div className="flex items-center space-x-2">
                         <span className="font-extrabold text-slate-900 text-sm font-display">
-                          {v.currentSohPercent}%
+                          {formatFleetValue(v.currentSohPercent, '%')}
                         </span>
                         <div className="w-16 h-2 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className={`h-full ${
-                              v.currentSohPercent >= 92
-                                ? 'bg-emerald-500'
-                                : v.currentSohPercent >= 85
-                                ? 'bg-amber-500'
-                                : 'bg-rose-500'
-                            }`}
-                            style={{ width: `${v.currentSohPercent}%` }}
-                          />
+                          <div className={`h-full ${sohBar(v.currentSohPercent).className}`} style={{ width: sohBar(v.currentSohPercent).width }} />
                         </div>
                       </div>
                     </td>
                     <td className="py-4 px-4">
                       <span
                         className={`font-bold ${
-                          v.fastChargeRatioPercent > 35 ? 'text-amber-600' : 'text-slate-700'
+                          isFastChargeHigh(v.fastChargeRatioPercent) ? 'text-amber-600' : 'text-slate-700'
                         }`}
                       >
-                        {v.fastChargeRatioPercent}% DCFC
+                        {v.fastChargeRatioPercent === null ? FLEET_UNKNOWN : `${v.fastChargeRatioPercent}% DCFC`}
                       </span>
                     </td>
                     <td className="py-4 px-4">
                       <div className="flex items-center space-x-1.5">
-                        {v.avgOperatingTempC > 35 && <Flame className="w-3.5 h-3.5 text-rose-500 shrink-0" />}
-                        <span className="font-bold text-slate-800">{v.avgOperatingTempC}°C</span>
+                        {isTempHigh(v.avgOperatingTempC) && <Flame className="w-3.5 h-3.5 text-rose-500 shrink-0" />}
+                        <span className="font-bold text-slate-800">{formatFleetValue(v.avgOperatingTempC, '°C')}</span>
                       </div>
                     </td>
                     <td className="py-4 px-4">
                       <span
-                        className={`inline-block px-2.5 py-1 rounded-xl text-[10px] font-extrabold border ${
-                          v.statusTier === 'OPTIMAL'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : v.statusTier === 'MODERATE_DEGRADATION'
-                            ? 'bg-amber-50 text-amber-700 border-amber-200'
-                            : 'bg-rose-50 text-rose-700 border-rose-200'
-                        }`}
+                        className={`inline-block px-2.5 py-1 rounded-xl text-[10px] font-extrabold border ${tierBadgeClass(v.statusTier)}`}
                       >
-                        {v.statusTier.replace('_', ' ')}
+                        {tierLabel(v.statusTier)}
                       </span>
                     </td>
                     <td className="py-4 px-6 text-right">

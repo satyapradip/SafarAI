@@ -12,11 +12,21 @@ import {
 import { prisma } from '../db/prisma.js';
 import { redis } from '../db/redis.js';
 import { config } from '../config/index.js';
+import { z } from 'zod';
 import {
   ConflictError,
   UnauthorizedError,
   NotFoundError,
 } from '../middleware/error.middleware.js';
+import { isIssuedBeforeRevocation, revokeAllSessionsOfUser } from '../middleware/auth.middleware.js';
+
+/** Claims every refresh token must carry (R1-D). */
+const refreshTokenClaimsSchema = z.object({
+  sub: z.string().uuid(),
+  jti: z.string().min(1),
+  iat: z.number(),
+  exp: z.number(),
+});
 
 export class AuthService {
   private formatUserDto(user: {
@@ -92,17 +102,16 @@ export class AuthService {
       parallelism: 1,
     });
 
-    // Map TRAVELER to DRIVER for Prisma client and PostgreSQL enum compatibility
-    const dbRole = (data.role === 'TRAVELER' ? 'DRIVER' : data.role) as any;
-
+    // R1-D: self-registration always creates a TRAVELER (stored as DRIVER for the PostgreSQL enum). The
+    // request's role is never read and no fleet is ever attached; tokens are issued from the stored row.
     const user = await prisma.user.create({
       data: {
         name: data.name,
         email: data.email.toLowerCase(),
         passwordHash,
-        role: dbRole,
+        role: 'DRIVER',
         phoneNumber: data.phoneNumber,
-        fleetId: data.fleetId,
+        fleetId: null,
       },
     });
 
@@ -149,23 +158,30 @@ export class AuthService {
       throw new UnauthorizedError('Refresh token required');
     }
 
-    let payload: TokenPayload;
+    let decoded: unknown;
     try {
-      payload = jwt.verify(refreshToken, config.JWT_REFRESH_SECRET) as TokenPayload;
+      decoded = jwt.verify(refreshToken, config.JWT_REFRESH_SECRET, { algorithms: ['HS256'] });
     } catch {
       throw new UnauthorizedError('Invalid or expired refresh token');
     }
 
-    if (!payload.jti) {
+    const claims = refreshTokenClaimsSchema.safeParse(decoded);
+    if (!claims.success) {
       throw new UnauthorizedError('Malformed refresh token');
     }
+    const payload = claims.data;
 
     // Check if token was previously revoked / replayed
     const isDenylisted = await redis.exists(`denylist:token:${payload.jti}`);
     if (isDenylisted) {
-      // Suspected token replay attack: Revoke all active sessions for this user
-      await redis.set(`denylist:user_family:${payload.sub}`, 'revoked', 'EX', 86400 * 7);
+      // Suspected token replay attack: revoke every session of this user. Every access and refresh token
+      // issued until now is refused from here on (checked in authenticate and below).
+      await revokeAllSessionsOfUser(payload.sub);
       throw new UnauthorizedError('Refresh token reuse detected. Session terminated for security.');
+    }
+
+    if (await isIssuedBeforeRevocation(payload.sub, payload.iat)) {
+      throw new UnauthorizedError('Session has been revoked');
     }
 
     const user = await prisma.user.findUnique({
@@ -173,11 +189,12 @@ export class AuthService {
     });
 
     if (!user) {
-      throw new NotFoundError('User not found');
+      // The account no longer exists: the session is invalid (401), not a missing resource.
+      throw new UnauthorizedError('Invalid or expired refresh token');
     }
 
     // Invalidate the old refresh token JTI immediately (rotation) after confirming user
-    const remainingSeconds = payload.exp ? Math.max(1, payload.exp - Math.floor(Date.now() / 1000)) : 86400 * 7;
+    const remainingSeconds = Math.max(1, payload.exp - Math.floor(Date.now() / 1000));
     await redis.set(`denylist:token:${payload.jti}`, 'revoked', 'EX', remainingSeconds);
 
     const newAccessToken = this.generateAccessToken(user);
@@ -194,16 +211,20 @@ export class AuthService {
 
   async logout(refreshToken?: string): Promise<void> {
     if (refreshToken) {
+      // Logout revokes this device's refresh token only. Its access token cannot be revoked early (no
+      // per-token id) and stays valid until it expires.
+      let claims;
       try {
-        const payload = jwt.verify(refreshToken, config.JWT_REFRESH_SECRET) as TokenPayload;
-        if (payload.jti) {
-          const remainingSeconds = payload.exp
-            ? Math.max(1, payload.exp - Math.floor(Date.now() / 1000))
-            : 86400 * 7;
-          await redis.set(`denylist:token:${payload.jti}`, 'revoked', 'EX', remainingSeconds);
-        }
+        claims = refreshTokenClaimsSchema.safeParse(
+          jwt.verify(refreshToken, config.JWT_REFRESH_SECRET, { algorithms: ['HS256'] })
+        );
       } catch {
         // Token already invalid or expired, ignore
+        return;
+      }
+      if (claims.success) {
+        const remainingSeconds = Math.max(1, claims.data.exp - Math.floor(Date.now() / 1000));
+        await redis.set(`denylist:token:${claims.data.jti}`, 'revoked', 'EX', remainingSeconds);
       }
     }
   }

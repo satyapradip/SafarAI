@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { CorridorSafetyReportSchema } from '@safarai/types';
 import { SafetyService } from '../../services/safety.service.js';
 import { SAFE_HAVENS_SEED, SCAM_ALERTS_SEED } from '../../db/seed-safety.js';
 
@@ -14,17 +15,20 @@ describe('SafetyService: Women Safety & Local Scam Radar (Sub-Phase 3C)', () => 
     maxDetourKm: 25,
   };
 
-  it('should compute an empirical corridor safety report for Mumbai - Pune route with high rating', () => {
+  // R1-G4 (D1): this test previously asserted a safety score >= 85, an EXCELLENT level, "safe for night
+  // travel" and lighting/patrol scores, all computed from the number of seed records, not from any source.
+  it('derives no safety score, level, night-travel verdict, factors or corridor name; it is labelled demo', () => {
     const report = service.getCorridorSafetyReport(mumbaiPuneQuery);
 
-    expect(report.overallSafetyScore).toBeGreaterThanOrEqual(85);
-    expect(report.safetyLevel).toBe('EXCELLENT');
-    expect(report.nightTravelSafe).toBe(true);
-    expect(report.factors.lightingScore).toBeGreaterThanOrEqual(8.0);
-    expect(report.factors.highwayPatrolScore).toBeGreaterThanOrEqual(8.5);
+    expect(CorridorSafetyReportSchema.safeParse(report).success).toBe(true);
+    expect(report.dataOrigin).toBe('DEMO_SEED');
+    for (const key of ['overallSafetyScore', 'safetyLevel', 'nightTravelSafe', 'nightTravelAdvisory', 'factors', 'corridorName']) {
+      expect(report).not.toHaveProperty(key);
+    }
+    expect(JSON.stringify(report)).not.toMatch(/Verified safe|nighttime driving|avgEmergencyResponseMinutes/);
   });
 
-  it('should find verified safe-havens along the corridor and sort them sequentially', () => {
+  it('should find demo seed safe-havens along the corridor and sort them sequentially', () => {
     const report = service.getCorridorSafetyReport(mumbaiPuneQuery);
 
     expect(report.safeHavens.length).toBeGreaterThanOrEqual(3);
@@ -56,7 +60,9 @@ describe('SafetyService: Women Safety & Local Scam Radar (Sub-Phase 3C)', () => 
     const punctureAlert = report.scamAlerts.find((s) => s.category === 'PUNCTURE_EXTORTION');
     expect(punctureAlert).toBeDefined();
     expect(punctureAlert?.howToAvoid).toContain('Never pull over for gesturing motorists');
-    expect(punctureAlert?.verifiedReportsCount).toBeGreaterThan(0);
+    // R1-G4: no verification count (no report store backs it); the advisory is labelled demo.
+    expect(punctureAlert).not.toHaveProperty('verifiedReportsCount');
+    expect(punctureAlert?.dataOrigin).toBe('DEMO_SEED');
   });
 
   it('should return national emergency helplines including Women Helpline 1091', () => {
@@ -68,7 +74,7 @@ describe('SafetyService: Women Safety & Local Scam Radar (Sub-Phase 3C)', () => 
     expect(numbers).toContain('1033'); // NHAI Highway
   });
 
-  it('should flag caution for remote or unmonitored routes with zero safe-havens', () => {
+  it('a remote route with no seed records has empty lists and no verdict', () => {
     // Remote route in Andaman/Nicobar
     const remoteQuery = {
       originLat: 11.6234,
@@ -82,8 +88,8 @@ describe('SafetyService: Women Safety & Local Scam Radar (Sub-Phase 3C)', () => 
 
     expect(report.safeHavens).toEqual([]);
     expect(report.scamAlerts).toEqual([]);
-    expect(report.overallSafetyScore).toBeLessThan(70);
-    expect(report.nightTravelSafe).toBe(false);
-    expect(report.nightTravelAdvisory).toContain('Exercise caution');
+    // R1-G4: no records is "no demo record", never a safety verdict either way.
+    expect(report).not.toHaveProperty('overallSafetyScore');
+    expect(report).not.toHaveProperty('nightTravelSafe');
   });
 });

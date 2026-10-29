@@ -39,8 +39,11 @@ export function ElevationSocChart({
     speed: wp.speedKmh,
   }));
 
-  const minElev = Math.min(...chartData.map((d) => d.elevation));
-  const maxElev = Math.max(...chartData.map((d) => d.elevation));
+  // Elevation null = UNAVAILABLE: no elevation series is drawn and nothing is plotted as 0 m.
+  const measured = chartData.map((d) => d.elevation).filter((e): e is number => e !== null);
+  const elevationAvailable = measured.length === chartData.length;
+  const minElev = elevationAvailable ? Math.min(...measured) : 0;
+  const maxElev = elevationAvailable ? Math.max(...measured) : 0;
   const elevDomainMin = Math.max(0, Math.floor((minElev - 20) / 50) * 50);
   const elevDomainMax = Math.ceil((maxElev + 50) / 50) * 50;
 
@@ -52,15 +55,23 @@ export function ElevationSocChart({
             <Mountain className="w-4 h-4 text-emerald-400" />
             Synchronized Elevation & Battery SOC Profile
           </h3>
-          <p className="text-[11px] text-slate-400 mt-0.5">
-            Step-by-step kinetic drag, gradient ascent consumption, and downhill regeneration curve
-          </p>
+          {elevationAvailable ? (
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Step-by-step kinetic drag, gradient ascent consumption, and downhill regeneration curve
+            </p>
+          ) : (
+            <p className="text-[11px] text-amber-300 mt-0.5" data-testid="elevation-unavailable">
+              Elevation data unavailable: terrain (climbs and regeneration) is not included in this SOC estimate.
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-4 text-xs">
-          <div className="flex items-center gap-1.5 text-emerald-400 font-medium">
-            <span className="w-3 h-2 bg-emerald-500/40 border border-emerald-400 rounded-sm"></span>
-            Elevation (m)
-          </div>
+          {elevationAvailable && (
+            <div className="flex items-center gap-1.5 text-emerald-400 font-medium">
+              <span className="w-3 h-2 bg-emerald-500/40 border border-emerald-400 rounded-sm"></span>
+              Elevation (m)
+            </div>
+          )}
           <div className="flex items-center gap-1.5 text-cyan-400 font-medium">
             <span className="w-3 h-0.5 bg-cyan-400"></span>
             Battery SOC (%)
@@ -91,13 +102,14 @@ export function ElevationSocChart({
               tickFormatter={(v) => `${v} km`}
             />
 
-            {/* Left Y Axis: Elevation */}
+            {/* Left Y Axis: Elevation (hidden when elevation is unavailable) */}
             <YAxis
               yAxisId="left"
               domain={[elevDomainMin, elevDomainMax]}
               stroke="#10b981"
               fontSize={11}
               tickFormatter={(v) => `${v}m`}
+              hide={!elevationAvailable}
             />
 
             {/* Right Y Axis: SOC */}
@@ -121,7 +133,9 @@ export function ElevationSocChart({
                       </div>
                       <div className="flex items-center justify-between gap-4 text-emerald-400">
                         <span>Terrain Elevation:</span>
-                        <strong className="font-semibold">{data.elevation} meters</strong>
+                        <strong className="font-semibold">
+                          {data.elevation === null ? 'Unavailable' : `${data.elevation} meters`}
+                        </strong>
                       </div>
                       <div className="flex items-center justify-between gap-4 text-cyan-400">
                         <span>Projected SOC:</span>
@@ -138,15 +152,17 @@ export function ElevationSocChart({
               }}
             />
 
-            <Area
-              yAxisId="left"
-              type="monotone"
-              dataKey="elevation"
-              stroke="#10b981"
-              strokeWidth={2}
-              fillOpacity={1}
-              fill="url(#elevationGrad)"
-            />
+            {elevationAvailable && (
+              <Area
+                yAxisId="left"
+                type="monotone"
+                dataKey="elevation"
+                stroke="#10b981"
+                strokeWidth={2}
+                fillOpacity={1}
+                fill="url(#elevationGrad)"
+              />
+            )}
 
             <Line
               yAxisId="right"
