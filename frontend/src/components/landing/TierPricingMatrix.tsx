@@ -6,60 +6,46 @@ import { Check, Sparkles, Zap, Crown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export function TierPricingMatrix() {
-  const tiers = [
+  // R0: no payment or subscription system exists. Only the free account is real; paid plans are stated
+  // as not offered rather than priced, and no feature is listed that the product does not have.
+  const tiers: Array<{
+    name: string;
+    subtitle: string;
+    price: string;
+    unit: string;
+    isPopular: boolean;
+    popularLabel?: string;
+    icon: React.ReactNode;
+    features: string[];
+    btnText: string;
+    btnHref: string | null;
+  }> = [
     {
-      name: 'Explorer Starter',
-      subtitle: 'Free essential co-pilot for everyday EV road-trippers',
+      name: 'Explorer',
+      subtitle: 'Free account while SafarAI is in development',
       price: '₹0',
-      unit: 'Free Forever',
+      unit: 'No payment system',
       isPopular: false,
       icon: <Zap className="w-5 h-5 text-azure-600" />,
       features: [
-        'Unlimited Physics-Based Route Plans',
-        'PostGIS Multi-Network Charger Discovery',
-        'Live Highway Dhabas & Viewpoint Alerts',
-        'Basic Trip History & Net kWh Log',
-        'Standard 24/7 Roadside SOS Dispatch',
+        'Trip plans with deterministic energy estimates',
+        'Charging station lookup with source labels',
+        'Travel assistant over curated records',
+        'National emergency numbers',
       ],
-      btnText: 'Start Free Journey',
-      btnVariant: 'outline' as const,
+      btnText: 'Create Free Account',
+      btnHref: '/register',
     },
     {
-      name: 'Odyssey Pro',
-      subtitle: 'Advanced intelligence for frequent highway tourers',
-      price: '₹499',
-      unit: 'Per Month (Billed Yearly)',
-      isPopular: true,
-      popularLabel: 'Most Popular Choice',
-      icon: <Crown className="w-5 h-5 text-amber-500" />,
-      features: [
-        'Guaranteed 30-Min Zero-Wait Bay Slot Locks',
-        'Predictive Battery Health (SOH) AI Coaching',
-        'Curated Highway Dhabas & Boutique Stays',
-        'Real-Time Elevation Regen & Weather Engine',
-        'Priority 24/7 Roadside Mobile DC Fast Boost',
-        'Multi-Vehicle Garage Sync',
-      ],
-      btnText: 'Unlock Odyssey Pro',
-      btnVariant: 'sky' as const,
-    },
-    {
-      name: 'Annual Voyager',
-      subtitle: 'Complete year-round freedom across all national corridors',
-      price: '₹3,999',
-      unit: 'Per Year (~₹333 / Month)',
+      name: 'Paid Plans',
+      subtitle: 'Not offered',
+      price: '—',
+      unit: 'Not available yet',
       isPopular: false,
-      icon: <Sparkles className="w-5 h-5 text-indigo-600" />,
-      features: [
-        'Everything in Odyssey Pro Included',
-        'Zero Reservation & Booking Convenience Fees',
-        'Offline Topographic Corridor Map Caches',
-        'Family Sharing (Up to 4 EV Co-Pilots)',
-        'Exclusive High-Altitude Himalayan Route Guides',
-        'VIP SOS Emergency Recovery (<15 Min SLA)',
-      ],
-      btnText: 'Get Annual Voyager',
-      btnVariant: 'outline' as const,
+      icon: <Crown className="w-5 h-5 text-amber-500" />,
+      features: ['No paid plan is available.'],
+      btnText: 'Not Available',
+      btnHref: null,
     },
   ];
 
@@ -79,10 +65,10 @@ export function TierPricingMatrix() {
         <div className="mb-12 text-left relative z-10">
           <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/20 text-white text-[11px] font-black uppercase tracking-wider mb-2 backdrop-blur-md">
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            <span>Platform Tiers & Subscriptions</span>
+            <span>Plans</span>
           </div>
           <h2 className="text-2xl sm:text-4xl font-black tracking-tight text-white uppercase font-display">
-            SafarAI Subscriptions
+            SafarAI Plans
           </h2>
           <div className="w-20 h-1.5 bg-white/50 rounded-full mt-2" />
         </div>
@@ -137,14 +123,20 @@ export function TierPricingMatrix() {
 
               {/* Action Button with Clean High-Contrast Styling */}
               <div className="mt-8 pt-4 border-t border-slate-100">
-                <Link href="/register" className="block w-full">
-                  <Button
-                    variant={tier.isPopular ? 'neo-emerald' : 'neo-outline'}
-                    className="w-full py-5 text-xs font-black shadow-neo-sm"
-                  >
+                {tier.btnHref ? (
+                  <Link href={tier.btnHref} className="block w-full">
+                    <Button
+                      variant={tier.isPopular ? 'neo-emerald' : 'neo-outline'}
+                      className="w-full py-5 text-xs font-black shadow-neo-sm"
+                    >
+                      {tier.btnText}
+                    </Button>
+                  </Link>
+                ) : (
+                  <Button variant="neo-outline" disabled className="w-full py-5 text-xs font-black shadow-neo-sm">
                     {tier.btnText}
                   </Button>
-                </Link>
+                )}
               </div>
             </div>
           ))}

@@ -8,13 +8,13 @@ import {
   Send,
   X,
   User,
-  Zap,
   MapPin,
   AlertTriangle,
   Languages,
 } from 'lucide-react';
 import { ClaudeInspiredIcon } from './ClaudeInspiredIcon';
 import { apiClient } from '@/lib/api-client';
+import { buildCopilotQueryPayload, hasTripContext } from '@/lib/copilot-context';
 import { AssistantQueryResponse } from '@safarai/types';
 
 /**
@@ -46,32 +46,32 @@ interface Message {
 export interface AIAssistantDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  currentLocation: { latitude: number; longitude: number };
+  /** A real device position fix, or null. Never a default location. */
+  currentLocation: { latitude: number; longitude: number } | null;
+  /** Battery level from an authoritative source; omitted when unknown. */
   currentSocPercent?: number;
   vehicleMode?: 'EV' | 'PETROL';
   tripId?: string;
   originName?: string;
   destinationName?: string;
-  corridorName?: string;
   routePlanDetails?: string;
+  /** Speed reported by the device; omitted when unknown. */
   speedKmh?: number;
-  onActionTriggered?: (actionType: string, actionData?: unknown) => void;
 }
 
 export function AIAssistantDrawer({
   isOpen,
   onClose,
   currentLocation,
-  currentSocPercent = 80,
+  currentSocPercent,
   vehicleMode = 'EV',
   tripId,
-  originName = 'Origin',
-  destinationName = 'Destination',
-  corridorName = 'Active Highway Corridor',
+  originName,
+  destinationName,
   routePlanDetails,
   speedKmh,
-  onActionTriggered,
 }: AIAssistantDrawerProps) {
+  const tripKnown = hasTripContext({ originName, destinationName });
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
   const [query, setQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -84,8 +84,8 @@ export function AIAssistantDrawer({
       sender: 'assistant',
       text:
         language === 'hi'
-          ? `नमस्ते! मैं SafarAI CoPilot हूँ। मुझसे ${destinationName ? `${destinationName} के रास्ते में ` : ''}पास के स्वच्छ शौचालय, शुद्ध शाकाहारी ढाबे, या चार्जिंग की स्थिति पूछें।`
-          : `Hello! I'm SafarAI CoPilot. Ask me anything about your journey to ${destinationName || 'your destination'}—avoiding traffic, clean washrooms, EV charging, or safety advisories.`,
+          ? `नमस्ते! मैं SafarAI CoPilot हूँ। ${tripKnown ? `आपकी ट्रिप: ${originName} से ${destinationName}।` : 'अभी कोई सक्रिय ट्रिप जानकारी उपलब्ध नहीं है।'} पास के शौचालय, ढाबे या सुरक्षा सलाह के बारे में पूछें।`
+          : `Hello! I'm SafarAI CoPilot. ${tripKnown ? `Trip: ${originName} ➔ ${destinationName}.` : 'No active trip context is available.'} Ask me about nearby restrooms, food stops or safety advisories.`,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -93,22 +93,19 @@ export function AIAssistantDrawer({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
-  // Quick query pill presets
+  // Quick query pill presets. Traffic and range are not offered: no live traffic source is connected and
+  // the assistant does not calculate range or reachability.
   const quickPills =
     language === 'hi'
       ? [
-          { label: '🚦 ट्रैफिक कैसे टालें?', query: 'आगे का ट्रैफिक कैसे टालें?' },
-          { label: '🚽 स्वच्छ शौचालय कहाँ है?', query: 'पास में स्वच्छ शौचालय कहाँ है?' },
-          { label: '⚡ क्या बिना चार्ज पहुँचेगा?', query: destinationName ? `क्या मैं बिना चार्ज किए ${destinationName} पहुँच सकता हूँ?` : 'क्या मैं बिना चार्ज किए गंतव्य पहुँच सकता हूँ?' },
+          { label: '🚽 शौचालय कहाँ है?', query: 'पास में शौचालय कहाँ है?' },
           { label: '🍲 शुद्ध शाकाहारी ढाबा', query: '20 किमी में शुद्ध शाकाहारी ढाबा दिखाओ' },
           { label: '⚠️ हाईवे सावधानी', query: 'इस रास्ते में क्या सुरक्षा सावधानी बरतें?' },
         ]
       : [
-          { label: '🚦 Avoid Traffic Ahead', query: 'How to avoid traffic ahead?' },
-          { label: '🚽 Clean Restroom Ahead', query: 'Where is the nearest clean restroom?' },
-          { label: '⚡ Range to Destination', query: destinationName ? `Can I reach ${destinationName} without charging?` : 'Can I reach my destination without charging?' },
+          { label: '🚽 Nearby Restroom', query: 'Where is the nearest restroom?' },
           { label: '🍲 Veg Dhabas in 20km', query: 'Show pure veg dhabas within 20 km' },
-          { label: '⚠️ Corridor Safety Advice', query: 'What precautions should I take on this highway section?' },
+          { label: '⚠️ Safety Advisories', query: 'What safety advisories apply here?' },
         ];
 
   // Auto-scroll chat to bottom
@@ -193,18 +190,18 @@ export function AIAssistantDrawer({
     try {
       const res = await apiClient<AssistantQueryResponse>('/copilot/query', {
         method: 'POST',
-        body: JSON.stringify({
-          query: textToSend,
-          language,
-          currentLocation,
-          currentSocPercent,
-          vehicleMode,
-          tripId,
-          originName,
-          destinationName,
-          routePlanDetails: routePlanDetails || corridorName,
-          speedKmh,
-        }),
+        body: JSON.stringify(
+          buildCopilotQueryPayload(textToSend, language, {
+            currentLocation,
+            currentSocPercent,
+            vehicleMode,
+            tripId,
+            originName,
+            destinationName,
+            routePlanDetails,
+            speedKmh,
+          })
+        ),
       });
 
       // apiClient unwraps the API envelope; also accept a response that arrives wrapped once more.
@@ -224,14 +221,14 @@ export function AIAssistantDrawer({
         }
       }
     } catch {
-      // Fallback message
+      // The assistant could not be reached: say so and invent nothing in its place.
       const fallbackMsg: Message = {
         id: `asst-${Date.now()}`,
         sender: 'assistant',
         text:
           language === 'hi'
-            ? `नेटवर्क विलंब हुआ। ${destinationName ? `${destinationName} के ` : ''}मार्ग पर लगभग 12 किमी आगे फ़ूड प्लाज़ा और चार्जिंग स्टेशन उपलब्ध है।`
-            : `Temporary connectivity delay. Keep cruising towards ${destinationName || 'your destination'}; a major highway food plaza and charging hub is located ~12 km ahead.`,
+            ? 'सहायक से संपर्क नहीं हो सका। अभी कोई उत्तर उपलब्ध नहीं है।'
+            : 'The assistant could not be reached. No answer is available right now.',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, fallbackMsg]);
@@ -254,7 +251,7 @@ export function AIAssistantDrawer({
             <h3 className="text-base font-bold text-stone-100 flex items-center gap-2 tracking-tight">
               SafarAI CoPilot{' '}
             </h3>
-            <p className="text-[11px] text-stone-400 font-medium"> Active Road Intelligence</p>
+            <p className="text-[11px] text-stone-400 font-medium">Travel assistant</p>
           </div>
         </div>
 
@@ -299,19 +296,21 @@ export function AIAssistantDrawer({
         </div>
       </div>
 
-      {/* Corridor Context Chip */}
-      <div className="px-4 py-2 border-b border-stone-800/70 bg-[#161310]/80 flex items-center justify-between text-[11px] text-stone-400">
+      {/* Context Chip: only what is actually known */}
+      <div
+        className="px-4 py-2 border-b border-stone-800/70 bg-[#161310]/80 flex items-center justify-between text-[11px] text-stone-400"
+        data-testid="copilot-context-chip"
+      >
         <div className="flex items-center gap-2 truncate">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
           <span className="font-semibold text-stone-300 truncate">
-            {originName} → {destinationName}
+            {tripKnown ? `${originName} → ${destinationName}` : 'No active trip context available'}
           </span>
-          {currentSocPercent !== undefined && (
-            <span className="text-stone-500 hidden sm:inline">• SOC {currentSocPercent}%</span>
-          )}
+          <span className="text-stone-500 hidden sm:inline">
+            • {currentSocPercent !== undefined ? `Battery ${currentSocPercent}%` : 'Battery unavailable'}
+          </span>
         </div>
         <span className="text-[10px] px-2 py-0.5 rounded bg-stone-800/80 text-stone-400 font-mono flex-shrink-0">
-          Route Context Active
+          {currentLocation ? 'Device location shared' : 'Location unavailable'}
         </span>
       </div>
 
@@ -352,27 +351,17 @@ export function AIAssistantDrawer({
             >
               <p className="whitespace-pre-wrap">{msg.text}</p>
 
-              {/* Action Trigger Pill */}
-              {msg.actionType && msg.actionType !== 'NONE' && (
+              {/* Source label. No charger reroute is offered: rerouting is a planner decision. */}
+              {(msg.actionType === 'SHOW_PLACES' || msg.actionType === 'SAFETY_ALERT') && (
                 <div className="mt-3 pt-2.5 border-t border-stone-800 flex items-center gap-2">
-                  {msg.actionType === 'REROUTE_CHARGER' && (
-                    <button
-                      type="button"
-                      onClick={() => onActionTriggered?.('REROUTE_CHARGER')}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-700/90 hover:bg-emerald-600 text-[11px] font-bold text-white flex items-center gap-1.5 shadow-sm transition"
-                    >
-                      <Zap className="h-3.5 w-3.5" />
-                      Reroute to Nearest Charger
-                    </button>
-                  )}
                   {msg.actionType === 'SHOW_PLACES' && (
                     <span className="text-[11px] text-[#E08A6C] font-medium flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#251e19] border border-[#D97757]/30">
-                      <MapPin className="h-3.5 w-3.5 text-[#D97757]" /> Places highlighted on HUD
+                      <MapPin className="h-3.5 w-3.5 text-[#D97757]" /> From SafarAI curated place records
                     </span>
                   )}
                   {msg.actionType === 'SAFETY_ALERT' && (
                     <span className="text-[11px] text-amber-300 font-medium flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-950/50 border border-amber-500/30">
-                      <AlertTriangle className="h-3.5 w-3.5 text-amber-400" /> Safety alert logged
+                      <AlertTriangle className="h-3.5 w-3.5 text-amber-400" /> From SafarAI curated advisories
                     </span>
                   )}
                 </div>
@@ -394,7 +383,7 @@ export function AIAssistantDrawer({
         {isLoading && (
           <div className="flex items-center gap-3 text-xs text-stone-400 py-1.5 px-2">
             <div className="w-4 h-4 rounded-full border-2 border-[#D97757] border-t-transparent animate-spin" />
-            <span className="italic">Synthesizing corridor intelligence with Gemini 3.5...</span>
+            <span className="italic">Waiting for the assistant...</span>
           </div>
         )}
         <div ref={messagesEndRef} />

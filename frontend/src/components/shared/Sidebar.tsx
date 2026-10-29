@@ -13,40 +13,22 @@ import {
   Award,
   Compass,
 } from 'lucide-react';
+import { parseLastPlannedTrip, type LastPlannedTrip } from '@/lib/dashboard';
+import { liveTripHref, tripSummaryHref } from '@/lib/trip-navigation';
 
 export function Sidebar() {
   const pathname = usePathname();
 
-  const [activeTrip, setActiveTrip] = useState<{
-    originName: string;
-    destinationName: string;
-    originCoords: [number, number];
-    destCoords: [number, number];
-    tripId?: string;
-    totalDistanceKm?: number;
-  } | null>(null);
+  // R1-G1: the stored trip with only the facts it stored; no invented endpoints, distance or demo id.
+  const [activeTrip, setActiveTrip] = useState<LastPlannedTrip | null>(null);
 
   useEffect(() => {
     const syncTrip = () => {
       if (typeof window === 'undefined') return;
       try {
-        const stored = localStorage.getItem('safarai_last_active_trip');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          const origCoords: [number, number] = parsed.originCoords || (parsed.originLat ? [parsed.originLat, parsed.originLng] : [19.0657, 72.8688]);
-          const dstCoords: [number, number] = parsed.destCoords || (parsed.destLat ? [parsed.destLat, parsed.destLng] : [15.4909, 73.8278]);
-          setActiveTrip({
-            originName: parsed.originName || 'Origin Hub',
-            destinationName: parsed.destinationName || parsed.destName || 'Destination Hub',
-            originCoords: origCoords,
-            destCoords: dstCoords,
-            tripId: parsed.tripId || parsed.id,
-            totalDistanceKm: parsed.totalDistanceKm || parsed.distanceKm,
-          });
-        }
+        setActiveTrip(parseLastPlannedTrip(localStorage.getItem('safarai_last_active_trip')));
       } catch {
-        // Storage unavailable (e.g. blocked site data) or a malformed stored trip: keep the current
-        // trip context.
+        // Storage unavailable (e.g. blocked site data): keep the current trip context.
       }
     };
     syncTrip();
@@ -54,21 +36,19 @@ export function Sidebar() {
     return () => window.removeEventListener('safarai_active_trip_updated', syncTrip);
   }, []);
 
-  const liveHudHref = activeTrip?.originCoords
-    ? `/trips/${activeTrip.tripId || 'demo'}/live?originLat=${activeTrip.originCoords[0]}&originLng=${activeTrip.originCoords[1]}&destLat=${activeTrip.destCoords[0]}&destLng=${activeTrip.destCoords[1]}&originName=${encodeURIComponent(activeTrip.originName)}&destName=${encodeURIComponent(activeTrip.destinationName)}`
-    : '/trips/demo/live';
-
-  const summaryHref = activeTrip
-    ? `/trips/${activeTrip.tripId || 'demo'}/summary?originName=${encodeURIComponent(activeTrip.originName)}&destName=${encodeURIComponent(activeTrip.destinationName)}&distanceKm=${activeTrip.totalDistanceKm || 164}`
-    : '/trips/demo/summary';
+  // Links to the stored trip exist only for a real trip (R1-G1); otherwise they are not shown.
+  const liveHudHref = liveTripHref(activeTrip);
+  const summaryHref = tripSummaryHref(activeTrip);
 
   const navSections = [
     {
       title: 'Journey & Planning',
       items: [
         { href: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-        { href: liveHudHref, label: 'Live Co-Pilot HUD', icon: <Radio className="w-4 h-4 text-cyan-500 animate-pulse" /> },
-        { href: summaryHref, label: 'ESG Carbon Pass', icon: <Award className="w-4 h-4 text-emerald-500" /> },
+        ...(liveHudHref
+          ? [{ href: liveHudHref, label: 'Live Co-Pilot HUD', icon: <Radio className="w-4 h-4 text-cyan-500 animate-pulse" /> }]
+          : []),
+        ...(summaryHref ? [{ href: summaryHref, label: 'Trip summary', icon: <Award className="w-4 h-4 text-emerald-500" /> }] : []),
         { href: '/trips/plan', label: 'Trip Setup Wizard', icon: <Navigation className="w-4 h-4 text-emerald-600" /> },
         { href: '/routes/planner', label: 'Route & Range Planner', icon: <Navigation className="w-4 h-4 text-azure-600" /> },
         { href: '/stations', label: 'Charging Stations', icon: <MapPin className="w-4 h-4 text-amber-500" /> },
@@ -117,7 +97,8 @@ export function Sidebar() {
 
       <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-center space-y-1">
         <div className="text-xs font-extrabold text-slate-800">SafarAI Core</div>
-        <div className="text-[10px] text-slate-400 font-medium">v1.0.0 • Connected</div>
+        {/* Version only: connection state is shown by the Navbar indicator, which reflects the real socket. */}
+        <div className="text-[10px] text-slate-400 font-medium">v1.0.0</div>
       </div>
     </aside>
   );

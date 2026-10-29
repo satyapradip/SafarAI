@@ -1,14 +1,15 @@
 'use client';
 
 import React from 'react';
-import { Zap, MapPin, ShieldAlert, Star, Quote, CheckCircle2 } from 'lucide-react';
+import { Zap, MapPin, ShieldAlert, Quote, CheckCircle2 } from 'lucide-react';
 
 export function StatsAndTestimonials() {
   const stats = [
-    { value: '500K+', unit: 'km', label: 'Routes Optimized', icon: <MapPin className="w-5 h-5 text-white" /> },
-    { value: '12,000+', unit: 'bays', label: 'Fast Chargers Mapped', icon: <Zap className="w-5 h-5 text-white" /> },
-    { value: '99.8%', unit: 'accuracy', label: 'SOC Physics Precision', icon: <CheckCircle2 className="w-5 h-5 text-white" /> },
-    { value: '24/7', unit: '< 3m SLA', label: 'SOS Emergency Response', icon: <ShieldAlert className="w-5 h-5 text-white" /> },
+    // R0: product facts, not invented usage statistics.
+    { value: 'Code', unit: 'not AI', label: 'Energy & Range Math', icon: <MapPin className="w-5 h-5 text-white" /> },
+    { value: 'Sourced', unit: 'labels', label: 'Charging Station Data', icon: <Zap className="w-5 h-5 text-white" /> },
+    { value: 'Unknown', unit: 'stays unknown', label: 'No Invented Values', icon: <CheckCircle2 className="w-5 h-5 text-white" /> },
+    { value: '112', unit: 'one tap', label: 'National Emergency Number', icon: <ShieldAlert className="w-5 h-5 text-white" /> },
   ];
 
   return (
@@ -38,27 +39,19 @@ export function StatsAndTestimonials() {
             ))}
           </div>
 
-          {/* Right: Testimonial Card with 3D Origami Geometric Heart */}
+          {/* Right: Data Principle Card with 3D Origami Geometric Heart (no testimonial is shown) */}
           <div className="lg:col-span-6 rounded-3xl bg-white/15 backdrop-blur-2xl border border-white/30 p-6 sm:p-7 flex items-center justify-between gap-6 shadow-[0_12px_32px_rgba(0,30,80,0.15)]">
             <div className="space-y-3 flex-1">
               <Quote className="w-7 h-7 text-sky-200 opacity-90" />
               <p className="text-xs sm:text-sm text-white font-medium leading-relaxed italic">
-                &ldquo;SafarAI completely eliminated our range anxiety on the Western Ghats mountain climb. The
-                elevation regen calculations were 100% accurate and our reserved charger was ready the second we
-                plugged in!&rdquo;
+                &ldquo;Where SafarAI has no data, it says so. Charger availability, battery health and live
+                telemetry are shown as unknown until a real source reports them.&rdquo;
               </p>
 
               <div className="flex items-center justify-between pt-2 border-t border-white/20">
                 <div>
-                  <div className="text-xs font-bold text-white">Rohan Mehta</div>
-                  <div className="text-[10px] text-sky-200 font-medium">Tata Nexon EV Max • Verified Driver</div>
-                </div>
-
-                {/* 5-Star Rating */}
-                <div className="flex items-center space-x-0.5 bg-white/20 px-2 py-1 rounded-full border border-white/30">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-3 h-3 fill-amber-300 text-amber-300" />
-                  ))}
+                  <div className="text-xs font-bold text-white">SafarAI data principle</div>
+                  <div className="text-[10px] text-sky-200 font-medium">How the product treats missing data</div>
                 </div>
               </div>
             </div>

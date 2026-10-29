@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { User, Sparkles, Zap, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,22 +8,10 @@ import { useAuth } from '@/providers/AuthProvider';
 
 /**
  * SafarAI Landing Navbar
- * Neo-Brutalist & Glassmorphic Navigation with 1-Click Demo Explorer Access
+ * Neo-Brutalist & Glassmorphic Navigation. Demo entry points are not exposed (decision D-6).
  */
 export function LandingNavbar() {
-  const { user, loginAsDemoTraveler } = useAuth();
-  const [isDemoLoading, setIsDemoLoading] = useState(false);
-
-  const handleDemoExplorerLogin = async () => {
-    setIsDemoLoading(true);
-    try {
-      await loginAsDemoTraveler();
-    } catch (e) {
-      console.error('Demo login error', e);
-    } finally {
-      setIsDemoLoading(false);
-    }
-  };
+  const { user } = useAuth();
 
   return (
     <header className="relative z-50 w-full px-4 sm:px-8 py-4">
@@ -76,36 +64,15 @@ export function LandingNavbar() {
             Battery Health
           </Link>
           <Link
-            href="/trips/demo/live"
-            className="px-3.5 py-1.5 rounded-full text-xs font-black text-cyan-200 hover:text-white hover:bg-cyan-500/30 transition flex items-center gap-1 border border-cyan-400/40 shadow-xs"
-            title="Launch Live In-Cabin Co-Pilot HUD"
-          >
-            <Zap className="w-3.5 h-3.5 text-cyan-300" />
-            <span>Co-Pilot HUD</span>
-          </Link>
-          <Link
             href="/sos"
             className="px-3.5 py-1.5 rounded-full text-xs font-black text-rose-200 hover:text-white hover:bg-rose-500/30 transition"
           >
-            🚨 SOS
+            🚨 Emergency
           </Link>
         </nav>
 
-        {/* Right Actions: 1-Click Demo Explorer + Sign In */}
+        {/* Right Actions: Sign In */}
         <div className="flex items-center space-x-2 sm:space-x-3">
-          {/* Quick 1-Click Demo Explorer Pill */}
-          {!user && (
-            <button
-              onClick={handleDemoExplorerLogin}
-              disabled={isDemoLoading}
-              className="btn-neo-press flex items-center space-x-1.5 px-3 sm:px-3.5 py-2 rounded-full bg-emerald-400 text-slate-950 border-2 border-slate-900 text-xs font-black shadow-neo-sm hover:bg-emerald-300 transition-all min-h-[38px]"
-              title="Instantly explore SafarAI as a traveler"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-slate-950" />
-              <span>{isDemoLoading ? 'Entering...' : '⚡ Demo Explorer'}</span>
-            </button>
-          )}
-
           {/* User Sign In / Dashboard Pill */}
           {user ? (
             <Link href="/dashboard">

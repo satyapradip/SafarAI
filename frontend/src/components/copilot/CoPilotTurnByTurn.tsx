@@ -18,12 +18,15 @@ interface CoPilotTurnByTurnProps {
   currentManeuver?: TurnByTurnManeuverDto | null;
   nextManeuver?: TurnByTurnManeuverDto | null;
   highContrastMode?: boolean;
+  /** Why no current maneuver is shown, when the reason is not "the provider supplied none". */
+  unavailableMessage?: string;
 }
 
 export function CoPilotTurnByTurn({
   currentManeuver,
   nextManeuver,
   highContrastMode = true,
+  unavailableMessage = 'Turn-by-turn guidance unavailable • The routing provider supplied no maneuvers',
 }: CoPilotTurnByTurnProps) {
   if (!currentManeuver) {
     return (
@@ -35,7 +38,7 @@ export function CoPilotTurnByTurn({
         }`}
       >
         <p className="text-sm font-mono" data-testid="turn-by-turn-unavailable">
-          Turn-by-turn guidance unavailable • The routing provider supplied no maneuvers
+          {unavailableMessage}
         </p>
       </div>
     );

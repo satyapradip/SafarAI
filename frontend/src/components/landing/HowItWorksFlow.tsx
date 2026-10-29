@@ -19,8 +19,8 @@ export function HowItWorksFlow() {
     },
     {
       num: '02',
-      title: 'AI Physics Range Engine',
-      desc: 'RangePredictor computes terrain elevation, kinetic drag, and HVAC climate drain.',
+      title: 'Deterministic Energy Estimate',
+      desc: 'Energy is calculated by code from the provider route and your vehicle details.',
       icon: (
         <div className="relative w-16 h-16 flex items-center justify-center rounded-3xl p-0.5 bg-gradient-to-b from-white to-slate-200 shadow-[0_10px_25px_-5px_rgba(0,102,204,0.28)]">
           <div className="w-full h-full rounded-[22px] bg-gradient-to-br from-azure-500 to-blue-600 flex items-center justify-center text-white shadow-inner">
@@ -31,8 +31,8 @@ export function HowItWorksFlow() {
     },
     {
       num: '03',
-      title: 'Lock Guaranteed Slot',
-      desc: 'Reserve a 30-minute charging slot with atomic transactional zero-queue assurance.',
+      title: 'Review Charging',
+      desc: 'See charging options and whether your vehicle details are confirmed.',
       icon: (
         <div className="relative w-16 h-16 flex items-center justify-center rounded-3xl p-0.5 bg-gradient-to-b from-white to-slate-200 shadow-[0_10px_25px_-5px_rgba(14,165,233,0.28)]">
           <div className="w-full h-full rounded-[22px] bg-gradient-to-br from-blue-600 to-cyan-600 flex items-center justify-center text-white shadow-inner">
@@ -43,8 +43,8 @@ export function HowItWorksFlow() {
     },
     {
       num: '04',
-      title: 'Zero Range Anxiety',
-      desc: 'Drive with total confidence backed by real-time telemetry and 24/7 SOS recovery.',
+      title: 'Drive With Your Plan',
+      desc: 'Open your trip on the road, with emergency numbers one tap away.',
       icon: (
         <div className="relative w-16 h-16 flex items-center justify-center rounded-3xl p-0.5 bg-gradient-to-b from-white to-slate-200 shadow-[0_10px_25px_-5px_rgba(16,185,129,0.28)]">
           <div className="w-full h-full rounded-[22px] bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-inner">
@@ -67,7 +67,7 @@ export function HowItWorksFlow() {
         </h2>
         <div className="w-16 h-1 bg-azure-600 rounded-full mx-auto mt-2.5" />
         <p className="text-xs sm:text-sm text-slate-500 mt-2.5 max-w-md mx-auto font-medium">
-          Four mathematical steps to eliminate range anxiety and guarantee seamless charging.
+          Four steps from route to road.
         </p>
       </div>
 

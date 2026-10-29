@@ -127,12 +127,12 @@ export default function LoginPage() {
                 <div className="text-[9px] text-slate-500 font-bold uppercase">EV + Scenic</div>
               </div>
               <div className="p-2 rounded-xl bg-beige-50 border border-beige-200">
-                <div className="text-xs font-black text-slate-900">Weather-AI</div>
-                <div className="text-[9px] text-slate-500 font-bold uppercase">Dynamic Swap</div>
+                <div className="text-xs font-black text-slate-900">Weather</div>
+                <div className="text-[9px] text-slate-500 font-bold uppercase">When Available</div>
               </div>
               <div className="p-2 rounded-xl bg-beige-50 border border-beige-200">
-                <div className="text-xs font-black text-slate-900">14,200+</div>
-                <div className="text-[9px] text-slate-500 font-bold uppercase">Fast Chargers</div>
+                <div className="text-xs font-black text-slate-900">Chargers</div>
+                <div className="text-[9px] text-slate-500 font-bold uppercase">Source-Labelled</div>
               </div>
             </div>
           </div>

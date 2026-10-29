@@ -6,9 +6,9 @@ import { Gauge, ShieldCheck, Headphones, Leaf } from 'lucide-react';
 export function FeaturePillars() {
   const features = [
     {
-      title: 'Deterministic Range Physics',
+      title: 'Deterministic Energy Estimates',
       badge: 'Formula-Driven',
-      desc: 'Models kinetic drag Faero, terrain elevation gain/loss, and AC climate load.',
+      desc: 'Distance, energy and charging checks are calculated by code from the route and your vehicle details, not by AI.',
       icon: (
         <div className="relative w-14 h-14 flex items-center justify-center rounded-2xl p-0.5 bg-gradient-to-b from-white to-slate-200 shadow-[0_8px_20px_-4px_rgba(10,132,255,0.25)] shrink-0">
           <div className="w-full h-full rounded-[14px] bg-gradient-to-br from-azure-500 via-sky-500 to-blue-600 flex items-center justify-center text-white shadow-inner">
@@ -18,9 +18,9 @@ export function FeaturePillars() {
       ),
     },
     {
-      title: 'Guaranteed Slot Locks',
-      badge: 'Zero-Queue Lock',
-      desc: '30-minute charging bay reservations with PostgreSQL atomic transactional isolation.',
+      title: 'Charging Station Lookup',
+      badge: 'Source-Labelled',
+      desc: 'Stations known to SafarAI. Availability is shown only when a source reports it.',
       icon: (
         <div className="relative w-14 h-14 flex items-center justify-center rounded-2xl p-0.5 bg-gradient-to-b from-white to-slate-200 shadow-[0_8px_20px_-4px_rgba(0,102,204,0.25)] shrink-0">
           <div className="w-full h-full rounded-[14px] bg-gradient-to-br from-azure-600 via-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-inner">
@@ -30,9 +30,9 @@ export function FeaturePillars() {
       ),
     },
     {
-      title: '24/7 Roadside SOS Recovery',
-      badge: '< 3 Min SLA',
-      desc: 'Instant GPS lock triage with mobile DC fast-charging recovery unit dispatch.',
+      title: 'Emergency Numbers',
+      badge: 'Helplines',
+      desc: 'National emergency numbers one tap away. SafarAI does not dispatch help.',
       icon: (
         <div className="relative w-14 h-14 flex items-center justify-center rounded-2xl p-0.5 bg-gradient-to-b from-white to-slate-200 shadow-[0_8px_20px_-4px_rgba(14,165,233,0.25)] shrink-0">
           <div className="w-full h-full rounded-[14px] bg-gradient-to-br from-sky-500 via-cyan-500 to-teal-500 flex items-center justify-center text-white shadow-inner">
@@ -42,9 +42,9 @@ export function FeaturePillars() {
       ),
     },
     {
-      title: 'ESG & Carbon Offset Engine',
-      badge: 'Certified Audit',
-      desc: 'Quantified CO2 avoided vs petrol/diesel with exportable compliance certificates.',
+      title: 'Battery Health Records',
+      badge: 'From Your Logs',
+      desc: 'Battery health estimated from the logs recorded for your vehicle; unknown without them.',
       icon: (
         <div className="relative w-14 h-14 flex items-center justify-center rounded-2xl p-0.5 bg-gradient-to-b from-white to-slate-200 shadow-[0_8px_20px_-4px_rgba(16,185,129,0.25)] shrink-0">
           <div className="w-full h-full rounded-[14px] bg-gradient-to-br from-emerald-500 via-teal-500 to-green-600 flex items-center justify-center text-white shadow-inner">

@@ -4,24 +4,21 @@ import React, { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { ClaudeInspiredIcon } from './ClaudeInspiredIcon';
 import { AIAssistantDrawer } from './AIAssistantDrawer';
+import { hasTripContext } from '@/lib/copilot-context';
 
 export function FloatingCoPilotButton() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
+  // Names of a trip planned in this browser. A missing field stays missing; nothing is substituted.
   const [activeTrip, setActiveTrip] = useState<{
-    originName: string;
-    destinationName: string;
-    corridorName: string;
-    originCoords: [number, number];
-    destCoords: [number, number];
+    originName?: string;
+    destinationName?: string;
     tripId?: string;
     mode?: 'EV' | 'PETROL';
   } | null>(null);
 
-  const [currentLocation, setCurrentLocation] = useState<{ latitude: number; longitude: number }>({
-    latitude: 19.0657,
-    longitude: 72.8688,
-  });
+  // A real device fix only; null (unavailable) until the browser provides one.
+  const [currentLocation, setCurrentLocation] = useState<{ latitude: number; longitude: number } | null>(null);
 
   // Load active trip from localStorage and listen to updates
   useEffect(() => {
@@ -31,25 +28,18 @@ export function FloatingCoPilotButton() {
         const stored = localStorage.getItem('safarai_last_active_trip');
         if (stored) {
           const parsed = JSON.parse(stored);
-          const origCoords: [number, number] = parsed.originCoords || (parsed.originLat ? [parsed.originLat, parsed.originLng] : [19.0657, 72.8688]);
-          const dstCoords: [number, number] = parsed.destCoords || (parsed.destLat ? [parsed.destLat, parsed.destLng] : [15.4909, 73.8278]);
           setActiveTrip({
-            originName: parsed.originName || 'Origin Hub',
-            destinationName: parsed.destinationName || parsed.destName || 'Destination Hub',
-            corridorName: parsed.corridorName || `${parsed.originName || 'Origin'} ➔ ${parsed.destinationName || parsed.destName || 'Destination'}`,
-            originCoords: origCoords,
-            destCoords: dstCoords,
-            tripId: parsed.tripId || parsed.id,
-            mode: parsed.mode || 'EV',
+            originName: parsed.originName || undefined,
+            destinationName: parsed.destinationName || parsed.destName || undefined,
+            tripId: parsed.tripId || parsed.id || undefined,
+            mode: parsed.mode === 'PETROL' || parsed.mode === 'EV' ? parsed.mode : undefined,
           });
-          setCurrentLocation({
-            latitude: origCoords[0],
-            longitude: origCoords[1],
-          });
+        } else {
+          setActiveTrip(null);
         }
       } catch {
-        // Storage unavailable (e.g. blocked site data) or a malformed stored trip: keep the current
-        // trip context rather than failing the co-pilot button.
+        // Storage unavailable (e.g. blocked site data) or a malformed stored trip: no trip context.
+        setActiveTrip(null);
       }
     };
 
@@ -73,7 +63,7 @@ export function FloatingCoPilotButton() {
           });
         },
         () => {
-          // Keep current/active trip coordinate fallback
+          // No device fix: the position stays unavailable.
         },
         { timeout: 5000, maximumAge: 60000 }
       );
@@ -85,9 +75,9 @@ export function FloatingCoPilotButton() {
     return null;
   }
 
-  const originName = activeTrip?.originName || 'Origin Hub';
-  const destinationName = activeTrip?.destinationName || 'Destination Hub';
-  const corridorName = activeTrip?.corridorName || `${originName} ➔ ${destinationName}`;
+  const tripKnown = activeTrip ? hasTripContext(activeTrip) : false;
+  const originName = tripKnown ? activeTrip?.originName : undefined;
+  const destinationName = tripKnown ? activeTrip?.destinationName : undefined;
 
   return (
     <>
@@ -97,7 +87,7 @@ export function FloatingCoPilotButton() {
           type="button"
           onClick={() => setIsOpen(true)}
           className="relative flex items-center justify-center w-14 h-14 sm:w-15 sm:h-15 md:w-16 md:h-16 lg:w-17 lg:h-17 rounded-full bg-gradient-to-b from-[#2a2420] via-[#1c1815] to-[#12100e] text-[#D97757] border border-[#D97757]/45 shadow-[0_12px_36px_rgba(217,119,87,0.30)] hover:shadow-[0_20px_50px_rgba(217,119,87,0.48)] hover:scale-105 active:scale-95 transition-all duration-300 backdrop-blur-md cursor-pointer"
-          title="Open SafarAI CoPilot In-Cabin Intelligence"
+          title="Open SafarAI CoPilot"
           aria-label="Ask SafarAI CoPilot"
         >
           {/* Subtle Ambient Aura */}
@@ -114,24 +104,22 @@ export function FloatingCoPilotButton() {
             <div className="text-left">
               <div className="text-xs font-black text-stone-100 font-display">Ask SafarAI CoPilot</div>
               <div className="text-[10px] text-stone-400 font-medium">
-                {activeTrip ? `${originName} ➔ ${destinationName}` : 'Gemini 3.5 • Full Journey Intelligence'}
+                {tripKnown ? `${originName} ➔ ${destinationName}` : 'No active trip context'}
               </div>
             </div>
           </div>
         </button>
       </div>
 
-      {/* Global AI Assistant Drawer */}
+      {/* Global AI Assistant Drawer. No battery level is passed: no authoritative SOC source is connected. */}
       <AIAssistantDrawer
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         currentLocation={currentLocation}
         vehicleMode={activeTrip?.mode || 'EV'}
-        currentSocPercent={80}
         tripId={activeTrip?.tripId}
         originName={originName}
         destinationName={destinationName}
-        corridorName={corridorName}
       />
     </>
   );
