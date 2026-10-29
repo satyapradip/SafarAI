@@ -8,6 +8,7 @@ import { prisma } from '../db/prisma.js';
 import { redis } from '../db/redis.js';
 import { socketService } from './socket.js';
 import { authenticateSocket, type HandshakeSocket } from './socket-auth.js';
+import { revokeAllSessionsOfUser } from '../middleware/auth.middleware.js';
 import { saveIntentSession } from '../services/trip-access.service.js';
 import { sosService } from '../services/sos.service.js';
 
@@ -186,15 +187,63 @@ describe('R1-C: socket connection authentication', () => {
   it('a client-supplied identity in the handshake is ignored; only the verified token counts', async () => {
     const socket: HandshakeSocket = { handshake: { auth: { userId: USER_B, role: 'SUPPORT_STAFF' } }, data: {} };
     const next = vi.fn();
-    authenticateSocket(socket, next);
+    await authenticateSocket(socket, next);
     expect(next).toHaveBeenCalledWith();
     expect(socket.data.user).toBeNull();
   });
 
-  it('a bearer Authorization header is accepted like auth.token', () => {
+  it('a bearer Authorization header is accepted like auth.token', async () => {
     const socket: HandshakeSocket = { handshake: { headers: { authorization: `Bearer ${tokenFor(USER_A)}` } }, data: {} };
-    authenticateSocket(socket, () => undefined);
+    await authenticateSocket(socket, () => undefined);
     expect(socket.data.user).toEqual({ sub: USER_A, role: 'TRAVELER' });
+  });
+});
+
+// ---- Session revocation (refresh-token replay, R1-D) -------------------------------------------------------
+
+describe('R1-C/R1-D: a revoked session cannot use Socket.IO', () => {
+  const issuedAt = (token: string) => (jwt.decode(token) as { iat: number }).iat;
+
+  afterEach(async () => {
+    // The revocation record of USER_A must not leak into the other tests of this file.
+    await redis.del(`denylist:user_family:${USER_A}`);
+  });
+
+  it('a token issued before a recorded revocation is refused at the handshake', async () => {
+    const token = tokenFor(USER_A);
+    await revokeAllSessionsOfUser(USER_A, issuedAt(token));
+
+    expect(await connect({ token })).toEqual({ error: 'UNAUTHORIZED' });
+  });
+
+  it('a token issued after the revocation is accepted', async () => {
+    const token = tokenFor(USER_A);
+    await revokeAllSessionsOfUser(USER_A, issuedAt(token) - 100);
+
+    const result = await connect({ token });
+    expect('error' in result).toBe(false);
+    if (!('error' in result)) track(result);
+  });
+
+  it('a revocation lookup that cannot be completed refuses the connection', async () => {
+    vi.spyOn(redis, 'get').mockRejectedValue(new Error('redis down'));
+
+    expect(await connect({ token: tokenFor(USER_A) })).toEqual({ error: 'UNAVAILABLE' });
+  });
+
+  it('a session revoked after joining stops private delivery, evicts the member and keeps public rooms', async () => {
+    const token = tokenFor(USER_A);
+    const a = track(await connected({ token }));
+    expect(await a.ask('trip:join', TRIP_A)).toEqual({ ok: true, room: `trip:${TRIP_A}` });
+
+    await revokeAllSessionsOfUser(USER_A, issuedAt(token));
+    await socketService.emitTripTelemetry(TRIP_A, { currentSocPercent: 50 } as never);
+    await settle();
+
+    expect(a.received).toEqual([]);
+    expect(await roomSize(`trip:${TRIP_A}`)).toBe(0);
+    expect(await a.ask('trip:join', TRIP_A)).toEqual({ ok: false, code: 'UNAUTHORIZED' });
+    expect(await a.ask('join_room', 'stations')).toEqual({ ok: true, room: 'stations' });
   });
 });
 

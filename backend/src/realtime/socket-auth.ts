@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { TokenPayload } from '@safarai/types';
 import { AppError } from '../middleware/error.middleware.js';
-import { verifyAccessToken } from '../middleware/auth.middleware.js';
+import { isIssuedBeforeRevocation, verifyAccessToken } from '../middleware/auth.middleware.js';
 import { assertTripScopeOwnedBy } from '../services/trip-access.service.js';
 import { sosService } from '../services/sos.service.js';
 
@@ -9,8 +9,8 @@ import { sosService } from '../services/sos.service.js';
  * Socket.IO authentication and room authorization (R1-C).
  *
  * A connection without a token is anonymous: it may use public rooms only. A connection presenting a token
- * must present a valid, unexpired access token, otherwise it is refused (never downgraded to anonymous).
- * Every private room is authorized on the server for the exact resource it names; a client-supplied user
+ * must present a valid, unexpired access token whose session has not been revoked, otherwise it is refused
+ * (never downgraded to anonymous). Every private room is authorized on the server for the exact resource it names; a client-supplied user
  * id, role or room name is never proof of access. Denials for a resource the caller may not access and for
  * a missing one are identical.
  */
@@ -24,9 +24,9 @@ export function verifySocketAccessToken(token: string): NonNullable<SocketUser> 
 }
 
 /** The shared access-token verifier (R1-D): the same signature, expiry and claim rules as HTTP. */
-function verifyClaims(token: string): { user: NonNullable<SocketUser>; expiresAtMs: number } {
-  const { payload, expiresAtMs } = verifyAccessToken(token);
-  return { user: { sub: payload.sub, role: payload.role }, expiresAtMs };
+function verifyClaims(token: string): { user: NonNullable<SocketUser>; issuedAtSec: number; expiresAtMs: number } {
+  const { payload, issuedAtSec, expiresAtMs } = verifyAccessToken(token);
+  return { user: { sub: payload.sub, role: payload.role }, issuedAtSec, expiresAtMs };
 }
 
 /** The bearer token from the handshake: `auth.token`, or an `Authorization: Bearer` header. */
@@ -43,6 +43,8 @@ export interface SocketAuthData {
   user?: SocketUser;
   /** When the handshake token expires (ms). After that the socket is treated as anonymous. */
   tokenExpiresAtMs?: number;
+  /** When the handshake token was issued (s): a session revocation recorded after it evicts the socket. */
+  tokenIssuedAtSec?: number;
 }
 
 /** The parts of a Socket.IO socket the authentication middleware uses. */
@@ -58,23 +60,52 @@ export function activeSocketUser(data: SocketAuthData, nowMs = Date.now()): Sock
   return data.user;
 }
 
-/** Connection middleware (`io.use`). */
-export function authenticateSocket(socket: HandshakeSocket, next: (err?: Error) => void): void {
+/**
+ * The socket's user for an authorization decision: `activeSocketUser`, and null once the user's sessions
+ * were revoked after the handshake (refresh-token replay, R1-D). A revoked socket is anonymous: public rooms
+ * stay available, every private room is refused. Throws if the revocation lookup cannot be completed.
+ */
+async function currentSocketUser(data: SocketAuthData): Promise<SocketUser> {
+  const user = activeSocketUser(data);
+  if (!user || data.tokenIssuedAtSec === undefined) return user;
+  return (await isIssuedBeforeRevocation(user.sub, data.tokenIssuedAtSec)) ? null : user;
+}
+
+/**
+ * Connection middleware (`io.use`). Resolves once `next` has been called. A token issued before a recorded
+ * revocation of the user's sessions (refresh-token replay, R1-D) is refused exactly like HTTP refuses it; a
+ * revocation lookup that cannot be completed refuses the connection, never grants it.
+ */
+export async function authenticateSocket(socket: HandshakeSocket, next: (err?: Error) => void): Promise<void> {
   const token = handshakeToken(socket.handshake);
   if (!token) {
     socket.data.user = null;
     next();
     return;
   }
+  let verified;
   try {
-    const { user, expiresAtMs } = verifyClaims(token);
-    socket.data.user = user;
-    socket.data.tokenExpiresAtMs = expiresAtMs;
-    next();
+    verified = verifyClaims(token);
   } catch {
     // An expired, forged, refresh or malformed token is refused outright.
     next(new Error('UNAUTHORIZED'));
+    return;
   }
+  let revoked: boolean;
+  try {
+    revoked = await isIssuedBeforeRevocation(verified.user.sub, verified.issuedAtSec);
+  } catch {
+    next(new Error('UNAVAILABLE'));
+    return;
+  }
+  if (revoked) {
+    next(new Error('UNAUTHORIZED'));
+    return;
+  }
+  socket.data.user = verified.user;
+  socket.data.tokenExpiresAtMs = verified.expiresAtMs;
+  socket.data.tokenIssuedAtSec = verified.issuedAtSec;
+  next();
 }
 
 export type RoomDecision =
@@ -140,9 +171,9 @@ const replyTo = (ack: unknown): Ack | null => (typeof ack === 'function' ? (ack 
 export async function handleJoin(socket: RoomSocket, room: unknown, ack: unknown): Promise<RoomDecision> {
   let decision: RoomDecision;
   try {
-    decision = await authorizeRoom(room, activeSocketUser(socket.data));
+    decision = await authorizeRoom(room, await currentSocketUser(socket.data));
   } catch {
-    // Any unexpected failure denies the join.
+    // Any unexpected failure (including a revocation lookup that cannot be completed) denies the join.
     decision = { ok: false, code: 'UNAVAILABLE' };
   }
   if (decision.ok) socket.join(decision.room);
@@ -152,15 +183,17 @@ export async function handleJoin(socket: RoomSocket, room: unknown, ack: unknown
 
 /**
  * Re-authorizes a socket that is already in `room`, at delivery time (R1-C). Membership is not proof of
- * access: the token may have expired, an intent session may have expired, or the resource may be gone.
+ * access: the token may have expired, the user's sessions may have been revoked, an intent session may have
+ * expired, or the resource may be gone.
  * - DELIVER: still authorized.
- * - EVICT: definitively no longer authorized (expired token, not found, forbidden); remove it from the room.
+ * - EVICT: definitively no longer authorized (expired token, revoked session, not found, forbidden); remove
+ *   it from the room.
  * - SKIP: the check could not be completed; deliver nothing this time, decide again on the next update.
  */
 export async function revalidateMembership(data: SocketAuthData, room: string): Promise<'DELIVER' | 'EVICT' | 'SKIP'> {
   let decision: RoomDecision;
   try {
-    decision = await authorizeRoom(room, activeSocketUser(data));
+    decision = await authorizeRoom(room, await currentSocketUser(data));
   } catch {
     return 'SKIP';
   }
