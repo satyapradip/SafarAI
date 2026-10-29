@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
 import {
   AlertOctagon,
   Phone,
@@ -12,9 +13,18 @@ import {
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { SosIncidentResponse } from '@safarai/types';
+import {
+  NATIONAL_HELPLINES_FALLBACK,
+  SOS_DISPATCH_NOT_CONNECTED,
+  SOS_LOCATION_REQUIRED,
+  describeRecordedIncident,
+  describeSosRecordFailure,
+} from '@/lib/emergency';
 
 interface QuickSOSButtonProps {
-  currentLocation: { latitude: number; longitude: number };
+  /** A real device position fix, or null when none exists. Never a default location. */
+  currentLocation: { latitude: number; longitude: number } | null;
+  /** Battery level from a real source; omitted when unknown. */
   currentSocPercent?: number;
   tripId?: string;
   onSosTriggered?: (incident: SosIncidentResponse) => void;
@@ -31,6 +41,8 @@ export function QuickSOSButton({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [incident, setIncident] = useState<SosIncidentResponse | null>(null);
+  const [recordError, setRecordError] = useState<string | null>(null);
+  const [recordNeedsSignIn, setRecordNeedsSignIn] = useState(false);
 
   const progressIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const startTimeRef = useRef<number>(0);
@@ -85,54 +97,37 @@ export function QuickSOSButton({
     cancelHold();
     playAlertChime();
     setIsModalOpen(true);
-    setIsSubmitting(true);
+    setIncident(null);
+    setRecordError(null);
+    setRecordNeedsSignIn(false);
 
+    // The SOS contract needs real coordinates. Without a device fix nothing is sent or invented.
+    if (!currentLocation) {
+      setRecordError(SOS_LOCATION_REQUIRED);
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
-      const response = await apiClient<SosIncidentResponse>('/sos', {
+      const recorded = await apiClient<SosIncidentResponse>('/sos', {
         method: 'POST',
         body: JSON.stringify({
-          tripId: tripId || 'live-trip-session',
-          location: {
-            latitude: currentLocation.latitude,
-            longitude: currentLocation.longitude,
-          },
-          currentSocPercent,
-          issueType: 'ACCIDENT_BREAKDOWN',
-          description: 'Emergency panic button triggered from Live Co-Pilot HUD',
-        }),
-      });
-
-      // apiClient unwraps the API envelope; also accept a response that arrives wrapped once more.
-      const incidentData = (response as SosIncidentResponse & { data?: SosIncidentResponse })?.data || response;
-      if (incidentData && incidentData.incidentId) {
-        setIncident(incidentData);
-        onSosTriggered?.(incidentData);
-      }
-    } catch {
-      // Fallback emergency incident mock if offline
-      const mockIncident: SosIncidentResponse = {
-        incidentId: `sos-${Date.now()}`,
-        status: 'BROADCAST',
-        broadcastTimestamp: new Date().toISOString(),
-        location: {
           latitude: currentLocation.latitude,
           longitude: currentLocation.longitude,
-          nearestLandmark: 'Mumbai-Pune Expressway (KM 42)',
-        },
-        nearestSafeHaven: {
-          name: 'Khandala Highway Police Chowki',
-          distanceKm: 3.2,
-          phone: '02114-269222',
-        },
-        helplines: [
-          { name: 'National Emergency Service (Police)', number: '112', description: 'Immediate law enforcement & distress', iconType: 'POLICE' },
-          { name: 'NHAI Highway Patrol Helpline', number: '1033', description: 'Highway crane, medical & breakdown', iconType: 'HIGHWAY' },
-          { name: 'Emergency Medical Ambulance', number: '108', description: '24x7 Government emergency ambulance', iconType: 'AMBULANCE' },
-          { name: 'National Women Safety Helpline', number: '1091', description: 'Women in distress 24x7 helpline', iconType: 'WOMEN' },
-        ],
-      };
-      setIncident(mockIncident);
-      onSosTriggered?.(mockIncident);
+          ...(typeof currentSocPercent === 'number' ? { currentSocPercent } : {}),
+          vehicleMode: 'EV',
+          ...(tripId ? { tripId } : {}),
+          notes: 'SOS held from the Live Trip screen',
+        }),
+      });
+      setIncident(recorded);
+      onSosTriggered?.(recorded);
+    } catch (err) {
+      // No incident ID, landmark or safe haven is invented when recording fails. A guest is offered
+      // sign-in (R1-F).
+      const failure = describeSosRecordFailure(err);
+      setRecordError(failure.message);
+      setRecordNeedsSignIn(failure.needsSignIn);
     } finally {
       setIsSubmitting(false);
     }
@@ -196,7 +191,7 @@ export function QuickSOSButton({
 
         {isHolding && (
           <div className="absolute left-16 top-1/2 -translate-y-1/2 whitespace-nowrap px-2.5 py-1 rounded bg-black/90 border border-red-500/60 text-xs font-bold text-red-300 shadow-xl pointer-events-none animate-pulse">
-            Hold for emergency dispatch ({Math.round(progress)}%)
+            Hold to record an SOS alert ({Math.round(progress)}%)
           </div>
         )}
       </div>
@@ -212,123 +207,86 @@ export function QuickSOSButton({
                   <ShieldAlert className="h-6 w-6 animate-pulse" />
                 </div>
                 <div>
-                  <h3 className="text-xl font-black text-red-400">EMERGENCY SOS ACTIVE</h3>
-                  <p className="text-xs text-slate-400">Beacon broadcast to highway emergency response</p>
+                  <h3 className="text-xl font-black text-red-400">SOS alert</h3>
+                  <p className="text-xs text-slate-400">Call a helpline directly for help</p>
                 </div>
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
                 className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                aria-label="Close SOS panel"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            {/* Coordinates & Location Summary */}
-            <div className="mt-4 p-3 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between text-xs font-mono">
+            <p className="mt-4 text-xs text-amber-200 font-semibold" data-testid="sos-dispatch-not-connected">
+              {SOS_DISPATCH_NOT_CONNECTED}
+            </p>
+
+            {/* Coordinates (a real device fix only) & recording state */}
+            <div className="mt-4 p-3 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-3 text-xs font-mono">
               <div className="flex items-center gap-2 text-slate-300">
                 <MapPin className="h-4 w-4 text-cyan-400 flex-shrink-0" />
                 <span>
-                  {currentLocation.latitude.toFixed(5)}°N, {currentLocation.longitude.toFixed(5)}°E
+                  {currentLocation
+                    ? `${currentLocation.latitude.toFixed(5)}°, ${currentLocation.longitude.toFixed(5)}° (device)`
+                    : 'Location not available'}
                 </span>
               </div>
               {isSubmitting ? (
                 <span className="flex items-center gap-1 text-amber-400 font-bold">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Broadcasting...
+                  Recording...
                 </span>
-              ) : incident?.status ? (
-                <span className="flex items-center gap-1 text-emerald-400 font-bold">
+              ) : incident ? (
+                <span className="flex items-center gap-1 text-slate-200 font-bold">
                   <CheckCircle className="h-3.5 w-3.5" />
-                  {incident.status}
+                  Recorded • Dispatch {incident.dispatch.state}
                 </span>
               ) : null}
             </div>
 
-            {/* One-Tap Emergency Dialers */}
+            {incident && (
+              <p className="mt-3 text-xs text-slate-300" data-testid="sos-recorded-incident">
+                {describeRecordedIncident(incident).title}. {describeRecordedIncident(incident).body}
+              </p>
+            )}
+            {recordError && (
+              <p className="mt-3 text-xs font-bold text-rose-300" role="alert" data-testid="sos-record-failed">
+                {recordError}
+                {recordNeedsSignIn && (
+                  <Link href="/login" className="mt-2 block underline text-rose-200" data-testid="sos-sign-in">
+                    Sign in to record SOS alerts
+                  </Link>
+                )}
+              </p>
+            )}
+
+            {/* National emergency numbers */}
             <div className="mt-4">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 block">
-                1-Tap Direct Emergency Dialers (Toll-Free)
+                National emergency numbers (India)
               </span>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <a
-                  href="tel:112"
-                  className="flex items-center justify-between p-3 rounded-xl bg-red-900/40 border border-red-700/60 hover:bg-red-800/60 transition text-left"
-                >
-                  <div>
-                    <div className="text-sm font-bold text-red-200">🚨 Police & Rescue</div>
-                    <div className="text-[11px] text-slate-400">National Emergency (112)</div>
-                  </div>
-                  <div className="flex items-center justify-center w-8 h-8 rounded-full bg-red-600 text-white">
-                    <Phone className="h-4 w-4" />
-                  </div>
-                </a>
-
-                <a
-                  href="tel:1033"
-                  className="flex items-center justify-between p-3 rounded-xl bg-amber-900/40 border border-amber-700/60 hover:bg-amber-800/60 transition text-left"
-                >
-                  <div>
-                    <div className="text-sm font-bold text-amber-200">🛣️ NHAI Patrol</div>
-                    <div className="text-[11px] text-slate-400">Highway Crane & Medical (1033)</div>
-                  </div>
-                  <div className="flex items-center justify-center w-8 h-8 rounded-full bg-amber-600 text-white">
-                    <Phone className="h-4 w-4" />
-                  </div>
-                </a>
-
-                <a
-                  href="tel:108"
-                  className="flex items-center justify-between p-3 rounded-xl bg-emerald-900/40 border border-emerald-700/60 hover:bg-emerald-800/60 transition text-left"
-                >
-                  <div>
-                    <div className="text-sm font-bold text-emerald-200">🚑 Ambulance</div>
-                    <div className="text-[11px] text-slate-400">Medical Emergency (108)</div>
-                  </div>
-                  <div className="flex items-center justify-center w-8 h-8 rounded-full bg-emerald-600 text-white">
-                    <Phone className="h-4 w-4" />
-                  </div>
-                </a>
-
-                <a
-                  href="tel:1091"
-                  className="flex items-center justify-between p-3 rounded-xl bg-purple-900/40 border border-purple-700/60 hover:bg-purple-800/60 transition text-left"
-                >
-                  <div>
-                    <div className="text-sm font-bold text-purple-200">👩 Women Safety</div>
-                    <div className="text-[11px] text-slate-400">Helpline in Distress (1091)</div>
-                  </div>
-                  <div className="flex items-center justify-center w-8 h-8 rounded-full bg-purple-600 text-white">
-                    <Phone className="h-4 w-4" />
-                  </div>
-                </a>
+                {(incident?.helplines ?? NATIONAL_HELPLINES_FALLBACK).map((h) => (
+                  <a
+                    key={h.number}
+                    href={`tel:${h.number}`}
+                    className="flex items-center justify-between p-3 rounded-xl bg-red-900/40 border border-red-700/60 hover:bg-red-800/60 transition text-left"
+                  >
+                    <div>
+                      <div className="text-sm font-bold text-red-200">{h.name} ({h.number})</div>
+                      <div className="text-[11px] text-slate-400">{h.description}</div>
+                    </div>
+                    <div className="flex items-center justify-center w-8 h-8 rounded-full bg-red-600 text-white">
+                      <Phone className="h-4 w-4" />
+                    </div>
+                  </a>
+                ))}
               </div>
             </div>
-
-            {/* Nearest Safe Haven */}
-            {incident?.nearestSafeHaven && (
-              <div className="mt-4 pt-4 border-t border-slate-800">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 block">
-                  Nearest Verified Highway Safe Haven
-                </span>
-                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between">
-                  <div>
-                    <div className="text-sm font-bold text-slate-200">{incident.nearestSafeHaven.name}</div>
-                    <div className="text-xs text-slate-400">{incident.nearestSafeHaven.distanceKm} km away</div>
-                  </div>
-                  {incident.nearestSafeHaven.phone && (
-                    <a
-                      href={`tel:${incident.nearestSafeHaven.phone}`}
-                      className="px-3 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white flex items-center gap-1"
-                    >
-                      <Phone className="h-3 w-3" />
-                      Call
-                    </a>
-                  )}
-                </div>
-              </div>
-            )}
 
             {/* Dismiss Button */}
             <div className="mt-6 flex justify-end">
@@ -337,7 +295,7 @@ export function QuickSOSButton({
                 onClick={() => setIsModalOpen(false)}
                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition"
               >
-                Close Emergency Beacon
+                Close
               </button>
             </div>
           </div>

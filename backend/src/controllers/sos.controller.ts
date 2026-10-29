@@ -1,16 +1,20 @@
 import { Request, Response, NextFunction } from 'express';
 import { SosEmergencyRequestSchema, ApiResponse } from '@safarai/types';
 import { sosService } from '../services/sos.service.js';
+import { NotFoundError, UnauthorizedError } from '../middleware/error.middleware.js';
 
 export class SosController {
   /**
-   * Trigger emergency SOS dispatch.
+   * Record an SOS incident for the signed-in traveler. Dispatch stays NOT_CONNECTED.
    * POST /api/v1/sos
    */
   async triggerSos(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
       const validated = SosEmergencyRequestSchema.parse(req.body);
-      const incident = await sosService.createSosIncident(validated);
+      const incident = await sosService.createSosIncident(req.user.sub, validated);
 
       const response: ApiResponse<typeof incident> = {
         success: true,
@@ -32,16 +36,22 @@ export class SosController {
   }
 
   /**
-   * Get SOS incident by ID.
+   * Get one of the caller's own SOS incidents by ID; any other answers 404 (R1-C).
    * GET /api/v1/sos/:id
    */
-  async getIncident(req: Request, res: Response, _next: NextFunction): Promise<void> {
-    const incident = sosService.getIncident(req.params.id);
-    if (!incident) {
-      res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'SOS incident not found' } });
-      return;
+  async getIncident(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError();
+      }
+      const incident = sosService.getIncident(req.params.id, req.user.sub);
+      if (!incident) {
+        throw new NotFoundError('SOS incident');
+      }
+      res.status(200).json({ success: true, data: incident });
+    } catch (err) {
+      next(err);
     }
-    res.status(200).json({ success: true, data: incident });
   }
 }
 

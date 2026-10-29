@@ -98,24 +98,39 @@ export const SosEmergencyRequestSchema = z.object({
   longitude: z.number().min(-180).max(180),
   currentSocPercent: z.number().min(0).max(100).optional(),
   vehicleMode: z.enum(['EV', 'PETROL']).default('EV'),
-  tripId: z.string().optional(),
+  tripId: z.string().max(100).optional(),
   notes: z.string().max(500).optional(),
 });
 export type SosEmergencyRequest = z.infer<typeof SosEmergencyRequestSchema>;
 
+/**
+ * SOS incident lifecycle (DOCS/ARCHITECTURE.md §20). Only CREATED is reachable today: no dispatch
+ * provider is integrated, so DISPATCHING / NOTIFIED / ACKNOWLEDGED are never set.
+ */
+export const SosIncidentStatusEnum = {
+  CREATED: 'CREATED',
+} as const;
+export type SosIncidentStatus = (typeof SosIncidentStatusEnum)[keyof typeof SosIncidentStatusEnum];
+
+/** Dispatch state. NOT_CONNECTED: no dispatch provider exists, so nobody outside SafarAI was notified. */
+export const SosDispatchStateEnum = {
+  NOT_CONNECTED: 'NOT_CONNECTED',
+} as const;
+export type SosDispatchState = (typeof SosDispatchStateEnum)[keyof typeof SosDispatchStateEnum];
+
 export interface SosIncidentResponse {
   incidentId: string;
-  status: 'BROADCAST';
-  broadcastTimestamp: string;
+  /** The incident was recorded by SafarAI. It does not mean any responder received it. */
+  status: SosIncidentStatus;
+  createdAt: string;
+  dispatch: {
+    state: SosDispatchState;
+    message: string;
+  };
+  /** Coordinates exactly as supplied by the client. No place label is derived from them. */
   location: {
     latitude: number;
     longitude: number;
-    nearestLandmark: string;
-  };
-  nearestSafeHaven?: {
-    name: string;
-    distanceKm: number;
-    phone?: string;
   };
   helplines: EmergencyHelplineEntry[];
 }

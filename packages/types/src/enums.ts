@@ -51,6 +51,10 @@ export const SosIssueTypeEnum = {
 export type SosIssueType = (typeof SosIssueTypeEnum)[keyof typeof SosIssueTypeEnum];
 export const sosIssueTypeSchema = z.nativeEnum(SosIssueTypeEnum);
 
+/**
+ * @deprecated Mirrors the legacy Prisma `SosStatus` enum of the unused `SosRequest` table. It is not the
+ * SOS API contract; the API uses `SosIncidentStatus` + `SosDispatchState` (copilot/index.ts).
+ */
 export const SosStatusEnum = {
   OPEN: 'OPEN',
   ASSIGNED: 'ASSIGNED',
