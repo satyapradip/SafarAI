@@ -300,14 +300,9 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              <Button
-                type="submit"
-                variant="neo-emerald"
-                disabled={isSubmitting}
-                className="w-full py-6 text-sm font-black flex items-center justify-center space-x-2 min-h-[52px]"
-              >
+              <Button type="submit" variant="primary" size="lg" isLoading={isSubmitting} className="w-full">
                 <span>{isSubmitting ? 'Creating Traveler Profile...' : 'Complete Registration'}</span>
-                <ArrowRight className="w-4 h-4 text-slate-950" />
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Button>
             </form>
 

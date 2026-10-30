@@ -1,9 +1,8 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import { Check, Sparkles, Zap, Crown } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 
 export function TierPricingMatrix() {
   // R0: no payment or subscription system exists. Only the free account is real; paid plans are stated
@@ -124,16 +123,11 @@ export function TierPricingMatrix() {
               {/* Action Button with Clean High-Contrast Styling */}
               <div className="mt-8 pt-4 border-t border-slate-100">
                 {tier.btnHref ? (
-                  <Link href={tier.btnHref} className="block w-full">
-                    <Button
-                      variant={tier.isPopular ? 'neo-emerald' : 'neo-outline'}
-                      className="w-full py-5 text-xs font-black shadow-neo-sm"
-                    >
-                      {tier.btnText}
-                    </Button>
-                  </Link>
+                  <ButtonLink href={tier.btnHref} variant={tier.isPopular ? 'primary' : 'secondary'} className="w-full">
+                    {tier.btnText}
+                  </ButtonLink>
                 ) : (
-                  <Button variant="neo-outline" disabled className="w-full py-5 text-xs font-black shadow-neo-sm">
+                  <Button variant="secondary" disabled className="w-full">
                     {tier.btnText}
                   </Button>
                 )}

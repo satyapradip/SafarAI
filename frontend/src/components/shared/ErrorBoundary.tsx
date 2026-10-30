@@ -2,8 +2,7 @@
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertCircle, RefreshCw, Home } from 'lucide-react';
-import Link from 'next/link';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 
 interface Props {
   children: ReactNode;
@@ -52,20 +51,15 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
 
             <div className="flex items-center justify-center gap-3 pt-2">
-              <Button
-                onClick={() => this.setState({ hasError: false, error: null })}
-                className="rounded-2xl gap-2 text-xs font-extrabold bg-azure-600 hover:bg-azure-700 text-white"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
+              <Button onClick={() => this.setState({ hasError: false, error: null })} variant="primary">
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Try Again</span>
               </Button>
 
-              <Link href="/">
-                <Button variant="outline" className="rounded-2xl gap-2 text-xs font-bold">
-                  <Home className="w-3.5 h-3.5" />
-                  <span>Go Home</span>
-                </Button>
-              </Link>
+              <ButtonLink href="/" variant="secondary">
+                <Home className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Go Home</span>
+              </ButtonLink>
             </div>
           </div>
         </div>

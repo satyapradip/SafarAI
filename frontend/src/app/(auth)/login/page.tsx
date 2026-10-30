@@ -260,9 +260,11 @@ export default function LoginPage() {
 
               <Button
                 type="submit"
-                variant="neo-azure"
+                variant="primary"
+                size="lg"
                 disabled={isSubmitting || isDemoSubmitting}
-                className="w-full py-6 text-sm font-black flex items-center justify-center space-x-2 min-h-[52px]"
+                isLoading={isSubmitting}
+                className="w-full"
               >
                 <span>{isSubmitting ? 'Authenticating...' : 'Sign In to SafarAI'}</span>
                 <ArrowRight className="w-4 h-4" />

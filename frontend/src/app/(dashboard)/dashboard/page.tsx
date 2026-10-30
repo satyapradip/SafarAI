@@ -18,7 +18,7 @@ import {
   ChevronRight,
   Inbox,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 import {
   DASHBOARD_NO_ACCOUNT_DATA,
   DASHBOARD_NO_TRIPS,
@@ -82,19 +82,15 @@ export default function DashboardPage() {
 
           <div className="flex flex-wrap items-center gap-3">
             {liveHudHref && (
-              <Link href={liveHudHref}>
-                <Button className="rounded-2xl gap-2 text-xs font-black bg-slate-950 text-cyan-300 hover:bg-slate-900 border border-cyan-500/50 shadow-lg shadow-cyan-500/20 active:scale-95 transition-all">
-                  <Radio className="w-4 h-4 text-cyan-400" />
-                  <span>Open Live Trip</span>
-                </Button>
-              </Link>
+              <ButtonLink href={liveHudHref} variant="secondary">
+                <Radio className="w-4 h-4 text-cyan-700" aria-hidden="true" />
+                <span>Open Live Trip</span>
+              </ButtonLink>
             )}
-            <Link href="/trips/plan">
-              <Button className="rounded-2xl gap-2 text-xs font-black bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-lg shadow-emerald-600/25 active:scale-95 transition-all">
-                <Compass className="w-4 h-4" />
-                <span>Plan Multi-Day Trip</span>
-              </Button>
-            </Link>
+            <ButtonLink href="/trips/plan" variant="primary">
+              <Compass className="w-4 h-4" aria-hidden="true" />
+              <span>Plan Multi-Day Trip</span>
+            </ButtonLink>
           </div>
         </div>
       </div>

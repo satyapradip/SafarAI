@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import {
   Building2,
   Plus,
@@ -12,7 +11,7 @@ import {
 } from 'lucide-react';
 import { ChargingStationDto, StationStatus } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { AdminTableSkeleton } from '@/components/ui/skeletons/AdminTableSkeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -92,21 +91,15 @@ export default function StationAdminPage() {
         </div>
 
         <div className="flex items-center space-x-3">
-          <Button
-            onClick={fetchAdminStations}
-            variant="outline"
-            className="rounded-2xl gap-1.5 text-xs font-bold"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
+          <Button onClick={fetchAdminStations} variant="secondary">
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Refresh</span>
           </Button>
 
-          <Link href="/admin/stations/new">
-            <Button className="rounded-2xl gap-2 text-xs font-extrabold bg-azure-600 hover:bg-azure-700 text-white shadow-lg shadow-azure-600/25">
-              <Plus className="w-4 h-4" />
-              <span>Add New Station</span>
-            </Button>
-          </Link>
+          <ButtonLink href="/admin/stations/new" variant="primary">
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Add New Station</span>
+          </ButtonLink>
         </div>
       </div>
 

@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Send, Sparkles, Zap, Navigation, ArrowUpRight, ShieldCheck, BatteryCharging } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 
 /**
  * SafarAI Hero Horizon Component
@@ -55,29 +55,17 @@ export function HeroHorizon() {
               checks. Where SafarAI has no data, it says so instead of guessing.
             </p>
 
-            {/* Tactile Neo-Brutalist Action Buttons */}
+            {/* Primary actions (the hero itself is redesigned in Phase 2 step 4) */}
             <div className="pt-2 flex flex-wrap items-center gap-3.5 sm:gap-4">
-              <Link href="/routes/planner">
-                <Button
-                  variant="neo-emerald"
-                  size="pill"
-                  className="px-7 py-6 text-sm font-black gap-2 shadow-neo group transition-all transform"
-                >
-                  <span>Plan Smart Energy Route</span>
-                  <Send className="w-4 h-4 text-slate-950 group-hover:translate-x-1 group-hover:-translate-y-0.5 transition-transform" />
-                </Button>
-              </Link>
+              <ButtonLink href="/routes/planner" variant="primary" size="lg" className="rounded-pill">
+                <span>Plan Smart Energy Route</span>
+                <Send className="w-4 h-4" aria-hidden="true" />
+              </ButtonLink>
 
-              <Link href="/stations">
-                <Button
-                  variant="neo-outline"
-                  size="pill"
-                  className="px-6 py-6 text-sm font-black gap-2 shadow-neo hover:bg-beige-50"
-                >
-                  <Zap className="w-4 h-4 text-amber-500" />
-                  <span>Find Charging Stations</span>
-                </Button>
-              </Link>
+              <ButtonLink href="/stations" variant="secondary" size="lg" className="rounded-pill">
+                <Zap className="w-4 h-4 text-amber-700" aria-hidden="true" />
+                <span>Find Charging Stations</span>
+              </ButtonLink>
             </div>
 
             {/* Key Trust Signals */}

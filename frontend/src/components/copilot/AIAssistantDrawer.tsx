@@ -16,6 +16,7 @@ import { ClaudeInspiredIcon } from './ClaudeInspiredIcon';
 import { apiClient } from '@/lib/api-client';
 import { buildCopilotQueryPayload, hasTripContext } from '@/lib/copilot-context';
 import { COPILOT_LOCATION_EXPLANATION } from '@/lib/device-location';
+import { Sheet } from '@/components/ui/dialog';
 import { AssistantQueryResponse } from '@safarai/types';
 
 /**
@@ -246,10 +247,15 @@ export function AIAssistantDrawer({
     }
   };
 
-  if (!isOpen) return null;
-
+  // A modal sheet (components/ui/dialog.tsx): focus moves in and is trapped, Escape and the backdrop close it,
+  // and focus returns to the Copilot button. The drawer's own styling is restyled in a later step.
   return (
-    <div className="fixed inset-y-0 right-0 z-50 w-full sm:max-w-lg md:max-w-xl lg:w-[540px] xl:w-[580px] bg-[#141210]/98 border-l border-stone-800 shadow-[0_20px_50px_rgba(0,0,0,0.7),0_0_40px_rgba(217,119,87,0.12)] backdrop-blur-2xl flex flex-col animate-slideLeft transition-all">
+    <Sheet
+      open={isOpen}
+      onClose={onClose}
+      aria-labelledby="copilot-drawer-title"
+      className="sm:max-w-lg md:max-w-xl lg:w-[540px] xl:w-[580px] bg-[#141210] border-l border-stone-800"
+    >
       {/* Header */}
       <div className="p-4 border-b border-stone-800/90 flex items-center justify-between bg-[#181513]/70">
         <div className="flex items-center gap-3">
@@ -257,7 +263,7 @@ export function AIAssistantDrawer({
             <ClaudeInspiredIcon className="h-6 w-6" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-stone-100 flex items-center gap-2 tracking-tight">
+            <h3 id="copilot-drawer-title" className="text-base font-bold text-stone-100 flex items-center gap-2 tracking-tight">
               SafarAI CoPilot{' '}
             </h3>
             <p className="text-[11px] text-stone-400 font-medium">Travel assistant</p>
@@ -481,6 +487,6 @@ export function AIAssistantDrawer({
           <Send className="h-4 w-4" />
         </button>
       </form>
-    </div>
+    </Sheet>
   );
 }

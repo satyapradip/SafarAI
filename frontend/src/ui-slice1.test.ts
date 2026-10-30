@@ -35,7 +35,9 @@ describe('A. wizard place selection', () => {
   it('typing never keeps the previous coordinates', () => {
     expect(step).not.toMatch(/\.\.\.origin,\s*name/);
     expect(step).not.toMatch(/\.\.\.destination,\s*name/);
-    expect(code('components/wizard/PlaceSearchField.tsx')).toContain('onChange(typePlace(e.target.value))');
+    // Phase 2: the input lives in components/ui/combobox.tsx; the field still turns every keystroke into
+    // unselected text.
+    expect(code('components/wizard/PlaceSearchField.tsx')).toContain('onInputChange={(value) => onChange(typePlace(value))}');
   });
 
   it('the wizard has no preset places and submits only resolved, ready places', () => {
@@ -61,8 +63,11 @@ describe('A. wizard place selection', () => {
     expect(field).toContain("from '@/lib/geocoding'");
     expect(field).toContain('searchPlaces(draft.query, controller.signal)');
     expect(field).toContain('selectPlace(hub) !== null');
-    expect(field).toMatch(/role="combobox"/);
-    expect(field).toMatch(/role="listbox"/);
+    // The ARIA combobox pattern is the shared primitive the field is built on.
+    expect(field).toContain("from '@/components/ui/combobox'");
+    const combobox = code('components/ui/combobox.tsx');
+    expect(combobox).toMatch(/role="combobox"/);
+    expect(combobox).toMatch(/role="listbox"/);
   });
 
   it('quick-pick corridors show no unsourced distances', () => {

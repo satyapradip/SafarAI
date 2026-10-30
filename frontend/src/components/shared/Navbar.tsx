@@ -6,7 +6,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { useSocket } from '@/providers/SocketProvider';
 import { RoleBadge } from './RoleBadge';
 import { Zap, LogOut, Radio, Home } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 import { parseLastPlannedTrip, type LastPlannedTrip } from '@/lib/dashboard';
 import { liveTripHref } from '@/lib/trip-navigation';
 
@@ -103,11 +103,9 @@ export function Navbar() {
             </button>
           </div>
         ) : (
-          <Link href="/login">
-            <Button size="sm" variant="neo-azure" className="text-xs">
-              Sign In
-            </Button>
-          </Link>
+          <ButtonLink href="/login" variant="primary" size="sm">
+            Sign In
+          </ButtonLink>
         )}
       </div>
     </header>

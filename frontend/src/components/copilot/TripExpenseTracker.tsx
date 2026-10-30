@@ -16,6 +16,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { Dialog, Sheet } from '@/components/ui/dialog';
 import {
   ExpenseItemDto,
   ExpenseCategory,
@@ -300,10 +301,9 @@ export function TripExpenseTracker({
     }
   };
 
-  if (!isOpen) return null;
-
+  // Modal sheet with a stacked dialog for adding an expense (components/ui/dialog.tsx).
   return (
-    <div className="fixed inset-y-0 right-0 z-50 w-full max-w-md bg-slate-950/95 border-l border-emerald-500/30 shadow-[0_0_50px_rgba(16,185,129,0.2)] backdrop-blur-2xl flex flex-col animate-slideLeft">
+    <Sheet open={isOpen} onClose={onClose} aria-labelledby="expense-wallet-title" className="bg-slate-950 border-l border-emerald-500/30">
       {/* Header */}
       <div className="p-4 border-b border-slate-800 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
@@ -311,7 +311,7 @@ export function TripExpenseTracker({
             <Wallet className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="text-base font-black text-slate-100">In-Trip Expense Wallet</h3>
+            <h3 id="expense-wallet-title" className="text-base font-black text-slate-100">In-Trip Expense Wallet</h3>
             <p className="text-[11px] text-slate-400">Shared bills • Bilateral debt splitter</p>
           </div>
         </div>
@@ -328,6 +328,7 @@ export function TripExpenseTracker({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close expense wallet"
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
           >
             <X className="h-5 w-5" />
@@ -483,17 +484,21 @@ export function TripExpenseTracker({
       </div>
 
       {/* Add Expense Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="relative w-full max-w-sm rounded-2xl bg-slate-950 border border-emerald-500/40 p-5 shadow-2xl animate-scaleUp">
+      <Dialog
+        open={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        aria-labelledby="add-expense-title"
+        className="max-w-sm rounded-2xl bg-slate-950 border border-emerald-500/40 p-5"
+      >
             <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
-              <h4 className="text-base font-bold text-slate-100 flex items-center gap-1.5">
+              <h4 id="add-expense-title" className="text-base font-bold text-slate-100 flex items-center gap-1.5">
                 <Plus className="h-4 w-4 text-emerald-400" />
                 Add Highway Expense
               </h4>
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
+                aria-label="Close add expense"
                 className="p-1 rounded-lg text-slate-400 hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -576,9 +581,7 @@ export function TripExpenseTracker({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-    </div>
+      </Dialog>
+    </Sheet>
   );
 }

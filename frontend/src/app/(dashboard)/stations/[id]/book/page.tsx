@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { ChargingStationDto, ChargingSessionDto, VehicleDto } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { StationBookingSkeleton } from '@/components/ui/skeletons/StationBookingSkeleton';
 import { useAuth } from '@/providers/AuthProvider';
 import {
@@ -165,11 +165,9 @@ export default function BookSlotPage() {
       <div className="max-w-md mx-auto my-16 p-8 bg-white rounded-3xl border border-slate-100 text-center space-y-4 shadow-sm">
         <AlertCircle className="w-12 h-12 text-rose-500 mx-auto" />
         <h2 className="text-lg font-extrabold text-slate-900">Station Not Found</h2>
-        <Link href="/stations">
-          <Button variant="outline" className="rounded-xl mt-2">
-            Return to Locator
-          </Button>
-        </Link>
+        <ButtonLink href="/stations" variant="secondary" className="mt-2">
+          Return to Locator
+        </ButtonLink>
       </div>
     );
   }
@@ -344,10 +342,13 @@ export default function BookSlotPage() {
 
           <Button
             onClick={handleConfirmBooking}
-            disabled={isSubmitting || !selectedSlotStart || !selectedVehicleId}
-            className="py-6 px-8 rounded-2xl bg-gradient-to-r from-azure-600 to-sky-600 hover:from-azure-700 hover:to-sky-700 text-white font-extrabold shadow-lg shadow-azure-600/30 gap-2 shrink-0 transform hover:scale-[1.02] active:scale-[0.98] transition-all"
+            variant="primary"
+            size="lg"
+            disabled={!selectedSlotStart || !selectedVehicleId}
+            isLoading={isSubmitting}
+            className="shrink-0"
           >
-            <CalendarCheck className="w-4 h-4" />
+            {!isSubmitting && <CalendarCheck className="w-4 h-4" aria-hidden="true" />}
             <span>{isSubmitting ? 'Recording...' : 'Record Slot Hold'}</span>
           </Button>
         </div>
@@ -405,16 +406,12 @@ export default function BookSlotPage() {
 
             {/* Modal Actions */}
             <div className="flex items-center space-x-3 pt-2">
-              <Link href="/dashboard" className="flex-1">
-                <Button variant="outline" className="w-full rounded-2xl text-xs font-bold">
-                  Go to Dashboard
-                </Button>
-              </Link>
-              <Link href="/stations" className="flex-1">
-                <Button className="w-full rounded-2xl text-xs font-extrabold bg-azure-600 hover:bg-azure-700 text-white">
-                  Done
-                </Button>
-              </Link>
+              <ButtonLink href="/dashboard" variant="secondary" className="flex-1">
+                Go to Dashboard
+              </ButtonLink>
+              <ButtonLink href="/stations" variant="primary" className="flex-1">
+                Done
+              </ButtonLink>
             </div>
           </div>
         </div>

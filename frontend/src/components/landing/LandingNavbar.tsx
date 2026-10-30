@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { User, Sparkles, Zap, ArrowRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 import { useAuth } from '@/providers/AuthProvider';
 
 /**
@@ -75,19 +75,15 @@ export function LandingNavbar() {
         <div className="flex items-center space-x-2 sm:space-x-3">
           {/* User Sign In / Dashboard Pill */}
           {user ? (
-            <Link href="/dashboard">
-              <Button variant="neo-emerald" size="pill" className="gap-2 text-xs min-h-[38px]">
-                <User className="w-4 h-4" />
-                <span>{user.name.split(' ')[0]}</span>
-              </Button>
-            </Link>
+            <ButtonLink href="/dashboard" variant="secondary" className="rounded-pill">
+              <User className="w-4 h-4" aria-hidden="true" />
+              <span>{user.name.split(' ')[0]}</span>
+            </ButtonLink>
           ) : (
-            <Link href="/login">
-              <Button variant="neo" size="pill" className="gap-2 text-xs min-h-[38px]">
-                <span>Sign In</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Button>
-            </Link>
+            <ButtonLink href="/login" variant="secondary" className="rounded-pill">
+              <span>Sign In</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </ButtonLink>
           )}
         </div>
       </div>

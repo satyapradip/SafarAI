@@ -363,7 +363,7 @@ export default function StationsPage() {
                   : 'SafarAI has no charging station records for this area yet.'}
               </p>
               {loadFailed && (
-                <Button onClick={fetchStations} variant="outline" size="sm" className="rounded-xl">
+                <Button onClick={fetchStations} variant="secondary" size="sm">
                   Try Again
                 </Button>
               )}
@@ -377,7 +377,7 @@ export default function StationsPage() {
               <p className="text-xs text-slate-600 max-w-sm mx-auto font-medium">
                 Try a lower power threshold or different plug types.
               </p>
-              <Button onClick={handleResetFilters} variant="outline" size="sm" className="rounded-xl">
+              <Button onClick={handleResetFilters} variant="secondary" size="sm">
                 Reset All Filters
               </Button>
             </div>

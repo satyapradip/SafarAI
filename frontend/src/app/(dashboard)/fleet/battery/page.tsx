@@ -13,7 +13,7 @@ import {
   Car,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { FleetBatterySkeleton } from '@/components/ui/skeletons/FleetBatterySkeleton';
 import { useAuth } from '@/providers/AuthProvider';
 import type { FleetBatteryMatrixDto } from '@safarai/types';
@@ -104,21 +104,15 @@ export default function FleetBatteryPage() {
         </div>
 
         <div className="flex items-center space-x-3">
-          <Button
-            onClick={handleExportCsv}
-            variant="outline"
-            className="rounded-2xl gap-2 text-xs font-bold shadow-sm"
-          >
-            <Download className="w-3.5 h-3.5" />
+          <Button onClick={handleExportCsv} variant="secondary">
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Export Fleet CSV</span>
           </Button>
 
           {/* There is no /fleet page: return to the dashboard. */}
-          <Link href="/dashboard">
-            <Button className="rounded-2xl gap-2 text-xs font-extrabold bg-azure-600 hover:bg-azure-700 text-white shadow-lg shadow-azure-600/25">
-              <span>Back to Dashboard</span>
-            </Button>
-          </Link>
+          <ButtonLink href="/dashboard" variant="primary">
+            Back to Dashboard
+          </ButtonLink>
         </div>
       </div>
 

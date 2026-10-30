@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Building2, ArrowLeft, AlertCircle } from 'lucide-react';
 import { ConnectorType, CreateStationRequest } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 
 export default function NewStationPage() {
   const router = useRouter();
@@ -234,17 +234,11 @@ export default function NewStationPage() {
 
           {/* Action Buttons */}
           <div className="pt-4 flex items-center justify-end space-x-3">
-            <Link href="/admin/stations">
-              <Button type="button" variant="outline" className="rounded-2xl text-xs font-bold">
-                Cancel
-              </Button>
-            </Link>
+            <ButtonLink href="/admin/stations" variant="secondary">
+              Cancel
+            </ButtonLink>
 
-            <Button
-              type="submit"
-              disabled={isSubmitting}
-              className="py-5 px-8 rounded-2xl bg-azure-600 hover:bg-azure-700 text-white font-extrabold shadow-lg shadow-azure-600/30 gap-2"
-            >
+            <Button type="submit" variant="primary" size="lg" isLoading={isSubmitting}>
               <Building2 className="w-4 h-4" />
               <span>{isSubmitting ? 'Registering Station...' : 'Publish Station to Network'}</span>
             </Button>

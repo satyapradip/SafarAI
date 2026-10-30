@@ -442,12 +442,15 @@ export default function SosPage() {
               {/* Record Alert Button: records only; nothing is dispatched */}
               <Button
                 type="submit"
-                disabled={isSubmitting || !locationFix}
-                className="w-full py-6 text-sm font-black bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 text-white border-2 border-slate-900 shadow-neo flex items-center justify-center space-x-2 group"
+                variant="danger"
+                size="lg"
+                disabled={!locationFix}
+                isLoading={isSubmitting}
+                className="w-full"
               >
-                <LifeBuoy className="w-5 h-5 text-white" />
+                {!isSubmitting && <LifeBuoy className="w-5 h-5" aria-hidden="true" />}
                 <span>{isSubmitting ? 'Recording SOS alert...' : 'Record SOS alert'}</span>
-                <Send className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                <Send className="w-4 h-4" aria-hidden="true" />
               </Button>
               <p className="text-[11px] text-slate-500 font-semibold">
                 Recording an alert does not contact emergency services. Call a helpline above for help.

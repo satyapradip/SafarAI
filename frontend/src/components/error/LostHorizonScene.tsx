@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useEffect, useState, useCallback } from 'react';
+import { useReducedMotion } from '@/lib/use-reduced-motion';
 
 interface Ripple {
   id: number;
@@ -32,6 +33,8 @@ export function LostHorizonScene({ onExploreClick, interactive = true }: LostHor
   const [tilt, setTilt] = useState({ rotateX: 0, rotateY: 0 });
   const [ripples, setRipples] = useState<Ripple[]>([]);
   const rippleIdRef = useRef(0);
+  // DESIGN.md §30: with reduced motion the starfield is drawn once and the tilt is off.
+  const reducedMotion = useReducedMotion();
 
   // 1. Dynamic Canvas Starfield with Twinkles & Shooting Stars
   useEffect(() => {
@@ -153,7 +156,7 @@ export function LostHorizonScene({ onExploreClick, interactive = true }: LostHor
         }
       }
 
-      animationFrameId = requestAnimationFrame(render);
+      if (!reducedMotion) animationFrameId = requestAnimationFrame(render);
     };
 
     render();
@@ -162,7 +165,7 @@ export function LostHorizonScene({ onExploreClick, interactive = true }: LostHor
       window.removeEventListener('resize', handleResize);
       cancelAnimationFrame(animationFrameId);
     };
-  }, []);
+  }, [reducedMotion]);
 
   // 2. Interactive Water Ripple Generator & Explore Click
   const handleWaterClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
@@ -203,7 +206,7 @@ export function LostHorizonScene({ onExploreClick, interactive = true }: LostHor
 
   // 3. Smooth 3D Cursor Parallax Physics
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (!interactive || !containerRef.current) return;
+    if (!interactive || reducedMotion || !containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
@@ -214,7 +217,7 @@ export function LostHorizonScene({ onExploreClick, interactive = true }: LostHor
     const rotateX = -((y - centerY) / centerY) * 4.0;
 
     setTilt({ rotateX, rotateY });
-  }, [interactive]);
+  }, [interactive, reducedMotion]);
 
   const handleMouseLeave = useCallback(() => {
     setTilt({ rotateX: 0, rotateY: 0 });

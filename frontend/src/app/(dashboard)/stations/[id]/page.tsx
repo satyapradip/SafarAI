@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
 import {
   MapPin,
   Zap,
@@ -12,7 +11,7 @@ import {
 } from 'lucide-react';
 import { ChargingStationDto } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
-import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 import { StationDetailSkeleton } from '@/components/ui/skeletons/StationDetailSkeleton';
 import { describeStationAvailability } from '@/lib/station-availability';
 
@@ -55,11 +54,9 @@ export default function StationDetailsPage() {
         <AlertCircle className="w-12 h-12 text-rose-500 mx-auto" />
         <h2 className="text-lg font-extrabold text-slate-900">Station Unavailable</h2>
         <p className="text-xs text-slate-500">{error || 'Charging station could not be found.'}</p>
-        <Link href="/stations">
-          <Button variant="outline" className="rounded-xl mt-2">
-            Back to Station Locator
-          </Button>
-        </Link>
+        <ButtonLink href="/stations" variant="secondary" className="mt-2">
+          Back to Station Locator
+        </ButtonLink>
       </div>
     );
   }

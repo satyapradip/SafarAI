@@ -12,6 +12,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { Dialog } from '@/components/ui/dialog';
 import { SosIncidentResponse } from '@safarai/types';
 import {
   NATIONAL_HELPLINES_FALLBACK,
@@ -87,8 +88,9 @@ export function QuickSOSButton({
     }
   };
 
-  const startHold = (e: React.MouseEvent | React.TouchEvent) => {
+  const startHold = (e: React.MouseEvent | React.TouchEvent | React.KeyboardEvent) => {
     e.preventDefault();
+    if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
     setIsHolding(true);
     setProgress(0);
     startTimeRef.current = Date.now();
@@ -177,6 +179,15 @@ export function QuickSOSButton({
           onTouchStart={startHold}
           onTouchEnd={cancelHold}
           onTouchCancel={cancelHold}
+          // Keyboard: the same press-and-hold guard with Space or Enter (WCAG 2.1.1). Key repeat is ignored.
+          onKeyDown={(e) => {
+            if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) startHold(e);
+          }}
+          onKeyUp={(e) => {
+            if (e.key === ' ' || e.key === 'Enter') cancelHold();
+          }}
+          onBlur={cancelHold}
+          aria-label="Emergency SOS. Press and hold for 3 seconds."
           className={`relative group flex items-center justify-center w-14 h-14 rounded-full border-2 transition-transform duration-200 select-none ${
             isHolding
               ? 'scale-110 border-red-400 bg-red-950 shadow-[0_0_30px_rgba(239,68,68,0.9)]'
@@ -218,17 +229,21 @@ export function QuickSOSButton({
       </div>
 
       {/* ================= EMERGENCY MODAL ================= */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
-          <div className="relative w-full max-w-lg rounded-3xl bg-slate-950 border-2 border-red-600 p-6 shadow-[0_0_60px_rgba(239,68,68,0.4)] max-h-[90vh] overflow-y-auto">
+      {/* Modal dialog (components/ui/dialog.tsx): focus trap, Escape and backdrop close, focus returns to the SOS button. */}
+      <Dialog
+        open={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        aria-labelledby="quick-sos-title"
+        className="rounded-3xl bg-slate-950 border-2 border-red-600 p-6"
+      >
             {/* Header */}
             <div className="flex items-center justify-between border-b border-red-900/50 pb-4">
               <div className="flex items-center gap-3">
                 <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-red-600/30 border border-red-500 text-red-400">
-                  <ShieldAlert className="h-6 w-6 animate-pulse" />
+                  <ShieldAlert className="h-6 w-6" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="text-xl font-black text-red-400">SOS alert</h3>
+                  <h3 id="quick-sos-title" className="text-xl font-black text-red-400">SOS alert</h3>
                   <p className="text-xs text-slate-400">Call a helpline directly for help</p>
                 </div>
               </div>
@@ -340,9 +355,7 @@ export function QuickSOSButton({
                 Close
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </Dialog>
     </>
   );
 }
