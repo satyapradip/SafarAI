@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { config } from '../config/index.js';
 import { logger } from '../middleware/error.middleware.js';
+import { ProviderError, providerFailureLogFields } from '../providers/provider-log.js';
 
 /** The OpenWeather 5-day forecast envelope: a non-empty list of timed entries (other fields ignored). */
 const openWeatherForecastEnvelopeSchema = z
@@ -160,8 +161,9 @@ export class WeatherService {
       try {
         result = await this.fetchFromOpenWeather(latitude, longitude, name, targetDate);
       } catch (err) {
-        // No coordinates in logs: a checkpoint lies on the traveler's own route (Phase 2).
-        logger.warn({ err }, 'OpenWeather API call failed; weather UNKNOWN for this point');
+        // No coordinates and no raw error in logs: a checkpoint lies on the traveler's own route, and a
+        // fetch error can echo the request URL with its coordinates and `appid` key (Phase 2).
+        logger.warn(providerFailureLogFields('openweather', err), 'OpenWeather API call failed; weather UNKNOWN for this point');
       }
     }
 
@@ -242,14 +244,14 @@ export class WeatherService {
     const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
 
     if (!res.ok) {
-      throw new Error(`OpenWeather HTTP ${res.status}`);
+      throw new ProviderError('openweather', `OpenWeather HTTP ${res.status}`, res.status);
     }
 
     // Validated at runtime (CLAUDE.md non-negotiable 3): a malformed payload is UNKNOWN weather, never NaN
     // readings or a crash. Failure messages name the problem only, never payload values.
     const envelope = openWeatherForecastEnvelopeSchema.safeParse(await res.json());
     if (!envelope.success) {
-      throw new Error('OpenWeather forecast payload failed validation');
+      throw new ProviderError('openweather', 'OpenWeather forecast payload failed validation');
     }
     const data = envelope.data;
     const list = data.list;
@@ -265,7 +267,7 @@ export class WeatherService {
     // UNKNOWN, not 0% rain / Clear; another entry is never substituted for it.
     const entry = openWeatherForecastEntrySchema.safeParse(selected);
     if (!entry.success) {
-      throw new Error('OpenWeather forecast entry failed validation');
+      throw new ProviderError('openweather', 'OpenWeather forecast entry failed validation');
     }
     const forecast = entry.data;
     const primaryWeather = forecast.weather[0];
