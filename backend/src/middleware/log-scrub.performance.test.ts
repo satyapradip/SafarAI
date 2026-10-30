@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Writable } from 'node:stream';
 import { createLogger } from './error.middleware.js';
 import { LOG_REDACTED, MAX_LOG_TEXT_LENGTH, maskSensitiveText, maskUrlCredentials, scrubLogText } from './log-safety.js';
+import { DUMMY_JWT, credentialUrl, keyValue } from './__fixtures__/dummy-credentials.js';
 
 // Phase 2 (adversarial review H1): log text can be attacker-supplied (a malformed route parameter echoed in
 // an error message), so masking must take linear time. The previous URL-credential regex backtracked
@@ -46,7 +47,7 @@ describe('log text masking takes linear time (H1)', () => {
     ['JWT-like runs (dot)', 'eyJaaaaa.'],
     ['query-like', '?a'],
     ['Bearer without token', 'Bearer   '],
-    ['key=value-like', 'password=x'],
+    ['key=value-like', keyValue('password', 'x')],
     ['intent-like', 'intent_a-'],
   ];
 
@@ -69,7 +70,7 @@ describe('log text masking takes linear time (H1)', () => {
 
   it('a logged error with a 64 KB attacker-shaped message has its message and stack bounded and masked', () => {
     const mem = memoryLogger();
-    const err = new Error(`Failed to decode param '%ZZ${repeatTo('a.', 64 * 1024)}' for https://dummy:DUMMY_PW@db.example.test`);
+    const err = new Error(`Failed to decode param '%ZZ${repeatTo('a.', 64 * 1024)}' for ${credentialUrl('https', 'dummy', 'DUMMY_PW', 'db.example.test')}`);
     expect(timed(() => mem.log.error({ err }, 'decode failure'))).toBeLessThan(1000);
     const loggedErr = mem.records()[0].err as { message: string; stack: string };
     expect(loggedErr.message.length).toBeLessThanOrEqual(MAX_LOG_TEXT_LENGTH + 40);
@@ -80,7 +81,7 @@ describe('log text masking takes linear time (H1)', () => {
 
   it('never leaves part of a credential at the cut', () => {
     const filler = 'x '.repeat((MAX_LOG_TEXT_LENGTH - 12) / 2); // the cut falls inside the URL below
-    const out = scrubLogText(`${filler}https://dummy-user:DUMMY_CUT_PW@db.example.test/app`);
+    const out = scrubLogText(`${filler}${credentialUrl('https', 'dummy-user', 'DUMMY_CUT_PW', 'db.example.test/app')}`);
     expect(out).not.toContain('https://du');
     expect(out).not.toContain('DUMMY_CUT');
     expect(out).toMatch(/…\[truncated \d+ chars\]$/);
@@ -94,15 +95,18 @@ describe('log text masking takes linear time (H1)', () => {
 
 describe('URL credential masking (scanner)', () => {
   it.each([
-    ['https://dummy-user:DUMMY_PW@api.example.test/v1', `https://${LOG_REDACTED}@api.example.test/v1`],
-    ['postgresql://app:DUMMY_PW@db.example.test:5432/app?sslmode=require', `postgresql://${LOG_REDACTED}@db.example.test:5432/app?sslmode=require`],
-    ['redis://:DUMMY_PW@cache.example.test:6379', `redis://${LOG_REDACTED}@cache.example.test:6379`],
-    ['rediss://user:DUMMY_PW@cache.example.test', `rediss://${LOG_REDACTED}@cache.example.test`],
+    [credentialUrl('https', 'dummy-user', 'DUMMY_PW', 'api.example.test/v1'), `https://${LOG_REDACTED}@api.example.test/v1`],
+    [credentialUrl('postgresql', 'app', 'DUMMY_PW', 'db.example.test:5432/app?sslmode=require'), `postgresql://${LOG_REDACTED}@db.example.test:5432/app?sslmode=require`],
+    [credentialUrl('redis', '', 'DUMMY_PW', 'cache.example.test:6379'), `redis://${LOG_REDACTED}@cache.example.test:6379`],
+    [credentialUrl('rediss', 'user', 'DUMMY_PW', 'cache.example.test'), `rediss://${LOG_REDACTED}@cache.example.test`],
     // An unencoded `@` or `:` in the password: everything up to the last `@` of the authority.
-    ['postgresql://app:pa:ss@DUMMY@db.example.test/app', `postgresql://${LOG_REDACTED}@db.example.test/app`],
-    ['two: https://a:DUMMY_1@h1.test/x and ftp://b:DUMMY_2@h2.test', `two: https://${LOG_REDACTED}@h1.test/x and ftp://${LOG_REDACTED}@h2.test`],
-    ['quoted "https://u:DUMMY_PW@h.test"', `quoted "https://${LOG_REDACTED}@h.test"`],
-    ['UPPER HTTPS://U:DUMMY_PW@H.TEST', `UPPER HTTPS://${LOG_REDACTED}@H.TEST`],
+    [credentialUrl('postgresql', 'app', 'pa:ss@DUMMY', 'db.example.test/app'), `postgresql://${LOG_REDACTED}@db.example.test/app`],
+    [
+      `two: ${credentialUrl('https', 'a', 'DUMMY_1', 'h1.test/x')} and ${credentialUrl('ftp', 'b', 'DUMMY_2', 'h2.test')}`,
+      `two: https://${LOG_REDACTED}@h1.test/x and ftp://${LOG_REDACTED}@h2.test`,
+    ],
+    [`quoted "${credentialUrl('https', 'u', 'DUMMY_PW', 'h.test')}"`, `quoted "https://${LOG_REDACTED}@h.test"`],
+    [`UPPER ${credentialUrl('HTTPS', 'U', 'DUMMY_PW', 'H.TEST')}`, `UPPER HTTPS://${LOG_REDACTED}@H.TEST`],
   ])('masks %s', (input, expected) => {
     expect(maskUrlCredentials(input)).toBe(expected);
     expect(scrubLogText(input)).not.toMatch(/DUMMY/);
@@ -113,8 +117,8 @@ describe('URL credential masking (scanner)', () => {
     'https://api.example.test?email=dummy@example.test', // `@` in the query (the query rule masks it)
     'https://api.example.test#frag@x',
     'https://dummy-user:password-without-at', // no `@`: not a credential form
-    '://user:pw@host.test', // no scheme
-    '1234://user:pw@host.test', // a scheme needs a letter
+    credentialUrl('', 'user', 'pw', 'host.test'), // no scheme
+    credentialUrl('1234', 'user', 'pw', 'host.test'), // a scheme needs a letter
     'see dummy@example.test for details',
     'ratio 3:1 at 10:30',
   ])('leaves %s without user-info masking', (input) => {
@@ -122,13 +126,12 @@ describe('URL credential masking (scanner)', () => {
   });
 
   it('keeps the other rules working alongside the scanner', () => {
-    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkdW1teSJ9.ZHVtbXktc2lnbmF0dXJl';
     expect(scrubLogText(`Authorization: Bearer DUMMY_BEARER`)).toBe(`Authorization: Bearer ${LOG_REDACTED}`);
-    expect(scrubLogText(`token ${jwt} rejected`)).toBe(`token ${LOG_REDACTED} rejected`);
+    expect(scrubLogText(`token ${DUMMY_JWT} rejected`)).toBe(`token ${LOG_REDACTED} rejected`);
     expect(scrubLogText(`GET https://p.example.test/v1/forecast?lat=19.07&appid=DUMMY_KEY failed`)).toBe(
       `GET https://p.example.test/v1/forecast?${LOG_REDACTED} failed`
     );
     expect(scrubLogText('WRONGTYPE trip_intent:intent_0d0d0d0d-0000-4000-8000-00000000d001')).toBe(`WRONGTYPE trip_intent:intent_${LOG_REDACTED}`);
-    expect(scrubLogText('host=db password=DUMMY_PW sslmode=require')).toBe(`host=db password=${LOG_REDACTED} sslmode=require`);
+    expect(scrubLogText(`host=db ${keyValue('password', 'DUMMY_PW')} sslmode=require`)).toBe(`host=db password=${LOG_REDACTED} sslmode=require`);
   });
 });

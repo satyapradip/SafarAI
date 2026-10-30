@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from './index.js';
+import { credentialUrl } from '../middleware/__fixtures__/dummy-credentials.js';
 
 const strongEnv = {
   NODE_ENV: 'production',
@@ -89,7 +90,7 @@ describe('provider base URL validation', () => {
     VARIABLES.flatMap((name) => [
       [name, 'api.provider.example.test/data/2.5'],
       [name, 'ftp://provider.example.test/v1'],
-      [name, 'https://dummy-user:dummy-pass@provider.example.test/v1'],
+      [name, credentialUrl('https', 'dummy-user', 'dummy-pass', 'provider.example.test/v1')],
       [name, 'https://provider.example.test/v1?appid=DUMMY_APPID'],
       [name, 'https://provider.example.test/v1#DUMMY_FRAGMENT'],
     ])

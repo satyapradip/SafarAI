@@ -17,6 +17,7 @@ import {
 import { sosService } from '../services/sos.service.js';
 import { weatherService } from '../services/weather.service.js';
 import { config } from '../config/index.js';
+import { dummySecret } from './__fixtures__/dummy-credentials.js';
 
 // Phase 2: logs carry no credentials and no traveler coordinates. Previously the HTTP log recorded the full
 // URL (query-string coordinates) and every response header, including the Set-Cookie refresh token, and
@@ -118,10 +119,10 @@ describe('log redaction (backstop)', () => {
     const mem = memoryLogger();
     mem.log.info(
       {
-        password: 'dummy-password',
-        accessToken: 'dummy-access',
-        refreshToken: 'dummy-refresh',
-        nested: { apiKey: 'dummy-key', api_key: 'dummy-key-2', token: 'dummy-token' },
+        password: dummySecret('dummy', 'password'),
+        accessToken: dummySecret('dummy', 'access'),
+        refreshToken: dummySecret('dummy', 'refresh'),
+        nested: { apiKey: dummySecret('dummy', 'key'), api_key: dummySecret('dummy', 'key', '2'), token: dummySecret('dummy', 'token') },
         req: { headers: { authorization: 'Bearer dummy', cookie: 'a=b', 'set-cookie': 'c=d' } },
       },
       'redaction check'
@@ -136,14 +137,14 @@ describe('log redaction (backstop)', () => {
   // Realistic nesting: request bodies, provider/HTTP-client errors and option objects put credentials three
   // to five levels deep, and headers may be capitalised. pino `redact` paths (one level per `*`) missed these.
   it.each([
-    ['a request body (depth 3)', { req: { body: { password: 'DEEP-pw' } } }],
+    ['a request body (depth 3)', { req: { body: { password: dummySecret('DEEP', 'pw') } } }],
     ['an HTTP-client error config (depth 4)', { err: { config: { headers: { authorization: 'DEEP-auth' } } } }],
     ['a provider error response (depth 5)', { err: { response: { config: { headers: { Authorization: 'DEEP-auth5' } } } } }],
     ['a capitalised header', { headers: { Authorization: 'DEEP-cap' } }],
     ['a nested Set-Cookie', { err: { res: { headers: { 'set-cookie': 'DEEP-cookie' } } } }],
-    ['provider options', { provider: { options: { apiKey: 'DEEP-key', appid: 'DEEP-appid' } } }],
-    ['an array of records', { sessions: [{ refreshToken: 'DEEP-rt1' }, { REFRESHTOKEN: 'DEEP-rt2' }] }],
-    ['a config-like object', { cfg: { DATABASE_URL: 'DEEP-db', JWT_SECRET: 'DEEP-jwt' } }],
+    ['provider options', { provider: { options: { apiKey: dummySecret('DEEP', 'key'), appid: dummySecret('DEEP', 'appid') } } }],
+    ['an array of records', { sessions: [{ refreshToken: dummySecret('DEEP', 'rt1') }, { REFRESHTOKEN: dummySecret('DEEP', 'rt2') }] }],
+    ['a config-like object', { cfg: { DATABASE_URL: dummySecret('DEEP', 'db'), JWT_SECRET: dummySecret('DEEP', 'jwt') } }],
   ])('censors a credential inside %s', (_label, payload) => {
     const mem = memoryLogger();
     mem.log.info(payload, 'nested redaction check');
@@ -164,14 +165,15 @@ describe('log redaction (backstop)', () => {
   });
 
   it('keeps non-credential fields and never mutates the logged object', () => {
-    const payload = { incidentId: 'abc', nested: { password: 'MUT-pw', city: 'Pune' } };
+    const original = dummySecret('MUT', 'pw');
+    const payload = { incidentId: 'abc', nested: { password: original, city: 'Pune' } };
     const redacted = redactLogObject(payload);
     expect(redacted).toEqual({ incidentId: 'abc', nested: { password: LOG_REDACTED, city: 'Pune' } });
-    expect(payload.nested.password).toBe('MUT-pw');
+    expect(payload.nested.password).toBe(original);
   });
 
   it('logs an object referenced twice (not a cycle) both times', () => {
-    const shared = { region: 'west', token: 'SHARED-t' };
+    const shared = { region: 'west', token: dummySecret('SHARED', 't') };
     const out = redactLogObject({ a: shared, b: shared });
     expect(out).toEqual({ a: { region: 'west', token: LOG_REDACTED }, b: { region: 'west', token: LOG_REDACTED } });
   });
@@ -198,9 +200,9 @@ describe('log redaction (backstop)', () => {
   });
 
   it('survives cycles and very deep objects', () => {
-    const cyclic: Record<string, unknown> = { token: 'CYC-t' };
+    const cyclic: Record<string, unknown> = { token: dummySecret('CYC', 't') };
     cyclic.self = cyclic;
-    let deep: Record<string, unknown> = { password: 'BOTTOM' };
+    let deep: Record<string, unknown> = { password: dummySecret('BOTTOM') };
     for (let i = 0; i < 20; i += 1) deep = { next: deep };
     const out = JSON.stringify(redactLogObject({ cyclic, deep }));
     expect(out).not.toMatch(/CYC-t|BOTTOM/);

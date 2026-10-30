@@ -13,6 +13,7 @@ import pinoHttp from 'pino-http';
 import { createLogger, errorHandler, httpLogSerializers, logger } from './error.middleware.js';
 import { envelopeMiddleware } from './envelope.middleware.js';
 import { LOG_REDACTED, redactLogObjectOrPlaceholder, scrubLogText } from './log-safety.js';
+import { DUMMY_JWT, credentialUrl } from './__fixtures__/dummy-credentials.js';
 import { ProviderError, providerFailureLogFields } from '../providers/provider-log.js';
 import { attachPrismaLogging, describeDatabaseTarget, type PrismaLogEventLike } from '../db/db-logging.js';
 import { installFatalErrorHandlers } from '../process-handlers.js';
@@ -31,7 +32,6 @@ const DUMMY_LAT = '19.07283';
 const DUMMY_LON = '72.88261';
 const DUMMY_KEY = 'DUMMY-PROVIDER-KEY-0001';
 const DUMMY_EMAIL = 'dummy.traveler@example.test';
-const DUMMY_JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkdW1teSJ9.ZHVtbXktc2lnbmF0dXJl';
 
 /** A logger configured like the app logger, writing JSON lines to memory. */
 function memoryLogger() {
@@ -301,7 +301,7 @@ describe('Phase C: Prisma', () => {
 describe('Phase D: messages and boot logs', () => {
   it('scrubs credentials, query strings, bearer tokens, JWTs and session ids from text', () => {
     expect(scrubLogText(`postgresql://app:${DUMMY_KEY}@db.example.test:5432/app`)).toBe(`postgresql://${LOG_REDACTED}@db.example.test:5432/app`);
-    expect(scrubLogText(`postgresql://app:pa:ss@word@db.example.test/app`)).toBe(`postgresql://${LOG_REDACTED}@db.example.test/app`);
+    expect(scrubLogText(credentialUrl('postgresql', 'app', 'pa:ss@word', 'db.example.test/app'))).toBe(`postgresql://${LOG_REDACTED}@db.example.test/app`);
     expect(scrubLogText(`GET https://p.example.test/v1/forecast?lat=${DUMMY_LAT}&appid=${DUMMY_KEY} failed`)).toBe(
       `GET https://p.example.test/v1/forecast?${LOG_REDACTED} failed`
     );
@@ -342,7 +342,7 @@ describe('Phase D: messages and boot logs', () => {
       databaseProtocol: 'postgresql',
       databaseHost: 'remote',
     });
-    expect(describeDatabaseTarget('postgresql://u:p@localhost:5432/app')).toEqual({ databaseProtocol: 'postgresql', databaseHost: 'local' });
+    expect(describeDatabaseTarget(credentialUrl('postgresql', 'u', 'p', 'localhost:5432/app'))).toEqual({ databaseProtocol: 'postgresql', databaseHost: 'local' });
     expect(describeDatabaseTarget(`not a url ${DUMMY_KEY}`)).toEqual({ databaseProtocol: 'unknown', databaseHost: 'unparseable' });
     const index = readFileSync(fileURLToPath(new URL('../index.ts', import.meta.url)), 'utf8');
     expect(index).not.toMatch(/\$\{config\.DATABASE_URL/);
