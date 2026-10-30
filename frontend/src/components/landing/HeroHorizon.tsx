@@ -96,7 +96,7 @@ export function HeroHorizon() {
           {/* Right Hero: Layered EV Travel Showcase & Live Telemetry Glass Cards */}
           <div className="lg:col-span-5 relative flex items-center justify-center">
             {/* Ambient Shadow Layer */}
-            <div className="relative w-full max-w-[460px] perspective-1000">
+            <div className="relative w-full max-w-[460px]">
               {/* Primary Travel Card with Real EV Journey Imagery */}
               <div className="relative rounded-3xl bg-white p-3 border-2 border-slate-900 shadow-neo-lg overflow-hidden group">
                 {/* Visual Travel Banner with EV Highway Photography */}
@@ -153,7 +153,7 @@ export function HeroHorizon() {
               </div>
 
               {/* Floating Spatial Badge: Top Right */}
-              <div className="absolute -top-4 -right-4 sm:-right-6 bg-white p-3 rounded-2xl border-2 border-slate-900 shadow-neo antigravity-float-slow hidden sm:flex items-center space-x-2.5 z-20">
+              <div className="absolute -top-4 -right-4 sm:-right-6 bg-white p-3 rounded-2xl border-2 border-slate-900 shadow-neo hidden sm:flex items-center space-x-2.5 z-20">
                 <div className="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-200">
                   <Navigation className="w-4 h-4" />
                 </div>
@@ -164,7 +164,7 @@ export function HeroHorizon() {
               </div>
 
               {/* Floating Spatial Badge: Bottom Left */}
-              <div className="absolute -bottom-5 -left-4 sm:-left-6 bg-slate-900 text-white p-3 rounded-2xl border-2 border-slate-900 shadow-neo antigravity-float-reverse hidden sm:flex items-center space-x-2.5 z-20">
+              <div className="absolute -bottom-5 -left-4 sm:-left-6 bg-slate-900 text-white p-3 rounded-2xl border-2 border-slate-900 shadow-neo hidden sm:flex items-center space-x-2.5 z-20">
                 <div className="p-2 rounded-xl bg-emerald-400 text-slate-950 font-black">
                   <Zap className="w-4 h-4" />
                 </div>

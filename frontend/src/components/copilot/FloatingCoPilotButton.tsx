@@ -86,7 +86,7 @@ export function FloatingCoPilotButton() {
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="relative flex items-center justify-center w-14 h-14 sm:w-15 sm:h-15 md:w-16 md:h-16 lg:w-17 lg:h-17 rounded-full bg-gradient-to-b from-[#2a2420] via-[#1c1815] to-[#12100e] text-[#D97757] border border-[#D97757]/45 shadow-[0_12px_36px_rgba(217,119,87,0.30)] hover:shadow-[0_20px_50px_rgba(217,119,87,0.48)] hover:scale-105 active:scale-95 transition-all duration-300 backdrop-blur-md cursor-pointer"
+          className="relative flex items-center justify-center w-14 h-14 md:w-16 md:h-16 rounded-full bg-gradient-to-b from-[#2a2420] via-[#1c1815] to-[#12100e] text-[#D97757] border border-[#D97757]/45 shadow-[0_12px_36px_rgba(217,119,87,0.30)] hover:shadow-[0_20px_50px_rgba(217,119,87,0.48)] hover:scale-105 active:scale-95 transition-all duration-300 backdrop-blur-md cursor-pointer"
           title="Open SafarAI CoPilot"
           aria-label="Ask SafarAI CoPilot"
         >
@@ -99,7 +99,7 @@ export function FloatingCoPilotButton() {
           </div>
 
           {/* Refined Desktop Hover Badge */}
-          <div className="hidden sm:group-hover:flex absolute right-20 top-1/2 -translate-y-1/2 items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-[#1c1a18]/95 border border-stone-700/80 shadow-2xl pointer-events-none whitespace-nowrap animate-in fade-in slide-in-from-right-2 duration-200">
+          <div className="hidden sm:group-hover:flex absolute right-20 top-1/2 -translate-y-1/2 items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-[#1c1a18]/95 border border-stone-700/80 shadow-2xl pointer-events-none whitespace-nowrap">
             <ClaudeInspiredIcon className="w-4 h-4 text-[#D97757]" />
             <div className="text-left">
               <div className="text-xs font-black text-stone-100 font-display">Ask SafarAI CoPilot</div>

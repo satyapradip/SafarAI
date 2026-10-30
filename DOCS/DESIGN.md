@@ -1199,6 +1199,24 @@ frontend/src/components/ai/
 
 Do not scatter raw colors, shadows and radii through components. `tokens.css` holds the §3 and §5 CSS variables; `tailwind.config.ts` maps them (no parallel palettes); utility classes that do not exist in the installed Tailwind version are not used.
 
+### 33.1 Token → Tailwind mapping (implemented 2026-10-31)
+
+Colours are stored as RGB channels (`--azure-600: 0 102 204`) and mapped as `rgb(var(--…) / <alpha-value>)`, so opacity modifiers work (`bg-azure-600/10`).
+
+| Token (`tokens.css`) | Tailwind utility |
+|---|---|
+| `--azure-{50,100,500,600,700,900}` | `*-azure-{50,…,900}` |
+| `--cyan-{500,700}`, `--emerald-{50,600,700}`, `--amber-{50,500,700}`, `--slate-{100,200,400,500,700,900}` | the same shades of Tailwind's palettes (other default shades unchanged) |
+| `--crimson-{50,600,700}` | `*-crimson-{50,600,700}` |
+| `--obsidian`, `--canvas`, `--surface`, `--surface-subtle` | `*-obsidian`, `*-canvas`, `*-surface`, `*-surface-subtle` |
+| `--surface-overlay` | `bg-surface-overlay` (map overlays only; no opacity modifier) |
+| `--radius-sm / md / lg / xl / pill` | `rounded-badge` / `rounded-control` / `rounded-card` / `rounded-panel` / `rounded-pill` |
+| `--shadow-sm / md / lg` | `shadow-hairline` (alias `shadow-xs`) / `shadow-raised` / `shadow-overlay` |
+| `--ease-standard`, `--duration-micro / card / drawer` | `ease-standard`, `duration-micro` / `duration-card` / `duration-drawer` |
+| `--font-display / sans / mono` (set by `next/font` in `app/layout.tsx`) | `font-display` / `font-sans` / `font-mono` |
+
+Semantic names are used where a Tailwind default name (e.g. `rounded-xl`, `shadow-md`) would otherwise change meaning under unrestyled pages. v4 values still used by unrestyled pages live in a `LEGACY_V4` block in `tailwind.config.ts` and a marked legacy section of `globals.css`; they are migration debt, capped by `src/design-tokens.test.ts`, and are deleted as pages are restyled.
+
 ---
 
 # 34. VISUAL QA CHECKLIST

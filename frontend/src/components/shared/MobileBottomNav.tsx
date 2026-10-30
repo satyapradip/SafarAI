@@ -60,7 +60,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile Navigation Bar"
-      className="fixed bottom-0 inset-x-0 z-50 md:hidden bg-white/92 backdrop-blur-2xl border-t border-slate-200/80 shadow-[0_-4px_25px_rgba(0,0,0,0.06)] px-3 pt-2.5 pb-safe select-none"
+      className="fixed bottom-0 inset-x-0 z-50 md:hidden bg-white/92 backdrop-blur-2xl border-t border-slate-200/80 shadow-[0_-4px_25px_rgba(0,0,0,0.06)] px-3 pt-2.5 select-none"
       style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
     >
       <div className="flex items-center justify-between max-w-md mx-auto px-2">
@@ -82,7 +82,7 @@ export function MobileBottomNav() {
               <div className="relative w-9 h-9 flex items-center justify-center">
                 {isActive && (
                   <span
-                    className="absolute w-7 h-7 rounded-full bg-amber-400 shadow-sm animate-in zoom-in-75 duration-200"
+                    className="absolute w-7 h-7 rounded-full bg-amber-400 shadow-sm"
                     aria-hidden="true"
                   />
                 )}

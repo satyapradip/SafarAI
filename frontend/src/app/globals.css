@@ -1,62 +1,25 @@
-@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Outfit:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
-
+/* Fonts load through next/font (app/layout.tsx); design values come from styles/tokens.css. DOCS/DESIGN.md v5. */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: 210 40% 98%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 213 100% 52%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 213 100% 52%;
-    --radius: 1rem;
-  }
-
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 6.5%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 158 64% 52%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 199 89% 48%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 158 64% 52%;
-  }
-
-  html {
-    scroll-behavior: smooth;
+  /* Smooth scrolling only when the traveler has not asked for reduced motion (§30). */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 antialiased selection:bg-azure-500/20 selection:text-azure-700;
+    @apply bg-canvas font-sans text-slate-900 antialiased selection:bg-azure-500/20 selection:text-azure-700;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  /* Default visible focus for every interactive element (§5.5). Components may replace it with a ring, never remove it. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--azure-500));
+    outline-offset: 2px;
   }
 
   svg {
@@ -66,87 +29,23 @@
   }
 }
 
-/* Antigravity Design System — Glassmorphism, Spatial Depth & Surface Tokens */
-.glass-aero {
-  @apply bg-white/90 backdrop-blur-xl border border-white/80 shadow-soft-float;
+@layer utilities {
+  /* Hides the scrollbar of a horizontally scrolling row while keeping it scrollable. */
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-.glass-aero-dark {
-  @apply bg-slate-900/85 backdrop-blur-2xl border border-slate-700/50 shadow-2xl;
-}
-
-.glass-panel {
-  @apply bg-slate-900/80 backdrop-blur-xl border border-slate-800 shadow-2xl;
-}
-
-.glass-panel-hover {
-  @apply glass-panel hover:border-azure-500/50 hover:bg-slate-900/95 transition-all duration-300;
-}
-
-.glass-card-light {
-  background-color: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.07), 0 1px 3px rgba(0, 0, 0, 0.05);
-  transition: all 0.3s ease;
-}
-
-.glass-card-light:hover {
-  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.12);
-  transform: translateY(-4px);
-  border-color: rgba(125, 211, 252, 0.8);
-}
-
-.embossed-tile {
-  @apply relative rounded-2xl bg-white shadow-embossed-icon border border-white/90 transition-all duration-300 hover:translate-y-[-3px] hover:shadow-soft-float;
-}
-
+/*
+ * LEGACY v4 (DEC-057): classes still used by pages that are not restyled yet. Migration debt, not part of the
+ * design system: do not use them in new code. Each is deleted when its last user is restyled
+ * (src/design-tokens.test.ts caps their usage).
+ */
 .gradient-sky-hero {
   background: linear-gradient(135deg, #0a84ff 0%, #0066cc 55%, #0284c7 100%);
-}
-
-.gradient-text-sky {
-  @apply bg-clip-text text-transparent bg-gradient-to-r from-azure-500 via-sky-400 to-cyan-500;
-}
-
-.gradient-text {
-  @apply bg-clip-text text-transparent bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-500;
-}
-
-.gradient-text-dark {
-  @apply bg-clip-text text-transparent bg-gradient-to-r from-slate-900 via-azure-900 to-slate-800;
-}
-
-.electric-border {
-  @apply relative rounded-2xl border border-azure-500/40 shadow-[0_0_25px_rgba(10,132,255,0.25)];
-}
-
-/* Neo-Brutalist & Glassmorphism Fusion Classes */
-.glass-neo {
-  background-color: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(24px);
-  border: 2px solid rgba(15, 23, 42, 0.09);
-  box-shadow: 4px 4px 0px 0px rgba(15, 23, 42, 0.06);
-}
-
-.glass-neo-dark {
-  background-color: rgba(24, 24, 27, 0.90);
-  backdrop-filter: blur(24px);
-  border: 2px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 4px 4px 0px 0px rgba(0, 0, 0, 0.4);
-}
-
-.card-neo {
-  background-color: #ffffff;
-  border: 2px solid rgba(15, 23, 42, 0.09);
-  box-shadow: 3px 3px 0px 0px rgba(15, 23, 42, 0.07);
-  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.card-neo:hover {
-  transform: translateY(-3px) translateX(-1px);
-  box-shadow: 5px 5px 0px 0px rgba(15, 23, 42, 0.12);
-  border-color: rgba(14, 165, 233, 0.4);
 }
 
 .btn-neo-press {
@@ -158,27 +57,6 @@
   box-shadow: none !important;
 }
 
-.bg-canvas-beige {
-  background-color: #faf8f5;
-}
-
-/* Antigravity 3D & Motion Utilities */
-.perspective-1000 {
-  perspective: 1000px;
-}
-
-.perspective-2000 {
-  perspective: 2000px;
-}
-
-.preserve-3d {
-  transform-style: preserve-3d;
-}
-
-.backface-hidden {
-  backface-visibility: hidden;
-}
-
 .antigravity-card {
   transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.35s ease;
   will-change: transform;
@@ -187,16 +65,6 @@
 .antigravity-card:hover {
   transform: translateY(-6px) scale(1.01);
   box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(14, 165, 233, 0.3);
-}
-
-.antigravity-float-slow {
-  animation: float 6s ease-in-out infinite;
-  will-change: transform;
-}
-
-.antigravity-float-reverse {
-  animation: float-reverse 7s ease-in-out infinite;
-  will-change: transform;
 }
 
 /* Map Styling Overrides */
@@ -243,29 +111,17 @@
   background: #0ea5e9;
 }
 
+/* Reduced motion: state changes are instant (§30). JavaScript animation loops check the preference themselves. */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
-/* Classy Weightless Floating Animation */
-@keyframes classyFloat {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
-
-.animate-classy-float {
-  animation: classyFloat 4.2s ease-in-out infinite;
-}
-
-/* Antigravity Skeleton & Shimmer Architecture — GPU Accelerated */
+/* Skeleton shimmer: loading indicators only (allowed motion while work is in progress) */
 @keyframes skeletonShimmer {
   0% {
     transform: translateX(-100%);
@@ -328,4 +184,3 @@
   border: 1px solid rgba(51, 65, 85, 0.5);
   box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.3);
 }
-

@@ -1,10 +1,16 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Inter, JetBrains_Mono, Outfit } from 'next/font/google';
+import 'leaflet/dist/leaflet.css';
+import '@/styles/tokens.css';
 import './globals.css';
 import { Providers } from '@/providers/index';
 import { FloatingCoPilotButton } from '@/components/copilot/FloatingCoPilotButton';
 
-const inter = Inter({ subsets: ['latin'] });
+// DESIGN.md §4: self-hosted through next/font (no render-blocking stylesheet, no request to Google from the
+// browser). Each family is exposed as a CSS variable and mapped to font-display / font-sans / font-mono.
+const outfit = Outfit({ subsets: ['latin'], display: 'swap', variable: '--font-display' });
+const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-sans' });
+const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], display: 'swap', variable: '--font-mono' });
 
 export const metadata: Metadata = {
   title: 'SafarAI — Unified EV Journey Intelligence Platform',
@@ -20,18 +26,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-scroll-behavior="smooth">
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      className={`${outfit.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+    >
       <head>
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <link
-          rel="stylesheet"
-          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-          crossOrigin=""
-        />
       </head>
-      <body className={inter.className}>
+      <body>
         <Providers>
           {children}
           <FloatingCoPilotButton />

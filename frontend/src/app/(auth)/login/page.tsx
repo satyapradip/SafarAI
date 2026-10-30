@@ -206,7 +206,7 @@ export default function LoginPage() {
             {/* Standard Email & Password Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
               {error && (
-                <div className="p-3.5 rounded-2xl bg-rose-50 border-2 border-rose-200 flex items-center space-x-2.5 text-xs font-bold text-rose-700 animate-in fade-in">
+                <div className="p-3.5 rounded-2xl bg-rose-50 border-2 border-rose-200 flex items-center space-x-2.5 text-xs font-bold text-rose-700">
                   <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
                   <span>{error}</span>
                 </div>
