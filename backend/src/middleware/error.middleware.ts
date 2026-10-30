@@ -1,22 +1,91 @@
+import { STATUS_CODES } from 'node:http';
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { ApiErrorResponse } from '@safarai/types';
-import pino from 'pino';
+import pino, { type DestinationStream, type Logger, type LoggerOptions } from 'pino';
+import { LOG_REDACTED, redactLogObject, redactLogObjectOrPlaceholder, scrubLogText } from './log-safety.js';
 
-export const logger = pino({
-  level: process.env.LOG_LEVEL || 'info',
-  transport:
-    process.env.NODE_ENV === 'development'
-      ? {
-          target: 'pino-pretty',
-          options: {
-            colorize: true,
-            translateTime: 'SYS:standard',
-            ignore: 'pid,hostname',
-          },
-        }
-      : undefined,
-});
+export { LOG_REDACTED, redactLogObject };
+
+/**
+ * The app logger's options (Phase 2). Every logged object passes through `redactLogObject` before pino's
+ * serializers run (the error serializer still sees an Error), and every message string through
+ * `scrubLogText`. A raw request or response logged under `req` / `res` is reduced to method, path and
+ * status. Child-logger bindings are redacted by `redactChildBindings`.
+ */
+function loggerOptions(): LoggerOptions {
+  return {
+    level: process.env.LOG_LEVEL || 'info',
+    formatters: { log: (object) => redactLogObjectOrPlaceholder(object) },
+    serializers: { req: requestLogSerializer, res: responseLogSerializer },
+    hooks: {
+      logMethod(args, method) {
+        const safeArgs = args.map((arg) => (typeof arg === 'string' ? scrubLogText(arg) : arg)) as typeof args;
+        return method.apply(this, safeArgs);
+      },
+    },
+  };
+}
+
+/**
+ * Redacts the bindings of every child logger. pino's `formatters.bindings` does not apply to children (it
+ * is reset for each child), so `child` itself is wrapped. Children are created from their parent with
+ * `Object.create`, so they inherit the wrapper, which uses whichever logger it is called on.
+ */
+function redactChildBindings(root: Logger): Logger {
+  const originalChild = root.child;
+  root.child = function child(this: Logger, bindings, options) {
+    return originalChild.call(this, redactLogObjectOrPlaceholder(bindings), options);
+  } as Logger['child'];
+  return root;
+}
+
+/** A logger configured exactly like the app logger, writing to `destination` (tests: memory). */
+export function createLogger(destination?: DestinationStream): Logger {
+  if (destination) return redactChildBindings(pino(loggerOptions(), destination));
+  return redactChildBindings(pino({
+    ...loggerOptions(),
+    transport:
+      process.env.NODE_ENV === 'development'
+        ? {
+            target: 'pino-pretty',
+            options: {
+              colorize: true,
+              translateTime: 'SYS:standard',
+              ignore: 'pid,hostname',
+            },
+          }
+        : undefined,
+  }));
+}
+
+export const logger = createLogger();
+
+/**
+ * The request as the HTTP log records it: method and path only (Phase 2). The query string is dropped
+ * because it carries coordinates (station search, itinerary and live-trip endpoints) and other request
+ * data; headers are never logged.
+ */
+export function requestLogSerializer(req: { method?: string; url?: string }): { method?: string; path: string } {
+  const url = req.url ?? '';
+  const queryStart = url.indexOf('?');
+  const path = queryStart === -1 ? url : url.slice(0, queryStart);
+  // A trip-intent session id (`intent_` + 122 random bits) grants read access to a guest's trip, like a
+  // bearer token (services/trip-access.service.ts), so it is masked in logged paths.
+  return { method: req.method, path: path.replace(/(^|\/)intent_[^/]+/g, '$1intent_[REDACTED]') };
+}
+
+/**
+ * The response as the HTTP log records it: status code only (Phase 2). pino-http's default response
+ * serializer logs every response header, including `Set-Cookie`, which carries the refresh token on
+ * register, login and refresh.
+ */
+export function responseLogSerializer(res: { statusCode?: number }): { statusCode?: number } {
+  return { statusCode: res.statusCode };
+}
+
+/** The serializers the HTTP request logger uses (app.ts). */
+export const httpLogSerializers = { req: requestLogSerializer, res: responseLogSerializer };
 
 export class AppError extends Error {
   constructor(
@@ -78,6 +147,32 @@ const BODY_PARSER_ERRORS: Record<string, { status: number; code: string; message
   'charset.unsupported': { status: 415, code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Unsupported request charset' },
   'request.aborted': { status: 400, code: 'BAD_REQUEST', message: 'Request was aborted' },
 };
+
+/**
+ * The 4xx status of a client error raised by Express or its middleware, or undefined. Express sets
+ * `status` and `statusCode` to 400 on the `URIError` for a malformed percent-encoded route parameter, and
+ * http-errors sets both on its errors. Only an integer 400–499 counts; anything else (a string, 5xx, NaN)
+ * is not a client error. No SafarAI code sets these fields on its errors.
+ */
+export function clientErrorStatus(err: unknown): number | undefined {
+  if (err === null || typeof err !== 'object') return undefined;
+  const { status, statusCode } = err as { status?: unknown; statusCode?: unknown };
+  const candidate = status !== undefined ? status : statusCode;
+  return typeof candidate === 'number' && Number.isInteger(candidate) && candidate >= 400 && candidate <= 499
+    ? candidate
+    : undefined;
+}
+
+/**
+ * The response for a client error: its standard reason phrase (`Bad Request`) and a code derived from it
+ * (`BAD_REQUEST`). Never the error's own message, which can echo request input or library internals.
+ */
+function clientErrorBody(status: number): { code: string; message: string } {
+  const phrase = STATUS_CODES[status];
+  return phrase
+    ? { code: phrase.toUpperCase().replace(/[^A-Z0-9]+/g, '_'), message: phrase }
+    : { code: 'CLIENT_ERROR', message: 'Client error' };
+}
 
 /** The fields of a Zod issue the error handler reports. */
 interface ZodLikeIssue {
@@ -144,10 +239,33 @@ export function errorHandler(
     return;
   }
 
+  // Client errors raised by Express or its middleware (a malformed percent-encoded route parameter is a
+  // URIError with status 400): answered with their 4xx status and a standard message, and not logged as
+  // server errors (the request log records the status). Their messages can carry attacker-supplied input.
+  const clientStatus = clientErrorStatus(err);
+  if (clientStatus !== undefined) {
+    const errorResponse: ApiErrorResponse = {
+      success: false,
+      error: { ...clientErrorBody(clientStatus), timestamp: new Date().toISOString() },
+    };
+    res.status(clientStatus).json(errorResponse);
+    return;
+  }
+
   // Handle Unhandled Internal Server Errors. The client never receives the internal message, in any
   // environment (NODE_ENV defaults to development, so an environment check would leak in a misconfigured
   // deployment): it can carry ORM errors, SQL, file paths or provider responses. Details go to the log only.
-  logger.error({ err, path: req.path, method: req.method }, 'Unhandled internal server error');
+  // The same masking as the HTTP log: no query string, no trip-intent session id. The error itself is
+  // reduced by the logger (log-safety.ts): no Redis command arguments, no Prisma query values, no URL
+  // query strings or bearer tokens in its message and stack. The request id correlates with the response.
+  logger.error(
+    {
+      err,
+      requestId: typeof res.locals?.requestId === 'string' ? res.locals.requestId : undefined,
+      ...requestLogSerializer({ method: req.method, url: req.originalUrl }),
+    },
+    'Unhandled internal server error'
+  );
 
   const genericResponse: ApiErrorResponse = {
     success: false,

@@ -20,6 +20,18 @@ export type StationRow = Prisma.ChargingStationGetPayload<{ include: typeof stat
 
 const num = (v: Prisma.Decimal | null | undefined): number | null => (v == null ? null : Number(v));
 
+/**
+ * Whether an availability is reported evidence that a charger is free (Phase 2): a FRESH, source-reported
+ * AVAILABLE observation with an unknown or positive free count. UNKNOWN, OCCUPIED, FAULTED or OFFLINE
+ * states, STALE or EXPIRED observations and a zero count never qualify, whatever `availableCount` says
+ * (CLAUDE.md non-negotiable 1). The same rule as the frontend's `isReportedAvailable`
+ * (frontend/src/lib/station-availability.ts), so the API and the UI agree on "available".
+ */
+export function isReportedAvailable(availability: StationAvailabilityDto): boolean {
+  if (availability.state !== 'AVAILABLE' || availability.freshness !== 'FRESH') return false;
+  return availability.availableCount === null || availability.availableCount > 0;
+}
+
 export function toAvailabilityDto(row: StationRow, now: Date): StationAvailabilityDto {
   const obs = row.availabilities[0];
   if (!obs) {

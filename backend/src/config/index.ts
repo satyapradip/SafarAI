@@ -8,6 +8,21 @@ const DEV_DATABASE_URL =
 const DEV_JWT_SECRET = 'safarai-super-secret-access-token-jwt-key-2026';
 const DEV_JWT_REFRESH_SECRET = 'safarai-super-secret-refresh-token-jwt-key-2026';
 
+/**
+ * A provider base URL (Phase 2): absolute http(s), with no embedded credentials, query string or fragment.
+ * Keys travel separately, and a scheme-less value makes fetch fail with an error that echoes the whole
+ * request URL, key and coordinates included. Validation errors name the variable only, never its value.
+ */
+const providerBaseUrl = z
+  .string()
+  .url()
+  .refine((value) => {
+    // zod runs this even after `.url()` failed; a thrown ERR_INVALID_URL would carry the value as `input`.
+    if (!URL.canParse(value)) return false;
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password && !url.search && !url.hash;
+  }, 'must be an http(s) URL without credentials, query string or fragment');
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(5000),
@@ -24,7 +39,7 @@ const envSchema = z.object({
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
   // Routing (DEC-048). OSRM is used only when OSRM_API_URL is set explicitly: there is no implicit
   // public-server fallback. Empty = not configured.
-  OSRM_API_URL: z.string().optional().default(''),
+  OSRM_API_URL: z.union([z.literal(''), providerBaseUrl]).optional().default(''),
   // Route cache TTL; capped at 30 min (ARCHITECTURE §24).
   ROUTE_CACHE_TTL_SECONDS: z.coerce.number().int().min(1).max(1800).default(1800),
   // Max distance between a returned route's geometry endpoints and the requested origin/destination.
@@ -39,12 +54,12 @@ const envSchema = z.object({
   // Generic energy consumption used only when the traveler gives none (PLANNING_ESTIMATE). A stored
   // vehicle's consumption is never used: the schema default (0.150) cannot be told from an entered value.
   PLANNING_CONSUMPTION_ESTIMATE_KWH_PER_KM: z.coerce.number().positive().max(1).default(0.145),
-  OPEN_ELEVATION_API_URL: z.string().default('https://api.open-elevation.com/api/v1/lookup'),
+  OPEN_ELEVATION_API_URL: providerBaseUrl.default('https://api.open-elevation.com/api/v1/lookup'),
   OPEN_CHARGE_MAP_API_KEY: z.string().optional().default(''),
   OLA_MAPS_API_KEY: z.string().optional().default(''),
-  OLA_MAPS_BASE_URL: z.string().default('https://api.olamaps.io/routing/v1'),
+  OLA_MAPS_BASE_URL: providerBaseUrl.default('https://api.olamaps.io/routing/v1'),
   OPENWEATHER_API_KEY: z.string().optional().default(''),
-  OPENWEATHER_BASE_URL: z.string().default('https://api.openweathermap.org/data/2.5'),
+  OPENWEATHER_BASE_URL: providerBaseUrl.default('https://api.openweathermap.org/data/2.5'),
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),

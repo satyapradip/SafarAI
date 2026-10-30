@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { config } from '../../config/index.js';
 import { logger } from '../../middleware/error.middleware.js';
+import { providerFailureLogFields } from '../../providers/provider-log.js';
 
 const elevationResponseSchema = z.object({
   results: z.array(z.object({ elevation: z.number().finite() })),
@@ -67,8 +68,8 @@ export class ElevationClient {
       }
       return parsed.data.results.map((r) => r.elevation);
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      logger.warn({ err: errorMessage }, 'Open-Elevation API timed out or unreachable; elevation UNAVAILABLE');
+      // Safe fields only: a fetch error can echo the configured URL.
+      logger.warn(providerFailureLogFields('open-elevation', err), 'Open-Elevation API timed out or unreachable; elevation UNAVAILABLE');
       return null;
     } finally {
       clearTimeout(timer);

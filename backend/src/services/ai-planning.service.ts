@@ -30,6 +30,7 @@ import {
 } from '@safarai/types';
 import { config } from '../config/index.js';
 import { logger, BadRequestError } from '../middleware/error.middleware.js';
+import { ProviderError, providerFailureLogFields } from '../providers/provider-log.js';
 import { ResilientRoutingProvider } from '../domain/routing/resilient-routing-provider.js';
 import {
   InvalidEnergyInputError,
@@ -319,7 +320,8 @@ export class AiPlanningService {
           owned,
         });
       } catch (err) {
-        logger.warn({ err }, 'Gemini synthesis failed, falling back to deterministic heuristic planner');
+        // Safe fields only: a raw error can carry the request URL or fragments of the model's output.
+        logger.warn(providerFailureLogFields('gemini', err), 'Gemini synthesis failed, falling back to deterministic heuristic planner');
       }
     }
 
@@ -910,10 +912,12 @@ CRITICAL RULES:
       logger.warn('No Gemini model is configured; using the deterministic heuristic planner');
       return null;
     }
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    // The key travels in the `x-goog-api-key` header (the Gemini API's documented authentication), never in
+    // the URL, which error messages and intermediaries can record.
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
     const response = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         contents: [
           {
@@ -930,12 +934,12 @@ CRITICAL RULES:
     });
 
     if (!response.ok) {
-      throw new Error(`Gemini HTTP error ${response.status}`);
+      throw new ProviderError('gemini', `Gemini HTTP error ${response.status}`, response.status);
     }
 
     const envelope = geminiResponseSchema.safeParse(await response.json());
     if (!envelope.success) {
-      throw new Error('Gemini returned an empty or invalid response envelope');
+      throw new ProviderError('gemini', 'Gemini returned an empty or invalid response envelope');
     }
 
     const parsedJson: unknown = JSON.parse(envelope.data.candidates[0].content.parts[0].text);

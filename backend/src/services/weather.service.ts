@@ -1,5 +1,29 @@
+import { z } from 'zod';
 import { config } from '../config/index.js';
 import { logger } from '../middleware/error.middleware.js';
+import { ProviderError, providerFailureLogFields } from '../providers/provider-log.js';
+
+/** The OpenWeather 5-day forecast envelope: a non-empty list of timed entries (other fields ignored). */
+const openWeatherForecastEnvelopeSchema = z
+  .object({
+    list: z.array(z.object({ dt_txt: z.string().min(1) }).passthrough()).min(1),
+    city: z.object({ name: z.string().optional() }).passthrough().optional(),
+  })
+  .passthrough();
+
+const finite = z.number().finite();
+
+/** One forecast entry, complete enough to report: every value read below is present and in range. */
+const openWeatherForecastEntrySchema = z
+  .object({
+    dt_txt: z.string().min(1),
+    main: z.object({ temp: finite, humidity: finite.min(0).max(100) }).passthrough(),
+    weather: z.array(z.object({ main: z.string().min(1), description: z.string() }).passthrough()).min(1),
+    wind: z.object({ speed: finite.min(0) }).passthrough(),
+    pop: finite.min(0).max(1),
+    rain: z.object({ '3h': finite.min(0).optional() }).passthrough().optional(),
+  })
+  .passthrough();
 
 export interface WeatherCheckpoint {
   latitude: number;
@@ -137,7 +161,9 @@ export class WeatherService {
       try {
         result = await this.fetchFromOpenWeather(latitude, longitude, name, targetDate);
       } catch (err) {
-        logger.warn({ err, latitude, longitude }, 'OpenWeather API call failed; weather UNKNOWN for this point');
+        // No coordinates and no raw error in logs: a checkpoint lies on the traveler's own route, and a
+        // fetch error can echo the request URL with its coordinates and `appid` key (Phase 2).
+        logger.warn(providerFailureLogFields('openweather', err), 'OpenWeather API call failed; weather UNKNOWN for this point');
       }
     }
 
@@ -218,26 +244,17 @@ export class WeatherService {
     const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
 
     if (!res.ok) {
-      throw new Error(`OpenWeather HTTP ${res.status}`);
+      throw new ProviderError('openweather', `OpenWeather HTTP ${res.status}`, res.status);
     }
 
-    // The parts of the OpenWeather 5-day forecast response read here.
-    const data = (await res.json()) as {
-      list: Array<{
-        dt_txt: string;
-        main: { temp: number; humidity: number };
-        weather: Array<{ main: string; description: string }>;
-        wind: { speed: number };
-        pop?: number;
-        rain?: { '3h'?: number };
-      }>;
-      city?: { name?: string };
-    };
+    // Validated at runtime (CLAUDE.md non-negotiable 3): a malformed payload is UNKNOWN weather, never NaN
+    // readings or a crash. Failure messages name the problem only, never payload values.
+    const envelope = openWeatherForecastEnvelopeSchema.safeParse(await res.json());
+    if (!envelope.success) {
+      throw new ProviderError('openweather', 'OpenWeather forecast payload failed validation');
+    }
+    const data = envelope.data;
     const list = data.list;
-
-    if (!list || list.length === 0) {
-      throw new Error('Empty forecast payload from OpenWeather');
-    }
 
     // Match target date or take upcoming daytime forecast (12:00 PM)
     let selected = list[0];
@@ -246,12 +263,15 @@ export class WeatherService {
       if (matched) selected = matched;
     }
 
-    // A forecast entry without precipitation probability or condition is incomplete: UNKNOWN, not 0% rain / Clear.
-    const primaryWeather = selected.weather?.[0];
-    if (selected.pop === undefined || selected.pop === null || !primaryWeather?.main) {
-      throw new Error('OpenWeather forecast entry is missing precipitation probability or condition');
+    // The selected entry must be complete. An entry without precipitation probability or condition is
+    // UNKNOWN, not 0% rain / Clear; another entry is never substituted for it.
+    const entry = openWeatherForecastEntrySchema.safeParse(selected);
+    if (!entry.success) {
+      throw new ProviderError('openweather', 'OpenWeather forecast entry failed validation');
     }
-    const rainProb = Math.round(selected.pop * 100);
+    const forecast = entry.data;
+    const primaryWeather = forecast.weather[0];
+    const rainProb = Math.round(forecast.pop * 100);
     const cond = primaryWeather.main;
     const isAdverse = rainProb > 60 || cond === 'Rain' || cond === 'Thunderstorm';
 
@@ -259,14 +279,14 @@ export class WeatherService {
       latitude: lat,
       longitude: lon,
       name: name || data.city?.name || 'Corridor Waypoint',
-      tempC: Math.round(selected.main.temp * 10) / 10,
+      tempC: Math.round(forecast.main.temp * 10) / 10,
       condition: cond,
       description: primaryWeather.description,
-      humidityPercent: selected.main.humidity,
-      windSpeedKmh: Math.round(selected.wind.speed * 3.6),
+      humidityPercent: forecast.main.humidity,
+      windSpeedKmh: Math.round(forecast.wind.speed * 3.6),
       rainProbabilityPercent: rainProb,
-      rainVolumeMm3h: selected.rain?.['3h'], // undefined = not reported
-      timestamp: selected.dt_txt,
+      rainVolumeMm3h: forecast.rain?.['3h'], // undefined = not reported
+      timestamp: forecast.dt_txt,
       isAdverse,
       source: 'OPENWEATHER',
     };

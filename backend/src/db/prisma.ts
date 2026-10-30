@@ -1,16 +1,31 @@
 import { PrismaClient } from '@prisma/client';
 import { config } from '../config/index.js';
+import { logger } from '../middleware/error.middleware.js';
+import { attachPrismaLogging } from './db-logging.js';
+
+/**
+ * Prisma emits warnings and errors as events, logged through the app logger (db/db-logging.ts), never to
+ * stdout: Prisma's own output bypasses log redaction and can render query argument values.
+ */
+function createPrismaClient() {
+  const client = new PrismaClient({
+    log: [
+      { emit: 'event', level: 'warn' },
+      { emit: 'event', level: 'error' },
+    ],
+  });
+  attachPrismaLogging(client, logger);
+  return client;
+}
+
+type AppPrismaClient = ReturnType<typeof createPrismaClient>;
 
 declare global {
   // eslint-disable-next-line no-var
-  var prisma: PrismaClient | undefined;
+  var prisma: AppPrismaClient | undefined;
 }
 
-export const prisma =
-  global.prisma ||
-  new PrismaClient({
-    log: config.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
-  });
+export const prisma = global.prisma || createPrismaClient();
 
 if (config.NODE_ENV !== 'production') {
   global.prisma = prisma;

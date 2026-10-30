@@ -5,6 +5,7 @@ import {
 } from '@safarai/types';
 import { config } from '../config/index.js';
 import { logger } from '../middleware/error.middleware.js';
+import { providerFailureLogFields } from '../providers/provider-log.js';
 import { placesService } from './places.service.js';
 import { safetyService } from './safety.service.js';
 import { corridorSeedSourcesEnabled } from '../domain/corridor-sources.js';
@@ -57,7 +58,7 @@ export class CopilotService {
         const geminiResult = await this.synthesizeWithGemini(query, language, context, apiKey);
         if (geminiResult) return geminiResult;
       } catch (err) {
-        logger.warn({ err }, 'Gemini CoPilot query failed; falling back to heuristic engine');
+        logger.warn(providerFailureLogFields('gemini', err), 'Gemini CoPilot query failed; falling back to heuristic engine');
       }
     }
 
@@ -191,10 +192,12 @@ export class CopilotService {
     for (const model of candidateModels) {
       try {
         const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+          // The key travels in the `x-goog-api-key` header (the Gemini API's documented authentication),
+          // never in the URL, which error messages and intermediaries can record.
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
             body: JSON.stringify({
               contents: [
                 { role: 'user', parts: [{ text: `${systemPrompt}\n\nTraveler question: ${query}` }] },
@@ -256,7 +259,8 @@ export class CopilotService {
           };
         }
       } catch (modelErr) {
-        logger.warn({ modelErr, model }, 'Model attempt failed, attempting fallback');
+        // Safe fields only: a raw fetch error can echo the request URL.
+        logger.warn({ ...providerFailureLogFields('gemini', modelErr), model }, 'Model attempt failed, attempting fallback');
       }
     }
 

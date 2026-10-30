@@ -24,7 +24,8 @@ import { ResilientRoutingProvider, ResilientRouteOutput } from './resilient-rout
 import { CorridorFinder } from './corridor-finder.js';
 import { itineraryNarrativeChargingIssues } from './itinerary-narrative-boundary.js';
 import { RangePredictor } from '../prediction/range-predictor.js';
-import { AppError } from '../../middleware/error.middleware.js';
+import { Writable } from 'node:stream';
+import { AppError, createLogger, logger } from '../../middleware/error.middleware.js';
 import { config } from '../../config/index.js';
 import { stationRepository, type StationRow } from '../../repositories/index.js';
 import { HIGHWAY_PLACES_SEED } from '../../db/seed-places.js';
@@ -1275,6 +1276,49 @@ describe('charging notice and generator provenance (DEC-055)', () => {
 
       expect(requestedUrl(fetchSpy)).toContain('/models/env-override-model:generateContent');
       expect(plan.generatedBy).toMatchObject({ source: 'AI', model: 'env-override-model' });
+    });
+
+    // Phase 2: the key travels in the documented `x-goog-api-key` header, never in the URL, and a failed
+    // call logs safe fields only (asserted on the final serialized log line).
+    it('sends the Gemini key in the x-goog-api-key header, never in the URL', async () => {
+      vi.stubEnv('GEMINI_API_KEY', '');
+      vi.stubEnv('GEMINI_MODEL', '');
+      config.GEMINI_MODEL = 'configured-model-a';
+      const fetchSpy = mockGemini(await aiOutput());
+
+      await aiPlanningService.planItinerary(evRequest);
+
+      expect(requestedUrl(fetchSpy)).not.toContain('test-key-not-real');
+      expect(requestedUrl(fetchSpy)).not.toContain('?');
+      const init = fetchSpy.mock.calls[0][1] as RequestInit;
+      expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('test-key-not-real');
+    });
+
+    it('logs a failed Gemini call with safe fields only, then uses the deterministic planner', async () => {
+      vi.stubEnv('GEMINI_API_KEY', '');
+      vi.stubEnv('GEMINI_MODEL', '');
+      config.GEMINI_MODEL = 'configured-model-a';
+      mockGemini({ upstream: 'dummy upstream body' }, 503);
+      const lines: string[] = [];
+      const memory = createLogger(
+        new Writable({
+          write(chunk, _enc, cb) {
+            lines.push(...String(chunk).split('\n').filter(Boolean));
+            cb();
+          },
+        })
+      );
+      vi.spyOn(logger, 'warn').mockImplementation(((...args: Parameters<typeof logger.warn>) => memory.warn(...args)) as never);
+
+      const plan = await aiPlanningService.planItinerary(evRequest);
+
+      expect(plan.generatedBy).toEqual({ source: 'DETERMINISTIC' });
+      const text = lines.join('\n');
+      expect(text).not.toContain('test-key-not-real');
+      expect(text).not.toContain('dummy upstream body');
+      const record = lines.map((l) => JSON.parse(l) as Record<string, unknown>).find((r) => r.provider === 'gemini');
+      expect(record).toMatchObject({ provider: 'gemini', errorClass: 'ProviderError', httpStatus: 503, reason: 'Gemini HTTP error 503' });
+      expect(record).not.toHaveProperty('err');
     });
 
     it('never attempts AI, and never invents a model, when none is configured', async () => {
