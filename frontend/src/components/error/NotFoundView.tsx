@@ -17,6 +17,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { LostHorizonScene } from './LostHorizonScene';
+import { wizardPrefillHref } from '@/lib/place-selection';
 
 /**
  * NotFoundView Component
@@ -99,7 +100,9 @@ export function NotFoundView() {
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
-    router.push(`/routes/planner?destination=${encodeURIComponent(searchQuery.trim())}`);
+    // The text becomes the wizard's destination search (chosen from results there); the route planner
+    // reads no destination parameter.
+    router.push(wizardPrefillHref('', searchQuery));
   };
 
   const handleCoPilotOpen = () => {
@@ -189,8 +192,7 @@ export function NotFoundView() {
           </div>
 
           <p className="text-slate-400 text-xs sm:text-sm leading-relaxed max-w-md mx-auto">
-            The destination or waypoint you are seeking does not exist on this corridor.
-            Recalculate your telemetry and bring your EV journey back on track.
+            This page does not exist. Search for a destination to start planning a trip instead.
           </p>
 
           {/* Quick Destination Search & Reroute Bar */}
@@ -202,16 +204,17 @@ export function NotFoundView() {
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input
                 type="text"
+                aria-label="Destination to plan a trip to"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Where would you like to travel? (e.g. Pune, Lonavala)"
-                className="w-full pl-11 pr-28 py-2.5 sm:py-3 rounded-2xl bg-slate-900/80 border border-slate-700/80 text-white placeholder-slate-500 text-xs sm:text-sm focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 shadow-lg backdrop-blur-xl transition"
+                className="w-full min-h-[48px] pl-11 pr-28 py-2.5 sm:py-3 rounded-2xl bg-slate-900/80 border border-slate-700/80 text-white placeholder-slate-500 text-xs sm:text-sm focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 shadow-lg backdrop-blur-xl transition"
               />
               <button
                 type="submit"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold transition shadow-xs flex items-center gap-1 cursor-pointer"
+                className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[40px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-semibold transition flex items-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
               >
-                <span>Reroute</span>
+                <span>Plan trip</span>
               </button>
             </div>
           </form>
@@ -220,7 +223,7 @@ export function NotFoundView() {
           <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pt-0.5">
             <span className="text-[11px] text-slate-500 font-medium">Quick Waypoints:</span>
             {[
-              { name: 'Mumbai-Pune Expwy', href: '/routes/planner' },
+              { name: 'Mumbai-Pune Expwy', href: '/routes/planner?preset=mumbai-pune' },
               { name: 'Fast Chargers', href: '/stations' },
               { name: 'Trip Planner', href: '/trips/plan' },
             ].map((tag) => (

@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { ClaudeInspiredIcon } from './ClaudeInspiredIcon';
 import { AIAssistantDrawer } from './AIAssistantDrawer';
 import { hasTripContext } from '@/lib/copilot-context';
+import { deviceLocationMessage, requestDeviceLocation } from '@/lib/device-location';
 
 export function FloatingCoPilotButton() {
   const pathname = usePathname();
@@ -52,23 +53,21 @@ export function FloatingCoPilotButton() {
     };
   }, []);
 
-  // Try retrieving user's active coordinates if Geolocation is permitted
-  useEffect(() => {
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setCurrentLocation({
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-          });
-        },
-        () => {
-          // No device fix: the position stays unavailable.
-        },
-        { timeout: 5000, maximumAge: 60000 }
-      );
+  // Location is requested only when the traveler taps "Share my location" in the drawer, never on page load.
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationMessage, setLocationMessage] = useState<string | null>(null);
+
+  const handleRequestLocation = async () => {
+    setIsLocating(true);
+    setLocationMessage(null);
+    const result = await requestDeviceLocation(typeof navigator !== 'undefined' ? navigator.geolocation : undefined);
+    if (result.ok) {
+      setCurrentLocation(result.location);
+    } else {
+      setLocationMessage(deviceLocationMessage(result.reason));
     }
-  }, []);
+    setIsLocating(false);
+  };
 
   // Suppress floating FAB on the dedicated full-screen live HUD (it has its own built-in cockpit action bar)
   if (pathname && pathname.includes('/live')) {
@@ -82,7 +81,8 @@ export function FloatingCoPilotButton() {
   return (
     <>
       {/* Classy Weightless Floating CoPilot Button (Claude-inspired terracotta aesthetic, enlarged for PC) */}
-      <div className="fixed bottom-20 md:bottom-7 right-4 sm:right-7 z-40 group select-none animate-classy-float">
+      {/* Fixed in place: no idle float animation (DESIGN.md §30), so the target never moves under the pointer. */}
+      <div className="fixed bottom-20 md:bottom-7 right-4 sm:right-7 z-40 group select-none">
         <button
           type="button"
           onClick={() => setIsOpen(true)}
@@ -116,6 +116,9 @@ export function FloatingCoPilotButton() {
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         currentLocation={currentLocation}
+        onRequestLocation={handleRequestLocation}
+        isRequestingLocation={isLocating}
+        locationMessage={locationMessage}
         vehicleMode={activeTrip?.mode || 'EV'}
         tripId={activeTrip?.tripId}
         originName={originName}

@@ -81,7 +81,9 @@ export default function SosPage() {
       },
       (err) => {
         setLocationError(
-          err.code === err.PERMISSION_DENIED ? 'Location permission was denied.' : 'The device could not determine its location.'
+          err.code === err.PERMISSION_DENIED
+            ? 'Location permission was denied. Allow it in your browser settings and try again, or call a helpline.'
+            : 'The device could not determine its location. Try again, or call a helpline.'
         );
         setIsLocating(false);
       },
@@ -91,10 +93,8 @@ export default function SosPage() {
 
   const fixDescription = describeLocationFix(locationFix, nowMs);
 
-  // Ask the browser for the device location on open (the browser prompts the traveler).
-  useEffect(() => {
-    requestDeviceLocation();
-  }, [requestDeviceLocation]);
+  // No request on open: the browser prompt appears only after the traveler taps "Share my location"
+  // (DEC-057 slice 1). Helplines stay callable without it.
 
   // Helplines from the backend; the same national numbers are shown if it is unreachable.
   const [helplines, setHelplines] = useState<EmergencyHelplineEntry[]>(NATIONAL_HELPLINES_FALLBACK);
@@ -352,10 +352,11 @@ export default function SosPage() {
                     type="button"
                     onClick={requestDeviceLocation}
                     disabled={isLocating}
-                    className="inline-flex items-center space-x-1 text-[11px] font-bold text-azure-600 hover:text-azure-800"
+                    data-testid="sos-share-location"
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-azure-700 hover:bg-slate-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
                   >
-                    <RefreshCw className={`w-3 h-3 ${isLocating ? 'animate-spin' : ''}`} />
-                    <span>{isLocating ? 'Getting location...' : 'Update location'}</span>
+                    <RefreshCw className={`w-3.5 h-3.5 ${isLocating ? 'animate-spin' : ''}`} aria-hidden="true" />
+                    <span>{isLocating ? 'Getting location…' : locationFix ? 'Update location' : 'Share my location'}</span>
                   </button>
                 </div>
                 <div
@@ -371,7 +372,12 @@ export default function SosPage() {
                       </span>
                     </span>
                   ) : (
-                    <span>{locationError ?? (isLocating ? 'Getting your location...' : 'Location not available')}</span>
+                    <span role={locationError ? 'alert' : undefined}>
+                      {locationError ??
+                        (isLocating
+                          ? 'Getting your location…'
+                          : 'Location not shared yet. Tap "Share my location" so the alert can include where you are. You can call a helpline without it.')}
+                    </span>
                   )}
                 </div>
                 {locationFix && fixDescription.warning && (

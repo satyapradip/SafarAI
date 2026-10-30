@@ -76,3 +76,53 @@ describe('searchLocationsDynamic (fetch mocked, no Ola key)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+// UI slice 1: the wizard's place search tells a failed lookup apart from "no such place".
+describe('searchPlaces (fetch mocked, no Ola key)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  async function load(fetchImpl: () => Promise<unknown>) {
+    vi.stubGlobal('fetch', vi.fn(fetchImpl));
+    vi.stubEnv('NEXT_PUBLIC_OLA_MAPS_API_KEY', '');
+    vi.resetModules();
+    return import('./geocoding');
+  }
+
+  it('reports a network failure with no results as providerFailed', async () => {
+    const { searchPlaces } = await load(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    expect(await searchPlaces('zzqx unique place')).toEqual({ results: [], providerFailed: true });
+  });
+
+  it('reports a non-OK provider reply as providerFailed', async () => {
+    const { searchPlaces } = await load(async () => ({ ok: false, json: async () => ({}) }));
+    expect(await searchPlaces('zzqx unique place')).toEqual({ results: [], providerFailed: true });
+  });
+
+  it('a successful empty reply is not a failure', async () => {
+    const { searchPlaces } = await load(async () => ({ ok: true, json: async () => ({ features: [] }) }));
+    expect(await searchPlaces('zzqx unique place')).toEqual({ results: [], providerFailed: false });
+  });
+
+  it('enough curated matches return without a live lookup', async () => {
+    const { searchPlaces } = await load(async () => {
+      throw new Error('must not be called');
+    });
+    const outcome = await searchPlaces('Kolkata');
+    expect(outcome.providerFailed).toBe(false);
+    expect(outcome.results.length).toBeGreaterThanOrEqual(3);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('searchLocationsDynamic still returns only the results', async () => {
+    const { searchLocationsDynamic } = await load(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    expect(await searchLocationsDynamic('zzqx unique place')).toEqual([]);
+  });
+});

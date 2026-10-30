@@ -1,5 +1,7 @@
 # SafarAI — Master Page Architecture & UI/UX Design Specification (`pages.md`)
 
+> **SUPERSEDED VISUAL STANDARD (2026-10-30, `DOCS/MEMORY.md` DEC-057):** This file is an interim page/layout reference only (see `CLAUDE.md`). Its design standard below — glassmorphism, neo-brutalist borders and `shadow-neo*` shadows, the colour and shadow tokens, and every per-element class string — is superseded by `DOCS/DESIGN.md` v5.0.0 (Premium Minimalism + Modern Mobility + Editorial Typography). Do not implement its styling. The original text is kept unchanged below for history.
+
 > **Platform Version:** SafarAI 2.2.0 (Authoritative Master Ground Truth)  
 > **Design Standard:** Antigravity UI & Motion Design System (Spatial Depth, Glassmorphism, Neo-Brutalist Tactile Accents, Multi-Layered Shadows, Zero Generic Look)  
 > **Device Target Hierarchy:**  

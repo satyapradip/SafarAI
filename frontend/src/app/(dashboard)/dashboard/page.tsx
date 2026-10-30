@@ -116,7 +116,7 @@ export default function DashboardPage() {
             >
               <div className="flex items-center justify-between text-cyan-400 mb-3">
                 <span className="text-[10px] font-mono uppercase tracking-widest px-2 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-500/40 text-cyan-300">
-                  In-Cabin Driving
+                  Live trip
                 </span>
                 <div className="p-2 rounded-xl bg-cyan-950 border border-cyan-500/40 text-cyan-300 group-hover:rotate-12 transition-transform">
                   <Radio className="w-4 h-4 text-cyan-400" />

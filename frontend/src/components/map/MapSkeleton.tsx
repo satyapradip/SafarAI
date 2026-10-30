@@ -48,7 +48,7 @@ export function MapSkeleton() {
             <span>Topographic Map Loading</span>
           </div>
           <p className="text-[11px] text-slate-400 font-medium">
-            Syncing Leaflet tiles, elevation contours & CCS2 live telemetry...
+            Loading the map…
           </p>
         </div>
 

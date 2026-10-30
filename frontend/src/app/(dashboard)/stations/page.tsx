@@ -7,9 +7,30 @@ import { StationCard } from '@/components/station/StationCard';
 import { StationCardSkeleton } from '@/components/ui/skeletons/StationCardSkeleton';
 import { StationFilterBar } from '@/components/station/StationFilterBar';
 import { DynamicStationMap } from '@/components/map/DynamicStationMap';
-import { Zap, MapPin } from 'lucide-react';
+import Link from 'next/link';
+import { Zap, MapPin, Navigation } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PlaceSearchField } from '@/components/wizard/PlaceSearchField';
 import { NO_VERIFIED_CHARGING_DATA, isReportedAvailable } from '@/lib/station-availability';
+import { parseLastPlannedTrip } from '@/lib/dashboard';
+import { isValidLatLng } from '@/lib/place-coordinates';
+import { deviceLocationMessage, requestDeviceLocation } from '@/lib/device-location';
+import { EMPTY_PLACE, resolvePlace, type PlaceDraft } from '@/lib/place-selection';
+
+/**
+ * The search centre for the station query, and where it came from. There is no default centre: until the
+ * traveler shares a location, chooses a place or has planned a trip, nothing is searched.
+ */
+type SearchCentre =
+  | { source: 'LAST_TRIP'; lat: number; lng: number; label: string }
+  | { source: 'DEVICE'; lat: number; lng: number }
+  | { source: 'PLACE'; lat: number; lng: number; label: string };
+
+function centreLabel(centre: SearchCentre): string {
+  if (centre.source === 'DEVICE') return 'Your device location';
+  if (centre.source === 'LAST_TRIP') return `Start of your last planned trip (${centre.label})`;
+  return centre.label;
+}
 
 /**
  * Charging station list (R0 containment).
@@ -19,7 +40,7 @@ import { NO_VERIFIED_CHARGING_DATA, isReportedAvailable } from '@/lib/station-av
  */
 export default function StationsPage() {
   const [stations, setStations] = useState<ChargingStationDto[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
 
   // Filters State
@@ -32,58 +53,63 @@ export default function StationsPage() {
   // Selected Station State
   const [selectedStationId, setSelectedStationId] = useState<string | null>(null);
 
-  // Search centre for the API query (last planned trip origin or geolocation). It is a query parameter
-  // only and is never presented as the traveler's position.
-  const [centerCoords, setCenterCoords] = useState<{ lat: number; lng: number }>({
-    lat: 19.076,
-    lng: 72.8777,
-  });
+  // Search centre for the API query. It is a query parameter only, stated on the page with its source,
+  // and null until one exists (no default location).
+  const [centre, setCentre] = useState<SearchCentre | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationMessage, setLocationMessage] = useState<string | null>(null);
+  const [showPlaceSearch, setShowPlaceSearch] = useState(false);
+  const [placeDraft, setPlaceDraft] = useState<PlaceDraft>(EMPTY_PLACE);
+
+  // Device location only after the traveler taps "Use my location" (never on page load).
+  const handleUseMyLocation = async () => {
+    setIsLocating(true);
+    setLocationMessage(null);
+    const result = await requestDeviceLocation(navigator.geolocation, { timeout: 10000, maximumAge: 60000 });
+    if (result.ok) {
+      setCentre({ source: 'DEVICE', lat: result.location.latitude, lng: result.location.longitude });
+      setShowPlaceSearch(false);
+    } else {
+      setLocationMessage(deviceLocationMessage(result.reason));
+    }
+    setIsLocating(false);
+  };
+
+  // A place chosen from search results (validated coordinates) becomes the centre.
+  const handlePlaceChange = (draft: PlaceDraft) => {
+    setPlaceDraft(draft);
+    const place = resolvePlace(draft);
+    if (place) {
+      setCentre({ source: 'PLACE', lat: place.latitude, lng: place.longitude, label: place.name });
+      setShowPlaceSearch(false);
+      setLocationMessage(null);
+    }
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      const stored = localStorage.getItem('safarai_last_active_trip');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed.originCoords && Array.isArray(parsed.originCoords)) {
-          setCenterCoords({
-            lat: parsed.originCoords[0],
-            lng: parsed.originCoords[1],
-          });
-        } else if (parsed.originLat && parsed.originLng) {
-          setCenterCoords({
-            lat: Number(parsed.originLat),
-            lng: Number(parsed.originLng),
-          });
-        }
+      const trip = parseLastPlannedTrip(localStorage.getItem('safarai_last_active_trip'));
+      const origin = trip?.originCoords ? { latitude: trip.originCoords[0], longitude: trip.originCoords[1] } : null;
+      if (trip && isValidLatLng(origin)) {
+        setCentre({ source: 'LAST_TRIP', lat: origin.latitude, lng: origin.longitude, label: trip.originName });
       }
     } catch {
-      // Storage unavailable or a malformed stored trip: keep the default map centre.
+      // Storage unavailable or a malformed stored trip: no centre until the traveler chooses one.
     }
-
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setCenterCoords({
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-          });
-        },
-        () => {},
-        { timeout: 4000, maximumAge: 60000 }
-      );
-    }
+    // No automatic location request: the traveler can choose "Use my location".
   }, []);
 
   // Fetch stations from the API only. Empty or failed results are shown as such, never filled in.
   const fetchStations = useCallback(async () => {
+    if (!centre) return;
     try {
       setIsLoading(true);
       setLoadFailed(false);
 
       const params = new URLSearchParams();
-      params.append('latitude', centerCoords.lat.toString());
-      params.append('longitude', centerCoords.lng.toString());
+      params.append('latitude', centre.lat.toString());
+      params.append('longitude', centre.lng.toString());
       params.append('radiusKm', '150');
 
       if (minPowerKw) params.append('minPowerKw', minPowerKw.toString());
@@ -105,7 +131,7 @@ export default function StationsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [centerCoords, minPowerKw, availableOnly]);
+  }, [centre, minPowerKw, availableOnly]);
 
   useEffect(() => {
     fetchStations();
@@ -191,13 +217,15 @@ export default function StationsPage() {
             Charging Stations
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1">
-            Stations known to SafarAI within 150 km of the map centre. Availability is shown only when a source
+            Stations known to SafarAI within 150 km of the location you choose. Availability is shown only when a source
             reports it.
           </p>
         </div>
 
-        {/* Result count: stations returned by the API, nothing derived */}
-        <div className="flex items-center space-x-3 shrink-0">
+        {/* Result count: stations returned by the API, nothing derived. Shown only after a search has a
+            location; before that no search has run, so a "0" would read as a result. */}
+        {centre && !isLoading && (
+        <div className="flex items-center space-x-3 shrink-0" data-testid="stations-result-count">
           <div className="px-4 py-2.5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center space-x-2.5">
             <div className="p-1.5 rounded-xl bg-azure-50 text-azure-600">
               <MapPin className="w-4 h-4" />
@@ -208,8 +236,86 @@ export default function StationsPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
 
+      {/* Search location: none by default. Stated with its source; set only by the traveler's choice
+          (device location on request, a place chosen from search) or the last planned trip's start. */}
+      <section
+        aria-labelledby="stations-search-location"
+        className={centre ? 'flex flex-wrap items-center gap-3 text-sm' : 'rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-4'}
+        data-testid={centre ? 'stations-search-centre' : 'stations-no-search-location'}
+      >
+        {centre ? (
+          <p id="stations-search-location" className="text-slate-600">
+            Searching near: <span className="font-medium text-slate-900">{centreLabel(centre)}</span>
+          </p>
+        ) : (
+          <div>
+            <h2 id="stations-search-location" className="text-lg font-semibold font-display text-slate-900">
+              Choose where to look for chargers
+            </h2>
+            <p className="mt-1 text-sm text-slate-600 max-w-xl">
+              SafarAI searches within 150 km of a location you choose. Share your device location, search for a
+              place, or plan a trip to search around its start.
+            </p>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3">
+          {centre?.source !== 'DEVICE' && (
+            <button
+              type="button"
+              onClick={handleUseMyLocation}
+              disabled={isLocating}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
+            >
+              <MapPin className="w-4 h-4" aria-hidden="true" />
+              {isLocating ? 'Locating…' : 'Use my location'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowPlaceSearch((v) => !v)}
+            aria-expanded={showPlaceSearch}
+            aria-controls="stations-place-search"
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
+          >
+            {centre ? 'Choose another location' : 'Choose a location'}
+          </button>
+          {!centre && (
+            <Link
+              href="/trips/plan"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-azure-600 text-sm font-semibold text-white hover:bg-azure-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
+            >
+              <Navigation className="w-4 h-4" aria-hidden="true" />
+              Plan a trip
+            </Link>
+          )}
+        </div>
+
+        {showPlaceSearch && (
+          <div id="stations-place-search" className="w-full max-w-md">
+            <PlaceSearchField
+              label="Search location"
+              placeholder="City, town or landmark"
+              draft={placeDraft}
+              onChange={handlePlaceChange}
+              error={null}
+              showError={false}
+            />
+          </div>
+        )}
+
+        {locationMessage && (
+          <p role="alert" className="w-full text-sm text-amber-700">
+            {locationMessage}
+          </p>
+        )}
+      </section>
+
+      {centre && (
+        <>
       {/* Interactive Filter Bar */}
       <StationFilterBar
         search={search}
@@ -294,10 +400,12 @@ export default function StationsPage() {
             stations={filteredStations}
             selectedStationId={selectedStationId}
             onSelectStation={(st) => setSelectedStationId(st.id)}
-            center={[centerCoords.lat, centerCoords.lng]}
+            center={[centre.lat, centre.lng]}
           />
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

@@ -1,10 +1,12 @@
 # SafarAI — Product Design System & Page-by-Page UI/UX Specification
 
-**Version:** 4.0.0  
+**Version:** 5.0.0 (2026-10-30)  
 **Status:** Authoritative UI/UX specification  
 **Product:** SafarAI — Intelligent Journey & Co-Pilot Platform  
-**Design language:** Aero-Origami + Neo-Brutalism + Dynamic Glassmorphism  
+**Design language:** Premium Minimalism + Modern Mobility + Editorial Typography  
 **Primary platforms:** Responsive Web/PWA, mobile-first; desktop planning optimized
+
+> **Design language change (2026-10-30, `DOCS/MEMORY.md` DEC-057):** v4.0.0's "Aero-Origami + Neo-Brutalism + Dynamic Glassmorphism" is **SUPERSEDED**. Neo-brutalism is retired completely. The visual rules in §§0, 2–6, 30 and 32 below are the v5.0.0 rules. The retired v4.0.0 visual rules are kept, unchanged, in §37 for history only; they are not to be implemented. Page structure, provenance, data-truth, accessibility and driving rules are unchanged.
 
 ---
 
@@ -20,7 +22,15 @@ The interface must communicate three ideas immediately:
 
 ### Core visual metaphor
 
-> A journey floating above a map: clean geometric route lines, translucent information layers, tactile controls, and restrained motion.
+> A well-made road atlas: generous white space, confident editorial headlines, precise route lines on an elegant map, and numbers set like instruments. Calm surfaces; colour reserved for meaning; motion only when something changes.
+
+### Design language — Premium Minimalism + Modern Mobility + Editorial Typography
+
+- **Premium minimalism:** warm off-white canvas, white surfaces, 1px hairline borders and soft natural shadows. Hierarchy comes from type, spacing and alignment, not from borders, glow or blur.
+- **Modern mobility:** azure and cyan identity; the route line and the map are the hero visual; telemetry and energy figures read like a vehicle instrument cluster (monospaced, tabular).
+- **Editorial typography:** large Outfit headlines in sentence case, short supporting copy, clear eyebrows, generous line height. Few words per view.
+
+The result must look deliberately designed for SafarAI, not assembled from generic SaaS or AI-dashboard components.
 
 ---
 
@@ -65,41 +75,76 @@ Avoid:
 - fake map data
 - fake availability
 
+## 2.2 Prohibited visual patterns (v5.0.0)
+
+These are not allowed anywhere in the product UI:
+
+- neo-brutalist styling of any kind
+- heavy black or 2px dark borders on cards, inputs, buttons or badges
+- hard offset ("neo") shadows such as `3px 3px 0 #0f172a`
+- glassmorphism outside a map overlay (§5.3), stacked blur layers, large blurred colour blobs
+- glow shadows and coloured halos (`0 0 30px rgba(...)`)
+- gradient text, gradient buttons, more than one decorative gradient per view
+- random floating decorations and badges that move without a state change
+- constant decorative animation (infinite float, pulse, ping, spin) — see §30
+- emoji as navigation, control or status icons
+- all-caps headlines and paragraphs (uppercase is allowed only for eyebrows and small badges, §4)
+- generic AI-dashboard aesthetics: sparkle icons on every card, metric tiles without data, "Mission Control" copy
+
 ---
 
 # 3. Color System
 
 ## 3.1 Core tokens
 
+CSS variables are the single source of truth (`frontend/src/styles/tokens.css`, §33). Tailwind maps them; components never use raw hex values. There is exactly one token system: the v4 palettes (`beige`, `sand`, `electric`, `dark`, duplicate `sky`/`brand` scales) and the `neo`, `glow`, `glass` and `antigravity` shadow tokens are retired.
+
 ```css
---sky-azure-50: #f0f7ff;
---sky-azure-100: #e0effe;
---sky-azure-500: #0a84ff;
---sky-azure-600: #0066cc;
---sky-azure-700: #0052a3;
---sky-azure-900: #0c2e59;
+/* Brand */
+--azure-50:  #eff6ff;
+--azure-100: #dbeafe;
+--azure-500: #0a84ff;   /* fills, route line, focus ring */
+--azure-600: #0066cc;   /* primary button, links, selected text (5.6:1 on white) */
+--azure-700: #0052a3;   /* hover / pressed */
+--azure-900: #0c2e59;
 
---energy-cyan: #06b6d4;
---energy-emerald: #10b981;
---energy-amber: #f59e0b;
---energy-crimson: #ef4444;
+--cyan-500: #06b6d4;    /* live navigation fills, device position */
+--cyan-700: #0e7490;    /* cyan text on light surfaces */
 
---slate-obsidian: #0f172a;
---canvas-dark: #030712;
+/* Semantic */
+--emerald-50: #ecfdf5;  --emerald-600: #059669;  --emerald-700: #047857;
+--amber-50:   #fffbeb;  --amber-500:   #f59e0b;  --amber-700:   #b45309;
+--crimson-50: #fef2f2;  --crimson-600: #dc2626;  --crimson-700: #b91c1c;
 
---frost-light: rgba(255,255,255,.85);
---frost-dark: rgba(15,23,42,.88);
+/* Neutrals */
+--obsidian:  #0b1220;   /* dark surfaces: Live Trip, footer */
+--slate-900: #0f172a;   /* primary text */
+--slate-700: #334155;   /* secondary text */
+--slate-500: #64748b;   /* tertiary text; the lightest colour allowed for text on white */
+--slate-400: #94a3b8;   /* icons, placeholders, disabled; never body text */
+--slate-200: #e2e8f0;   /* hairline borders */
+--slate-100: #f1f5f9;   /* subtle fills */
+
+/* Surfaces */
+--canvas:          #faf9f6;  /* warm off-white page background */
+--surface:         #ffffff;
+--surface-subtle:  #f6f5f1;  /* inset areas, table stripes */
+--surface-overlay: rgba(255,255,255,.92); /* map overlays only (§5.3) */
 ```
 
 ## 3.2 Semantic usage
 
-- Azure = primary action, route, selected state
-- Cyan = live telemetry / navigation
-- Emerald = healthy / verified / sufficient energy
-- Amber = caution / medium SOC / weather advisory
-- Crimson = critical / emergency / low SOC
-- Obsidian = text, borders, dark navigation
-- White glass = planning surfaces
+- Azure = primary action, route, selected state, links
+- Cyan = live navigation and device position (only when a real live source exists)
+- Emerald = healthy / sufficient energy / success / sourced data
+- Amber = caution / medium SOC / advisory / unavailable data
+- Crimson = critical / emergency / low SOC / destructive
+- Obsidian & slate = text, borders, dark surfaces
+- Warm off-white and white = page canvas and planning surfaces
+
+Text uses the `-600`/`-700` shades on light surfaces (WCAG AA ≥ 4.5:1); `-500` fills carry white or obsidian text only where contrast passes.
+
+Gradients are restrained: at most one decorative gradient per view (the landing hero atmosphere), always low-contrast; no gradient text or gradient buttons.
 
 Never use color as the only signal. Pair it with text, iconography or shape.
 
@@ -107,24 +152,28 @@ Never use color as the only signal. Pair it with text, iconography or shape.
 
 # 4. Typography
 
-### Display
-`Plus Jakarta Sans` or `Outfit`
+All three families load through `next/font` (self-hosted, no render-blocking CSS `@import`, no duplicate loads). No other display or script fonts.
 
-- 900: hero headlines
-- 800: section headings
-- 700: cards and prominent labels
+### Display
+`Outfit`
+
+- 600–700: hero headlines and page titles (sentence case, tight tracking −0.02em)
+- 600: section headings
+- 500–600: card titles
 
 ### UI/body
 `Inter`
 
-- 700: controls
-- 600: labels
-- 500: body
+- 600: buttons and controls
+- 500: labels
+- 400: body (line height 1.5–1.6)
+
+Uppercase is reserved for eyebrows and small badges (12px, 600, tracking 0.08em). Headlines, buttons, labels and paragraphs are never set in all caps. `font-black` (900) is not used.
 
 ### Telemetry
 `JetBrains Mono`
 
-Use tabular numerals for:
+Use JetBrains Mono with tabular numerals for technical measurements and telemetry:
 
 - km/h
 - SOC %
@@ -145,39 +194,60 @@ Use tabular numerals for:
 | Body | 16–18 | 15–17 |
 | Caption | 12–14 | 12–13 |
 
+12px is the minimum text size anywhere (10–11px text is not allowed).
+
 ---
 
-# 5. Shape, Borders & Depth
+# 5. Shape, Borders, Depth & Spacing
 
 ## 5.1 Radius
 
-- small controls: 10–14px
-- cards: 18–24px
-- hero panels: 28–36px
-- pills: 9999px
-- driving controls: 16–24px
-
-## 5.2 Neo shadows
-
 ```css
-shadow-neo-sm: 2px 2px 0 #0f172a;
-shadow-neo: 4px 4px 0 #0f172a;
-shadow-neo-lg: 6px 6px 0 #0f172a;
+--radius-sm:   8px;    /* badges, small chips */
+--radius-md:   12px;   /* buttons, inputs, menu items */
+--radius-lg:   16px;   /* cards */
+--radius-xl:   24px;   /* hero panels, sheets, dialogs */
+--radius-pill: 9999px;
 ```
 
-Use neo shadows selectively. Do not put a thick shadow on every element.
+Driving controls: 16–24px.
 
-## 5.3 Glass
+## 5.2 Borders and shadows
 
-Planning cards may use:
+Borders are 1px `--slate-200` (dark surfaces: `rgba(255,255,255,.10)`). Shadows are soft, natural and neutral:
 
 ```css
-background: rgba(255,255,255,.82);
-backdrop-filter: blur(20px);
-border: 1px solid rgba(255,255,255,.65);
+--shadow-sm: 0 1px 2px rgba(15,23,42,.06);
+--shadow-md: 0 4px 12px -2px rgba(15,23,42,.08), 0 2px 4px -2px rgba(15,23,42,.04);
+--shadow-lg: 0 16px 32px -12px rgba(15,23,42,.14);
 ```
 
-Maps should remain visible behind glass. Never blur the primary map itself.
+No hard offset shadows, no coloured glows, no 2px dark borders.
+
+## 5.3 Surfaces
+
+| Surface | Use | Style |
+|---|---|---|
+| `surface` | default cards, panels, forms | `--surface`, 1px border, no shadow |
+| `surface-raised` | menus, popovers, the primary card of a view, hover elevation | `--surface`, 1px border, `--shadow-md` |
+| `surface-overlay` | controls and summaries placed **on top of a map** only | `--surface-overlay`, `backdrop-filter: blur(8px)` maximum, 1px border, `--shadow-md` |
+
+Blur is allowed only for `surface-overlay`. Maps stay visible behind overlays; never blur the primary map itself. Live Trip uses obsidian surfaces (§21).
+
+## 5.4 Spacing, layout and breakpoints
+
+- 4px base scale: 4, 8, 12, 16, 24, 32, 48, 64, 96.
+- Page gutters: 16px mobile, 24px tablet, 32px desktop; content max width 1280px; prose max width ~65ch.
+- One padding owner per layout level (the shell owns page padding; pages do not add their own outer padding).
+- Breakpoints (Tailwind defaults): `sm` 640, `md` 768, `lg` 1024, `xl` 1280 (§29).
+
+## 5.5 Controls and states
+
+- Button heights: `sm` 32px, `md` 40px, `lg` 48px. On mobile every touch target is at least 48×48px (§29); on desktop at least 32px high.
+- Button variants: `primary` (azure-600 fill), `secondary` (white, 1px border), `ghost`, `danger` (crimson-600). A link that looks like a button is rendered as a link (never a `<button>` inside an `<a>`).
+- Form states: default (1px slate-200), hover (slate-300), focus (azure ring), invalid (crimson-600 border + message linked with `aria-describedby`), disabled (slate-100 fill, slate-400 text, `not-allowed`), read-only.
+- Focus: every interactive element shows a visible `:focus-visible` ring — 2px `--azure-500` with a 2px offset (on dark surfaces, `--cyan-500`). `outline: none` without a replacement is not allowed.
+- Status badges (`StatusBadge` / `DataStatus`, §8): `Live` (cyan; only with a real live source), `Estimated` (slate), `Unknown` (slate outline), `Unavailable` / `Not connected` (amber), `Sourced` with source and "Last updated" (emerald), `Critical` (crimson). A badge always has text; colour is never the only signal.
 
 ---
 
@@ -191,9 +261,9 @@ Rules:
 
 - stroke-based icons
 - 1.75–2px stroke
-- no mixed emoji/icon systems in core controls
-- emojis may appear in travel content as optional decoration
+- no emoji in navigation, controls, status or headings; emojis may appear only inside travel content as optional decoration
 - every icon-only button needs an accessible label
+- the AI Copilot uses a SafarAI mark, never another company's brand colours or logo
 
 ---
 
@@ -320,14 +390,14 @@ CTAs:
 
 Right:
 
-Large floating map/route composition:
+Map/route composition (illustrative and labelled as such; never presented as a live trip):
 
 - route line
 - EV vehicle
 - charger markers
 - scenic POIs
 - weather layer
-- glass trip summary card
+- a white trip summary card (`surface-raised`)
 
 ### Sections
 
@@ -347,7 +417,7 @@ Large floating map/route composition:
 
 ### Animation
 
-Hero route draws once. Cards float subtly. Do not continuously animate the whole page.
+Hero route draws once; content fades in once. Nothing floats or loops. Do not continuously animate any part of the page.
 
 ---
 
@@ -447,9 +517,11 @@ This is the most important planning experience.
 
 ## Step 1 — Intent
 
-Large mode selector:
+Large mode selector (Lucide icons, not emoji):
 
-`⚡ EV Journey` | `🚗 Scenic Explorer`
+`EV Journey` | `Scenic Explorer`
+
+Origin and destination are chosen from place search results (validated coordinates); typed text alone is never submitted as a location.
 
 Then:
 
@@ -1012,22 +1084,26 @@ cubic-bezier(0.16, 1, 0.3, 1)
 
 ### Allowed
 
-- route reveal
-- card elevation
-- drawer slide
+- route reveal (once)
+- card elevation on hover/focus
+- drawer and sheet slide
 - map camera movement
 - progress transitions
-- subtle telemetry pulses
+- loading indicators (spinners/skeletons) while work is actually in progress
+- a single subtle pulse on a genuinely live indicator (real live source only)
 
 ### Forbidden
 
-- infinite decorative motion in driving mode
-- excessive parallax
-- bouncing CTA buttons
+- infinite decorative motion anywhere (float, bob, pulse, ping, spin on idle elements, shimmer outside loading)
+- parallax and mouse-tilt effects
+- bouncing CTA buttons and pulsing emergency buttons
 - animation that hides content
 - animation before critical data becomes readable
+- animating layout properties (`width`, `height`, `top`, `left`, `margin`) — animate `transform` and `opacity`
 
-Respect `prefers-reduced-motion`.
+### Reduced motion
+
+Respect `prefers-reduced-motion` everywhere: CSS transitions and animations, smooth scrolling, `scrollIntoView` behaviour and JavaScript/canvas animation loops (gated by a shared reduced-motion hook). With reduced motion, state changes are instant.
 
 ---
 
@@ -1062,9 +1138,11 @@ Core primitives:
 - Badge
 - StatusBadge
 - DataFreshness
-- Card
-- GlassCard
-- NeoCard
+- Card (`surface` / `surface-raised`)
+- MapOverlay (`surface-overlay`, map contexts only)
+- Field (label + control + hint/error, linked by id)
+- Combobox (place search: listbox, keyboard navigation, loading/empty/error states)
+- PageHeader
 - BottomSheet
 - Modal
 - Drawer
@@ -1119,7 +1197,7 @@ frontend/src/components/live/
 frontend/src/components/ai/
 ```
 
-Do not scatter raw colors, shadows and radii through components.
+Do not scatter raw colors, shadows and radii through components. `tokens.css` holds the §3 and §5 CSS variables; `tailwind.config.ts` maps them (no parallel palettes); utility classes that do not exist in the installed Tailwind version are not used.
 
 ---
 
@@ -1143,6 +1221,8 @@ Before a page is considered complete:
 - data freshness visible where needed
 - primary CTA obvious
 - no information overload
+- no §2.2 prohibited pattern (offset shadows, dark 2px borders, glow, decorative blur, emoji controls, all-caps headlines, infinite decorative motion)
+- every visible link and button leads to a real, supported destination or action
 
 ---
 
@@ -1164,3 +1244,69 @@ The SafarAI interface should combine these patterns into its own visual identity
 > **Planning can be beautiful. Driving must be obvious.**
 
 The closer the user is to moving the vehicle, the less information the UI should display.
+
+---
+
+# 37. SUPERSEDED — v4.0.0 visual language (historical record only)
+
+**Status: SUPERSEDED 2026-10-30 by v5.0.0 (DEC-057).** Kept so the decision history is not lost. Do not implement anything in this section; where it conflicts with §§0–36, §§0–36 win.
+
+v4.0.0 header: `Design language: Aero-Origami + Neo-Brutalism + Dynamic Glassmorphism`.
+
+v4.0.0 core visual metaphor:
+
+> A journey floating above a map: clean geometric route lines, translucent information layers, tactile controls, and restrained motion.
+
+v4.0.0 §3.1 core tokens:
+
+```css
+--sky-azure-50: #f0f7ff;
+--sky-azure-100: #e0effe;
+--sky-azure-500: #0a84ff;
+--sky-azure-600: #0066cc;
+--sky-azure-700: #0052a3;
+--sky-azure-900: #0c2e59;
+
+--energy-cyan: #06b6d4;
+--energy-emerald: #10b981;
+--energy-amber: #f59e0b;
+--energy-crimson: #ef4444;
+
+--slate-obsidian: #0f172a;
+--canvas-dark: #030712;
+
+--frost-light: rgba(255,255,255,.85);
+--frost-dark: rgba(15,23,42,.88);
+```
+
+v4.0.0 §3.2 also listed "White glass = planning surfaces".
+
+v4.0.0 §4 display font: `Plus Jakarta Sans` or `Outfit`, weights 900 (hero), 800 (sections), 700 (cards).
+
+v4.0.0 §5.1 radius: small controls 10–14px, cards 18–24px, hero panels 28–36px, pills 9999px, driving controls 16–24px.
+
+v4.0.0 §5.2 neo shadows:
+
+```css
+shadow-neo-sm: 2px 2px 0 #0f172a;
+shadow-neo: 4px 4px 0 #0f172a;
+shadow-neo-lg: 6px 6px 0 #0f172a;
+```
+
+"Use neo shadows selectively. Do not put a thick shadow on every element."
+
+v4.0.0 §5.3 glass — planning cards may use:
+
+```css
+background: rgba(255,255,255,.82);
+backdrop-filter: blur(20px);
+border: 1px solid rgba(255,255,255,.65);
+```
+
+v4.0.0 §10 landing: "Large floating map/route composition … glass trip summary card"; animation "Hero route draws once. Cards float subtly."
+
+v4.0.0 §12 mode selector: `⚡ EV Journey` | `🚗 Scenic Explorer`.
+
+v4.0.0 §30 allowed motion included "subtle telemetry pulses"; forbidden motion listed "infinite decorative motion in driving mode" only.
+
+v4.0.0 §32 core primitives included `GlassCard` and `NeoCard`.

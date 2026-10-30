@@ -1330,13 +1330,14 @@ function RoutePlannerContent() {
               <div className="space-y-1.5 max-w-xl">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-bold">
                   <Sparkles className="w-3.5 h-3.5" />
-                  Phase 4: Unified AI Planning & Itinerary Engine
+                  Day-by-day itinerary
                 </div>
                 <h3 className="text-base sm:text-lg font-black text-white">
-                  Multi-Day Weather-Aware Itinerary Ready
+                  Turn this route into a trip plan
                 </h3>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Synthesize an interactive day-by-day travel schedule weaving your EV charging stops, authentic dhabas, verified boutique stays, and real-time corridor weather rain-swaps.
+                  Builds a day-by-day schedule around this route and its charging plan, with places from the data
+                  SafarAI holds. Weather and place details appear only when a source reports them.
                 </p>
               </div>
 

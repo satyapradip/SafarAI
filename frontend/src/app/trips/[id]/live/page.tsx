@@ -257,14 +257,14 @@ export default function LiveTripHudPage() {
           <Link
             href={`/trips/${tripId}`}
             className="p-2 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 hover:text-white transition"
-            title="Exit Live HUD"
+            title="Exit live trip"
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-sm sm:text-base font-black tracking-tight text-white">
-                SafarAI LIVE HUD
+                SafarAI live trip
               </h1>
             </div>
             <p className="text-[11px] text-slate-400 truncate max-w-[200px] sm:max-w-xs">

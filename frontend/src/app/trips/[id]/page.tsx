@@ -36,9 +36,9 @@ import {
   CloudSun,
   Loader2,
   MapPin,
-  Award,
   AlertTriangle,
 } from 'lucide-react';
+import { shareOrCopyLink, shareOutcomeMessage } from '@/lib/share-link';
 
 /**
  * DEC-054 (Option A), DEC-055: whether the itinerary's vehicle and energy inputs are confirmed comes
@@ -65,6 +65,10 @@ function TripItineraryContent() {
 
   // Mobile View Tab: 'timeline' | 'map'
   const [mobileTab, setMobileTab] = useState<'timeline' | 'map'>('timeline');
+
+  // Result of the last Share action (copy fallback or failure); null when nothing needs saying.
+  const [shareMessage, setShareMessage] = useState<string | null>(null);
+  const [isSharing, setIsSharing] = useState(false);
 
   // Active highlighted waypoint on the map
   const [activeItem, setActiveItem] = useState<ItineraryItemDto | null>(null);
@@ -239,7 +243,15 @@ function TripItineraryContent() {
     ? `/trips/${tripId}/live?originLat=${originCoords[1]}&originLng=${originCoords[0]}&destLat=${destCoords[1]}&destLng=${destCoords[0]}&originName=${encodeURIComponent(itinerary.originName || originName || '')}&destName=${encodeURIComponent(itinerary.destinationName || destName || '')}`
     : `/trips/${tripId}/live`;
 
-  const summaryUrl = `/trips/${tripId}/summary?distanceKm=${itinerary.totalDistanceKm}&durationMinutes=${itinerary.totalDurationMinutes}&originName=${encodeURIComponent(itinerary.originName || originName || '')}&destName=${encodeURIComponent(itinerary.destinationName || destName || '')}&vehicleMode=${itinerary.mode}`;
+  // No link to the post-trip summary: completed trips are not recorded, so that page is always unavailable.
+
+  const handleShare = async () => {
+    setIsSharing(true);
+    setShareMessage(null);
+    const outcome = await shareOrCopyLink({ title: itinerary.title, url: window.location.href }, navigator);
+    setShareMessage(shareOutcomeMessage(outcome));
+    setIsSharing(false);
+  };
 
   // B5's charging UI state over the canonical section; the notice decides input confirmation (DEC-055).
   const chargingUiState = itineraryChargingUiState(itinerary);
@@ -274,32 +286,24 @@ function TripItineraryContent() {
           </div>
 
           <div className="flex items-center gap-2">
+            <span role="status" aria-live="polite" className="sr-only sm:not-sr-only text-xs text-slate-600" data-testid="share-status">
+              {shareMessage}
+            </span>
             <button
               type="button"
-              onClick={() => {
-                if (navigator.share) {
-                  navigator.share({ title: itinerary.title, url: window.location.href });
-                }
-              }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-xs transition-colors"
+              onClick={handleShare}
+              disabled={isSharing}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2 transition-colors"
             >
-              <Share2 className="w-4 h-4" />
+              {isSharing ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Share2 className="w-4 h-4" aria-hidden="true" />}
               Share
             </button>
             <Link
-              href={summaryUrl}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-xs font-bold text-emerald-800 hover:bg-emerald-100 shadow-xs transition-colors"
-              title="View Post-Trip ESG Carbon Metrics & Certificate"
-            >
-              <Award className="w-4 h-4 text-emerald-600" />
-              <span>ESG Carbon</span>
-            </Link>
-            <Link
               href={liveUrl}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-500/20 transition-all hover:scale-105"
+              className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-xl bg-azure-600 hover:bg-azure-700 text-white text-xs sm:text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2 transition-colors"
             >
-              <Navigation className="w-4 h-4" />
-              <span>Launch Live Co-Pilot</span>
+              <Navigation className="w-4 h-4" aria-hidden="true" />
+              <span>Start live trip</span>
             </Link>
           </div>
         </div>

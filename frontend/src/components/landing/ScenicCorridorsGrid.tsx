@@ -58,14 +58,15 @@ export function ScenicCorridorsGrid() {
   ];
 
   return (
-    <section className="py-12 sm:py-16 max-w-7xl mx-auto px-4 sm:px-8">
+    // `id="scenic"` is the target of the footer's "/#scenic" link.
+    <section id="scenic" aria-labelledby="scenic-title" className="scroll-mt-24 py-12 sm:py-16 max-w-7xl mx-auto px-4 sm:px-8">
       {/* Section Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-azure-600 mb-1">
             Route Ideas
           </div>
-          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 uppercase font-display">
+          <h2 id="scenic-title" className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 uppercase font-display">
             Popular EV Corridors
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">

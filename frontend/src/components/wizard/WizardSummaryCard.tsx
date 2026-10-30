@@ -13,11 +13,17 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { TripIntentRequest } from '@safarai/types';
+import { TripIntentRequest, Waypoint } from '@safarai/types';
 import { DRIVE_TIME_UNKNOWN, ROUGH_DISTANCE_EXPLANATION, ROUGH_DISTANCE_LABEL } from '@/lib/trip-estimates';
 
+/** The intent as entered so far: a place is null until it is chosen from search results. */
+export type WizardIntentPreview = Omit<TripIntentRequest, 'origin' | 'destination'> & {
+  origin: Waypoint | null;
+  destination: Waypoint | null;
+};
+
 interface WizardSummaryCardProps {
-  intent: TripIntentRequest;
+  intent: WizardIntentPreview;
   /** Rough straight-line × 1.25 distance; null when it cannot be estimated. Never a route distance. */
   distanceKmEstimated: number | null;
   isSubmitting: boolean;
@@ -67,7 +73,8 @@ export const WizardSummaryCard: React.FC<WizardSummaryCardProps> = ({
             <div className="min-w-0">
               <div className="text-[10px] font-black uppercase text-slate-400">Route</div>
               <div className="text-xs sm:text-sm font-black text-slate-900 truncate">
-                {intent.origin.name} → {intent.destination.name}
+                {intent.origin?.name ?? 'Starting point not selected'} →{' '}
+                {intent.destination?.name ?? 'Destination not selected'}
               </div>
               <div className="text-[11px] font-bold text-slate-500" data-testid="wizard-summary-distance">
                 {distanceKmEstimated !== null

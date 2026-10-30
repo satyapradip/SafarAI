@@ -19,9 +19,18 @@ import {
   BudgetTier,
   DietaryPreference,
   TripInterest,
-  Waypoint,
   TouristParams,
 } from '@safarai/types';
+import {
+  EMPTY_PLACE,
+  SAME_PLACE_MESSAGE,
+  placeIssueMessage,
+  queryOnlyDraft,
+  readWizardPrefill,
+  restorePlaceDraft,
+  routeSelection,
+  type PlaceDraft,
+} from '@/lib/place-selection';
 import { ModeSelectorCard } from '@/components/wizard/ModeSelectorCard';
 import { EV_FACTS_REQUIRED, emptyEvDraft, toEvParams, type EvParamsDraft } from '@/lib/ev-inputs';
 import { roughRoadDistanceKm } from '@/lib/trip-estimates';
@@ -31,23 +40,15 @@ import { StepGroupVibe } from '@/components/wizard/StepGroupVibe';
 import { StepBudgetFood } from '@/components/wizard/StepBudgetFood';
 import { EVParamSelector } from '@/components/wizard/EVParamSelector';
 import { TouristParamSelector } from '@/components/wizard/TouristParamSelector';
-import { WizardSummaryCard } from '@/components/wizard/WizardSummaryCard';
+import { WizardSummaryCard, type WizardIntentPreview } from '@/components/wizard/WizardSummaryCard';
 import { apiClient } from '@/lib/api-client';
 
 const TOTAL_STEPS = 5;
-const STORAGE_KEY = 'safarai_trip_intent_v2';
-
-const DEFAULT_ORIGIN: Waypoint = {
-  name: 'Mumbai, Maharashtra',
-  latitude: 19.076,
-  longitude: 72.8777,
-};
-
-const DEFAULT_DESTINATION: Waypoint = {
-  name: 'Panaji, Goa',
-  latitude: 15.2993,
-  longitude: 74.124,
-};
+const ROUTE_STEP = 2;
+// v3 stores each place as { query, selected }. v2 stored a bare waypoint whose coordinates could belong to a
+// previously selected place (typing changed only the name), so v2 places come back as search text only.
+const STORAGE_KEY = 'safarai_trip_intent_v3';
+const LEGACY_STORAGE_KEY = 'safarai_trip_intent_v2';
 
 const DEFAULT_TOURIST_PARAMS: TouristParams = {
   vehicleFuelType: 'PETROL',
@@ -66,8 +67,10 @@ export default function TripPlanPage() {
 
   // Form State
   const [mode, setMode] = useState<TripMode>('EV');
-  const [origin, setOrigin] = useState<Waypoint>(DEFAULT_ORIGIN);
-  const [destination, setDestination] = useState<Waypoint>(DEFAULT_DESTINATION);
+  // No preset places: each must be chosen from search results (lib/place-selection.ts).
+  const [originDraft, setOriginDraft] = useState<PlaceDraft>(EMPTY_PLACE);
+  const [destinationDraft, setDestinationDraft] = useState<PlaceDraft>(EMPTY_PLACE);
+  const [showRouteErrors, setShowRouteErrors] = useState(false);
   const [startDate, setStartDate] = useState<string>(() => {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
@@ -85,18 +88,27 @@ export default function TripPlanPage() {
   const [evParams, setEvParams] = useState<EvParamsDraft>(emptyEvDraft);
   const [touristParams, setTouristParams] = useState<TouristParams>(DEFAULT_TOURIST_PARAMS);
 
+  const selection = routeSelection(originDraft, destinationDraft);
+  const { origin, destination } = selection;
+
   // A labelled rough distance only (straight-line × 1.25). No drive time exists before route planning.
   const distanceKmEstimated = roughRoadDistanceKm(origin, destination);
 
-  // Restore State from LocalStorage
+  // Restore State from LocalStorage; a prefill link (?from=&to=) replaces the stored places.
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
+      const legacy = saved ? null : localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (saved || legacy) {
+        const parsed = JSON.parse((saved ?? legacy) as string);
         if (parsed.mode) setMode(parsed.mode);
-        if (parsed.origin) setOrigin(parsed.origin);
-        if (parsed.destination) setDestination(parsed.destination);
+        if (saved) {
+          setOriginDraft(restorePlaceDraft(parsed.originDraft));
+          setDestinationDraft(restorePlaceDraft(parsed.destinationDraft));
+        } else {
+          setOriginDraft(queryOnlyDraft(parsed.origin?.name));
+          setDestinationDraft(queryOnlyDraft(parsed.destination?.name));
+        }
         if (parsed.startDate) setStartDate(parsed.startDate);
         if (parsed.durationDays) setDurationDays(parsed.durationDays);
         if (parsed.groupType) setGroupType(parsed.groupType);
@@ -110,15 +122,24 @@ export default function TripPlanPage() {
     } catch {
       // Ignore storage read errors
     }
+    // Read from the URL on the client only; this page needs no server-side search params.
+    const prefill = readWizardPrefill(new URLSearchParams(window.location.search));
+    if (prefill) {
+      setOriginDraft(prefill.origin);
+      setDestinationDraft(prefill.destination);
+      setCurrentStep(ROUTE_STEP);
+      // Applied once: drop the parameters so a reload restores the saved choices instead of the prefill text.
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+    }
   }, []);
 
   // Save State to LocalStorage on change
   useEffect(() => {
     try {
-      const payload: TripIntentRequest = {
+      const payload = {
         mode,
-        origin,
-        destination,
+        originDraft,
+        destinationDraft,
         startDate,
         durationDays,
         groupType,
@@ -136,8 +157,8 @@ export default function TripPlanPage() {
     }
   }, [
     mode,
-    origin,
-    destination,
+    originDraft,
+    destinationDraft,
     startDate,
     durationDays,
     groupType,
@@ -163,11 +184,18 @@ export default function TripPlanPage() {
   };
 
   const handleResetForm = () => {
-    localStorage.removeItem(STORAGE_KEY);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      // Storage unavailable: the in-memory reset below still applies.
+    }
     setCurrentStep(1);
     setMode('EV');
-    setOrigin(DEFAULT_ORIGIN);
-    setDestination(DEFAULT_DESTINATION);
+    setOriginDraft(EMPTY_PLACE);
+    setDestinationDraft(EMPTY_PLACE);
+    setShowRouteErrors(false);
+    setSubmissionError(null);
     setDurationDays(2);
     setGroupType('COUPLE');
     setTravelerCount(2);
@@ -176,9 +204,35 @@ export default function TripPlanPage() {
     setInterests(['NATURE', 'FOOD']);
   };
 
+  // The first problem with the route, for the error banner; null when both places are chosen and differ.
+  const routeProblem = selection.originIssue
+    ? placeIssueMessage('origin', selection.originIssue)
+    : selection.destinationIssue
+      ? placeIssueMessage('destination', selection.destinationIssue)
+      : selection.samePlace
+        ? SAME_PLACE_MESSAGE
+        : null;
+
+  // Steps after the route need both places chosen; otherwise the traveler is returned to the route step.
+  const goToStep = (step: number) => {
+    if (step > ROUTE_STEP && !selection.ready) {
+      setShowRouteErrors(true);
+      setCurrentStep(ROUTE_STEP);
+      return;
+    }
+    setCurrentStep(step);
+  };
+
   // Submit Intent to Backend API
   const handleGenerateTrip = async () => {
     setSubmissionError(null);
+    // Never submit a place that was typed but not chosen, or stale coordinates (lib/place-selection.ts).
+    if (!origin || !destination || !selection.ready) {
+      setShowRouteErrors(true);
+      setCurrentStep(ROUTE_STEP);
+      setSubmissionError(routeProblem);
+      return;
+    }
     // An EV trip is submitted only with an explicitly chosen vehicle and a typed starting battery level.
     const chosenEvParams = toEvParams(evParams);
     if (mode === 'EV' && !chosenEvParams) {
@@ -221,7 +275,7 @@ export default function TripPlanPage() {
     }
   };
 
-  const compiledIntent: TripIntentRequest = {
+  const compiledIntent: WizardIntentPreview = {
     mode,
     origin,
     destination,
@@ -297,7 +351,8 @@ export default function TripPlanPage() {
                 <button
                   key={stepNum}
                   type="button"
-                  onClick={() => setCurrentStep(stepNum)}
+                  onClick={() => goToStep(stepNum)}
+                  aria-current={isCurrent ? 'step' : undefined}
                   className="flex items-center gap-2 group shrink-0"
                 >
                   <div
@@ -356,10 +411,12 @@ export default function TripPlanPage() {
 
             {currentStep === 2 && (
               <StepRoute
-                origin={origin}
-                destination={destination}
-                onUpdateOrigin={setOrigin}
-                onUpdateDestination={setDestination}
+                originDraft={originDraft}
+                destinationDraft={destinationDraft}
+                onUpdateOrigin={setOriginDraft}
+                onUpdateDestination={setDestinationDraft}
+                selection={selection}
+                showErrors={showRouteErrors}
                 distanceKmEstimated={distanceKmEstimated}
               />
             )}
@@ -425,7 +482,7 @@ export default function TripPlanPage() {
               {currentStep < TOTAL_STEPS ? (
                 <button
                   type="button"
-                  onClick={() => setCurrentStep((prev) => Math.min(TOTAL_STEPS, prev + 1))}
+                  onClick={() => goToStep(Math.min(TOTAL_STEPS, currentStep + 1))}
                   className="px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl border-2 border-slate-900 font-black text-xs sm:text-sm flex items-center gap-2 shadow-neo hover:shadow-neo-lg transition-all active:translate-x-0.5 active:translate-y-0.5"
                 >
                   <span>Continue to Step {currentStep + 1}</span>
@@ -461,7 +518,7 @@ export default function TripPlanPage() {
               distanceKmEstimated={distanceKmEstimated}
               isSubmitting={isSubmitting}
               onGenerateTrip={handleGenerateTrip}
-              canSubmit={origin.name.trim().length > 0 && destination.name.trim().length > 0}
+              canSubmit={selection.ready}
             />
 
             <div className="p-4 bg-slate-100/80 border border-slate-200 rounded-2xl text-[11px] font-semibold text-slate-600 flex items-center gap-2.5">

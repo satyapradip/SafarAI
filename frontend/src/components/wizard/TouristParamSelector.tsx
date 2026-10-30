@@ -40,7 +40,7 @@ const CORRIDOR_PREFERENCES: Array<{
   {
     key: 'EXPRESSWAY_DIRECT',
     title: 'Direct High-Speed Expressway',
-    desc: 'Fastest transit time with verified modern highway plazas',
+    desc: 'Prefers the most direct expressway route',
     icon: FastForward,
   },
 ];

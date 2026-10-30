@@ -75,9 +75,15 @@ describe('source guards: shared navigation (R1-G1)', () => {
     }
   );
 
-  it('the sidebar summary link comes only from tripSummaryHref', () => {
-    expect(read('../components/shared/Sidebar.tsx')).toMatch(/tripSummaryHref\(activeTrip\)/);
-  });
+  // UI slice 1 (DEC-057): the summary page is always "unavailable" (no completed-trip record), so shared
+  // navigation does not link to it at all. Previously the sidebar linked to it through tripSummaryHref.
+  it.each(['../components/shared/Sidebar.tsx', '../components/shared/Navbar.tsx'])(
+    '%s has no trip-summary link',
+    (rel) => {
+      const src = read(rel);
+      expect(src).not.toMatch(/tripSummaryHref|\/summary|Trip summary/);
+    }
+  );
 });
 
 // Phase 1: the route planner links to an itinerary or live view only with a real trip session from the

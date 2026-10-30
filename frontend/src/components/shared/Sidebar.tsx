@@ -10,10 +10,9 @@ import {
   Activity,
   AlertTriangle,
   Radio,
-  Award,
 } from 'lucide-react';
 import { parseLastPlannedTrip, type LastPlannedTrip } from '@/lib/dashboard';
-import { liveTripHref, tripSummaryHref } from '@/lib/trip-navigation';
+import { liveTripHref } from '@/lib/trip-navigation';
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -35,9 +34,9 @@ export function Sidebar() {
     return () => window.removeEventListener('safarai_active_trip_updated', syncTrip);
   }, []);
 
-  // Links to the stored trip exist only for a real trip (R1-G1); otherwise they are not shown.
+  // Links to the stored trip exist only for a real trip (R1-G1); otherwise they are not shown. There is no
+  // trip-summary link: completed trips are not recorded, so that page is always unavailable.
   const liveHudHref = liveTripHref(activeTrip);
-  const summaryHref = tripSummaryHref(activeTrip);
 
   const navSections = [
     {
@@ -45,9 +44,8 @@ export function Sidebar() {
       items: [
         { href: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
         ...(liveHudHref
-          ? [{ href: liveHudHref, label: 'Live Co-Pilot HUD', icon: <Radio className="w-4 h-4 text-cyan-500 animate-pulse" /> }]
+          ? [{ href: liveHudHref, label: 'Live trip', icon: <Radio className="w-4 h-4 text-cyan-600" /> }]
           : []),
-        ...(summaryHref ? [{ href: summaryHref, label: 'Trip summary', icon: <Award className="w-4 h-4 text-emerald-500" /> }] : []),
         { href: '/trips/plan', label: 'Trip Setup Wizard', icon: <Navigation className="w-4 h-4 text-emerald-600" /> },
         { href: '/routes/planner', label: 'Route & Range Planner', icon: <Navigation className="w-4 h-4 text-azure-600" /> },
         { href: '/stations', label: 'Charging Stations', icon: <MapPin className="w-4 h-4 text-amber-500" /> },
@@ -77,6 +75,7 @@ export function Sidebar() {
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={isActive ? 'page' : undefined}
                     className={`flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all ${
                       isActive
                         ? 'bg-azure-50 text-azure-700 border border-azure-200/60 shadow-xs'

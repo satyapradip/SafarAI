@@ -120,6 +120,16 @@ export const COMPREHENSIVE_INDIAN_HUBS: LocationHub[] = [
   { name: 'Guwahati Dispur', state: 'Assam', latitude: 26.1445, longitude: 91.7362 },
 ];
 
+/** A place search: the results, and whether the live geocoder that was asked failed (error or non-OK reply). */
+export interface PlaceSearchOutcome {
+  results: LocationHub[];
+  /**
+   * True when the secondary geocoder was queried and failed, so an empty or short list may be a failure
+   * rather than "no such place". The Ola lookup reports no failures (it falls through silently).
+   */
+  providerFailed: boolean;
+}
+
 /**
  * Searches local comprehensive hubs first, and falls back to dynamic geocoding
  * for any pinpoint address, locality, or village entered by the user.
@@ -128,9 +138,14 @@ export async function searchLocationsDynamic(
   query: string,
   abortSignal?: AbortSignal
 ): Promise<LocationHub[]> {
+  return (await searchPlaces(query, abortSignal)).results;
+}
+
+/** {@link searchLocationsDynamic}, also reporting a failed live lookup (used by the trip wizard's place search). */
+export async function searchPlaces(query: string, abortSignal?: AbortSignal): Promise<PlaceSearchOutcome> {
   const trimmed = (query || '').trim().toLowerCase();
   if (!trimmed) {
-    return COMPREHENSIVE_INDIAN_HUBS.slice(0, 15);
+    return { results: COMPREHENSIVE_INDIAN_HUBS.slice(0, 15), providerFailed: false };
   }
 
   // 1. Check local comprehensive dictionary
@@ -142,7 +157,7 @@ export async function searchLocationsDynamic(
 
   // If we already have 3 or more high-quality local matches, return immediately
   if (localMatches.length >= 3) {
-    return localMatches.slice(0, 10);
+    return { results: localMatches.slice(0, 10), providerFailed: false };
   }
 
   // 2. Perform live lookup via Ola Maps Places API (primary)
@@ -158,7 +173,7 @@ export async function searchLocationsDynamic(
           longitude: p.longitude,
           isGeocoded: true,
         }));
-        return [...localMatches, ...mappedOla].slice(0, 10);
+        return { results: [...localMatches, ...mappedOla].slice(0, 10), providerFailed: false };
       }
     } catch {
       // Continue to secondary geocoder
@@ -166,6 +181,7 @@ export async function searchLocationsDynamic(
   }
 
   // 3. Fallback to Photon / Nominatim if Ola Maps query yields zero
+  let providerFailed = false;
   if (trimmed.length >= 3) {
     try {
       const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5&lat=20.5937&lon=78.9629`;
@@ -185,12 +201,14 @@ export async function searchLocationsDynamic(
             combined.push(geo);
           }
         }
-        return combined.slice(0, 10);
+        return { results: combined.slice(0, 10), providerFailed: false };
       }
+      providerFailed = true;
     } catch {
       // In case of network timeout or offline, return local matches
+      providerFailed = true;
     }
   }
 
-  return localMatches;
+  return { results: localMatches, providerFailed };
 }

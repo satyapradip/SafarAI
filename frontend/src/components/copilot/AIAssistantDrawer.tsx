@@ -15,6 +15,7 @@ import {
 import { ClaudeInspiredIcon } from './ClaudeInspiredIcon';
 import { apiClient } from '@/lib/api-client';
 import { buildCopilotQueryPayload, hasTripContext } from '@/lib/copilot-context';
+import { COPILOT_LOCATION_EXPLANATION } from '@/lib/device-location';
 import { AssistantQueryResponse } from '@safarai/types';
 
 /**
@@ -48,6 +49,11 @@ export interface AIAssistantDrawerProps {
   onClose: () => void;
   /** A real device position fix, or null. Never a default location. */
   currentLocation: { latitude: number; longitude: number } | null;
+  /** Asks for the device location after the traveler taps "Share my location"; omitted where not offered. */
+  onRequestLocation?: () => void;
+  isRequestingLocation?: boolean;
+  /** Why the last location request failed (denied, unsupported, timed out); null otherwise. */
+  locationMessage?: string | null;
   /** Battery level from an authoritative source; omitted when unknown. */
   currentSocPercent?: number;
   vehicleMode?: 'EV' | 'PETROL';
@@ -63,6 +69,9 @@ export function AIAssistantDrawer({
   isOpen,
   onClose,
   currentLocation,
+  onRequestLocation,
+  isRequestingLocation = false,
+  locationMessage = null,
   currentSocPercent,
   vehicleMode = 'EV',
   tripId,
@@ -309,10 +318,33 @@ export function AIAssistantDrawer({
             • {currentSocPercent !== undefined ? `Battery ${currentSocPercent}%` : 'Battery unavailable'}
           </span>
         </div>
-        <span className="text-[10px] px-2 py-0.5 rounded bg-stone-800/80 text-stone-400 font-mono flex-shrink-0">
-          {currentLocation ? 'Device location shared' : 'Location unavailable'}
-        </span>
+        {currentLocation || !onRequestLocation ? (
+          <span className="text-xs px-2 py-0.5 rounded bg-stone-800/80 text-stone-300 flex-shrink-0">
+            {currentLocation ? 'Device location shared' : 'Location not shared'}
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={onRequestLocation}
+            disabled={isRequestingLocation}
+            aria-describedby="copilot-location-explanation"
+            className="text-xs px-2.5 py-1 rounded-md border border-stone-600 text-stone-100 hover:bg-stone-800 disabled:opacity-60 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+            data-testid="copilot-share-location"
+          >
+            {isRequestingLocation ? 'Locating…' : 'Share my location'}
+          </button>
+        )}
       </div>
+      {!currentLocation && onRequestLocation && (
+        <div className="px-4 py-2 border-b border-stone-800/70 text-xs text-stone-400 space-y-1">
+          <p id="copilot-location-explanation">{COPILOT_LOCATION_EXPLANATION}</p>
+          {locationMessage && (
+            <p role="alert" className="text-amber-300" data-testid="copilot-location-error">
+              {locationMessage}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Quick Pills Bar */}
       <div className="p-3 border-b border-stone-800/80 bg-[#161311]/50 overflow-x-auto scrollbar-none flex gap-2">

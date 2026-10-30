@@ -159,7 +159,7 @@ export const ModeSelectorCard: React.FC<ModeSelectorCardProps> = ({
                 selectedMode === 'PETROL' ? 'bg-white/10 text-amber-200' : 'bg-slate-100 text-slate-700'
               }`}
             >
-              <CloudSun className="w-3.5 h-3.5" /> Weather Rain-Swaps
+              <CloudSun className="w-3.5 h-3.5" /> Weather when a source reports it
             </span>
           </div>
         </button>
