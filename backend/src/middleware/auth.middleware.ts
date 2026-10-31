@@ -98,7 +98,11 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
   );
 }
 
-/** Attaches a verified identity when a valid token is present. An absent or invalid token means "guest". */
+/**
+ * Attaches a verified identity when a valid token is present. An absent or invalid token means "guest".
+ * A revocation check that cannot be completed (503) is passed on: the caller is not silently downgraded to
+ * a guest while the session state is unknown.
+ */
 export function optionalAuthenticate(req: Request, _res: Response, next: NextFunction): void {
   const token = bearerToken(req);
   if (!token) {
@@ -110,7 +114,7 @@ export function optionalAuthenticate(req: Request, _res: Response, next: NextFun
       req.user = user;
       next();
     },
-    () => next() // Ignore invalid token for optional routes
+    (err) => (err instanceof ServiceUnavailableError ? next(err) : next()) // Invalid token: guest
   );
 }
 

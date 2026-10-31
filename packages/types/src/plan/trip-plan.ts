@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { boundedRequestList } from '../enums.js';
 import { budgetTierSchema, dietaryPreferenceSchema, tripInterestSchema, tripModeSchema } from '../trip/index.js';
 import { PlaceTypeEnum } from '../place/index.js';
 import {
@@ -109,8 +110,8 @@ export const tripPlanIntentSchema = z
       .object({
         routeProfile: routeProfileSchema.optional(),
         budgetTier: budgetTierSchema.optional(),
-        dietary: z.array(dietaryPreferenceSchema).optional(),
-        interests: z.array(tripInterestSchema).optional(),
+        dietary: boundedRequestList(z.array(dietaryPreferenceSchema)).optional(),
+        interests: boundedRequestList(z.array(tripInterestSchema)).optional(),
       })
       .strict()
       .optional(),

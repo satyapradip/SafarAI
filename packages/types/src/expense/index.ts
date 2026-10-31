@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { boundedRequestList } from '../enums.js';
+
+/** Most travelers one expense can be split between (R1-E bound, unchanged). */
+const MAX_EXPENSE_SHARES = 50;
 
 // ==========================================
 // Expense Category & Item Types
@@ -31,7 +35,7 @@ export const CreateExpenseRequestSchema = z.object({
   paidByTravelerId: z.string().min(1).max(100),
   paidByTravelerName: z.string().min(1).max(100),
   splitType: z.enum(['EQUAL', 'CUSTOM']).default('EQUAL'),
-  shares: z.array(ExpenseShareSchema).min(1).max(50),
+  shares: boundedRequestList(z.array(ExpenseShareSchema).min(1).max(MAX_EXPENSE_SHARES), MAX_EXPENSE_SHARES),
   receiptUrl: z.string().url().max(2000).optional(),
 });
 export type CreateExpenseRequest = z.infer<typeof CreateExpenseRequestSchema>;

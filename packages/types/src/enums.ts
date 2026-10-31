@@ -22,6 +22,30 @@ export const ConnectorTypeEnum = {
 export type ConnectorType = (typeof ConnectorTypeEnum)[keyof typeof ConnectorTypeEnum];
 export const connectorTypeSchema = z.nativeEnum(ConnectorTypeEnum);
 
+/**
+ * Upper bound for list fields in client requests (connector types, dietary preferences, interests). The
+ * legitimate lists are drawn from enums of at most 6 values; the bound only stops oversized payloads.
+ */
+export const MAX_REQUEST_LIST_ITEMS = 32;
+
+/**
+ * A request list whose length is checked before any element is validated (GHSA-mrhx-c7xc-m3w5, zod < 4.6.6:
+ * an unbounded array of invalid elements produces one issue per element). In zod 3 an array's own `.max()`
+ * does not stop element validation, so the length gate runs first and the given list schema only runs on
+ * a list within the bound. Input and output types are those of `list`. `maxItems` defaults to
+ * MAX_REQUEST_LIST_ITEMS; a field with its own documented limit passes that limit instead.
+ */
+export function boundedRequestList<S extends z.ZodTypeAny>(
+  list: S,
+  maxItems: number = MAX_REQUEST_LIST_ITEMS
+): z.ZodType<z.output<S>, z.ZodTypeDef, z.input<S>> {
+  return z.array(z.unknown()).max(maxItems).pipe(list) as unknown as z.ZodType<
+    z.output<S>,
+    z.ZodTypeDef,
+    z.input<S>
+  >;
+}
+
 export const StationStatusEnum = {
   ACTIVE: 'ACTIVE',
   UNDER_MAINTENANCE: 'UNDER_MAINTENANCE',

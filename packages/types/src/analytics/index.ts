@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { boundedRequestList } from '../enums.js';
+
+/** Most scenic stops a completed trip can report (unchanged bound). */
+const MAX_SCENIC_STOPS = 50;
 
 export const CarbonTierBadgeEnum = {
   SAPLING: 'SAPLING',
@@ -23,7 +27,7 @@ export const CompleteTripSchema = z.object({
   originName: z.string().max(200).optional(),
   destinationName: z.string().max(200).optional(),
   stopsVisitedCount: z.number().int().min(0).max(1000).optional(),
-  scenicStops: z.array(z.string().max(200)).max(50).optional(),
+  scenicStops: boundedRequestList(z.array(z.string().max(200)).max(MAX_SCENIC_STOPS), MAX_SCENIC_STOPS).optional(),
   elevationGainMeters: z.number().min(0).max(100_000).optional(),
   elevationLossMeters: z.number().min(0).max(100_000).optional(),
 });

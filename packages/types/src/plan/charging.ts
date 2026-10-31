@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   AvailabilityStateEnum,
   FreshnessStateEnum,
+  boundedRequestList,
   availabilityStateSchema,
   bookingCapabilitySchema,
   connectorTypeSchema,
@@ -32,7 +33,10 @@ const uniqueConnectors = (list: ConnectorType[]) => new Set(list).size === list.
  * case folding), at least one, no duplicates: invalid input is rejected, never normalized away. An
  * absent list means compatibility is UNKNOWN; it is never derived from a preferred connector.
  */
-export const supportedConnectorsSchema = z.array(connectorTypeSchema).min(1).refine(uniqueConnectors, 'duplicate connector');
+export const supportedConnectorsSchema = boundedRequestList(z.array(connectorTypeSchema).min(1)).refine(
+  uniqueConnectors,
+  'duplicate connector'
+);
 
 export const vehicleConnectorCompatibilitySchema = z.discriminatedUnion('status', [
   z

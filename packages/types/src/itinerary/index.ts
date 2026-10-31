@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { boundedRequestList } from '../enums.js';
 import { tripModeSchema } from '../trip/index.js';
 import { energyAssessmentSchema, plannedVehicleInputsSchema } from '../route/index.js';
 import { chargingSectionSchema, planningPolicySchema } from '../plan/trip-plan.js';
@@ -168,8 +169,8 @@ export const PlanItineraryRequestSchema = z.object({
   durationDays: z.number().int().min(1).max(7).default(2),
   travelerCount: z.number().int().min(1).max(15).default(2),
   budgetTier: z.enum(['BUDGET', 'BALANCED', 'LUXURY']).default('BALANCED'),
-  dietaryPreferences: z.array(z.string()).default(['LOCAL_FLAVORS']),
-  interests: z.array(z.string()).default(['NATURE', 'FOOD']),
+  dietaryPreferences: boundedRequestList(z.array(z.string())).default(['LOCAL_FLAVORS']),
+  interests: boundedRequestList(z.array(z.string())).default(['NATURE', 'FOOD']),
   // Vehicle facts have no defaults: unknown stays unknown. EV planning requires the first two.
   // A supplied value must be physically valid; it is rejected, never clamped.
   batteryCapacityKwh: z.number().finite().positive().optional(),

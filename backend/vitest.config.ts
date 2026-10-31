@@ -13,6 +13,10 @@ const databaseEnv: Record<string, string> = integrationDbOptIn
   ? {}
   : { DATABASE_URL: DB_DISABLED_URL, DIRECT_URL: DB_DISABLED_URL, SAFARAI_INTEGRATION_DB: '' };
 
+// The same for Redis: a valid URL on a dead loopback port, so a REDIS_URL in backend/.env (a shared or
+// remote Redis) is never contacted by a test run. Tests that need Redis behaviour use a test double.
+const REDIS_DISABLED_URL = 'redis://127.0.0.1:1';
+
 export default defineConfig({
   test: {
     environment: 'node',
@@ -29,6 +33,7 @@ export default defineConfig({
       OLA_MAPS_API_KEY: '',
       // Demo/synthetic behaviour must never leak into tests from a local .env.
       DEMO_MODE: 'false',
+      REDIS_URL: REDIS_DISABLED_URL,
       ...databaseEnv,
     },
   },

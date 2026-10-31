@@ -23,11 +23,22 @@ const providerBaseUrl = z
     return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password && !url.search && !url.hash;
   }, 'must be an http(s) URL without credentials, query string or fragment');
 
+/**
+ * The Redis connection URL: `redis://` or `rediss://` (credentials allowed, they are part of the URL). Any
+ * other text (a CLI command, a bare host) is rejected at startup instead of producing a client that never
+ * connects. Validation errors name the variable only, never its value.
+ */
+const redisUrl = z.string().refine((value) => {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (url.protocol === 'redis:' || url.protocol === 'rediss:') && url.hostname !== '';
+}, 'must be a redis:// or rediss:// URL');
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(5000),
   DATABASE_URL: z.string().default(DEV_DATABASE_URL),
-  REDIS_URL: z.string().default('redis://localhost:6379'),
+  REDIS_URL: redisUrl.default('redis://localhost:6379'),
   JWT_SECRET: z.string().min(16).default(DEV_JWT_SECRET),
   JWT_REFRESH_SECRET: z.string().min(16).default(DEV_JWT_REFRESH_SECRET),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
@@ -110,6 +121,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): LoadConfigResult {
     return { success: false, message: 'Refusing to start in production with DEMO_MODE enabled' };
   }
   const insecure = findInsecureProductionSettings(parsed.data);
+  // Production keeps security state in Redis with no fallback, so its location must be stated, not defaulted.
+  if (parsed.data.NODE_ENV === 'production' && !env.REDIS_URL?.trim()) {
+    insecure.push('REDIS_URL');
+  }
   if (insecure.length > 0) {
     return {
       success: false,

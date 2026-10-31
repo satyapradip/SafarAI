@@ -5,6 +5,7 @@ import { credentialUrl } from '../middleware/__fixtures__/dummy-credentials.js';
 const strongEnv = {
   NODE_ENV: 'production',
   DATABASE_URL: 'postgresql://app:not-the-dev-password@db.internal:5432/app',
+  REDIS_URL: 'redis://cache.internal:6379',
   JWT_SECRET: 'a'.repeat(40),
   JWT_REFRESH_SECRET: 'b'.repeat(40),
 } as NodeJS.ProcessEnv;
@@ -17,7 +18,18 @@ describe('loadConfig production fail-fast', () => {
     expect(result.message).toContain('JWT_SECRET');
     expect(result.message).toContain('JWT_REFRESH_SECRET');
     expect(result.message).toContain('DATABASE_URL');
+    expect(result.message).toContain('REDIS_URL');
     expect(result.message).not.toMatch(/safarai-super-secret|safarai_password/);
+  });
+
+  it('requires an explicit REDIS_URL in production (no fallback store there)', () => {
+    const withoutRedis = { ...strongEnv };
+    delete withoutRedis.REDIS_URL;
+    const result = loadConfig(withoutRedis);
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    expect(result.message).toContain('REDIS_URL');
+    expect(result.message).not.toContain('JWT_SECRET');
   });
 
   it('rejects change-me placeholder secrets in production', () => {
@@ -100,5 +112,39 @@ describe('provider base URL validation', () => {
     if (result.success) return;
     expect(result.message).toContain(name);
     expect(result.message).not.toMatch(/provider\.example|DUMMY|dummy-pass/);
+  });
+});
+
+// Security slice: a REDIS_URL that is not a redis:// or rediss:// URL is refused at startup. Before, any text
+// was accepted and the client silently ran on an in-process map. All values below are dummies.
+describe('REDIS_URL validation', () => {
+  const cliCommand = ['redis-cli', '-u', credentialUrl('redis', 'default', 'dummy-pass', 'cache.example.test:6379')].join(' ');
+
+  it.each([
+    ['redis://localhost:6379'],
+    ['rediss://cache.example.test:6380/0'],
+    [credentialUrl('redis', 'default', 'dummy-pass', 'cache.example.test:6379')],
+    [credentialUrl('rediss', 'default', 'dummy-pass', 'cache.example.test:6380')],
+  ])('accepts %s', (value) => {
+    const result = loadConfig({ NODE_ENV: 'test', REDIS_URL: value } as NodeJS.ProcessEnv);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.config.REDIS_URL).toBe(value);
+  });
+
+  it.each([
+    ['a redis-cli command line', cliCommand],
+    ['a bare host', 'cache.example.test:6379'],
+    ['an http URL', 'http://cache.example.test:6379'],
+    ['an empty value', ''],
+    ['a scheme without a host', 'redis://'],
+  ])('rejects %s, naming the variable but never echoing the value', (_label, value) => {
+    for (const NODE_ENV of ['development', 'test', 'production']) {
+      const result = loadConfig({ ...strongEnv, NODE_ENV, REDIS_URL: value } as NodeJS.ProcessEnv);
+      expect(result.success).toBe(false);
+      if (result.success) continue;
+      expect(result.message).toContain('REDIS_URL');
+      expect(result.message).not.toMatch(/cache\.example|dummy-pass|redis-cli|default:/);
+    }
   });
 });

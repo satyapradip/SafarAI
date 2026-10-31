@@ -4,6 +4,7 @@ import { config } from './config/index.js';
 import { logger } from './middleware/error.middleware.js';
 import { socketService } from './realtime/socket.js';
 import { initDatabase } from './db/prisma.js';
+import { redis } from './db/redis.js';
 import { describeDatabaseTarget } from './db/db-logging.js';
 import { installFatalErrorHandlers } from './process-handlers.js';
 
@@ -24,9 +25,15 @@ server.listen(config.PORT, async () => {
   logger.info(`🌐 Environment: ${config.NODE_ENV}`);
   logger.info(`📡 Health Check available at: http://localhost:${config.PORT}/api/v1/health`);
 
+  if (redis.fallback === 'none') {
+    // Production: no in-memory fallback. Until Redis answers, /health/ready reports NOT_READY and requests
+    // that need it fail with 503; the process stays alive (liveness) and reconnects with backoff.
+    logger.info('🧱 Redis has no in-memory fallback in this environment; readiness waits for Redis');
+  }
   try {
     await initDatabase();
-    logger.info('✅ Database connected and schema synchronized successfully');
+    // initDatabase only connects; it does not migrate or synchronize the schema.
+    logger.info('✅ Database connected');
   } catch (e) {
     // The error object, not its interpolated message: the logger reduces a Prisma error to its code.
     logger.warn({ err: e }, '⚠️ Database initialization warning');

@@ -4,6 +4,7 @@ import {
   StationStatus,
   SessionStatus,
   BookingCapability,
+  boundedRequestList,
   connectorTypeSchema,
   stationStatusSchema,
   availabilityStateSchema,
@@ -66,7 +67,7 @@ export const stationFilterQuerySchema = z.object({
   longitude: z.coerce.number().min(-180).max(180).optional(),
   radiusKm: z.coerce.number().positive().max(500).default(25),
   connectorTypes: z
-    .union([connectorTypeSchema, z.array(connectorTypeSchema)])
+    .union([connectorTypeSchema, boundedRequestList(z.array(connectorTypeSchema))])
     .transform((val) => (Array.isArray(val) ? val : [val]))
     .optional(),
   minPowerKw: z.coerce.number().positive().optional(),
@@ -87,7 +88,7 @@ export const createStationSchema = z.object({
   address: z.string().min(5),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
-  connectorTypes: z.array(connectorTypeSchema).min(1),
+  connectorTypes: boundedRequestList(z.array(connectorTypeSchema).min(1)),
   maxPowerKw: z.number().positive(),
   tariffPerKwh: z.number().positive(),
   totalSlots: z.number().int().positive(),

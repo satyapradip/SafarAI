@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { tripStatusSchema } from '../enums.js';
+import { boundedRequestList, tripStatusSchema } from '../enums.js';
 
 export const createTripSchema = z.object({
   vehicleId: z.string().uuid(),
@@ -176,8 +176,8 @@ export const tripIntentSchema = z.object({
   groupType: groupTypeSchema.default('COUPLE'),
   travelerCount: z.number().int().min(1).max(15).default(2),
   budgetTier: budgetTierSchema.default('BALANCED'),
-  dietaryPreferences: z.array(dietaryPreferenceSchema).default(['LOCAL_FLAVORS']),
-  interests: z.array(tripInterestSchema).default(['NATURE', 'FOOD']),
+  dietaryPreferences: boundedRequestList(z.array(dietaryPreferenceSchema)).default(['LOCAL_FLAVORS']),
+  interests: boundedRequestList(z.array(tripInterestSchema)).default(['NATURE', 'FOOD']),
   evParams: evParamsSchema.optional(),
   touristParams: touristParamsSchema.optional(),
 });
