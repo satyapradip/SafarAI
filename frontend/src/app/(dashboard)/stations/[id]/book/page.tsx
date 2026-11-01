@@ -173,7 +173,7 @@ export default function BookSlotPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="max-w-4xl mx-auto space-y-6">
       {/* Top Back Nav */}
       <div className="flex items-center justify-between">
         <button

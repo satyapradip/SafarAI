@@ -106,7 +106,7 @@ describe('Tailwind maps the tokens (one token system)', () => {
     const shadows = Object.keys(theme.boxShadow);
     expect(shadows.filter((s) => /glow|glass|antigravity|neo-(azure|emerald|amber|beige|white)/.test(s))).toEqual([]);
     expect((theme.fontFamily as Record<string, unknown>).script).toBeUndefined();
-    expect(Object.keys(theme.animation)).toEqual(['slideLeft', 'fadeIn']);
+    expect(Object.keys(theme.animation)).toEqual(['slideLeft', 'slideRight', 'fadeIn']);
   });
 });
 

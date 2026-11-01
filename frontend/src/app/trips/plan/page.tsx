@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
@@ -299,46 +298,30 @@ export default function TripPlanPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-beige-50 via-slate-50 to-white text-slate-900 pb-20 sm:pb-12">
-      {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b-2 border-slate-900/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="p-2 rounded-xl border-2 border-slate-200 hover:border-slate-400 hover:bg-slate-50 transition-all text-slate-700"
-              aria-label="Back to Home"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </Link>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-slate-950 flex items-center justify-center text-emerald-400 font-black text-sm border-2 border-slate-900">
-                S
-              </div>
-              <span className="font-black text-base tracking-tight text-slate-900">
-                Safar<span className="text-emerald-500">AI</span>
-              </span>
-            </div>
-          </div>
+    <div className="text-slate-900 pb-20 sm:pb-12">
+      {/* Page toolbar under the app shell header (the shell provides brand and navigation). */}
+      <div className="sticky top-16 z-30 bg-surface border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
+          <h1 className="font-display text-lg font-semibold text-slate-900">Plan a trip</h1>
 
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={handleResetForm}
-              className="text-xs font-bold text-slate-500 hover:text-slate-800 flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-slate-100 transition-all"
+              className="min-h-[40px] text-xs font-medium text-slate-700 hover:text-slate-900 flex items-center gap-1.5 px-3 rounded-control hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Reset Form</span>
             </button>
-            <span className="text-xs font-black px-3 py-1 bg-slate-100 text-slate-700 rounded-full border border-slate-200">
+            <span className="text-xs font-medium px-3 py-1 bg-slate-100 text-slate-700 rounded-pill border border-slate-200">
               Step {currentStep} of {TOTAL_STEPS}
             </span>
           </div>
         </div>
-      </header>
+      </div>
 
-      {/* Main Container */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
+      {/* Wizard content (the page's <main> is the app shell's) */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
         {/* Progress Tracker */}
         <div className="mb-8">
           <div className="flex items-center justify-between gap-2 max-w-3xl mx-auto mb-3 overflow-x-auto pb-2 sm:pb-0">
@@ -529,7 +512,7 @@ export default function TripPlanPage() {
             </div>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

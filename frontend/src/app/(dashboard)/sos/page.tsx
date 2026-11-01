@@ -16,7 +16,8 @@ import {
   Send,
   Users,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, buttonClasses } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/page-header';
 import { SosIssueType, SosIncidentResponse, EmergencyHelplineEntry } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
 import {
@@ -187,43 +188,22 @@ export default function SosPage() {
   ];
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 sm:space-y-8 pb-12">
-      {/* Header: what this page can and cannot do */}
-      <div className="rounded-3xl bg-gradient-to-r from-slate-900 via-rose-950 to-slate-900 text-white p-6 sm:p-8 border-2 border-slate-900 shadow-neo-lg relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-80 h-80 bg-rose-500/15 rounded-full blur-3xl pointer-events-none" />
+    <div className="space-y-6 sm:space-y-8 pb-12">
+      {/* Header: what this page can and cannot do, and the national emergency number first. */}
+      <PageHeader
+        eyebrow="Emergency help"
+        title="Emergency numbers & SOS alert"
+        description={<span data-testid="sos-dispatch-not-connected">{SOS_DISPATCH_NOT_CONNECTED}</span>}
+        actions={
+          <a href="tel:112" className={buttonClasses({ variant: 'danger', size: 'lg', className: 'w-full sm:w-auto' })}>
+            <PhoneCall className="h-5 w-5" aria-hidden="true" />
+            <span>Call 112</span>
+          </a>
+        }
+      />
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center space-x-2 px-3.5 py-1 rounded-full bg-rose-600/90 text-white text-xs font-black uppercase tracking-wider shadow-sm">
-                <LifeBuoy className="w-3.5 h-3.5" />
-                <span>Emergency help</span>
-              </div>
-            </div>
-
-            <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white font-display">
-              Emergency Numbers & SOS Alert
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-xl font-medium" data-testid="sos-dispatch-not-connected">
-              {SOS_DISPATCH_NOT_CONNECTED}
-            </p>
-          </div>
-
-          {/* National emergency number */}
-          <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-            <a
-              href="tel:112"
-              className="btn-neo-press inline-flex items-center justify-center space-x-2.5 px-6 py-4 rounded-2xl bg-rose-500 hover:bg-rose-400 text-slate-950 text-sm font-black border-2 border-slate-900 shadow-neo transition-all"
-            >
-              <PhoneCall className="w-5 h-5" />
-              <span>Call 112</span>
-            </a>
-          </div>
-        </div>
-      </div>
-
-      {/* National Helplines */}
-      <div className="rounded-3xl bg-white p-6 border-2 border-slate-900 shadow-neo-lg space-y-3">
+      {/* National Helplines: the floating Copilot button never covers these (data-avoid-floating) */}
+      <div data-avoid-floating="" className="rounded-3xl bg-white p-6 border-2 border-slate-900 shadow-neo-lg space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-rose-700">
             <PhoneCall className="w-4 h-4" />

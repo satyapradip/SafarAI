@@ -18,39 +18,52 @@ import { MobileBottomNav } from '@/components/shared/MobileBottomNav';
  */
 export default function RootLandingPage() {
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900 selection:bg-azure-500/20 selection:text-azure-700 overflow-x-hidden font-sans pb-20 md:pb-0">
-      {/* Top Sky Horizon Gradient Wrapper */}
-      <div className="relative gradient-sky-hero text-white">
-        {/* Navigation Bar */}
-        <LandingNavbar />
+    // Landmarks: the site header (banner), one <main>, the footer (contentinfo) and the mobile bar (nav).
+    // The header is laid over the hero so both share its gradient while staying outside <main>.
+    <div className="relative min-h-screen bg-slate-50 text-slate-900 selection:bg-azure-500/20 selection:text-azure-700 overflow-x-hidden font-sans pb-20 md:pb-0">
+      <a
+        href="#main-content"
+        className="sr-only z-[60] rounded-control bg-azure-600 px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-3"
+      >
+        Skip to main content
+      </a>
 
-        {/* Hero Section with EV Travel Showcase */}
-        <HeroHorizon />
+      {/* Navigation Bar (its own <header>) */}
+      <div className="absolute inset-x-0 top-0 z-50 text-white">
+        <LandingNavbar />
       </div>
 
-      {/* Floating Segmented Travel Search & Planner Widget */}
-      <FloatingTravelConsole />
+      <main id="main-content" tabIndex={-1} className="focus:outline-none">
+        {/* Top Sky Horizon Gradient (room at the top for the header laid over it) */}
+        <div className="relative gradient-sky-hero text-white pt-[4.75rem]">
+          {/* Hero Section with EV Travel Showcase */}
+          <HeroHorizon />
+        </div>
 
-      {/* 4-Pillar Feature Highlights */}
-      <FeaturePillars />
+        {/* Floating Segmented Travel Search & Planner Widget */}
+        <FloatingTravelConsole />
 
-      {/* Curated Popular Packages / Scenic EV Corridors Grid */}
-      <ScenicCorridorsGrid />
+        {/* 4-Pillar Feature Highlights */}
+        <FeaturePillars />
 
-      {/* Consumer Tier Pricing Matrix (Explorer, Odyssey Pro, Voyager) */}
-      <TierPricingMatrix />
+        {/* Curated Popular Packages / Scenic EV Corridors Grid */}
+        <ScenicCorridorsGrid />
 
-      {/* How SafarAI Works 4-Step Interactive Pipeline */}
-      <HowItWorksFlow />
+        {/* Consumer Tier Pricing Matrix (Explorer, Odyssey Pro, Voyager) */}
+        <TierPricingMatrix />
 
-      {/* Live Stats & Testimonials Strip */}
-      <StatsAndTestimonials />
+        {/* How SafarAI Works 4-Step Interactive Pipeline */}
+        <HowItWorksFlow />
+
+        {/* Live Stats & Testimonials Strip */}
+        <StatsAndTestimonials />
+      </main>
 
       {/* Comprehensive Landing Footer */}
       <LandingFooter />
 
-      {/* Mobile-only Bottom Navigation Bar */}
+      {/* Mobile-only Bottom Navigation Bar (the landing header has no mobile menu until the Phase 4 redesign) */}
       <MobileBottomNav />
-    </main>
+    </div>
   );
 }

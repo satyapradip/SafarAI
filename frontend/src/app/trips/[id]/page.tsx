@@ -209,7 +209,7 @@ function TripItineraryContent() {
 
   if (error || !itinerary) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
+      <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center">
         <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mb-4">
           <ArrowLeft className="w-6 h-6" />
         </div>
@@ -257,9 +257,9 @@ function TripItineraryContent() {
   const chargingUiState = itineraryChargingUiState(itinerary);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pb-16">
-      {/* Top Header Navigation */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
+    <div className="text-slate-900 pb-16">
+      {/* Trip toolbar, sticky under the app shell header */}
+      <header className="sticky top-16 z-30 bg-surface border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Link
@@ -310,7 +310,7 @@ function TripItineraryContent() {
       </header>
 
       {/* Main Container */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
         {/* EV energy estimate without terrain: SOC values and the charging decision are unconfirmed.
             A missing assessment (older itinerary) is treated the same way. */}
         {itinerary.mode === 'EV' && itinerary.energyAssessment?.terrain !== 'MODELLED' && (
@@ -490,7 +490,7 @@ function TripItineraryContent() {
             </div>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
@@ -499,8 +499,8 @@ export default function TripItineraryPage() {
   return (
     <React.Suspense
       fallback={
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-          <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
+        <div className="min-h-[60vh] flex items-center justify-center" role="status" aria-label="Loading trip">
+          <Loader2 className="w-8 h-8 text-azure-600 animate-spin" aria-hidden="true" />
         </div>
       }
     >

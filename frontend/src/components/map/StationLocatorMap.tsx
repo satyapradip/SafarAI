@@ -12,7 +12,8 @@ interface StationLocatorMapProps {
   stations: ChargingStationDto[];
   selectedStationId?: string | null;
   onSelectStation?: (station: ChargingStationDto) => void;
-  center?: [number, number];
+  /** The search centre the stations were queried around. Required: there is no default location. */
+  center: [number, number];
   zoom?: number;
 }
 
@@ -99,7 +100,7 @@ export function StationLocatorMap({
   stations,
   selectedStationId,
   onSelectStation,
-  center = [19.076, 72.8777], // Mumbai default
+  center,
   zoom = 11,
 }: StationLocatorMapProps) {
   // Stable unique container ID per mount to guarantee clean Leaflet initialization
@@ -123,7 +124,7 @@ export function StationLocatorMap({
   );
 
   return (
-    <div className="w-full h-full min-h-[460px] rounded-3xl overflow-hidden shadow-soft-float border border-slate-200/90 relative bg-slate-100">
+    <div data-avoid-floating="" className="w-full h-full min-h-[460px] rounded-3xl overflow-hidden shadow-soft-float border border-slate-200/90 relative bg-slate-100">
       <MapContainer
         id={mapContainerId}
         key={mapContainerId}

@@ -1,15 +1,41 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { ClaudeInspiredIcon } from './ClaudeInspiredIcon';
+import { MessageSquareText } from 'lucide-react';
 import { AIAssistantDrawer } from './AIAssistantDrawer';
 import { hasTripContext } from '@/lib/copilot-context';
 import { deviceLocationMessage, requestDeviceLocation } from '@/lib/device-location';
+import { usesAppShell } from '@/lib/navigation';
+import { cn } from '@/lib/utils';
 
-export function FloatingCoPilotButton() {
-  const pathname = usePathname();
+/**
+ * The Copilot launcher (DESIGN.md §9, §23; Phase 1 decision D3). One drawer, opened from:
+ * - the app header action at ≥ md (`Navbar`),
+ * - the "Ask SafarAI" item of the mobile menu sheet,
+ * - the floating button below md inside the app shell (above the bottom bar), and at every width on pages
+ *   without the app shell (landing, sign-in). It hides while it would cover a map (`data-avoid-floating`).
+ */
+interface CopilotLauncher {
+  open: () => void;
+  /** Whether the app shell (with its header action) is on screen. */
+  shellMounted: boolean;
+  setShellMounted: (mounted: boolean) => void;
+  /** "Origin → Destination" of the trip planned in this browser, when both names are known. */
+  tripLabel: string | null;
+}
+
+const CopilotContext = createContext<CopilotLauncher | null>(null);
+
+export function useCopilot(): CopilotLauncher {
+  const launcher = useContext(CopilotContext);
+  if (!launcher) throw new Error('useCopilot must be used inside <CopilotProvider>');
+  return launcher;
+}
+
+export function CopilotProvider({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [shellMounted, setShellMounted] = useState(false);
   // Names of a trip planned in this browser. A missing field stays missing; nothing is substituted.
   const [activeTrip, setActiveTrip] = useState<{
     originName?: string;
@@ -69,48 +95,19 @@ export function FloatingCoPilotButton() {
     setIsLocating(false);
   };
 
-  // Suppress floating FAB on the dedicated full-screen live HUD (it has its own built-in cockpit action bar)
-  if (pathname && pathname.includes('/live')) {
-    return null;
-  }
-
   const tripKnown = activeTrip ? hasTripContext(activeTrip) : false;
   const originName = tripKnown ? activeTrip?.originName : undefined;
   const destinationName = tripKnown ? activeTrip?.destinationName : undefined;
+  const tripLabel = tripKnown ? `${originName} → ${destinationName}` : null;
+
+  const launcher = useMemo<CopilotLauncher>(
+    () => ({ open: () => setIsOpen(true), shellMounted, setShellMounted, tripLabel }),
+    [shellMounted, tripLabel]
+  );
 
   return (
-    <>
-      {/* Classy Weightless Floating CoPilot Button (Claude-inspired terracotta aesthetic, enlarged for PC) */}
-      {/* Fixed in place: no idle float animation (DESIGN.md §30), so the target never moves under the pointer. */}
-      <div className="fixed bottom-20 md:bottom-7 right-4 sm:right-7 z-40 group select-none">
-        <button
-          type="button"
-          onClick={() => setIsOpen(true)}
-          className="relative flex items-center justify-center w-14 h-14 md:w-16 md:h-16 rounded-full bg-gradient-to-b from-[#2a2420] via-[#1c1815] to-[#12100e] text-[#D97757] border border-[#D97757]/45 shadow-[0_12px_36px_rgba(217,119,87,0.30)] hover:shadow-[0_20px_50px_rgba(217,119,87,0.48)] hover:scale-105 active:scale-95 transition-all duration-300 backdrop-blur-md cursor-pointer"
-          title="Open SafarAI CoPilot"
-          aria-label="Ask SafarAI CoPilot"
-        >
-          {/* Subtle Ambient Aura */}
-          <span className="absolute -inset-1 rounded-full bg-[#D97757]/15 blur-md pointer-events-none group-hover:bg-[#D97757]/25 transition-all" />
-
-          {/* Claude-Inspired Terracotta Starburst Emblem */}
-          <div className="relative flex items-center justify-center group-hover:rotate-45 transition-transform duration-500 ease-out">
-            <ClaudeInspiredIcon className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 text-[#D97757]" />
-          </div>
-
-          {/* Refined Desktop Hover Badge */}
-          <div className="hidden sm:group-hover:flex absolute right-20 top-1/2 -translate-y-1/2 items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-[#1c1a18]/95 border border-stone-700/80 shadow-2xl pointer-events-none whitespace-nowrap">
-            <ClaudeInspiredIcon className="w-4 h-4 text-[#D97757]" />
-            <div className="text-left">
-              <div className="text-xs font-black text-stone-100 font-display">Ask SafarAI CoPilot</div>
-              <div className="text-[10px] text-stone-400 font-medium">
-                {tripKnown ? `${originName} ➔ ${destinationName}` : 'No active trip context'}
-              </div>
-            </div>
-          </div>
-        </button>
-      </div>
-
+    <CopilotContext.Provider value={launcher}>
+      {children}
       {/* Global AI Assistant Drawer. No battery level is passed: no authoritative SOC source is connected. */}
       <AIAssistantDrawer
         isOpen={isOpen}
@@ -124,6 +121,88 @@ export function FloatingCoPilotButton() {
         originName={originName}
         destinationName={destinationName}
       />
-    </>
+    </CopilotContext.Provider>
+  );
+}
+
+/** Marks an element the floating button must never cover (maps). */
+export const AVOID_FLOATING_ATTRIBUTE = 'data-avoid-floating';
+
+/** True while `ref`'s box intersects any element marked with `data-avoid-floating`. */
+function useCoversProtectedRegion(ref: React.RefObject<HTMLElement | null>, active: boolean): boolean {
+  const [covers, setCovers] = useState(false);
+
+  useEffect(() => {
+    if (!active) {
+      setCovers(false);
+      return;
+    }
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const box = ref.current?.getBoundingClientRect();
+      if (!box) return;
+      const hit = Array.from(document.querySelectorAll(`[${AVOID_FLOATING_ATTRIBUTE}]`)).some((region) => {
+        const r = region.getBoundingClientRect();
+        return r.width > 0 && r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
+      });
+      setCovers(hit);
+    };
+    // At most one layout read per frame, however many scroll or DOM events arrive.
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    schedule();
+    window.addEventListener('scroll', schedule, { passive: true, capture: true });
+    window.addEventListener('resize', schedule);
+    const observer = new MutationObserver(schedule);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule, { capture: true });
+      window.removeEventListener('resize', schedule);
+      observer.disconnect();
+    };
+  }, [ref, active]);
+
+  return covers;
+}
+
+export function FloatingCoPilotButton() {
+  const pathname = usePathname();
+  const { open, shellMounted, tripLabel } = useCopilot();
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  // The live trip has its own driving controls and no floating button. Same rule as the app shell.
+  const onLiveTrip = !usesAppShell(pathname);
+  const hidden = useCoversProtectedRegion(wrapperRef, !onLiveTrip);
+
+  if (onLiveTrip) return null;
+
+  return (
+    // Fixed in place: no idle float animation (DESIGN.md §30), so the target never moves under the pointer.
+    // Below md it sits above the bottom bar (and the device safe area). Inside the app shell the header
+    // action replaces it from md up.
+    <div
+      ref={wrapperRef}
+      className={cn(
+        'fixed right-4 z-40 select-none sm:right-7 bottom-[calc(5rem+env(safe-area-inset-bottom))]',
+        shellMounted ? 'md:hidden' : 'md:bottom-7',
+        hidden && 'invisible'
+      )}
+      aria-hidden={hidden || undefined}
+    >
+      {/* SafarAI-branded entry (DESIGN.md §6, §23): azure, a neutral chat icon, no glow or decorative motion. */}
+      <button
+        type="button"
+        onClick={open}
+        tabIndex={hidden ? -1 : undefined}
+        title={tripLabel ? `Ask SafarAI about ${tripLabel}` : 'Ask SafarAI'}
+        aria-label="Ask SafarAI CoPilot"
+        className="flex h-14 min-w-14 items-center justify-center gap-2 rounded-pill bg-azure-600 px-4 text-white shadow-overlay transition-colors duration-micro ease-standard hover:bg-azure-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
+      >
+        <MessageSquareText className="h-6 w-6" aria-hidden="true" />
+        <span className="hidden text-sm font-semibold md:inline">Ask SafarAI</span>
+      </button>
+    </div>
   );
 }

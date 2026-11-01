@@ -362,6 +362,24 @@ Sticky bottom navigation:
 
 During Live Trip, replace normal navigation with driving controls.
 
+## Current app shell (DEC-059, 2026-10-31)
+
+The lists above are the target information architecture. Until those pages exist, the shell shows only
+existing, working routes (`frontend/src/lib/navigation.ts`, `DOCS/PAGES.md` §3.1):
+
+| Width | Navigation | Copilot entry |
+|---|---|---|
+| < 768px | Header with menu button (navigation sheet from the left) and the 5-item bottom bar: Home, Plan, Planner, Chargers, SOS | Floating button above the bottom bar (and the device safe area); hidden while it would cover a map (`data-avoid-floating`); also an item in the menu sheet |
+| 768–1023px | 72px icon rail (labels as tooltips and screen-reader text), no bottom bar | Header action (icon) |
+| ≥ 1024px | 240px rail with section labels, collapsible to the icon rail (kept per browser) | Header action (icon and label) |
+
+- One `<main id="main-content">` per page, reached by a "Skip to main content" link; the landing page has the
+  same landmarks (header laid over the hero, `<main>`, footer).
+- While a dialog or sheet is open the rest of the page is `inert`.
+- Every page has its own document title ("<Page> · SafarAI").
+- Below 768px `<main>` keeps bottom padding for the bar and the floating button, so the end of a page always
+  scrolls clear of both. The live trip renders without the shell and without the floating button.
+
 ---
 
 # 10. PAGE INVENTORY

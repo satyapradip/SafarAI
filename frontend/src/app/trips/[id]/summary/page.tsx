@@ -18,7 +18,7 @@ export default function TripSummaryPage() {
   const tripId = params.id as string;
 
   return (
-    <main className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-12">
+    <div className="min-h-[60vh] flex items-center justify-center px-4 py-12">
       <div
         className="max-w-md w-full rounded-3xl bg-white border border-slate-200 p-8 text-center space-y-4 shadow-soft-float"
         role="status"
@@ -38,6 +38,6 @@ export default function TripSummaryPage() {
           <span>Back to trip</span>
         </Link>
       </div>
-    </main>
+    </div>
   );
 }

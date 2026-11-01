@@ -13,7 +13,11 @@ const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-san
 const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], display: 'swap', variable: '--font-mono' });
 
 export const metadata: Metadata = {
-  title: 'SafarAI — Unified EV Journey Intelligence Platform',
+  // Each page names itself (route layouts set `title`); the landing page uses the default.
+  title: {
+    default: 'SafarAI — Unified EV Journey Intelligence Platform',
+    template: '%s · SafarAI',
+  },
   // Only implemented capabilities: holds are local (never charger reservations) and no dispatch or
   // roadside-assistance provider is connected (DOCS/PAGES.md §7.3, §6.6).
   description: 'Energy-aware EV route planning, charging station discovery, and battery health analytics.',

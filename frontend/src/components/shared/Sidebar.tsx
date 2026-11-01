@@ -1,102 +1,165 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  BatteryCharging,
+  ChevronsLeft,
+  ChevronsRight,
+  Compass,
   LayoutDashboard,
-  Navigation,
-  MapPin,
-  Activity,
-  AlertTriangle,
+  LifeBuoy,
   Radio,
+  Route,
+  Zap,
+  type LucideIcon,
 } from 'lucide-react';
-import { parseLastPlannedTrip, type LastPlannedTrip } from '@/lib/dashboard';
+import { isNavItemActive, primaryNavSections, type NavKey } from '@/lib/navigation';
 import { liveTripHref } from '@/lib/trip-navigation';
+import { useLastPlannedTrip } from '@/lib/use-last-planned-trip';
+import { cn } from '@/lib/utils';
 
-export function Sidebar() {
+export const NAV_ICONS: Record<NavKey, LucideIcon> = {
+  dashboard: LayoutDashboard,
+  plan: Compass,
+  planner: Route,
+  live: Radio,
+  stations: Zap,
+  battery: BatteryCharging,
+  sos: LifeBuoy,
+};
+
+/**
+ * When the list shows icons only. The rail is icon-only at md (tablet) and expands at lg unless the traveler
+ * collapsed it; the menu sheet always shows labels. Labels stay in the DOM as screen-reader text, so every
+ * link keeps its accessible name at every width.
+ */
+type Compact = 'never' | 'below-lg' | 'always';
+
+const COMPACT_CLASSES: Record<Compact, { heading: string; link: string; label: string }> = {
+  never: { heading: '', link: 'px-3', label: 'truncate' },
+  'below-lg': {
+    heading: 'sr-only lg:not-sr-only',
+    link: 'justify-center px-0 lg:justify-start lg:px-3',
+    label: 'sr-only lg:not-sr-only lg:truncate',
+  },
+  always: { heading: 'sr-only', link: 'justify-center px-0', label: 'sr-only' },
+};
+
+/**
+ * The navigation list, shared by the rail and the mobile menu. Only real routes; the live trip only for a
+ * real stored trip (R1-G1), never a demo or summary link.
+ */
+export function SidebarNav({
+  variant = 'sheet',
+  collapsed = false,
+  onNavigate,
+}: {
+  variant?: 'rail' | 'sheet';
+  collapsed?: boolean;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
-
-  // R1-G1: the stored trip with only the facts it stored; no invented endpoints, distance or demo id.
-  const [activeTrip, setActiveTrip] = useState<LastPlannedTrip | null>(null);
-
-  useEffect(() => {
-    const syncTrip = () => {
-      if (typeof window === 'undefined') return;
-      try {
-        setActiveTrip(parseLastPlannedTrip(localStorage.getItem('safarai_last_active_trip')));
-      } catch {
-        // Storage unavailable (e.g. blocked site data): keep the current trip context.
-      }
-    };
-    syncTrip();
-    window.addEventListener('safarai_active_trip_updated', syncTrip);
-    return () => window.removeEventListener('safarai_active_trip_updated', syncTrip);
-  }, []);
-
-  // Links to the stored trip exist only for a real trip (R1-G1); otherwise they are not shown. There is no
-  // trip-summary link: completed trips are not recorded, so that page is always unavailable.
-  const liveHudHref = liveTripHref(activeTrip);
-
-  const navSections = [
-    {
-      title: 'Journey & Planning',
-      items: [
-        { href: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-        ...(liveHudHref
-          ? [{ href: liveHudHref, label: 'Live trip', icon: <Radio className="w-4 h-4 text-cyan-600" /> }]
-          : []),
-        { href: '/trips/plan', label: 'Trip Setup Wizard', icon: <Navigation className="w-4 h-4 text-emerald-600" /> },
-        { href: '/routes/planner', label: 'Route & Range Planner', icon: <Navigation className="w-4 h-4 text-azure-600" /> },
-        { href: '/stations', label: 'Charging Stations', icon: <MapPin className="w-4 h-4 text-amber-500" /> },
-      ],
-    },
-    {
-      title: 'Diagnostics & Safety',
-      items: [
-        { href: '/battery', label: 'Battery Health (SOH)', icon: <Activity className="w-4 h-4 text-emerald-500" /> },
-        { href: '/sos', label: 'Emergency SOS', icon: <AlertTriangle className="w-4 h-4 text-rose-500" /> },
-      ],
-    },
-  ];
+  const activeTrip = useLastPlannedTrip();
+  const sections = primaryNavSections(liveTripHref(activeTrip));
+  const compact: Compact = variant === 'sheet' ? 'never' : collapsed ? 'always' : 'below-lg';
+  const classes = COMPACT_CLASSES[compact];
 
   return (
-    <aside className="w-64 border-r border-slate-200/80 bg-white p-4 hidden md:flex flex-col justify-between min-h-[calc(100vh-4rem)] shadow-xs">
-      <div className="space-y-6">
-        {navSections.map((section, idx) => (
-          <div key={idx}>
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2 px-3">
-              {section.title}
-            </div>
-            <nav className="space-y-1">
-              {section.items.map((item) => {
-                const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
-                return (
+    <nav aria-label="Main" className="space-y-6">
+      {sections.map((section) => (
+        <div key={section.title}>
+          <p className={cn('mb-2 px-3 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500', classes.heading)}>
+            {section.title}
+          </p>
+          <ul className="space-y-1">
+            {section.items.map((item) => {
+              const active = isNavItemActive(pathname, item);
+              const Icon = NAV_ICONS[item.key];
+              return (
+                <li key={item.key}>
                   <Link
-                    key={item.href}
                     href={item.href}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`flex items-center space-x-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all ${
-                      isActive
-                        ? 'bg-azure-50 text-azure-700 border border-azure-200/60 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
+                    onClick={onNavigate}
+                    aria-current={active ? 'page' : undefined}
+                    title={compact === 'never' ? undefined : item.label}
+                    className={cn(
+                      'flex min-h-[44px] items-center gap-3 rounded-control text-sm font-medium transition-colors duration-micro ease-standard',
+                      'focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2',
+                      classes.link,
+                      active ? 'bg-azure-50 text-azure-700' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
+                      item.key === 'sos' && !active && 'text-crimson-700 hover:text-crimson-700'
+                    )}
                   >
-                    <span className={isActive ? 'text-azure-600' : 'text-slate-400'}>{item.icon}</span>
-                    <span>{item.label}</span>
+                    <Icon className={cn('h-5 w-5 shrink-0', active ? 'text-azure-600' : item.key === 'sos' ? 'text-crimson-600' : 'text-slate-400')} aria-hidden="true" />
+                    <span className={classes.label}>{item.label}</span>
                   </Link>
-                );
-              })}
-            </nav>
-          </div>
-        ))}
-      </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
 
-      <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-center space-y-1">
-        <div className="text-xs font-extrabold text-slate-800">SafarAI Core</div>
-        {/* Version only: connection state is shown by the Navbar indicator, which reflects the real socket. */}
-        <div className="text-[10px] text-slate-400 font-medium">v1.0.0</div>
+const COLLAPSED_KEY = 'safarai_sidebar_collapsed';
+
+/**
+ * Navigation rail (≥ md, decision D2): a 72px icon rail at md (tablet); at lg 240px, or 72px when the
+ * traveler collapsed it (kept per browser). The collapse toggle exists only at lg, where expanding fits.
+ */
+export function Sidebar() {
+  const [collapsed, setCollapsed] = useState(false);
+
+  // Restored after mount (the server render is expanded); storage may be unavailable.
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem(COLLAPSED_KEY) === '1');
+    } catch {
+      // Keep the expanded default.
+    }
+  }, []);
+
+  const toggle = () => {
+    setCollapsed((current) => {
+      const next = !current;
+      try {
+        localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        // The preference simply is not remembered.
+      }
+      return next;
+    });
+  };
+
+  return (
+    <aside
+      className={cn(
+        // Width changes instantly: layout properties are not animated (DESIGN.md §30).
+        'sticky top-16 hidden h-[calc(100vh-4rem)] w-[72px] shrink-0 flex-col justify-between border-r border-slate-200 bg-surface p-3 md:flex',
+        !collapsed && 'lg:w-60'
+      )}
+    >
+      <div className="overflow-y-auto pt-3">
+        <SidebarNav variant="rail" collapsed={collapsed} />
       </div>
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        className={cn(
+          'hidden min-h-[44px] items-center gap-3 rounded-control px-3 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:flex',
+          'focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2',
+          collapsed && 'justify-center px-0'
+        )}
+      >
+        {collapsed ? <ChevronsRight className="h-5 w-5" aria-hidden="true" /> : <ChevronsLeft className="h-5 w-5" aria-hidden="true" />}
+        {!collapsed && <span>Collapse</span>}
+      </button>
     </aside>
   );
 }

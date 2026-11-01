@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils';
  * - render in a portal with a backdrop, as role="dialog" with aria-modal and an accessible name;
  * - move focus inside on open (the `initialFocusRef` element, else the first focusable, else the panel),
  *   trap Tab, close on Escape or a backdrop click, and return focus to where it was on close;
- * - lock page scrolling while open. Nested layers stack: only the innermost handles keys.
+ * - lock page scrolling and make the rest of the page `inert` while open. Nested layers stack: only the
+ *   innermost handles keys and is interactive.
  * Motion is the token drawer/fade animation, removed under reduced motion (globals.css).
  */
 interface ModalLayerProps {
@@ -36,8 +37,9 @@ function ModalLayer({
   children,
   placement,
   ...aria
-}: ModalLayerProps & { placement: 'center' | 'right' }) {
+}: ModalLayerProps & { placement: 'center' | 'right' | 'left' }) {
   const panelRef = React.useRef<HTMLDivElement>(null);
+  const rootRef = React.useRef<HTMLDivElement>(null);
   const onCloseRef = React.useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -46,6 +48,15 @@ function ModalLayer({
     const layer = pushLayer();
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
+
+    // Everything outside this layer is inert (not focusable, clickable or exposed to assistive technology)
+    // while it is open. Only the attributes set here are removed; an outer layer made inert by an inner one
+    // becomes interactive again when the inner one closes. Next.js' route announcer stays live.
+    const madeInert = Array.from(document.body.children).filter(
+      (el): el is HTMLElement =>
+        el instanceof HTMLElement && el !== rootRef.current && !el.inert && el.tagName !== 'NEXT-ROUTE-ANNOUNCER'
+    );
+    for (const el of madeInert) el.inert = true;
 
     const focusables = () =>
       panel ? Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) => el.getClientRects().length > 0) : [];
@@ -73,6 +84,7 @@ function ModalLayer({
 
     return () => {
       document.removeEventListener('keydown', onKeyDown);
+      for (const el of madeInert) el.inert = false;
       removeLayer(layer);
       if (openLayerCount() === 0) document.body.style.overflow = previousOverflow;
       previouslyFocused?.focus?.();
@@ -82,7 +94,13 @@ function ModalLayer({
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className={cn('fixed inset-0 z-50 flex', placement === 'center' ? 'items-center justify-center p-4' : 'justify-end')}>
+    <div
+      ref={rootRef}
+      className={cn(
+        'fixed inset-0 z-50 flex',
+        placement === 'center' ? 'items-center justify-center p-4' : placement === 'right' ? 'justify-end' : 'justify-start'
+      )}
+    >
       <div
         className="absolute inset-0 bg-obsidian/60 animate-fadeIn"
         aria-hidden="true"
@@ -98,7 +116,9 @@ function ModalLayer({
           'relative flex flex-col focus:outline-none',
           placement === 'center'
             ? 'w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-panel bg-surface shadow-overlay animate-fadeIn'
-            : 'h-full w-full sm:max-w-md bg-surface shadow-overlay animate-slideLeft',
+            : placement === 'right'
+              ? 'h-full w-full sm:max-w-md bg-surface shadow-overlay animate-slideLeft'
+              : 'h-full w-[85vw] max-w-xs bg-surface shadow-overlay animate-slideRight',
           className
         )}
       >
@@ -116,7 +136,7 @@ export function Dialog(props: DialogProps) {
   return <ModalLayer {...props} placement="center" />;
 }
 
-/** A side sheet (drawer) from the right edge; full width on small screens. */
-export function Sheet(props: DialogProps) {
-  return <ModalLayer {...props} placement="right" />;
+/** A side sheet (drawer): from the right edge by default (full width on small screens), or from the left for navigation. */
+export function Sheet({ side = 'right', ...props }: DialogProps & { side?: 'left' | 'right' }) {
+  return <ModalLayer {...props} placement={side} />;
 }

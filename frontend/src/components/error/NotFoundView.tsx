@@ -275,9 +275,9 @@ export function NotFoundView() {
             <button
               type="button"
               onClick={handleCoPilotOpen}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#2a2420] to-[#1c1815] text-[#D97757] hover:text-[#f48866] border border-[#D97757]/50 shadow-md text-xs sm:text-sm font-bold transition active:scale-[0.98] cursor-pointer min-h-[42px]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#2a2420] to-[#1c1815] text-azure-500 hover:text-azure-100 border border-azure-500/50 shadow-md text-xs sm:text-sm font-bold transition active:scale-[0.98] cursor-pointer min-h-[42px]"
             >
-              <Radio className="w-4 h-4 text-[#D97757] animate-pulse" />
+              <Radio className="w-4 h-4 text-azure-500 animate-pulse" />
               <span>Ask Safar CoPilot</span>
             </button>
           </div>

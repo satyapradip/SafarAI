@@ -255,7 +255,7 @@ export function LostHorizonScene({ onExploreClick, interactive = true }: LostHor
       <div
         className="absolute top-[50%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-28 blur-2xl pointer-events-none opacity-45 z-0"
         style={{
-          background: 'radial-gradient(ellipse at center, rgba(96, 165, 250, 0.45) 0%, rgba(217, 119, 87, 0.2) 45%, transparent 75%)',
+          background: 'radial-gradient(ellipse at center, rgba(96, 165, 250, 0.45) 0%, rgba(245, 158, 11, 0.2) 45%, transparent 75%)',
         }}
       />
 

@@ -11,8 +11,8 @@ import {
   MapPin,
   AlertTriangle,
   Languages,
+  MessageSquareText,
 } from 'lucide-react';
-import { ClaudeInspiredIcon } from './ClaudeInspiredIcon';
 import { apiClient } from '@/lib/api-client';
 import { buildCopilotQueryPayload, hasTripContext } from '@/lib/copilot-context';
 import { COPILOT_LOCATION_EXPLANATION } from '@/lib/device-location';
@@ -259,8 +259,8 @@ export function AIAssistantDrawer({
       {/* Header */}
       <div className="p-4 border-b border-stone-800/90 flex items-center justify-between bg-[#181513]/70">
         <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-[#28211c] border border-[#D97757]/40 text-[#D97757] shadow-[0_4px_16px_rgba(217,119,87,0.15)]">
-            <ClaudeInspiredIcon className="h-6 w-6" />
+          <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-[#28211c] border border-azure-500/40 text-azure-500 shadow-[0_4px_16px_rgba(10,132,255,0.15)]">
+            <MessageSquareText className="h-6 w-6" aria-hidden="true" />
           </div>
           <div>
             <h3 id="copilot-drawer-title" className="text-base font-bold text-stone-100 flex items-center gap-2 tracking-tight">
@@ -275,10 +275,10 @@ export function AIAssistantDrawer({
           <button
             type="button"
             onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1f1b18] hover:bg-[#2a2420] border border-stone-800 text-xs font-semibold text-stone-300 hover:text-[#D97757] transition-all"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1f1b18] hover:bg-[#2a2420] border border-stone-800 text-xs font-semibold text-stone-300 hover:text-azure-500 transition-all"
             title="Toggle English / Hindi"
           >
-            <Languages className="h-3.5 w-3.5 text-[#D97757]" />
+            <Languages className="h-3.5 w-3.5 text-azure-500" />
             <span>{language === 'en' ? 'EN' : 'हिंदी'}</span>
           </button>
 
@@ -291,7 +291,7 @@ export function AIAssistantDrawer({
             }}
             className={`p-2 rounded-lg border text-xs transition-colors ${
               audioEnabled
-                ? 'border-[#D97757]/40 bg-[#2b1f1a] text-[#E08A6C]'
+                ? 'border-azure-500/40 bg-[#2b1f1a] text-azure-100'
                 : 'border-stone-800 bg-[#1a1715] text-stone-500'
             }`}
             title={audioEnabled ? 'Audio speech active' : 'Speech muted'}
@@ -360,7 +360,7 @@ export function AIAssistantDrawer({
             type="button"
             onClick={() => handleSendQuery(pill.query)}
             disabled={isLoading}
-            className="flex-shrink-0 px-3.5 py-1.5 rounded-full bg-[#1e1a17] border border-stone-800/90 hover:border-[#D97757]/50 hover:bg-[#29221c] text-xs font-medium text-stone-300 hover:text-[#E8957A] transition-all"
+            className="flex-shrink-0 px-3.5 py-1.5 rounded-full bg-[#1e1a17] border border-stone-800/90 hover:border-azure-500/50 hover:bg-[#29221c] text-xs font-medium text-stone-300 hover:text-azure-100 transition-all"
           >
             {pill.label}
           </button>
@@ -375,15 +375,15 @@ export function AIAssistantDrawer({
             className={`flex items-start gap-3 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
           >
             {msg.sender === 'assistant' && (
-              <div className="flex-shrink-0 w-8 h-8 rounded-xl bg-[#251e19] border border-[#D97757]/30 flex items-center justify-center text-[#D97757] shadow-sm">
-                <ClaudeInspiredIcon className="h-5 w-5" />
+              <div className="flex-shrink-0 w-8 h-8 rounded-xl bg-[#251e19] border border-azure-500/30 flex items-center justify-center text-azure-500 shadow-sm">
+                <MessageSquareText className="h-5 w-5" aria-hidden="true" />
               </div>
             )}
 
             <div
               className={`max-w-[85%] rounded-2xl p-3.5 text-xs sm:text-sm leading-relaxed ${
                 msg.sender === 'user'
-                  ? 'bg-gradient-to-r from-[#C25E3E] to-[#D97757] text-white font-medium rounded-tr-none shadow-md'
+                  ? 'bg-gradient-to-r from-azure-600 to-azure-500 text-white font-medium rounded-tr-none shadow-md'
                   : 'bg-[#1c1916] border border-stone-800/80 text-stone-200 rounded-tl-none shadow-sm'
               }`}
             >
@@ -393,8 +393,8 @@ export function AIAssistantDrawer({
               {(msg.actionType === 'SHOW_PLACES' || msg.actionType === 'SAFETY_ALERT') && (
                 <div className="mt-3 pt-2.5 border-t border-stone-800 flex items-center gap-2">
                   {msg.actionType === 'SHOW_PLACES' && (
-                    <span className="text-[11px] text-[#E08A6C] font-medium flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#251e19] border border-[#D97757]/30">
-                      <MapPin className="h-3.5 w-3.5 text-[#D97757]" /> From SafarAI curated place records
+                    <span className="text-[11px] text-azure-100 font-medium flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#251e19] border border-azure-500/30">
+                      <MapPin className="h-3.5 w-3.5 text-azure-500" /> From SafarAI curated place records
                     </span>
                   )}
                   {msg.actionType === 'SAFETY_ALERT' && (
@@ -420,7 +420,7 @@ export function AIAssistantDrawer({
 
         {isLoading && (
           <div className="flex items-center gap-3 text-xs text-stone-400 py-1.5 px-2">
-            <div className="w-4 h-4 rounded-full border-2 border-[#D97757] border-t-transparent animate-spin" />
+            <div className="w-4 h-4 rounded-full border-2 border-azure-500 border-t-transparent animate-spin" />
             <span className="italic">Waiting for the assistant...</span>
           </div>
         )}
@@ -429,18 +429,18 @@ export function AIAssistantDrawer({
 
       {/* Active Voice Listening Wave Visualizer */}
       {isListening && (
-        <div className="px-4 py-2.5 bg-[#2a1d17] border-t border-[#D97757]/40 flex items-center justify-between text-xs text-[#E8957A] animate-fadeIn">
+        <div className="px-4 py-2.5 bg-[#2a1d17] border-t border-azure-500/40 flex items-center justify-between text-xs text-azure-100 animate-fadeIn">
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-[#D97757] animate-ping" />
+            <span className="h-2 w-2 rounded-full bg-azure-500 animate-ping" />
             <span className="font-semibold">Listening for road query...</span>
           </div>
           {/* Animated 5-bar Sound Wave Equalizer */}
           <div className="flex items-center gap-1 h-4">
-            <span className="w-1 bg-[#D97757] rounded-full animate-pulse h-3" />
-            <span className="w-1 bg-[#E8957A] rounded-full animate-pulse h-4" />
-            <span className="w-1 bg-[#D97757] rounded-full animate-pulse h-2.5" />
-            <span className="w-1 bg-[#F3B49F] rounded-full animate-pulse h-4" />
-            <span className="w-1 bg-[#D97757] rounded-full animate-pulse h-3" />
+            <span className="w-1 bg-azure-500 rounded-full animate-pulse h-3" />
+            <span className="w-1 bg-azure-100 rounded-full animate-pulse h-4" />
+            <span className="w-1 bg-azure-500 rounded-full animate-pulse h-2.5" />
+            <span className="w-1 bg-azure-100 rounded-full animate-pulse h-4" />
+            <span className="w-1 bg-azure-500 rounded-full animate-pulse h-3" />
           </div>
         </div>
       )}
@@ -459,8 +459,8 @@ export function AIAssistantDrawer({
           onClick={toggleListening}
           className={`p-2.5 rounded-xl border transition-colors ${
             isListening
-              ? 'bg-[#D97757] border-[#E8957A] text-white animate-pulse'
-              : 'bg-[#221e1a] border-stone-800 text-stone-300 hover:text-[#D97757] hover:border-[#D97757]/40'
+              ? 'bg-azure-500 border-azure-100 text-white animate-pulse'
+              : 'bg-[#221e1a] border-stone-800 text-stone-300 hover:text-azure-500 hover:border-azure-500/40'
           }`}
           title={isListening ? 'Listening... click to stop' : 'Tap to speak query'}
         >
@@ -476,13 +476,13 @@ export function AIAssistantDrawer({
               ? 'मार्ग सम्बन्धी प्रश्न पूछें (उदा. ट्रैफिक, ढाबा)...'
               : 'Ask highway question (e.g. avoid traffic, food)...'
           }
-          className="flex-1 bg-[#0e0d0c] border border-stone-800 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-[#D97757]/70 focus:ring-1 focus:ring-[#D97757]/30 transition-all"
+          className="flex-1 bg-[#0e0d0c] border border-stone-800 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-azure-500/70 focus:ring-1 focus:ring-azure-500/30 transition-all"
         />
 
         <button
           type="submit"
           disabled={!query.trim() || isLoading}
-          className="p-2.5 rounded-xl bg-[#D97757] hover:bg-[#C25E3E] disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors shadow-sm"
+          className="p-2.5 rounded-xl bg-azure-500 hover:bg-azure-600 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors shadow-sm"
         >
           <Send className="h-4 w-4" />
         </button>

@@ -184,6 +184,25 @@ describe('D. geolocation only after a user action', () => {
     expect(stations).toContain('href="/trips/plan"');
   });
 
+  it('only the latest stations request may update the list (no stale centre or filter results)', () => {
+    const stations = code('app/(dashboard)/stations/page.tsx');
+    expect(stations).toContain('const seq = ++requestSeq.current;');
+    // The success, failure and loading paths are each guarded by the sequence check.
+    expect(stations.match(/seq !== requestSeq\.current\) return;/g)).toHaveLength(2);
+    expect(stations).toContain('if (seq === requestSeq.current) setIsLoading(false);');
+  });
+
+  it('the maps have no Mumbai default location', () => {
+    for (const file of ['components/map/StationLocatorMap.tsx', 'components/map/DynamicStationMap.tsx', 'components/map/LeafletRouteMap.tsx']) {
+      expect(code(file)).not.toMatch(/19\.076|72\.8777|Mumbai/);
+    }
+    // The station map always receives the page's search centre; there is no fallback.
+    expect(code('components/map/StationLocatorMap.tsx')).toMatch(/\n\s+center: \[number, number\];/);
+    expect(code('components/map/DynamicStationMap.tsx')).toMatch(/\n\s+center: \[number, number\];/);
+    // Without an origin the route map opens on a country-wide overview, not a city.
+    expect(code('components/map/LeafletRouteMap.tsx')).toContain(': INDIA_OVERVIEW_CENTER;');
+  });
+
   it('the SOS page requests location only from its button, never on open', () => {
     const sos = code('app/(dashboard)/sos/page.tsx');
     expect(sos).not.toMatch(/useEffect\(\(\) => \{\s*requestDeviceLocation\(\);?\s*\}/);

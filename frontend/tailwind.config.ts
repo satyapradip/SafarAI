@@ -113,11 +113,17 @@ const config: Config = {
       // Purposeful motion only (§30): drawer and dialog entry. Reduced motion is handled in globals.css.
       animation: {
         slideLeft: 'slideLeft var(--duration-drawer) var(--ease-standard) both',
+        slideRight: 'slideRight var(--duration-drawer) var(--ease-standard) both',
         fadeIn: 'fadeIn var(--duration-card) var(--ease-standard) both',
       },
       keyframes: {
+        // slideLeft enters from the right edge; slideRight enters from the left edge (navigation sheet).
         slideLeft: {
           from: { transform: 'translateX(100%)' },
+          to: { transform: 'translateX(0)' },
+        },
+        slideRight: {
+          from: { transform: 'translateX(-100%)' },
           to: { transform: 'translateX(0)' },
         },
         fadeIn: {

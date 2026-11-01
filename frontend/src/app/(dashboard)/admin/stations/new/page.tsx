@@ -70,7 +70,7 @@ export default function NewStationPage() {
   const connectorsList: ConnectorType[] = ['CCS2', 'TYPE2', 'CHADEMO', 'AC_TYPE1', 'GB_T'];
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <div className="max-w-3xl mx-auto space-y-6">
       {/* Back Button */}
       <Link
         href="/admin/stations"

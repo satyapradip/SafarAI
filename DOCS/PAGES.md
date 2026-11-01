@@ -90,7 +90,22 @@ These are product surfaces without their own canonical route.
 
 ### 3.1 Primary traveler navigation
 
-The primary traveler navigation, in this order:
+**Current navigation (DEC-059, 2026-10-31).** Until the canonical routes below exist, the app shows only
+existing, working routes (`frontend/src/lib/navigation.ts`):
+
+| Section | Items |
+|---|---|
+| Plan | Dashboard (`/dashboard`), Plan a trip (`/trips/plan`), Route planner (`/routes/planner`), Live trip (only for a trip planned in this browser) |
+| Explore | Charging stations (`/stations`), Battery health (`/battery`) |
+| Safety | Emergency SOS (`/sos`) |
+
+Mobile bottom bar (< 768px): Home, Plan, Planner, Chargers, **SOS**. SOS stays one tap away on mobile; this
+supersedes the §2.2 note that SOS is not a primary navigation destination until SOS moves into Live Trip and
+Profile. The AI Copilot is a header action from 768px and a floating button below it that never covers the
+bottom bar or a map (`DOCS/DESIGN.md` §9, current app shell). When a canonical route ships, it replaces its
+legacy entry here.
+
+**Target navigation**, in this order:
 
 1. **Home** (`/dashboard`)
 2. **Trips** (`/trips`)

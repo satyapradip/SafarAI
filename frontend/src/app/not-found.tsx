@@ -2,7 +2,7 @@ import React from 'react';
 import { NotFoundView } from '@/components/error/NotFoundView';
 
 export const metadata = {
-  title: '404 — Page Not Found | SafarAI',
+  title: { absolute: 'Page not found · SafarAI' },
   description: 'Uncharted horizon. Recalculating your travel trajectory with SafarAI Journey Intelligence.',
 };
 

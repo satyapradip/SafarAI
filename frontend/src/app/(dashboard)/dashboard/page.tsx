@@ -19,6 +19,7 @@ import {
   Inbox,
 } from 'lucide-react';
 import { ButtonLink } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/page-header';
 import {
   DASHBOARD_NO_ACCOUNT_DATA,
   DASHBOARD_NO_TRIPS,
@@ -57,30 +58,22 @@ export default function DashboardPage() {
   const itineraryHref = activeTrip?.tripId ? `/trips/${activeTrip.tripId}${tripQuery}` : null;
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Hero Welcome Header with Antigravity Glassmorphism */}
-      <div className="relative overflow-hidden p-6 sm:p-8 rounded-3xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-soft-float">
-        <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-bl from-azure-100/60 via-sky-50/40 to-transparent rounded-bl-full pointer-events-none" />
-
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-5">
-          <div>
-            <div className="flex flex-wrap items-center gap-3 mb-1.5">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 font-display">
-                Welcome back, {user ? user.name : 'EV Pilot'}
-              </h1>
-              {user && <RoleBadge role={user.role} />}
-              {activeTrip && (
-                <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-cyan-50 border border-cyan-200 text-cyan-800">
-                  {activeTrip.originName} ➔ {activeTrip.destinationName}
-                </span>
-              )}
-            </div>
-            <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-2xl">
-              Plan a road trip with routing, energy and charging checks.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
+    <div className="space-y-8">
+      <PageHeader
+        title={user ? `Welcome back, ${user.name}` : 'Welcome to SafarAI'}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            <span>Plan a road trip with routing, energy and charging checks.</span>
+            {user && <RoleBadge role={user.role} />}
+            {activeTrip && (
+              <span className="rounded-pill border border-cyan-200 bg-cyan-50 px-2.5 py-0.5 font-mono text-xs font-medium text-cyan-800">
+                {activeTrip.originName} → {activeTrip.destinationName}
+              </span>
+            )}
+          </span>
+        }
+        actions={
+          <>
             {liveHudHref && (
               <ButtonLink href={liveHudHref} variant="secondary">
                 <Radio className="w-4 h-4 text-cyan-700" aria-hidden="true" />
@@ -91,9 +84,9 @@ export default function DashboardPage() {
               <Compass className="w-4 h-4" aria-hidden="true" />
               <span>Plan Multi-Day Trip</span>
             </ButtonLink>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* SECTION 1: Quick Action Cards (4-Column Grid as specified in PAGES_SPECIFICATION.md) */}
       <div>

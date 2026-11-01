@@ -103,7 +103,8 @@ export default function RegisterPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#faf8f5] flex flex-col justify-between p-4 sm:p-6 lg:p-10 relative overflow-x-hidden">
+    // The page is the main landmark (auth pages render without the app shell).
+    <main id="main-content" className="min-h-screen bg-[#faf8f5] flex flex-col justify-between p-4 sm:p-6 lg:p-10 relative overflow-x-hidden">
       {/* Background Decorative Ambient Blobs */}
       <div className="absolute top-0 right-0 w-72 sm:w-[500px] h-72 sm:h-[500px] bg-emerald-200/25 rounded-full blur-3xl pointer-events-none -z-10" />
       <div className="absolute bottom-0 left-0 w-72 sm:w-[500px] h-72 sm:h-[500px] bg-azure-200/25 rounded-full blur-3xl pointer-events-none -z-10" />
@@ -324,6 +325,6 @@ export default function RegisterPage() {
           <Link href="/" className="hover:text-slate-700">Privacy Policy</Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

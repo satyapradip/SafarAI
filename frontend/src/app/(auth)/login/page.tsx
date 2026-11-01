@@ -68,7 +68,8 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#faf8f5] flex flex-col justify-between p-4 sm:p-6 lg:p-10 relative overflow-x-hidden">
+    // The page is the main landmark (auth pages render without the app shell).
+    <main id="main-content" className="min-h-screen bg-[#faf8f5] flex flex-col justify-between p-4 sm:p-6 lg:p-10 relative overflow-x-hidden">
       {/* Background Decorative Ambient Blobs */}
       <div className="absolute top-0 right-0 w-72 sm:w-[500px] h-72 sm:h-[500px] bg-sky-200/30 rounded-full blur-3xl pointer-events-none -z-10" />
       <div className="absolute bottom-0 left-0 w-72 sm:w-[500px] h-72 sm:h-[500px] bg-amber-200/20 rounded-full blur-3xl pointer-events-none -z-10" />
@@ -286,6 +287,6 @@ export default function LoginPage() {
       <div className="max-w-6xl w-full mx-auto text-center text-[11px] font-bold text-slate-400 z-10 mt-4">
         <span>© 2026 SafarAI Technologies. Intelligent Journey & Co-Pilot Platform.</span>
       </div>
-    </div>
+    </main>
   );
 }

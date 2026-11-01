@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { ChargingStationDto, ConnectorType } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
 import { StationCard } from '@/components/station/StationCard';
@@ -10,6 +10,7 @@ import { DynamicStationMap } from '@/components/map/DynamicStationMap';
 import Link from 'next/link';
 import { Zap, MapPin, Navigation } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/page-header';
 import { PlaceSearchField } from '@/components/wizard/PlaceSearchField';
 import { NO_VERIFIED_CHARGING_DATA, isReportedAvailable } from '@/lib/station-availability';
 import { parseLastPlannedTrip } from '@/lib/dashboard';
@@ -100,9 +101,14 @@ export default function StationsPage() {
     // No automatic location request: the traveler can choose "Use my location".
   }, []);
 
+  // Each request gets a sequence number; only the latest one may update the list, so a slow response for an
+  // earlier centre or filter can never replace the results for the current one.
+  const requestSeq = useRef(0);
+
   // Fetch stations from the API only. Empty or failed results are shown as such, never filled in.
   const fetchStations = useCallback(async () => {
     if (!centre) return;
+    const seq = ++requestSeq.current;
     try {
       setIsLoading(true);
       setLoadFailed(false);
@@ -119,6 +125,7 @@ export default function StationsPage() {
         `/stations?${params.toString()}`
       );
 
+      if (seq !== requestSeq.current) return;
       const list = Array.isArray(res) ? res : [];
       setStations(list);
       // Auto-select the first station only when none is selected (read from state, not a closure).
@@ -126,10 +133,11 @@ export default function StationsPage() {
         setSelectedStationId((current) => current || list[0].id);
       }
     } catch {
+      if (seq !== requestSeq.current) return;
       setStations([]);
       setLoadFailed(true);
     } finally {
-      setIsLoading(false);
+      if (seq === requestSeq.current) setIsLoading(false);
     }
   }, [centre, minPowerKw, availableOnly]);
 
@@ -209,35 +217,22 @@ export default function StationsPage() {
   }, [stations, search, selectedConnectors, minPowerKw, availableOnly, sortBy]);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-      {/* Top Section Header with Antigravity Glassmorphism */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-soft-float">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 font-display">
-            Charging Stations
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1">
-            Stations known to SafarAI within 150 km of the location you choose. Availability is shown only when a source
-            reports it.
-          </p>
-        </div>
-
-        {/* Result count: stations returned by the API, nothing derived. Shown only after a search has a
-            location; before that no search has run, so a "0" would read as a result. */}
-        {centre && !isLoading && (
-        <div className="flex items-center space-x-3 shrink-0" data-testid="stations-result-count">
-          <div className="px-4 py-2.5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center space-x-2.5">
-            <div className="p-1.5 rounded-xl bg-azure-50 text-azure-600">
-              <MapPin className="w-4 h-4" />
-            </div>
+    <div className="space-y-6">
+      {/* Result count: stations returned by the API, nothing derived. Shown only after a search has a
+          location; before that no search has run, so a "0" would read as a result. */}
+      <PageHeader
+        title="Charging stations"
+        description="Stations known to SafarAI within 150 km of the location you choose. Availability is shown only when a source reports it."
+        actions={centre && !isLoading && (
+          <div className="flex items-center gap-2.5 rounded-control border border-slate-200 bg-surface px-4 py-2.5" data-testid="stations-result-count">
+            <MapPin className="h-4 w-4 text-azure-600" aria-hidden="true" />
             <div className="text-left">
-              <div className="text-xs font-black text-slate-900">{stations.length} Stations</div>
-              <div className="text-[10px] text-slate-500 font-bold uppercase">Returned by SafarAI</div>
+              <div className="text-sm font-semibold text-slate-900">{stations.length} stations</div>
+              <div className="text-xs text-slate-500">Returned by SafarAI</div>
             </div>
           </div>
-        </div>
         )}
-      </div>
+      />
 
       {/* Search location: none by default. Stated with its source; set only by the traveler's choice
           (device location on request, a place chosen from search) or the last planned trip's start. */}

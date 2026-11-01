@@ -17,7 +17,8 @@ interface DynamicStationMapProps {
   stations: ChargingStationDto[];
   selectedStationId?: string | null;
   onSelectStation?: (station: ChargingStationDto) => void;
-  center?: [number, number];
+  /** Required: the station map has no default location. */
+  center: [number, number];
   zoom?: number;
 }
 

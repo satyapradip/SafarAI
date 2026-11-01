@@ -7,16 +7,17 @@ export function TripItinerarySkeleton() {
       {/* Header Banner */}
       <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-2">
+          {/* Fluid width: beside the tablet rail a fixed 480px title plus the action placeholders overflowed. */}
+          <div className="min-w-0 flex-1 space-y-2">
             <div className="flex items-center gap-2">
               <Skeleton variant="pill" className="w-24 h-6" />
               <Skeleton variant="pill" className="w-28 h-6" />
             </div>
-            <Skeleton variant="text" className="w-80 sm:w-[480px] h-9 rounded-xl" label="Synthesizing AI Itinerary..." />
+            <Skeleton variant="text" className="w-full max-w-[480px] h-9 rounded-xl" label="Synthesizing AI Itinerary..." />
             <Skeleton variant="text" className="w-full max-w-lg h-4" />
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <Skeleton variant="default" className="w-32 h-11 rounded-2xl" />
             <Skeleton variant="default" className="w-40 h-11 rounded-2xl" />
           </div>

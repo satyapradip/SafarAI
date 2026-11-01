@@ -2,10 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import {
-  BatteryCharging,
   BatteryWarning,
   Car,
 } from 'lucide-react';
+import { PageHeader } from '@/components/ui/page-header';
 import { BatteryHealthResponse, VehicleDto } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
 import { SohCircularGauge } from '@/components/battery/SohCircularGauge';
@@ -84,31 +84,21 @@ export default function BatteryPage() {
   });
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Top Header Row with Antigravity Glassmorphism */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 sm:p-8 rounded-3xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-soft-float">
-        <div>
-          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-azure-50 text-azure-700 text-[11px] font-black uppercase tracking-wider mb-2 border border-azure-100">
-            <BatteryCharging className="w-3.5 h-3.5 text-azure-600" />
-            <span>Battery Health</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 font-display">
-            Battery Health & SOH
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1">
-            Estimated from the battery logs recorded for your vehicle. Live vehicle telemetry is not connected.
-          </p>
-        </div>
-
-        {/* Vehicle Selector */}
-        <div className="flex flex-wrap items-center gap-3">
-          {vehicles.length > 0 && selectedVehicleId && (
-            <div className="flex items-center space-x-2 bg-white px-3.5 py-2.5 rounded-2xl border border-slate-200 shadow-sm">
-              <Car className="w-4 h-4 text-azure-600 shrink-0" />
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Battery health"
+        title="Battery health & SOH"
+        description="Estimated from the battery logs recorded for your vehicle. Live vehicle telemetry is not connected."
+        actions={
+          vehicles.length > 0 &&
+          selectedVehicleId && (
+            // Vehicle selector
+            <div className="flex min-h-[44px] items-center gap-2 rounded-control border border-slate-200 bg-surface px-3.5">
+              <Car className="h-4 w-4 shrink-0 text-azure-600" aria-hidden="true" />
               <select
                 value={selectedVehicleId}
                 onChange={(e) => handleVehicleChange(e.target.value)}
-                className="text-xs font-black text-slate-900 bg-transparent focus:outline-none cursor-pointer pr-4"
+                className="cursor-pointer bg-transparent pr-4 text-sm font-medium text-slate-900 focus:outline-none"
                 aria-label="Vehicle"
               >
                 {vehicles.map((v) => (
@@ -118,9 +108,9 @@ export default function BatteryPage() {
                 ))}
               </select>
             </div>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       {isLoading && (
         <div className="space-y-6">

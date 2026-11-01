@@ -15,6 +15,10 @@ import {
 } from '@safarai/types';
 import { MapPin, Flag, MousePointerClick } from 'lucide-react';
 
+/** A country-wide overview of India, shown only while no origin is known. It is a view, not a location. */
+const INDIA_OVERVIEW_CENTER: [number, number] = [22.5, 79];
+const INDIA_OVERVIEW_ZOOM = 5;
+
 export interface ItineraryMapStop {
   id?: string;
   latitude: number;
@@ -263,12 +267,17 @@ export default function LeafletRouteMap({
     return '#10b981'; // Healthy green
   }, [arrivalSocPercent]);
 
+  // Without an origin the map opens on a country-wide overview of India, not on any city: no location is
+  // implied until the traveler chooses one.
   const defaultCenter: [number, number] = origin
     ? [origin.latitude, origin.longitude]
-    : [19.076, 72.8777]; // Default Mumbai Center
+    : INDIA_OVERVIEW_CENTER;
+  const defaultZoom = origin ? 11 : INDIA_OVERVIEW_ZOOM;
 
   return (
-    <div className={`w-full h-full min-h-[460px] relative rounded-3xl overflow-hidden border border-slate-700/80 shadow-2xl bg-slate-950 ${pinMode ? 'cursor-crosshair' : ''}`}>
+    // `isolate`: the z-[1000] toolbar and legend stack only inside the map, never above the app header,
+    // bottom bar or modal layers.
+    <div data-avoid-floating="" className={`isolate w-full h-full min-h-[460px] relative rounded-3xl overflow-hidden border border-slate-700/80 shadow-2xl bg-slate-950 ${pinMode ? 'cursor-crosshair' : ''}`}>
       {/* Floating Interactive Pin Placement Toolbar */}
       {onSelectPoint && (
         <div className="absolute top-4 left-4 z-[1000] flex flex-wrap items-center gap-2 bg-slate-950/85 backdrop-blur-xl border border-slate-700/80 p-1.5 rounded-2xl shadow-2xl">
@@ -311,7 +320,7 @@ export default function LeafletRouteMap({
         id={mapContainerId}
         key={mapContainerId}
         center={defaultCenter}
-        zoom={11}
+        zoom={defaultZoom}
         scrollWheelZoom={true}
         className="w-full h-full"
         style={{ minHeight: '460px', width: '100%', height: '100%' }}
