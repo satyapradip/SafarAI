@@ -118,6 +118,7 @@ export interface DayPace {
 }
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
+const floorTenth = (value: number) => Math.floor((value + 1e-9) * 10) / 10;
 
 export interface Knot {
   km: number;
@@ -349,7 +350,7 @@ export function validateDaySegments(
 
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
-    if (i > 0 && seg.startKm !== segments[i - 1].endKm) {
+    if (i > 0 && Math.abs(seg.startKm - segments[i - 1].endKm) > 1e-9) {
       throw new InvalidRouteGeometryError(
         `Discontinuous day segments: day ${i + 1} starts at km ${seg.startKm} but day ${i} ended at km ${segments[i - 1].endKm}`
       );
@@ -366,7 +367,11 @@ export function validateDaySegments(
         );
       }
     } else if (seg.kind === 'NO_DRIVING') {
-      if (seg.startKm !== totalKm || seg.endKm !== totalKm || seg.driveMinutes !== 0) {
+      if (
+        Math.abs(seg.startKm - totalKm) > 1e-9 ||
+        Math.abs(seg.endKm - totalKm) > 1e-9 ||
+        seg.driveMinutes !== 0
+      ) {
         throw new InvalidRouteGeometryError(
           `Non-driving day ${i + 1} must have 0 distance and 0 minutes at route end, got startKm=${seg.startKm}, endKm=${seg.endKm}, minutes=${seg.driveMinutes}`
         );
@@ -374,8 +379,15 @@ export function validateDaySegments(
     }
   }
 
+  const lastSegment = segments[segments.length - 1];
+  if (Math.abs(lastSegment.endKm - totalKm) > 1e-9) {
+    throw new InvalidRouteGeometryError(
+      `Last day segment must end at route totalKm (${totalKm}), got ${lastSegment.endKm}`
+    );
+  }
+
   const totalDriveMinutes = segments.reduce((sum, s) => sum + s.driveMinutes, 0);
-  if (totalDriveMinutes !== totalMinutes) {
+  if (Math.abs(totalDriveMinutes - totalMinutes) > 1e-9) {
     throw new InvalidRouteGeometryError(
       `Sum of day drive minutes (${totalDriveMinutes}) does not match route total (${totalMinutes})`
     );
@@ -403,7 +415,8 @@ export function planDaySegments(axis: RouteAxis, totalDays: number): DaySegment[
 
   const { targetDailyDriveMinutes, boundarySnapMinutes } = DAY_PLANNING_RULES;
   // Maximum driving days that can physically have positive distance (>= 0.1 km) and positive minutes (>= 1 min)
-  const maxPhysicalDaysByKm = Math.max(1, Math.floor(round1(axis.totalKm) / 0.1));
+  // Uses unrounded distance with numerical epsilon to avoid creating phantom driving days beyond physical distance
+  const maxPhysicalDaysByKm = Math.max(1, Math.floor((axis.totalKm + 1e-9) / 0.1));
   const maxPhysicalDaysByMinutes = Math.max(1, Math.floor(axis.totalMinutes));
   const maxSupportedDrivingDays = Math.min(maxPhysicalDaysByKm, maxPhysicalDaysByMinutes);
 
@@ -420,7 +433,7 @@ export function planDaySegments(axis: RouteAxis, totalDays: number): DaySegment[
     const prevKm = roundedKm[day - 1];
     const remainingDays = drivingDays - day;
     const minKm = round1(prevKm + 0.1);
-    const maxKm = round1(axis.totalKm - remainingDays * 0.1);
+    const maxKm = floorTenth(axis.totalKm - remainingDays * 0.1);
 
     const prevMin = roundedMinutes[day - 1];
     const minMin = prevMin + 1;
@@ -453,7 +466,8 @@ export function planDaySegments(axis: RouteAxis, totalDays: number): DaySegment[
     roundedMinutes.push(chosenMin);
   }
 
-  roundedKm.push(round1(axis.totalKm));
+  // Exact total distance from provider facts; never rounded to prevent phantom distance or boundary gaps
+  roundedKm.push(axis.totalKm);
   roundedMinutes.push(axis.totalMinutes);
 
   const segments: DaySegment[] = [];

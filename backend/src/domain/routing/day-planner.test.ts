@@ -846,5 +846,168 @@ describe('Phase 1 Trip Planning Stabilization: Comprehensive Regression Tests (I
       expect(axis.minutesAtKm(350)).toBeCloseTo(390, 1);
     });
   });
+
+  describe('Phase 2.1: Exact Distance Boundary & Continuity Stabilization', () => {
+    function assertPlanInvariants(
+      segments: ReturnType<typeof planDaySegments>,
+      totalKm: number,
+      totalMinutes: number
+    ) {
+      expect(segments.length).toBeGreaterThan(0);
+      expect(segments[0].startKm).toBe(0);
+
+      let cumulativeDriveKm = 0;
+      let cumulativeDriveMinutes = 0;
+
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+
+        // 1. All distances finite and non-negative
+        expect(Number.isFinite(seg.startKm)).toBe(true);
+        expect(Number.isFinite(seg.endKm)).toBe(true);
+        expect(seg.startKm).toBeGreaterThanOrEqual(0);
+        expect(seg.endKm).toBeGreaterThanOrEqual(0);
+
+        // 2. No segment ending beyond actual route distance
+        expect(seg.endKm).toBeLessThanOrEqual(totalKm + 1e-9);
+
+        // 3. Exact continuity with previous segment
+        if (i > 0) {
+          expect(seg.startKm).toBe(segments[i - 1].endKm);
+        }
+
+        if (seg.kind === 'DRIVING') {
+          // 4. Positive distance and duration on driving days
+          expect(seg.endKm).toBeGreaterThan(seg.startKm);
+          expect(seg.driveMinutes).toBeGreaterThan(0);
+          cumulativeDriveKm += seg.endKm - seg.startKm;
+          cumulativeDriveMinutes += seg.driveMinutes;
+        } else {
+          // 5. Zero drive minutes and stationary at route end on non-driving days
+          expect(seg.driveMinutes).toBe(0);
+          expect(seg.startKm).toBe(totalKm);
+          expect(seg.endKm).toBe(totalKm);
+        }
+      }
+
+      // 6. Final segment ends at actual route distance
+      expect(segments[segments.length - 1].endKm).toBe(totalKm);
+
+      // 7. Exact total distance conservation (no phantom km)
+      expect(cumulativeDriveKm).toBeCloseTo(totalKm, 6);
+
+      // 8. Exact total duration conservation
+      expect(cumulativeDriveMinutes).toBeCloseTo(totalMinutes, 6);
+    }
+
+    it('1. Fractional distance boundaries: 0.14 km over 3 days and 0.24 km over 3 days', () => {
+      const axis14 = makeAxis([{ km: 0.14, minutes: 10 }]);
+      const seg14 = planDaySegments(axis14, 3);
+      assertPlanInvariants(seg14, 0.14, 10);
+      expect(seg14[0].endKm).toBe(0.14);
+      expect(seg14[1].startKm).toBe(0.14);
+      expect(seg14[1].kind).toBe('NO_DRIVING');
+
+      const axis24 = makeAxis([{ km: 0.24, minutes: 15 }]);
+      const seg24 = planDaySegments(axis24, 3);
+      assertPlanInvariants(seg24, 0.24, 15);
+      expect(seg24[seg24.length - 1].endKm).toBe(0.24);
+    });
+
+    it('2. Rounding immediately below and above 0.1 km boundaries: 0.199, 0.201, 0.299, 0.301 km', () => {
+      const cases = [
+        { km: 0.199, minutes: 10, days: 3 },
+        { km: 0.201, minutes: 12, days: 3 },
+        { km: 0.299, minutes: 15, days: 3 },
+        { km: 0.301, minutes: 18, days: 3 },
+      ];
+
+      for (const c of cases) {
+        const axis = makeAxis([{ km: c.km, minutes: c.minutes }]);
+        const seg = planDaySegments(axis, c.days);
+        assertPlanInvariants(seg, c.km, c.minutes);
+      }
+    });
+
+    it('3. Exact distance continuity across all adjacent pairs (prev.endKm === next.startKm)', () => {
+      const axis = makeAxis([{ km: 0.19, minutes: 10 }]);
+      const seg = planDaySegments(axis, 3);
+      assertPlanInvariants(seg, 0.19, 10);
+      expect(seg[0].endKm).toBe(seg[1].startKm);
+      expect(seg[1].endKm).toBe(seg[2].startKm);
+    });
+
+    it('4. Multiple NO_DRIVING days: 0.29 km over 5 days', () => {
+      const axis = makeAxis([{ km: 0.29, minutes: 20 }]);
+      const seg = planDaySegments(axis, 5);
+      assertPlanInvariants(seg, 0.29, 20);
+      const driving = seg.filter((s) => s.kind === 'DRIVING');
+      const noDriving = seg.filter((s) => s.kind === 'NO_DRIVING');
+      expect(driving.length).toBe(1); // 20m drive only needs 1 day
+      expect(noDriving.length).toBe(4);
+      for (const nd of noDriving) {
+        expect(nd.startKm).toBe(0.29);
+        expect(nd.endKm).toBe(0.29);
+        expect(nd.driveMinutes).toBe(0);
+      }
+    });
+
+    it('5. Short route with excessive requested days: 0.05 km over 7 days', () => {
+      const axis = makeAxis([{ km: 0.05, minutes: 5 }]);
+      const seg = planDaySegments(axis, 7);
+      assertPlanInvariants(seg, 0.05, 5);
+      expect(seg.length).toBe(7);
+      expect(seg[0].kind).toBe('DRIVING');
+      expect(seg[0].startKm).toBe(0);
+      expect(seg[0].endKm).toBe(0.05);
+      for (let i = 1; i < 7; i++) {
+        expect(seg[i].kind).toBe('NO_DRIVING');
+        expect(seg[i].startKm).toBe(0.05);
+        expect(seg[i].endKm).toBe(0.05);
+      }
+    });
+
+    it('6. Long route with fractional final distance: 580.46 km and 842.73 km', () => {
+      const axis580 = makeAxis([{ km: 580.46, minutes: 600 }]);
+      const seg580 = planDaySegments(axis580, 3);
+      assertPlanInvariants(seg580, 580.46, 600);
+      expect(seg580[seg580.length - 1].endKm).toBe(580.46);
+
+      const axis842 = makeAxis([{ km: 842.73, minutes: 900 }]);
+      const seg842 = planDaySegments(axis842, 4);
+      assertPlanInvariants(seg842, 842.73, 900);
+      expect(seg842[seg842.length - 1].endKm).toBe(842.73);
+    });
+
+    it('7. Exact total distance conservation (no phantom kilometres created)', () => {
+      // 0.19 km must never create 0.20 km of driving
+      const axis = makeAxis([{ km: 0.19, minutes: 720 }]);
+      const seg = planDaySegments(axis, 2);
+      assertPlanInvariants(seg, 0.19, 720);
+      const totalDriven = seg
+        .filter((s) => s.kind === 'DRIVING')
+        .reduce((sum, s) => sum + (s.endKm - s.startKm), 0);
+      expect(totalDriven).toBe(0.19);
+      expect(totalDriven).not.toBe(0.2);
+    });
+
+    it('8. Exact total duration conservation with sub-minute driving day', () => {
+      const axis = makeAxis([{ km: 0.5, minutes: 0.4 }]);
+      const seg = planDaySegments(axis, 2);
+      assertPlanInvariants(seg, 0.5, 0.4);
+      expect(seg[0].driveMinutes).toBe(0.4);
+    });
+
+    it('9. No generated segment ends beyond actual route distance', () => {
+      const routes = [0.14, 0.19, 0.24, 0.29, 0.3, 580.46];
+      for (const r of routes) {
+        const axis = makeAxis([{ km: r, minutes: 60 }]);
+        const seg = planDaySegments(axis, 3);
+        for (const s of seg) {
+          expect(s.endKm).toBeLessThanOrEqual(r);
+        }
+      }
+    });
+  });
 });
 
