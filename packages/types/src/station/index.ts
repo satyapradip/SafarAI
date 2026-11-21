@@ -53,8 +53,19 @@ export interface ChargingStationDto {
   availableSlots: number | null;
   availability: StationAvailabilityDto;
   bookingCapability: BookingCapability;
+  /**
+   * Listing status of the SafarAI record (new records default to ACTIVE). Not live operational status and
+   * not charging availability: read `availability` for that.
+   */
   status: StationStatus;
+  /** Where the station record came from; `fetchedAt` is when SafarAI stored it. */
   provenance: Provenance;
+  /**
+   * When the station's identity facts were last verified; null = never verified. Not `updatedAt`, which
+   * only says the row last changed.
+   */
+  lastVerifiedAt: string | null;
+  /** Straight-line distance from the search location, in metres; only on a location search. */
   distanceMeters?: number;
   averageRating?: number | null;
   totalReviews?: number;
@@ -62,23 +73,70 @@ export interface ChargingStationDto {
   updatedAt: string;
 }
 
-export const stationFilterQuerySchema = z.object({
-  latitude: z.coerce.number().min(-90).max(90).optional(),
-  longitude: z.coerce.number().min(-180).max(180).optional(),
-  radiusKm: z.coerce.number().positive().max(500).default(25),
-  connectorTypes: z
-    .union([connectorTypeSchema, boundedRequestList(z.array(connectorTypeSchema))])
-    .transform((val) => (Array.isArray(val) ? val : [val]))
-    .optional(),
-  minPowerKw: z.coerce.number().positive().optional(),
-  maxTariff: z.coerce.number().positive().optional(),
-  status: stationStatusSchema.optional(),
-  availableOnly: z
-    .enum(['true', 'false'])
-    .transform((v) => v === 'true')
-    .optional(),
-  search: z.string().optional(),
-});
+/** Radius used when a location is sent without `radiusKm`. */
+export const DEFAULT_STATION_SEARCH_RADIUS_KM = 25;
+/** Result limit used when `limit` is not sent, and the largest one accepted. */
+export const DEFAULT_STATION_SEARCH_LIMIT = 50;
+export const MAX_STATION_SEARCH_LIMIT = 100;
+/** Station name / network / address search text length (after trimming). */
+export const MIN_STATION_SEARCH_LENGTH = 2;
+export const MAX_STATION_SEARCH_LENGTH = 100;
+
+/**
+ * `GET /stations` query (Charging Stations phase). Two kinds of search:
+ * - a location search: `latitude` and `longitude` together (optionally `radiusKm`), nearest first, with
+ *   straight-line distance;
+ * - a name search: `search` alone, without any location, ordered by name.
+ * Both may be combined. A request with neither is rejected: there is no default location and no
+ * "every station" listing. A lone coordinate, or a radius without a location, is rejected instead of
+ * being silently ignored.
+ */
+export const stationFilterQuerySchema = z
+  .object({
+    latitude: z.coerce.number().min(-90).max(90).optional(),
+    longitude: z.coerce.number().min(-180).max(180).optional(),
+    radiusKm: z.coerce.number().positive().max(500).optional(),
+    connectorTypes: z
+      .union([connectorTypeSchema, boundedRequestList(z.array(connectorTypeSchema))])
+      .transform((val) => (Array.isArray(val) ? val : [val]))
+      .optional(),
+    minPowerKw: z.coerce.number().positive().optional(),
+    maxTariff: z.coerce.number().positive().optional(),
+    status: stationStatusSchema.optional(),
+    availableOnly: z
+      .enum(['true', 'false'])
+      .transform((v) => v === 'true')
+      .optional(),
+    search: z.string().trim().min(MIN_STATION_SEARCH_LENGTH).max(MAX_STATION_SEARCH_LENGTH).optional(),
+    limit: z.coerce.number().int().min(1).max(MAX_STATION_SEARCH_LIMIT).default(DEFAULT_STATION_SEARCH_LIMIT),
+  })
+  .superRefine((q, ctx) => {
+    const hasLat = q.latitude !== undefined;
+    const hasLng = q.longitude !== undefined;
+    if (hasLat !== hasLng) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [hasLat ? 'longitude' : 'latitude'],
+        message: 'latitude and longitude must be sent together',
+      });
+      return;
+    }
+    const hasLocation = hasLat && hasLng;
+    if (q.radiusKm !== undefined && !hasLocation) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['radiusKm'],
+        message: 'radiusKm needs a location (latitude and longitude)',
+      });
+    }
+    if (!hasLocation && q.search === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['search'],
+        message: 'Send a location (latitude and longitude) or a station name to search for',
+      });
+    }
+  });
 
 export type StationFilterQuery = z.infer<typeof stationFilterQuerySchema>;
 

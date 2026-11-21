@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { boundedRequestList, tripStatusSchema } from '../enums.js';
+import { boundedRequestList, tripStatusSchema, type TripStatus } from '../enums.js';
 
 export const createTripSchema = z.object({
   vehicleId: z.string().uuid(),
@@ -21,13 +21,16 @@ export const createTripSchema = z.object({
 export type CreateTripRequest = z.infer<typeof createTripSchema>;
 
 /**
- * Persisted Trip (Phase 1 canonical contract). `status` follows the ARCHITECTURE §37 state machine
- * (see `canTransitionTripStatus`). The remaining fields are the existing trip-log columns, unchanged.
+ * Persisted Trip (Phase 1 canonical contract; Phase 8 / DEC-068). `status` follows the ARCHITECTURE §37 state
+ * machine (see `canTransitionTripStatus`). One model holds both completed trip logs and planned/active journeys:
+ * a metric is `null` when it is unknown (a trip that has not finished, or a figure nobody reported), never 0.
+ * `vehicleId` is null when the plan used a typed vehicle rather than a saved one.
  */
+const nullableMetric = z.number().min(0).nullable();
 export const tripSchema = z.object({
   id: z.string().uuid(),
   userId: z.string().uuid(),
-  vehicleId: z.string().uuid(),
+  vehicleId: z.string().uuid().nullable(),
   status: tripStatusSchema,
   startLocationName: z.string().min(1),
   endLocationName: z.string().min(1),
@@ -35,37 +38,44 @@ export const tripSchema = z.object({
   startLongitude: z.number().min(-180).max(180),
   endLatitude: z.number().min(-90).max(90),
   endLongitude: z.number().min(-180).max(180),
-  distanceKm: z.number().min(0),
-  durationMinutes: z.number().int().min(0),
-  energyUsedKwh: z.number().min(0),
-  avgSpeedKmh: z.number().min(0),
-  costIncurred: z.number().min(0),
-  iceCostBaseline: z.number().min(0),
-  co2SavedKg: z.number().min(0),
+  distanceKm: nullableMetric,
+  durationMinutes: z.number().int().min(0).nullable(),
+  energyUsedKwh: nullableMetric,
+  avgSpeedKmh: nullableMetric,
+  costIncurred: nullableMetric,
+  iceCostBaseline: nullableMetric,
+  co2SavedKg: nullableMetric,
   createdAt: z.string().datetime(),
 });
 export type Trip = z.infer<typeof tripSchema>;
 
+/** A trip as `GET /trips` returns it. Unknown figures are `null` (DEC-068); consumers must not show them as 0. */
 export interface TripDto {
   id: string;
   userId: string;
-  vehicleId: string;
+  /** Null when the trip used a typed (unsaved) vehicle. */
+  vehicleId: string | null;
+  /** Saved vehicle make/model, or the typed vehicle label; absent when unknown. */
   vehicleModel?: string;
+  status: TripStatus;
   startLocationName: string;
   endLocationName: string;
   startLatitude: number;
   startLongitude: number;
   endLatitude: number;
   endLongitude: number;
-  distanceKm: number;
-  durationMinutes: number;
-  energyUsedKwh: number;
-  avgSpeedKmh: number;
-  costIncurred: number;
-  iceCostBaseline: number;
-  netFinancialSavings: number;
-  co2SavedKg: number;
+  distanceKm: number | null;
+  durationMinutes: number | null;
+  energyUsedKwh: number | null;
+  avgSpeedKmh: number | null;
+  costIncurred: number | null;
+  iceCostBaseline: number | null;
+  /** Null unless both the ICE baseline and the cost are known. */
+  netFinancialSavings: number | null;
+  co2SavedKg: number | null;
   createdAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
 }
 
 export interface TripAnalyticsResponse {
@@ -167,11 +177,26 @@ export const touristParamsSchema = z.object({
 });
 export type TouristParams = z.infer<typeof touristParamsSchema>;
 
+/** Whether a string is a real calendar date in YYYY-MM-DD form (no "2026-02-31", no free text). */
+export function isIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+export const isoCalendarDateSchema = z.string().refine(isIsoCalendarDate, 'Valid start date required (YYYY-MM-DD)');
+
+/** A departure time on the traveler's local clock, 24-hour "HH:mm". */
+export const departureTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Valid departure time required (HH:mm)');
+
 export const tripIntentSchema = z.object({
   mode: tripModeSchema.default('EV'),
   origin: waypointSchema,
   destination: waypointSchema,
-  startDate: z.string().min(10, 'Valid start date required (YYYY-MM-DD)'),
+  startDate: isoCalendarDateSchema,
+  /** Absent = not stated; the itinerary then reports a labelled planning assumption. */
+  departureTime: departureTimeSchema.optional(),
   durationDays: z.number().int().min(1).max(7).default(2),
   groupType: groupTypeSchema.default('COUPLE'),
   travelerCount: z.number().int().min(1).max(15).default(2),

@@ -11,6 +11,7 @@ export * from './station/index.js';
 export * from './battery/index.js';
 export * from './trip/index.js';
 export * from './trip/state.js';
+export * from './trip/live.js';
 export * from './community/index.js';
 export * from './sos/index.js';
 export * from './fleet/index.js';

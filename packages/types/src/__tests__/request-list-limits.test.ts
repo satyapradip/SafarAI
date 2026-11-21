@@ -39,7 +39,7 @@ const boundedLists = [
   { name: 'tripPlanIntent.preferences.interests', schema: planPreferences.shape.interests, values: interests },
   { name: 'tripIntent.dietaryPreferences', schema: tripIntentSchema.shape.dietaryPreferences, values: dietary },
   { name: 'tripIntent.interests', schema: tripIntentSchema.shape.interests, values: interests },
-  { name: 'stationFilterQuery.connectorTypes', schema: stationFilterQuerySchema.shape.connectorTypes, values: connectors },
+  { name: 'stationFilterQuery.connectorTypes', schema: stationFilterQuerySchema.innerType().shape.connectorTypes, values: connectors },
   { name: 'createStation.connectorTypes', schema: createStationSchema.shape.connectorTypes, values: connectors },
 ] as const;
 
@@ -123,6 +123,6 @@ describe('request list limits', () => {
   it('defaults and single query values are unchanged', () => {
     expect(tripIntentSchema.shape.dietaryPreferences.parse(undefined)).toEqual(['LOCAL_FLAVORS']);
     expect(PlanItineraryRequestSchema.shape.interests.parse(undefined)).toEqual(['NATURE', 'FOOD']);
-    expect(stationFilterQuerySchema.shape.connectorTypes.parse('CCS2')).toEqual(['CCS2']);
+    expect(stationFilterQuerySchema.innerType().shape.connectorTypes.parse('CCS2')).toEqual(['CCS2']);
   });
 });
