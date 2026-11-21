@@ -34,6 +34,8 @@ const steppedRoute = () =>
 
 afterEach(() => {
   vi.restoreAllMocks();
+  ElevationClient.clearCache();
+  ElevationClient.resetCircuitBreaker();
 });
 
 describe('TopographicSynthesizer', () => {

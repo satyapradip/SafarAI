@@ -2,7 +2,6 @@ import type { RouteResult } from '@safarai/types';
 import { config } from '../config/index.js';
 import { AppError, logger } from '../middleware/error.middleware.js';
 import { OlaMapsRouteProvider } from '../providers/routing/ola-maps.provider.js';
-import { OsrmRouteProvider } from '../providers/routing/osrm.provider.js';
 import {
   MAX_ROUTE_CACHE_TTL_SECONDS,
   readCachedRoute,
@@ -232,15 +231,27 @@ const redisRouteCacheStore: RouteCacheStore = {
   },
 };
 
-export function createRoutingService(runtime: RoutingRuntime = defaultRoutingRuntime): RoutingService {
+export interface CreateRoutingServiceOptions {
+  apiKey?: string;
+  baseUrl?: string;
+}
+
+export function createRoutingService(
+  runtime: RoutingRuntime = defaultRoutingRuntime,
+  overrides?: CreateRoutingServiceOptions,
+): RoutingService {
   const settings = {
     ttlSeconds: config.ROUTE_CACHE_TTL_SECONDS,
     endpointToleranceMeters: config.ROUTE_ENDPOINT_TOLERANCE_METERS,
   };
+  const apiKey = overrides?.apiKey ?? config.OLA_MAPS_API_KEY;
+  const baseUrl = overrides?.baseUrl ?? config.OLA_MAPS_BASE_URL;
+  if (config.OSRM_API_URL && config.OSRM_API_URL.trim() !== '') {
+    logger.warn('OSRM_API_URL is configured, but SafarAI operates under an Ola Maps-only routing policy. OSRM fallback is disabled.');
+  }
   return new RoutingService({
     providers: [
-      new OlaMapsRouteProvider({ apiKey: config.OLA_MAPS_API_KEY, baseUrl: config.OLA_MAPS_BASE_URL, settings, runtime }),
-      new OsrmRouteProvider({ baseUrl: config.OSRM_API_URL, settings, runtime }),
+      new OlaMapsRouteProvider({ apiKey, baseUrl, settings, runtime }),
     ],
     cache: redisRouteCacheStore,
     ...settings,

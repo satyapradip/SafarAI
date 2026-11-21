@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { routeResultSchema } from '@safarai/types';
 import { OlaMapsRouteProvider } from './ola-maps.provider.js';
-import { FAR_DEADLINE, NOW, QUERY, SETTINGS, networkError, olaOk, scriptedRuntime, type ScriptedReply } from './__fixtures__/routing.js';
+import { abortError, FAR_DEADLINE, NOW, QUERY, SETTINGS, networkError, olaOk, scriptedRuntime, type ScriptedReply } from './__fixtures__/routing.js';
 
 // Tests mutate deep provider-shaped fixtures; `any` keeps the mutations readable.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -151,6 +151,35 @@ describe('OlaMapsRouteProvider', () => {
     const attempt = await p.calculateRoute(QUERY, FAR_DEADLINE);
     expect(attempt.ok ? null : attempt.failure).toMatchObject({ kind: 'NETWORK' });
     if (!attempt.ok) expect(attempt.failure.detail).not.toContain(TEST_KEY);
+  });
+
+  it('classifies timeouts as TIMEOUT without leaking credentials', async () => {
+    const { provider: p, scripted } = provider([{ error: abortError() }, { error: abortError() }]);
+    const attempt = await p.calculateRoute(QUERY, FAR_DEADLINE);
+    expect(attempt.ok).toBe(false);
+    expect(scripted.calls()).toBe(2);
+    if (!attempt.ok) {
+      expect(attempt.failure.kind).toBe('TIMEOUT');
+      expect(attempt.failure.detail).not.toContain(TEST_KEY);
+      expect(attempt.failure.detail).toContain('Ola Maps directions timed out');
+    }
+  });
+
+  it('rejects out-of-range coordinates (lat > 90, lon > 180) as INVALID_RESPONSE', async () => {
+    for (const invalidCoords of [
+      [[72.8688, 19.0657], [200.0, 18.5913]],
+      [[72.8688, 19.0657], [73.7389, 95.0]],
+      [[72.8688, -95.0], [73.7389, 18.5913]],
+      [[-200.0, 19.0657], [73.7389, 18.5913]],
+    ] as [number, number][][]) {
+      const attempt = await attemptWith(mutated((r: Loose) => {
+        r.geometry = { coordinates: invalidCoords };
+      }));
+      expect(attempt.ok).toBe(false);
+      if (!attempt.ok) {
+        expect(attempt.failure.kind).toBe('INVALID_RESPONSE');
+      }
+    }
   });
 });
 

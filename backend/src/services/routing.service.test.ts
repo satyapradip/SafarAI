@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { planSection, routeResultSchema } from '@safarai/types';
-import { RoutingService, routeOutcomeError } from './routing.service.js';
+import { RoutingService, createRoutingService, routeOutcomeError, routingService } from './routing.service.js';
+import { ResilientRoutingProvider } from '../domain/routing/resilient-routing-provider.js';
 import { InMemoryRouteCacheStore, routeCacheKey, type RouteCacheStore } from '../providers/routing/route-cache.js';
 import { OsrmRouteProvider } from '../providers/routing/osrm.provider.js';
 import { OlaMapsRouteProvider } from '../providers/routing/ola-maps.provider.js';
@@ -253,5 +254,49 @@ describe('routeOutcomeError', () => {
     expect(error.statusCode).toBe(status);
     expect(error.code).toBe(section.status === 'FAILED' ? section.error.code : section.reason.code);
     expect(error.details).toEqual({ route: section, attempts: [] });
+  });
+});
+
+describe('Ola Maps-only routing policy enforcement (Slice 2.4.2)', () => {
+  it('createRoutingService registers only the Ola Maps provider', () => {
+    const service = createRoutingService();
+    const providers = (service as unknown as { options: { providers: RoutingProvider[] } }).options.providers;
+    expect(providers).toHaveLength(1);
+    expect(providers[0].id).toBe('ola-maps');
+  });
+
+  it('never falls back to OSRM even if OSRM_API_URL is configured when Ola Maps fails', async () => {
+    const scripted = scriptedRuntime([
+      { status: 500, body: 'Internal Server Error' },
+      { status: 500, body: 'Internal Server Error' },
+    ]);
+    const service = createRoutingService(scripted.runtime, { apiKey: 'test-key' });
+    const outcome = await service.calculate(QUERY);
+
+    expect(outcome.route.status).toBe('FAILED');
+    expect(outcome.attempts).toHaveLength(1);
+    expect(outcome.attempts[0].provider).toBe('ola-maps');
+    expect(outcome.attempts.some((a) => a.provider === 'osrm')).toBe(false);
+  });
+
+  it('fails downstream energy calculations with an explicit error when Ola Maps fails', async () => {
+    vi.spyOn(routingService, 'calculate').mockResolvedValueOnce({
+      route: {
+        status: 'FAILED',
+        error: { code: 'ROUTE_PROVIDER_UNAVAILABLE', message: 'No routing provider returned a route', retryable: true },
+      },
+      source: 'PROVIDERS',
+      attempts: [{ provider: 'ola-maps', result: 'TIMEOUT', tries: 2, httpStatus: null, detail: 'timeout' }],
+    });
+
+    await expect(
+      ResilientRoutingProvider.getRouteWithElevations(
+        { latitude: 19.0657, longitude: 72.8688 },
+        { latitude: 18.5913, longitude: 73.7389 }
+      )
+    ).rejects.toMatchObject({
+      code: 'ROUTE_PROVIDER_UNAVAILABLE',
+      statusCode: 503,
+    });
   });
 });
