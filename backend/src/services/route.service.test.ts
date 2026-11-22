@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
+  ARCHITECTURE_POLICY_DEFAULTS,
   chargingConsistencyIssues,
   chargingPlanSchema,
   legacyChargingStopsFromSection,
@@ -7,13 +8,13 @@ import {
   routePlanRequestSchema,
   type ChargingSection,
 } from '@safarai/types';
-import { RouteService, routeService } from './route.service.js';
+import { RouteService, routeService, resolveRoutePolicy, type RoutePolicyParams } from './route.service.js';
 import { prisma } from '../db/prisma.js';
 import { ResilientRoutingProvider, type ResilientRouteOutput } from '../domain/routing/resilient-routing-provider.js';
 import { CorridorFinder } from '../domain/routing/corridor-finder.js';
 import { planChargingSection } from '../domain/routing/charging-section.js';
 import { RangePredictor } from '../domain/prediction/range-predictor.js';
-import { AppError } from '../middleware/error.middleware.js';
+import { AppError, BadRequestError } from '../middleware/error.middleware.js';
 import { stationRepository } from '../repositories/index.js';
 import { canonicalRoute } from '../providers/routing/__fixtures__/routing.js';
 
@@ -634,5 +635,73 @@ describe('RouteService planning policy (DEC-051)', () => {
 
     expect(result.planningPolicy.chargingTargetSocPercent).toEqual({ value: 60, source: 'SYSTEM_DEFAULT' });
     expect(planner).toHaveBeenCalledWith(expect.objectContaining({ chargingTargetSocPercent: 60 }));
+  });
+});
+
+describe('resolveRoutePolicy regression tests (DEC-051)', () => {
+  const defaults = ARCHITECTURE_POLICY_DEFAULTS;
+
+  it('resolves user-selected policy when all parameters are supplied', () => {
+    const input: RoutePolicyParams = {
+      hvacActive: true,
+      targetCabinTempC: 22,
+      safetyMarginPercent: 25,
+      targetArrivalSocPercent: 30,
+    };
+    const policy = resolveRoutePolicy(input, defaults);
+    expect(policy.hvacActive).toEqual({ value: true, source: 'USER_SELECTED' });
+    expect(policy.targetCabinTempC).toEqual({ value: 22, source: 'USER_SELECTED' });
+    expect(policy.minimumArrivalSocPercent).toEqual({ value: 25, source: 'USER_SELECTED' });
+    expect(policy.targetArrivalSocPercent).toEqual({ value: 30, source: 'USER_SELECTED' });
+  });
+
+  it('falls back omitted parameters to architecture policy defaults', () => {
+    const input: RoutePolicyParams = { hvacActive: false };
+    const policy = resolveRoutePolicy(input, defaults);
+    expect(policy.hvacActive).toEqual({ value: false, source: 'USER_SELECTED' });
+    expect(policy.targetCabinTempC).toBeNull();
+    expect(policy.minimumArrivalSocPercent).toEqual({
+      value: defaults.minimumArrivalSocPercent,
+      source: 'SYSTEM_DEFAULT',
+    });
+    expect(policy.targetArrivalSocPercent).toEqual({
+      value: defaults.targetArrivalSocPercent,
+      source: 'SYSTEM_DEFAULT',
+    });
+  });
+
+  it('promotes safetyMarginPercent to targetArrivalSocPercent when reserve exceeds default target and target was omitted', () => {
+    const input: RoutePolicyParams = {
+      hvacActive: false,
+      safetyMarginPercent: 25, // default target is 20
+    };
+    const policy = resolveRoutePolicy(input, defaults);
+    expect(policy.minimumArrivalSocPercent).toEqual({ value: 25, source: 'USER_SELECTED' });
+    expect(policy.targetArrivalSocPercent).toEqual({ value: 25, source: 'USER_SELECTED' });
+  });
+
+  it('rejects active HVAC without cabin temperature with BadRequestError (400)', () => {
+    const input: RoutePolicyParams = { hvacActive: true };
+    try {
+      resolveRoutePolicy(input, defaults);
+      expect.fail('Expected resolveRoutePolicy to throw BadRequestError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(BadRequestError);
+      expect((err as BadRequestError).statusCode).toBe(400);
+      expect((err as BadRequestError).code).toBe('BAD_REQUEST');
+    }
+  });
+
+  it('accepts partial itinerary driving conditions without route geometry or battery capacity', () => {
+    // This is the exact signature shape passed by ai-planning.service.ts
+    const conditions = {
+      hvacActive: true,
+      targetCabinTempC: 23,
+      safetyMarginPercent: 18,
+    };
+    const policy = resolveRoutePolicy(conditions, defaults);
+    expect(policy.hvacActive).toEqual({ value: true, source: 'USER_SELECTED' });
+    expect(policy.targetCabinTempC).toEqual({ value: 23, source: 'USER_SELECTED' });
+    expect(policy.minimumArrivalSocPercent).toEqual({ value: 18, source: 'USER_SELECTED' });
   });
 });

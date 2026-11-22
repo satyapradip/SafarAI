@@ -107,3 +107,19 @@ describe('OpenWeather response validation', () => {
     expect(await weatherService.getPointForecast(28.63, 77.21, undefined, '2026-10-11')).toBeNull();
   });
 });
+
+describe('forecast date (DEC-072)', () => {
+  it("a date outside the forecast window is UNKNOWN, never another day's forecast (regression)", async () => {
+    respondWith({ list: [entry({ dt_txt: '2026-10-10 12:00:00' })] });
+
+    await expect(weatherService.getPointForecast(22.5, 88.3, undefined, '2026-12-25')).resolves.toBeNull();
+  });
+
+  it('prefers the entry around midday in India on the requested date', async () => {
+    respondWith({ list: [entry({ dt_txt: '2026-10-11 00:00:00', pop: 0.1 }), entry({ dt_txt: '2026-10-11 06:00:00', pop: 0.9 })] });
+
+    const forecast = await weatherService.getPointForecast(22.5, 88.3, undefined, '2026-10-11');
+
+    expect(forecast).toMatchObject({ timestamp: '2026-10-11 06:00:00', rainProbabilityPercent: 90 });
+  });
+});

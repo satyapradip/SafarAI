@@ -256,11 +256,16 @@ export class WeatherService {
     const data = envelope.data;
     const list = data.list;
 
-    // Match target date or take upcoming daytime forecast (12:00 PM)
+    // The forecast for the requested date (around midday in India: 06:00 UTC), or the next entry when no
+    // date was asked for. A date outside the forecast window is UNKNOWN: another day's forecast is never
+    // reported as that date's weather.
     let selected = list[0];
     if (targetDate) {
-      const matched = list.find((item) => item.dt_txt.startsWith(targetDate));
-      if (matched) selected = matched;
+      const onDate = list.filter((item) => item.dt_txt.startsWith(targetDate));
+      if (onDate.length === 0) {
+        throw new ProviderError('openweather', 'The requested date is outside the forecast window');
+      }
+      selected = onDate.find((item) => item.dt_txt.includes(' 06:00')) ?? onDate[0];
     }
 
     // The selected entry must be complete. An entry without precipitation probability or condition is

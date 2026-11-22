@@ -63,8 +63,8 @@ export class TripController {
 
       const modeHeadline =
         intent.mode === 'EV'
-          ? '⚡ Electric Odyssey — Range Physics & Guaranteed Charging Bays'
-          : '🚗 Scenic Explorer — Curated Dhabas, Scenic Corridors & Stays';
+          ? '⚡ Electric trip: route, energy and charging check'
+          : '🚗 Road trip: route and day plan';
 
       const sessionId = newIntentSessionId();
 
@@ -179,6 +179,7 @@ export class TripController {
             destination: intent.destination,
             mode: intent.mode,
             startDate: intent.startDate,
+            departureTime: intent.departureTime,
             durationDays: intent.durationDays || 2,
             travelerCount: intent.travelerCount || 2,
             budgetTier: intent.budgetTier || 'BALANCED',

@@ -181,7 +181,15 @@ export class RouteService {
  * stricter reserve is never rejected for a default the user did not choose. Active HVAC without a
  * cabin temperature, or an inconsistent policy, is a 400.
  */
-export function resolveRoutePolicy(params: RoutePlanRequest, defaults: PlanningPolicyDefaults): PlanningPolicy {
+export type RoutePolicyParams = Pick<
+  RoutePlanRequest,
+  'hvacActive' | 'targetCabinTempC' | 'safetyMarginPercent' | 'targetArrivalSocPercent'
+>;
+
+export function resolveRoutePolicy(
+  params: RoutePolicyParams,
+  defaults: PlanningPolicyDefaults
+): PlanningPolicy {
   const request: PlanningPolicyRequest = { hvacActive: params.hvacActive };
   if (params.targetCabinTempC !== undefined) request.targetCabinTempC = params.targetCabinTempC;
   if (params.safetyMarginPercent !== undefined) request.minimumArrivalSocPercent = params.safetyMarginPercent;

@@ -36,6 +36,8 @@ export class ItineraryController {
           destination: intent.destination,
           mode: intent.mode,
           startDate: intent.startDate,
+          // The stored plan's departure time unless this request states one.
+          departureTime: body.departureTime ?? intent.departureTime,
           durationDays: intent.durationDays,
           travelerCount: intent.travelerCount,
           budgetTier: intent.budgetTier,
