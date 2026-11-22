@@ -66,6 +66,10 @@ export const ITINERARY_RESPONSE_FIELD_CLASSES = {
   corridorDataOrigin: 'FACT',
   vehicleInputs: 'FACT',
   weatherOverview: 'FACT',
+  pace: 'FACT',
+  departure: 'FACT',
+  energyConditions: 'FACT',
+  placesSource: 'FACT',
   days: 'NESTED',
   routeGeometry: 'FACT',
   energyAssessment: 'FACT',
@@ -80,6 +84,8 @@ export const ITINERARY_DAY_FIELD_CLASSES = {
   date: 'FACT',
   theme: 'NARRATIVE',
   summary: 'NARRATIVE',
+  narrative: 'NARRATIVE',
+  segment: 'FACT',
   distanceKm: 'FACT',
   estimatedDriveTimeMinutes: 'FACT',
   weatherSummary: 'FACT',
@@ -341,4 +347,231 @@ export function itineraryNarrativeChargingIssues(
     });
   });
   return issues;
+}
+
+/**
+ * Detects figures, measurements, costs, speeds, and clock times in AI narrative text.
+ * Stated figures compete with or contradict deterministic backend facts (DEC-055).
+ */
+export const NARRATIVE_FIGURE_PATTERN = new RegExp(
+  String.raw`\d[\d,]*(?:\.\d+)?[\s\u2010-\u2015-]*(?:km|kms|kilomet(?:er|re)?s?|mile|miles|hour|hours|hr|hrs|min|mins|minute|minutes|h\b|km\/?h|kmph|mph|%|percent|pct|inr|usd|rupees?|rs\.?(?!\w))|(?:[₹$]|\b(?:inr|usd|rupees)\b|\brs\.?)\s*\d|\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b(?:at|by|before|after|around)\s+\d{1,2}:\d{2}\b`,
+  'i'
+);
+
+export function detectNarrativeFigure(text: string): boolean {
+  return NARRATIVE_FIGURE_PATTERN.test(text);
+}
+
+const BOOKING_NOUNS = String.raw`(?:room|stay|hotel|table|seat|slot|charging\s+slot|ticket|booking|reservation|payment|appointment|transaction)`;
+
+const COMPLETED_VERBS = String.raw`(?:confirmed|booked|reserved|secured|processed|ready|guaranteed|scheduled|finalized|locked\s+in|(?:successfully\s+)?arranged|completed|approved|allocated|issued|ready\s+and\s+booked)`;
+
+const POSITIVE_ADVERBS = String.raw`(?:\s+(?:now|already|successfully|officially))?`;
+
+const ACTORS = String.raw`(?:we(?:'ve|\s+have)?|i(?:'ve|\s+have)?|safarai(?:\s+has)?|our\s+team(?:\s+has)?|our\s+concierge(?:\s+has)?)`;
+
+const ACTIVE_BOOKING_VERBS = String.raw`(?:confirmed|booked|reserved|secured|processed|arranged|(?:locked\s+in)|finalized|issued|allocated|approved|completed)`;
+
+/**
+ * Patterns representing safety guarantees, confirmed bookings/reservations,
+ * and absolute operational certainty that AI narrative must never claim (ARCHITECTURE §8, DEC-055).
+ */
+export const PROHIBITED_OPERATIONAL_CLAIMS: readonly RegExp[] = [
+  /\b(?:road|route|highway|corridor|drive|journey|trip)\s+(?:is\s+)?(?:completely\s+|100%\s+|totally\s+)?safe\b/i,
+  /\b(?:completely|100%|totally)\s+safe\b/i,
+  /\bsafe\s+(?:for\s+women|for\s+solo\s+travelers|route|road|highway|night\s+driving)\b/i,
+  /\b(?:guaranteed|verified)\s+(?:safe|clear)\b/i,
+  /\b(?:open\s+now|24\/7\s+guaranteed|guaranteed\s+open)\b/i,
+  /\ball\s+(?:stops|hotels|venues|places)\s+(?:are\s+)?(?:verified|confirmed)\b/i,
+  // DEF-06 & DEF-09: Prepositional/separated booking, reservation, slot, payment, or room confirmations
+  new RegExp(
+    String.raw`\b${BOOKING_NOUNS}\b(?:\s+(?:at|for|in|with)\s+[^.?!,]+)?\s+(?:is|are|has\s+been|have\s+been|was|were)${POSITIVE_ADVERBS}\s+${COMPLETED_VERBS}\b`,
+    'i'
+  ),
+  new RegExp(
+    String.raw`\b(?:your\s+)?${BOOKING_NOUNS}\b(?:\s+(?:at|for|in|with)\s+[^.?!,]+)?\s+(?:is|are)${POSITIVE_ADVERBS}\s+all\s+set\b`,
+    'i'
+  ),
+  // DEF-10: Transaction and booking completion claims including reservation and appointment
+  new RegExp(
+    String.raw`(?<!\b(?:whether|if)\s+(?:[a-z]+\s*)?)\b(?:your|the|our|my|a|an)?\s*(?:payment|transaction|booking|reservation|appointment)\b(?:\s+(?:at|for|in|with)\s+[^.?!,]+)?\s+(?:has\s+gone\s+through|went\s+through)\b`,
+    'i'
+  ),
+  new RegExp(
+    String.raw`\b(?:is|are|has\s+been|have\s+been)\s+${COMPLETED_VERBS}\s+(?:for\s+you\b|at\s+[^.?!,]+|with\s+[^.?!,]+)`,
+    'i'
+  ),
+  new RegExp(
+    String.raw`\b${ACTORS}\s+${ACTIVE_BOOKING_VERBS}\s+(?:your|a|the)\s+${BOOKING_NOUNS}\b`,
+    'i'
+  ),
+  new RegExp(String.raw`\bguaranteed\s+${BOOKING_NOUNS}\b`, 'i'),
+  new RegExp(String.raw`\b${BOOKING_NOUNS}\s+(?:is\s+)?guaranteed\b`, 'i'),
+];
+
+export function detectProhibitedOperationalClaim(text: string): string | null {
+  for (const pattern of PROHIBITED_OPERATIONAL_CLAIMS) {
+    if (pattern.test(text)) return pattern.source;
+  }
+  return null;
+}
+
+/**
+ * Validates that narrative text does not contradict deterministic pace or segment kind.
+ */
+export function detectPaceContradiction(text: string, paceStatus?: string, segmentKind?: string): string | null {
+  if (paceStatus === 'EXCESSIVE' || paceStatus === 'LONG') {
+    if (
+      /\b(?:easy|effortless|quick|short|gentle|relaxing|leisurely)\s+(?:drive|day|journey|trip|stretch|pace|breeze)\b|\b(?:a\s+)?breeze\s+(?:today|drive|stretch)\b|\bminimal\s+effort\b/i.test(
+        text
+      )
+    ) {
+      return 'CONTRADICTS_DEMANDING_PACE';
+    }
+  }
+  if (segmentKind === 'NO_DRIVING') {
+    if (/\b(?:drive|driving|scenic drive|highway drive|motorway|road trip|steer|cruising|hit the road)\b/i.test(text)) {
+      return 'CONTRADICTS_NO_DRIVING';
+    }
+  }
+  return null;
+}
+
+/**
+ * Checks for HTML markup or tags in AI text.
+ */
+export function detectUnsafeHtml(text: string): boolean {
+  return /<[^>]+>/i.test(text);
+}
+
+function ciPattern(phrase: string): string {
+  return phrase
+    .split('')
+    .map((c) => (/[a-zA-Z]/.test(c) ? `[${c.toLowerCase()}${c.toUpperCase()}]` : c))
+    .join('');
+}
+
+const ACTION_PREFIXES = [
+  'stay at',
+  'check in to',
+  'check-in at',
+  'check-in to',
+  'dine at',
+  'eat at',
+  'lunch at',
+  'dinner at',
+  'breakfast at',
+  'stop at',
+  'visit',
+  'explore',
+]
+  .map(ciPattern)
+  .join('|');
+
+const ACTION_STRIP_REGEX = new RegExp(String.raw`^(?:${ACTION_PREFIXES})\s+`, 'i');
+
+const VENUE_KEYWORDS = 'Hotel|Resort|Motel|Dhabb?as?|Restaurant|Inn|Suites?|Retreat|Palace|Lodge';
+
+const ABBREV_REGEX = /\b(?:St|Mt|Dr|Mr|Mrs|Ms|Prof|Gen|Col|Lt|Capt|Rev|Rd|Ave|Blvd|(?:[A-Z]\.)*[A-Z])\.$/i;
+const SENTENCE_STARTER_REGEX =
+  /^(?:Then|Later|Enjoy|Next|After|We|You|They|He|She|It|The|There|Also|Please|Why|How|What|When|Where|Today|Tomorrow|Soon|Meanwhile|However|Furthermore|Stop|Stay|Visit|Explore|Eat|Dine|Check|Drive|Head|Take|Relax|Have)\b/i;
+
+/**
+ * Splits text into sentences while respecting abbreviations, titles, and initials.
+ */
+function splitIntoSentences(text: string): string[] {
+  const rawSentences = text.split(/(?<=[.!?])\s+(?=[A-Z0-9"'‘“])|\n+/);
+  const sentences: string[] = [];
+  let buffer = '';
+
+  for (let i = 0; i < rawSentences.length; i++) {
+    const part = rawSentences[i];
+    if (buffer) {
+      buffer += ' ' + part;
+    } else {
+      buffer = part;
+    }
+    const trimmed = buffer.trim();
+    const endsWithPunct = /[.!?]$/.test(trimmed);
+    if (endsWithPunct) {
+      const nextPart = rawSentences[i + 1]?.trim() ?? '';
+      if (ABBREV_REGEX.test(trimmed)) {
+        if (!nextPart || !SENTENCE_STARTER_REGEX.test(nextPart)) {
+          continue;
+        }
+      }
+      sentences.push(trimmed);
+      buffer = '';
+    }
+  }
+  if (buffer.trim()) {
+    sentences.push(buffer.trim());
+  }
+  return sentences;
+}
+
+const VENUE_WORD = String.raw`(?:(?:[A-Z]\.)+[A-Z]?(?:['’\u2019]s)?|[A-Z][a-zA-Z0-9'’\u2019-]*\.?)`;
+const VENUE_NAME_PATTERN = String.raw`${VENUE_WORD}(?:\s+(?:&|and|${VENUE_WORD}))*`;
+
+export function extractNamedVenues(text: string): string[] {
+  const rawVenues = new Set<string>();
+  const sentences = splitIntoSentences(text);
+
+  for (const sentence of sentences) {
+    const actionRegex = new RegExp(
+      String.raw`\b(?:${ACTION_PREFIXES})\s+(${VENUE_NAME_PATTERN})`,
+      'g'
+    );
+    const suffixRegex = new RegExp(
+      String.raw`\b(${VENUE_NAME_PATTERN}\s+(?:${VENUE_KEYWORDS}))\b`,
+      'g'
+    );
+    const prefixRegex = new RegExp(
+      String.raw`\b((?:${VENUE_KEYWORDS})\s+${VENUE_NAME_PATTERN})\b`,
+      'g'
+    );
+
+    let m: RegExpExecArray | null;
+    while ((m = actionRegex.exec(sentence)) !== null) {
+      const v = m[1].replace(/[.,;:!?]+$/, '').trim();
+      if (v.length > 2) rawVenues.add(v);
+    }
+    while ((m = suffixRegex.exec(sentence)) !== null) {
+      let v = m[1].replace(/[.,;:!?]+$/, '').trim();
+      v = v.replace(ACTION_STRIP_REGEX, '').trim();
+      if (v.length > 2) rawVenues.add(v);
+    }
+    while ((m = prefixRegex.exec(sentence)) !== null) {
+      let v = m[1].replace(/[.,;:!?]+$/, '').trim();
+      v = v.replace(ACTION_STRIP_REGEX, '').trim();
+      if (v.length > 2) rawVenues.add(v);
+    }
+  }
+
+  // Filter out sub-strings if a longer candidate contains it
+  // e.g., if we have 'Royal Palace Hotel' and 'Palace Hotel', keep 'Royal Palace Hotel'
+  const list = Array.from(rawVenues);
+  return list.filter((cand) => !list.some((other) => other !== cand && other.includes(cand)));
+}
+
+function normalizePlaceToken(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Validates that any specific named venues mentioned in the narrative are present in the
+ * allowed grounded place set (corridor places, item locations).
+ * Uses exact normalized identity matching to prevent substring exploits (DEF-04).
+ */
+export function detectNarrativeUngroundedPlace(text: string, allowedPlaceNames: ReadonlySet<string>): string | null {
+  const candidates = extractNamedVenues(text);
+  const normalizedAllowed = new Set(Array.from(allowedPlaceNames).map(normalizePlaceToken).filter(Boolean));
+  for (const c of candidates) {
+    const norm = normalizePlaceToken(c);
+    if (!norm) continue;
+    if (!normalizedAllowed.has(norm)) {
+      return c;
+    }
+  }
+  return null;
 }

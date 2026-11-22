@@ -13,6 +13,11 @@ import {
   ITINERARY_RESPONSE_FIELD_CLASSES,
   allowedNarrativeChargingClaims,
   detectChargingClaims,
+  detectNarrativeFigure,
+  detectNarrativeUngroundedPlace,
+  detectPaceContradiction,
+  detectProhibitedOperationalClaim,
+  detectUnsafeHtml,
   itineraryNarrativeChargingIssues,
   type NarrativeChargingClaim,
 } from './itinerary-narrative-boundary.js';
@@ -350,7 +355,7 @@ describe('field classification covers every itinerary field', () => {
         .map(([f, c]) => `${f}:${c}`)
         .sort();
     expect(scanned(ITINERARY_RESPONSE_FIELD_CLASSES)).toEqual(['title:NARRATIVE']);
-    expect(scanned(ITINERARY_DAY_FIELD_CLASSES)).toEqual(['summary:NARRATIVE', 'theme:NARRATIVE']);
+    expect(scanned(ITINERARY_DAY_FIELD_CLASSES)).toEqual(['narrative:NARRATIVE', 'summary:NARRATIVE', 'theme:NARRATIVE']);
     expect(scanned(ITINERARY_ITEM_FIELD_CLASSES)).toEqual([
       'amenities:IDENTIFIER',
       'description:NARRATIVE',
@@ -360,5 +365,309 @@ describe('field classification covers every itinerary field', () => {
     ]);
     expect(ITINERARY_ITEM_FIELD_CLASSES.timeSlot).toBe('FACT');
     expect(ITINERARY_RESPONSE_FIELD_CLASSES.originName).toBe('REQUEST_IDENTIFIER');
+  });
+});
+
+describe('detectNarrativeFigure: rejects measurements, numbers, prices, and times in narrative', () => {
+  it('detects distances and durations in various units', () => {
+    expect(detectNarrativeFigure('Only 300 km today.')).toBe(true);
+    expect(detectNarrativeFigure('Drive 45 kms along the bypass.')).toBe(true);
+    expect(detectNarrativeFigure('Over 20 miles remaining.')).toBe(true);
+    expect(detectNarrativeFigure('Expect about 5 hours on the road.')).toBe(true);
+    expect(detectNarrativeFigure('A short 45 mins drive.')).toBe(true);
+    expect(detectNarrativeFigure('About 30 minutes to destination.')).toBe(true);
+    expect(detectNarrativeFigure('Takes about 2h to reach.')).toBe(true);
+    expect(detectNarrativeFigure('Plan for 4 hr of mountain climbing.')).toBe(true);
+    expect(detectNarrativeFigure('A 45-minute drive through the mountains.')).toBe(true);
+    expect(detectNarrativeFigure('A 150-km scenic route.')).toBe(true);
+    expect(detectNarrativeFigure('A 2.5-hour journey across the state.')).toBe(true);
+    expect(detectNarrativeFigure('Take a 30-min break.')).toBe(true);
+  });
+
+  it('detects speeds and percentages', () => {
+    expect(detectNarrativeFigure('Cruising at 80 km/h on expressway.')).toBe(true);
+    expect(detectNarrativeFigure('Cruising at 80-km/h speed on expressway.')).toBe(true);
+    expect(detectNarrativeFigure('Average speed of 60 kmph.')).toBe(true);
+    expect(detectNarrativeFigure('Speed limit is 55 mph.')).toBe(true);
+    expect(detectNarrativeFigure('Route is 100% scenic.')).toBe(true);
+    expect(detectNarrativeFigure('Arrive with 25% battery.')).toBe(true);
+    expect(detectNarrativeFigure('A 20-percent increase in elevation.')).toBe(true);
+  });
+
+  it('detects prices, currencies, and budgets', () => {
+    expect(detectNarrativeFigure('Budget ₹500 for traditional thali.')).toBe(true);
+    expect(detectNarrativeFigure('Budget Rs. 500 for traditional thali.')).toBe(true);
+    expect(detectNarrativeFigure('Entry fee is Rs. 1,500 per person.')).toBe(true);
+    expect(detectNarrativeFigure('Parking is Rs.50 per vehicle.')).toBe(true);
+    expect(detectNarrativeFigure('Toll is 250 rs. at the plaza.')).toBe(true);
+    expect(detectNarrativeFigure('Cost is 500rs.')).toBe(true);
+    expect(detectNarrativeFigure('A 500-rupee ticket for temple entry.')).toBe(true);
+    expect(detectNarrativeFigure('Entry fee is 250 rs.')).toBe(true);
+    expect(detectNarrativeFigure('Costs $40 per room.')).toBe(true);
+    expect(detectNarrativeFigure('Toll cost is 120 inr.')).toBe(true);
+  });
+
+  it('detects clock times', () => {
+    expect(detectNarrativeFigure('Depart at 08:00 AM.')).toBe(true);
+    expect(detectNarrativeFigure('Reach destination by 5:30 PM.')).toBe(true);
+    expect(detectNarrativeFigure('Stop around 14:30 for lunch.')).toBe(true);
+  });
+
+  it('allows evocative natural language without stated figures', () => {
+    expect(detectNarrativeFigure('Enjoy panoramic views of the Western Ghats and fresh roadside tea.')).toBe(false);
+    expect(detectNarrativeFigure('Start early to clear the morning city rush before the highway opens up.')).toBe(false);
+    expect(detectNarrativeFigure('Pack a light jacket for the cool evening mountain breeze.')).toBe(false);
+  });
+});
+
+describe('detectProhibitedOperationalClaim: rejects safety guarantees, confirmed bookings, and absolute certainty', () => {
+  it('detects prohibited safety guarantees', () => {
+    expect(detectProhibitedOperationalClaim('This route is 100% safe.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('The highway is completely safe for night driving.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Safe for women travelers throughout.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Verified safe corridor.')).not.toBeNull();
+  });
+
+  it('detects prohibited reservation and booking claims', () => {
+    expect(detectProhibitedOperationalClaim('Your room at the hotel is confirmed and booked.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Hotel reservation is guaranteed.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Table is booked at the dhaba.')).not.toBeNull();
+  });
+
+  it('detects prepositional and separated booking/reservation claims (DEF-06)', () => {
+    expect(detectProhibitedOperationalClaim('Your room at Hotel Highway King is confirmed.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your reservation at Hotel Highway King is confirmed.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your hotel booking has been secured.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('A room has been reserved for you at the hotel.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your table at the restaurant is ready.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your charging slot at the station is guaranteed.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('We have confirmed your stay at the resort.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your ticket has been booked.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your payment has been processed.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your appointment is confirmed.')).not.toBeNull();
+  });
+
+  it('detects casual and colloquial operational booking claims (DEF-09)', () => {
+    expect(detectProhibitedOperationalClaim('Your stay at Sunset Villa is all set.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your room is all set.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your appointment is scheduled.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim("We've secured your reservation.")).not.toBeNull();
+    expect(detectProhibitedOperationalClaim("I've confirmed your booking.")).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Our team has arranged your stay.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your charging slot is locked in.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your ticket is ready and booked.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your payment has gone through.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your booking is finalized.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your stay has been successfully arranged.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your reservation is completed.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your payment is approved.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your seat is allocated.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your ticket has been issued.')).not.toBeNull();
+  });
+
+  it('detects completed transaction claims for reservations, appointments, and payments (DEF-10)', () => {
+    expect(detectProhibitedOperationalClaim('Your reservation has gone through.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('The reservation went through.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your appointment has gone through.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('The appointment went through.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your booking has gone through.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('The payment has gone through.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Payment for your stay went through.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Your transaction has gone through.')).not.toBeNull();
+  });
+
+  it('allows safe suggestions, inquiries, and negated booking statements (DEF-06 & DEF-09 negative controls)', () => {
+    expect(detectProhibitedOperationalClaim('The hotel offers rooms.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('The hotel offers rooms with mountain views.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('You can check availability at the hotel.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Consider reserving a room independently.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Consider booking independently.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Contact the charging station to ask about availability.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Ask the hotel whether a room is available.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('You can contact the hotel to arrange a stay.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('No reservation has been made.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Booking information is not available.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Booking status is unknown.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('We do not handle hotel reservations.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Your booking is not confirmed.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Your reservation has not been processed.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('We cannot confirm your hotel booking.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Your charging slot is not guaranteed.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Payment was not processed.')).toBeNull();
+    // Negative controls for transaction completion / inquiries (DEF-10)
+    expect(detectProhibitedOperationalClaim('Your reservation has not gone through.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Your appointment has not been confirmed.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Check whether the reservation has gone through.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('The payment may go through later.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('I wonder whether the appointment went through.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('You should confirm your reservation before departure.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Ask if the reservation has gone through.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('See if your booking has gone through.')).toBeNull();
+  });
+
+  it('detects prohibited operational certainty claims', () => {
+    expect(detectProhibitedOperationalClaim('The restaurant is guaranteed open.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('All venues are verified.')).not.toBeNull();
+    expect(detectProhibitedOperationalClaim('Open now 24/7 guaranteed.')).not.toBeNull();
+  });
+
+  it('allows responsible descriptive driving guidance', () => {
+    expect(detectProhibitedOperationalClaim('Drive cautiously around sharp wet mountain curves.')).toBeNull();
+    expect(detectProhibitedOperationalClaim('Take regular rest breaks to maintain alertness.')).toBeNull();
+  });
+});
+
+describe('detectPaceContradiction: prevents contradictory narrative against deterministic pace or segment kind', () => {
+  it('detects easy/leisure claims on demanding or excessive driving days', () => {
+    expect(detectPaceContradiction('An easy drive to finish the week.', 'EXCESSIVE')).toBe('CONTRADICTS_DEMANDING_PACE');
+    expect(detectPaceContradiction('A quick breeze today with minimal effort.', 'LONG')).toBe('CONTRADICTS_DEMANDING_PACE');
+    expect(detectPaceContradiction('A relaxing journey through the hills.', 'EXCESSIVE')).toBe('CONTRADICTS_DEMANDING_PACE');
+  });
+
+  it('detects driving claims on non-driving days', () => {
+    expect(detectPaceContradiction('Enjoy a scenic drive through the local markets.', 'COMFORTABLE', 'NO_DRIVING')).toBe('CONTRADICTS_NO_DRIVING');
+    expect(detectPaceContradiction('Hit the road early today.', 'COMFORTABLE', 'NO_DRIVING')).toBe('CONTRADICTS_NO_DRIVING');
+    expect(detectPaceContradiction('Highway cruising all afternoon.', 'COMFORTABLE', 'NO_DRIVING')).toBe('CONTRADICTS_NO_DRIVING');
+  });
+
+  it('allows matching descriptions', () => {
+    expect(detectPaceContradiction('A demanding mountain drive requiring full focus.', 'EXCESSIVE', 'DRIVING')).toBeNull();
+    expect(detectPaceContradiction('Rest day exploring local sights on foot.', 'COMFORTABLE', 'NO_DRIVING')).toBeNull();
+  });
+});
+
+describe('detectUnsafeHtml: rejects markup and tags', () => {
+  it('detects various forms of HTML tags and script injections', () => {
+    expect(detectUnsafeHtml('<script>alert("xss")</script>')).toBe(true);
+    expect(detectUnsafeHtml('<img src=x onerror=alert(1)>')).toBe(true);
+    expect(detectUnsafeHtml('<b>Bold text</b>')).toBe(true);
+    expect(detectUnsafeHtml('<a href="https://example.com">Click</a>')).toBe(true);
+  });
+
+  it('allows normal text without markup', () => {
+    expect(detectUnsafeHtml('Clean, evocative narrative describing the ghats.')).toBe(false);
+  });
+});
+
+describe('detectNarrativeUngroundedPlace: detects ungrounded hotel, resort, and dhaba venue names', () => {
+  const allowed = new Set(['Mumbai', 'Pune', 'Hotel Highway King', 'Sharma Dhaba', 'Karla Caves']);
+
+  it('flags uncurated hotels and dhabas not in the allowed set', () => {
+    expect(detectNarrativeUngroundedPlace('Stay at Grand Hyatt Hotel after the drive.', allowed)).toBe('Grand Hyatt Hotel');
+    expect(detectNarrativeUngroundedPlace('Dine at Royal Haveli Dhaba near the toll plaza.', allowed)).toBe('Royal Haveli Dhaba');
+    expect(detectNarrativeUngroundedPlace('Check in to Sunset Point Resort for the night.', allowed)).toBe('Sunset Point Resort');
+  });
+
+  it('flags uncurated venues with capitalized action verbs (DEF-03)', () => {
+    expect(detectNarrativeUngroundedPlace('Stop at Punjabi Dhabba for dinner.', allowed)).toBe('Punjabi Dhabba');
+    expect(detectNarrativeUngroundedPlace('Stay at Royal Palace Hotel for the night.', allowed)).toBe('Royal Palace Hotel');
+    expect(detectNarrativeUngroundedPlace('VISIT Green Valley Resort for photos.', allowed)).toBe('Green Valley Resort');
+    expect(detectNarrativeUngroundedPlace('Eat at Highway Dhaba along the route.', allowed)).toBe('Highway Dhaba');
+    expect(detectNarrativeUngroundedPlace('Explore Sunrise Restaurant in the evening.', allowed)).toBe('Sunrise Restaurant');
+  });
+
+  it('prevents substring exploits on allowed place names like origin or destination (DEF-04)', () => {
+    const allowedWithCity = new Set(['Delhi', 'Pune', 'Hotel Highway King', 'Sharma Dhaba']);
+    // 'Delhi Luxury Grand Hotel' contains 'Delhi', but must NOT match via substring!
+    expect(detectNarrativeUngroundedPlace('Stay at Delhi Luxury Grand Hotel for the night.', allowedWithCity)).toBe('Delhi Luxury Grand Hotel');
+    expect(detectNarrativeUngroundedPlace('Dine at Pune Heritage Dhaba for lunch.', allowedWithCity)).toBe('Pune Heritage Dhaba');
+    // Curated exact matches must pass
+    expect(detectNarrativeUngroundedPlace('Stay at Hotel Highway King for a restful evening.', allowedWithCity)).toBeNull();
+    expect(detectNarrativeUngroundedPlace('Stop at Sharma Dhaba for authentic parathas.', allowedWithCity)).toBeNull();
+  });
+
+  it('handles sentence-aware venue extraction without merging across sentence boundaries (DEF-05)', () => {
+    const curated = new Set([
+      'Sharma Dhaba',
+      'Hotel Highway King',
+      'Karla Caves',
+      'Lonavala',
+      'St. Regis Hotel',
+      'Tiger’s Leap & Sunset Valley Lookout'
+    ]);
+
+    // Period boundary followed by capitalized word must not merge into a candidate
+    expect(detectNarrativeUngroundedPlace('Stop at Sharma Dhaba. Enjoy parathas.', curated)).toBeNull();
+    // Exclamation and question mark sentence boundaries
+    expect(detectNarrativeUngroundedPlace('Stop at Sharma Dhaba! Enjoy delicious food.', curated)).toBeNull();
+    expect(detectNarrativeUngroundedPlace('Why not stop at Sharma Dhaba? The food is great.', curated)).toBeNull();
+    // Multiple sentences with multiple verified venues
+    expect(detectNarrativeUngroundedPlace('Stop at Sharma Dhaba for lunch. Stay at Hotel Highway King for the night.', curated)).toBeNull();
+    expect(detectNarrativeUngroundedPlace('Visit Karla Caves. Later, explore Lonavala.', curated)).toBeNull();
+    // Legitimate abbreviation and initials inside venue names
+    expect(detectNarrativeUngroundedPlace('Stay at St. Regis Hotel for the night.', curated)).toBeNull();
+    // Venue name with typographic apostrophe and ampersand
+    expect(detectNarrativeUngroundedPlace('Visit Tiger’s Leap & Sunset Valley Lookout for views.', curated)).toBeNull();
+    // Verified venue in one sentence followed by an ungrounded venue in another sentence must be safely caught
+    expect(detectNarrativeUngroundedPlace('Stop at Sharma Dhaba for lunch. Stay at Grand Hyatt Hotel for the night.', curated)).toBe('Grand Hyatt Hotel');
+    expect(detectNarrativeUngroundedPlace('Visit Karla Caves! Later, check in to Sunset Point Resort.', curated)).toBe('Sunset Point Resort');
+  });
+
+  it('handles consecutive initials and preserved abbreviations without truncation or evasion (DEF-07)', () => {
+    const curated = new Set([
+      'R.K. Retreat',
+      'R.K. Dhaba',
+      "St. John's Inn",
+      "Dr. Sen's Museum",
+      'M.G. Road Emporium',
+      'V.S. Lodge',
+      'Hotel Highway King',
+      'Karla Caves',
+    ]);
+
+    // 1. Exact curated R.K. Retreat
+    expect(detectNarrativeUngroundedPlace('Stay at R.K. Retreat for the night.', curated)).toBeNull();
+    // 2. Exact curated R.K. Dhaba
+    expect(detectNarrativeUngroundedPlace('Stop at R.K. Dhaba for lunch.', curated)).toBeNull();
+    // 3. Ungrounded R.K. Luxury Resort
+    expect(detectNarrativeUngroundedPlace('Stay at R.K. Luxury Resort for the night.', curated)).toBe('R.K. Luxury Resort');
+    // 4. St. John's Inn
+    expect(detectNarrativeUngroundedPlace("Stay at St. John's Inn for a restful sleep.", curated)).toBeNull();
+    // 5. Dr. Sen's Museum
+    expect(detectNarrativeUngroundedPlace("Visit Dr. Sen's Museum in the afternoon.", curated)).toBeNull();
+    // 6. Multiple initials in one paragraph
+    expect(
+      detectNarrativeUngroundedPlace(
+        'Stop at R.K. Dhaba for breakfast, then visit M.G. Road Emporium before resting at V.S. Lodge.',
+        curated
+      )
+    ).toBeNull();
+    // 7. Initials followed by sentence boundaries
+    expect(detectNarrativeUngroundedPlace('Stop at R.K. Dhaba. Then visit Karla Caves.', curated)).toBeNull();
+    // 8. Case variations
+    expect(detectNarrativeUngroundedPlace('STOP AT R.K. DHABA for lunch.', curated)).toBeNull();
+    // 9. Punctuation and Unicode apostrophes
+    expect(detectNarrativeUngroundedPlace('Stay at St. John’s Inn. Dine at R.K. Dhaba.', curated)).toBeNull();
+    // 10. Extended fabricated names
+    expect(
+      detectNarrativeUngroundedPlace('Stay at Hotel Highway King Deluxe Luxury Suites.', curated)
+    ).toBe('Hotel Highway King Deluxe Luxury Suites');
+  });
+
+  it('handles standard Dhaba spelling and variations (DEF-08)', () => {
+    const curated = new Set(['Sharma Dhaba', 'Highway Dhabba']);
+
+    // Ungrounded single-b Dhaba in declarative sentence
+    expect(detectNarrativeUngroundedPlace('Grand Punjab Dhaba is an excellent stop.', curated)).toBe('Grand Punjab Dhaba');
+    // Ungrounded single-b Dhaba with action prefix
+    expect(detectNarrativeUngroundedPlace('Stop at Grand Punjab Dhaba for food.', curated)).toBe('Grand Punjab Dhaba');
+    // Ungrounded double-b Dhabba
+    expect(detectNarrativeUngroundedPlace('Visit Royal Dhabba on the highway.', curated)).toBe('Royal Dhabba');
+    // Generic lowercase mentions must NOT be treated as venues
+    expect(detectNarrativeUngroundedPlace('The road passes several dhabas.', curated)).toBeNull();
+    expect(detectNarrativeUngroundedPlace('I enjoy roadside food at local dhabas.', curated)).toBeNull();
+    // Curated Dhaba matches
+    expect(detectNarrativeUngroundedPlace('Stop at Sharma Dhaba for parathas.', curated)).toBeNull();
+    expect(detectNarrativeUngroundedPlace('Dine at Highway Dhabba for dinner.', curated)).toBeNull();
+  });
+
+  it('permits curated places in the allowed set', () => {
+    expect(detectNarrativeUngroundedPlace('Stay at Hotel Highway King for a restful evening.', allowed)).toBeNull();
+    expect(detectNarrativeUngroundedPlace('Stop at Sharma Dhaba for authentic parathas.', allowed)).toBeNull();
+  });
+
+  it('permits generic prose without specific named venues', () => {
+    expect(detectNarrativeUngroundedPlace('Stop at a roadside tea stall and enjoy the valley view.', allowed)).toBeNull();
+    expect(detectNarrativeUngroundedPlace('Relax at your hotel after arriving in Pune.', allowed)).toBeNull();
   });
 });
