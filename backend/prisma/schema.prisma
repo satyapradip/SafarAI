@@ -333,30 +333,56 @@ model ChargingSession {
   @@map("charging_sessions")
 }
 
+/// One model for completed trip logs and planned/active journeys (DEC-045, DEC-068). A null metric is UNKNOWN,
+/// never zero. Lifecycle follows ARCHITECTURE §37; changes are conditional on `stateVersion` (optimistic
+/// concurrency). Only the latest location fix is kept, and it is cleared when the trip is completed or cancelled.
+/// Raw-SQL invariants in migration 0003_live_trip that this schema cannot express (keep them when generating
+/// later migrations): partial unique index `trips_one_live_trip_per_user` (one ACTIVE/PAUSED trip per user) and
+/// CHECK constraints `trips_state_version_nonnegative`, `trips_last_location_pair`, `trips_last_location_range`,
+/// `trips_last_location_only_while_live`, `trips_start_soc_range`.
 model Trip {
-  id                String   @id @default(uuid()) @db.Uuid
-  userId            String   @map("user_id") @db.Uuid
-  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  vehicleId         String   @map("vehicle_id") @db.Uuid
-  vehicle           Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
-  status            TripStatus @default(DRAFT)
-  startLocationName String   @map("start_location_name") @db.VarChar(200)
-  endLocationName   String   @map("end_location_name") @db.VarChar(200)
-  startLatitude     Decimal  @map("start_latitude") @db.Decimal(9, 6)
-  startLongitude    Decimal  @map("start_longitude") @db.Decimal(9, 6)
-  endLatitude       Decimal  @map("end_latitude") @db.Decimal(9, 6)
-  endLongitude      Decimal  @map("end_longitude") @db.Decimal(9, 6)
-  distanceKm        Decimal  @map("distance_km") @db.Decimal(8, 2)
-  durationMinutes   Int      @map("duration_minutes")
-  energyUsedKwh     Decimal  @map("energy_used_kwh") @db.Decimal(6, 2)
-  avgSpeedKmh       Decimal  @map("avg_speed_kmh") @db.Decimal(5, 2)
-  costIncurred      Decimal  @map("cost_incurred") @db.Decimal(8, 2)
-  iceCostBaseline   Decimal  @map("ice_cost_baseline") @db.Decimal(8, 2)
-  co2SavedKg        Decimal  @map("co2_saved_kg") @db.Decimal(8, 2)
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz()
-  routes            Route[]
+  id                     String     @id @default(uuid()) @db.Uuid
+  userId                 String     @map("user_id") @db.Uuid
+  user                   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicleId              String?    @map("vehicle_id") @db.Uuid
+  vehicle                Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  status                 TripStatus @default(DRAFT)
+  startLocationName      String     @map("start_location_name") @db.VarChar(200)
+  endLocationName        String     @map("end_location_name") @db.VarChar(200)
+  startLatitude          Decimal    @map("start_latitude") @db.Decimal(9, 6)
+  startLongitude         Decimal    @map("start_longitude") @db.Decimal(9, 6)
+  endLatitude            Decimal    @map("end_latitude") @db.Decimal(9, 6)
+  endLongitude           Decimal    @map("end_longitude") @db.Decimal(9, 6)
+  distanceKm             Decimal?   @map("distance_km") @db.Decimal(8, 2)
+  durationMinutes        Int?       @map("duration_minutes")
+  energyUsedKwh          Decimal?   @map("energy_used_kwh") @db.Decimal(6, 2)
+  avgSpeedKmh            Decimal?   @map("avg_speed_kmh") @db.Decimal(5, 2)
+  costIncurred           Decimal?   @map("cost_incurred") @db.Decimal(8, 2)
+  iceCostBaseline        Decimal?   @map("ice_cost_baseline") @db.Decimal(8, 2)
+  co2SavedKg             Decimal?   @map("co2_saved_kg") @db.Decimal(8, 2)
+  /// The trip-intent session (plan) this journey was started from. One live trip per plan.
+  sourceIntentId         String?    @unique @map("source_intent_id") @db.VarChar(64)
+  /// Typed vehicle (make/model) from the plan when no saved vehicle is linked.
+  vehicleLabel           String?    @map("vehicle_label") @db.VarChar(120)
+  /// Battery level the traveler entered when planning. Not telemetry.
+  startSocPercent        Int?       @map("start_soc_percent") @db.SmallInt
+  stateVersion           Int        @default(0) @map("state_version")
+  startedAt              DateTime?  @map("started_at") @db.Timestamptz()
+  pausedAt               DateTime?  @map("paused_at") @db.Timestamptz()
+  endedAt                DateTime?  @map("ended_at") @db.Timestamptz()
+  lastLatitude           Decimal?   @map("last_latitude") @db.Decimal(9, 6)
+  lastLongitude          Decimal?   @map("last_longitude") @db.Decimal(9, 6)
+  lastAccuracyM          Int?       @map("last_accuracy_m")
+  /// Device time of the last accepted fix.
+  lastLocationAt         DateTime?  @map("last_location_at") @db.Timestamptz()
+  /// Server time the last fix was accepted (drives the 5 s acceptance interval).
+  lastLocationReceivedAt DateTime?  @map("last_location_received_at") @db.Timestamptz()
+  createdAt              DateTime   @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt              DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  routes                 Route[]
 
   @@index([userId, createdAt])
+  @@index([userId, status])
   @@index([vehicleId])
   @@map("trips")
 }

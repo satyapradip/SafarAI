@@ -6,30 +6,20 @@ import {
 
 // R1-E: descriptions name the service only, matching the SOS helplines (R0). No claim about availability
 // hours, response times or what a service dispatches: none of that is sourced.
+// DEC-071: the same nationwide list as `sos.service.ts` (112 and NHAI 1033 only; 108, 1091 and 181 are not
+// nationwide and are not listed).
 export const NATIONAL_EMERGENCY_HELPLINES: EmergencyHelplineDto[] = [
   {
-    name: 'National Emergency Response',
+    name: 'National Emergency Number',
     number: '112',
     description: 'Police, fire and ambulance',
     iconType: 'POLICE',
   },
   {
-    name: 'National Women Helpline',
-    number: '1091',
-    description: 'Women in distress',
-    iconType: 'WOMEN',
-  },
-  {
-    name: 'National Highway Helpline (NHAI)',
+    name: 'NHAI Highway Helpline',
     number: '1033',
-    description: 'National highway assistance',
+    description: 'Assistance on NHAI tolled National Highways',
     iconType: 'HIGHWAY',
-  },
-  {
-    name: 'National Ambulance Service',
-    number: '108',
-    description: 'Emergency medical services',
-    iconType: 'AMBULANCE',
   },
 ];
 
