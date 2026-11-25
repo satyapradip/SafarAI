@@ -95,6 +95,9 @@ describe('completeTrip stores only reported figures', () => {
     vi.spyOn(prisma.trip, 'findFirst').mockResolvedValue({
       id: TRIP,
       userId: USER,
+      // DEC-068: post-trip metrics are written only for a finished trip.
+      status: 'COMPLETED',
+      sourceIntentId: null,
       startLocationName: 'Bengaluru',
       endLocationName: 'Mysuru',
     } as never);

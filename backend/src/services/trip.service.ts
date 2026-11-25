@@ -1,6 +1,43 @@
+import type { Trip as TripRow } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 import { CreateTripRequest, TripDto } from '@safarai/types';
 import { vehicleService, type VehicleActor } from './vehicle.service.js';
+
+type Decimalish = { toString(): string } | number | null;
+
+/** A stored metric: null stays null (UNKNOWN, DEC-068), never 0. */
+const metric = (value: Decimalish): number | null => (value === null ? null : Number(value));
+
+/** The one TripDto mapping (DEC-068): completed logs and live journeys alike; unknown figures are null. */
+export function toTripDto(trip: TripRow & { vehicle?: { make: string; model: string } | null }): TripDto {
+  const iceCostBaseline = metric(trip.iceCostBaseline);
+  const costIncurred = metric(trip.costIncurred);
+  const vehicleModel = trip.vehicle ? `${trip.vehicle.make} ${trip.vehicle.model}`.trim() : trip.vehicleLabel?.trim();
+  return {
+    id: trip.id,
+    userId: trip.userId,
+    vehicleId: trip.vehicleId,
+    ...(vehicleModel ? { vehicleModel } : {}),
+    status: trip.status,
+    startLocationName: trip.startLocationName,
+    endLocationName: trip.endLocationName,
+    startLatitude: Number(trip.startLatitude),
+    startLongitude: Number(trip.startLongitude),
+    endLatitude: Number(trip.endLatitude),
+    endLongitude: Number(trip.endLongitude),
+    distanceKm: metric(trip.distanceKm),
+    durationMinutes: trip.durationMinutes,
+    energyUsedKwh: metric(trip.energyUsedKwh),
+    avgSpeedKmh: metric(trip.avgSpeedKmh),
+    costIncurred,
+    iceCostBaseline,
+    netFinancialSavings: iceCostBaseline === null || costIncurred === null ? null : Math.max(0, iceCostBaseline - costIncurred),
+    co2SavedKg: metric(trip.co2SavedKg),
+    createdAt: trip.createdAt.toISOString(),
+    startedAt: trip.startedAt ? trip.startedAt.toISOString() : null,
+    endedAt: trip.endedAt ? trip.endedAt.toISOString() : null,
+  };
+}
 
 export class TripService {
   /**
@@ -47,27 +84,7 @@ export class TripService {
       },
     });
 
-    return {
-      id: trip.id,
-      userId: trip.userId,
-      vehicleId: trip.vehicleId,
-      vehicleModel: `${trip.vehicle.make} ${trip.vehicle.model}`,
-      startLocationName: trip.startLocationName,
-      endLocationName: trip.endLocationName,
-      startLatitude: Number(trip.startLatitude),
-      startLongitude: Number(trip.startLongitude),
-      endLatitude: Number(trip.endLatitude),
-      endLongitude: Number(trip.endLongitude),
-      distanceKm: Number(trip.distanceKm),
-      durationMinutes: trip.durationMinutes,
-      energyUsedKwh: Number(trip.energyUsedKwh),
-      avgSpeedKmh: Number(trip.avgSpeedKmh),
-      costIncurred: Number(trip.costIncurred),
-      iceCostBaseline: Number(trip.iceCostBaseline),
-      netFinancialSavings: Math.max(0, Number(trip.iceCostBaseline) - Number(trip.costIncurred)),
-      co2SavedKg: Number(trip.co2SavedKg),
-      createdAt: trip.createdAt.toISOString(),
-    };
+    return toTripDto(trip);
   }
 
   /**
@@ -80,27 +97,7 @@ export class TripService {
       orderBy: { createdAt: 'desc' },
     });
 
-    return trips.map((trip) => ({
-      id: trip.id,
-      userId: trip.userId,
-      vehicleId: trip.vehicleId,
-      vehicleModel: `${trip.vehicle.make} ${trip.vehicle.model}`,
-      startLocationName: trip.startLocationName,
-      endLocationName: trip.endLocationName,
-      startLatitude: Number(trip.startLatitude),
-      startLongitude: Number(trip.startLongitude),
-      endLatitude: Number(trip.endLatitude),
-      endLongitude: Number(trip.endLongitude),
-      distanceKm: Number(trip.distanceKm),
-      durationMinutes: trip.durationMinutes,
-      energyUsedKwh: Number(trip.energyUsedKwh),
-      avgSpeedKmh: Number(trip.avgSpeedKmh),
-      costIncurred: Number(trip.costIncurred),
-      iceCostBaseline: Number(trip.iceCostBaseline),
-      netFinancialSavings: Math.max(0, Number(trip.iceCostBaseline) - Number(trip.costIncurred)),
-      co2SavedKg: Number(trip.co2SavedKg),
-      createdAt: trip.createdAt.toISOString(),
-    }));
+    return trips.map((trip) => toTripDto(trip));
   }
 
   /**
@@ -114,27 +111,7 @@ export class TripService {
 
     if (!trip) return null;
 
-    return {
-      id: trip.id,
-      userId: trip.userId,
-      vehicleId: trip.vehicleId,
-      vehicleModel: `${trip.vehicle.make} ${trip.vehicle.model}`,
-      startLocationName: trip.startLocationName,
-      endLocationName: trip.endLocationName,
-      startLatitude: Number(trip.startLatitude),
-      startLongitude: Number(trip.startLongitude),
-      endLatitude: Number(trip.endLatitude),
-      endLongitude: Number(trip.endLongitude),
-      distanceKm: Number(trip.distanceKm),
-      durationMinutes: trip.durationMinutes,
-      energyUsedKwh: Number(trip.energyUsedKwh),
-      avgSpeedKmh: Number(trip.avgSpeedKmh),
-      costIncurred: Number(trip.costIncurred),
-      iceCostBaseline: Number(trip.iceCostBaseline),
-      netFinancialSavings: Math.max(0, Number(trip.iceCostBaseline) - Number(trip.costIncurred)),
-      co2SavedKg: Number(trip.co2SavedKg),
-      createdAt: trip.createdAt.toISOString(),
-    };
+    return toTripDto(trip);
   }
 }
 

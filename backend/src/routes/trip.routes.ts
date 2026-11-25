@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { tripController } from '../controllers/trip.controller.js';
 import { carbonAnalyticsController } from '../controllers/carbon-analytics.controller.js';
+import { liveTripController } from '../controllers/live-trip.controller.js';
 import { authenticate, optionalAuthenticate } from '../middleware/auth.middleware.js';
 import { rateLimiters } from '../middleware/rate-limit.middleware.js';
 
@@ -10,7 +11,19 @@ const router = Router();
 router.post('/intent', optionalAuthenticate, (req, res, next) => tripController.saveTripIntent(req, res, next));
 router.get('/intent/:sessionId', optionalAuthenticate, (req, res, next) => tripController.getTripIntent(req, res, next));
 
-// Phase 6: Post-Trip Memory & Carbon Analytics Endpoints: the trip's owner only (R1-B).
+// Phase 8: Live Trip lifecycle (DEC-068). Signed-in owner only; registered before `/:tripId` so `live` is
+// never read as a trip id. Lifecycle changes go through /transition only.
+router.post('/live', authenticate, rateLimiters.liveTripLifecycle, (req, res, next) => liveTripController.start(req, res, next));
+router.get('/:tripId/live', authenticate, (req, res, next) => liveTripController.get(req, res, next));
+router.post('/:tripId/transition', authenticate, rateLimiters.liveTripLifecycle, (req, res, next) =>
+  liveTripController.transition(req, res, next)
+);
+router.post('/:tripId/location', authenticate, rateLimiters.liveTripLocation, (req, res, next) =>
+  liveTripController.location(req, res, next)
+);
+
+// Phase 6: Post-Trip Memory & Carbon Analytics Endpoints: the trip's owner only (R1-B). `complete` records
+// post-trip metrics only; it never changes the lifecycle (a trip that is not finished is 409, DEC-068).
 router.post('/:tripId/complete', authenticate, (req, res, next) =>
   carbonAnalyticsController.completeTrip(req, res, next)
 );

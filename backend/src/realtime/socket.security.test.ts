@@ -10,6 +10,7 @@ import { socketService } from './socket.js';
 import { authenticateSocket, type HandshakeSocket } from './socket-auth.js';
 import { revokeAllSessionsOfUser } from '../middleware/auth.middleware.js';
 import { saveIntentSession } from '../services/trip-access.service.js';
+import { logger } from '../middleware/error.middleware.js';
 import { sosService } from '../services/sos.service.js';
 
 // Hermetic in-memory Redis (intent sessions). Vitest hoists vi.mock above the imports.
@@ -493,5 +494,92 @@ describe('R1-C: clients cannot publish server-owned state', () => {
     await settle();
 
     expect(watcher.received).toEqual([]);
+  });
+});
+
+// ---- Live Trip events (Phase 8, DEC-068) ----------------------------------------------------------------
+
+describe('DEC-068: live trip state and location reach the trip owner only', () => {
+  const stateEvent = {
+    tripId: TRIP_A,
+    status: 'ACTIVE' as const,
+    stateVersion: 1,
+    startedAt: '2026-11-02T10:00:00.000Z',
+    pausedAt: null,
+    endedAt: null,
+    updatedAt: '2026-11-02T10:00:00.000Z',
+  };
+  const locationEvent = {
+    tripId: TRIP_A,
+    latitude: 18.6,
+    longitude: 73.7,
+    accuracyM: 12,
+    recordedAt: '2026-11-02T10:00:00.000Z',
+    receivedAt: '2026-11-02T10:00:01.000Z',
+  };
+
+  it('the owner in the trip room receives trip:state and trip:location', async () => {
+    const a = track(await connected({ token: tokenFor(USER_A) }));
+    expect(await a.ask('trip:join', TRIP_A)).toEqual({ ok: true, room: `trip:${TRIP_A}` });
+    await socketService.emitTripState(TRIP_A, stateEvent);
+    await socketService.emitTripLocation(TRIP_A, locationEvent);
+    await settle();
+    expect(a.received).toEqual([
+      { event: 'trip:state', args: [stateEvent] },
+      { event: 'trip:location', args: [locationEvent] },
+    ]);
+  });
+
+  it('another user, an anonymous socket and a non-member receive nothing (no global broadcast)', async () => {
+    const owner = track(await connected({ token: tokenFor(USER_A) }));
+    const other = track(await connected({ token: tokenFor(USER_B) }));
+    const anon = track(await connected());
+    await owner.ask('trip:join', TRIP_A);
+    expect(await other.ask('trip:join', TRIP_A)).toEqual({ ok: false, code: 'NOT_FOUND' });
+    expect(await anon.ask('trip:join', TRIP_A)).toEqual({ ok: false, code: 'UNAUTHORIZED' });
+    await socketService.emitTripLocation(TRIP_A, locationEvent);
+    await settle();
+    expect(other.received).toEqual([]);
+    expect(anon.received).toEqual([]);
+  });
+
+  it('a member whose trip is no longer theirs is evicted at delivery, not sent the location', async () => {
+    const a = track(await connected({ token: tokenFor(USER_A) }));
+    await a.ask('trip:join', TRIP_A);
+    tripFindFirst.mockResolvedValue(null);
+    await socketService.emitTripLocation(TRIP_A, locationEvent);
+    await settle();
+    expect(a.received).toEqual([]);
+    expect(await roomSize(`trip:${TRIP_A}`)).toBe(0);
+  });
+});
+
+describe('DEC-068: tokens and live locations never reach the logs', () => {
+  it('a signed-in connection, a refused stale token, a join and a location delivery log no token or coordinate', async () => {
+    const logged: unknown[] = [];
+    for (const level of ['info', 'debug', 'warn', 'error'] as const) {
+      vi.spyOn(logger, level).mockImplementation(((...args: unknown[]) => {
+        logged.push(args);
+      }) as never);
+    }
+    const token = tokenFor(USER_A);
+    const stale = sign({ sub: USER_A, email: 'a@test.invalid', role: 'TRAVELER', fleetId: null }, config.JWT_SECRET, -10);
+    const a = track(await connected({ token }));
+    expect(await connect({ token: stale })).toEqual({ error: 'UNAUTHORIZED' });
+    await a.ask('trip:join', TRIP_A);
+    await socketService.emitTripLocation(TRIP_A, {
+      tripId: TRIP_A,
+      latitude: 18.612345,
+      longitude: 73.712345,
+      accuracyM: 12,
+      recordedAt: '2026-11-02T10:00:00.000Z',
+      receivedAt: '2026-11-02T10:00:01.000Z',
+    });
+    await settle();
+    const text = JSON.stringify(logged);
+    expect(text).not.toContain(token);
+    expect(text).not.toContain(stale);
+    expect(text).not.toContain('18.612345');
+    expect(text).not.toContain('73.712345');
   });
 });

@@ -12,7 +12,7 @@ import {
 } from '@safarai/types';
 import { prisma } from '../db/prisma.js';
 import { expenseService } from './expense.service.js';
-import { logger, NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
+import { AppError, logger, NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
 import { getOwnedTrip } from './trip-access.service.js';
 
 // Physical and Economic Constants for Indian Highway Driving (2026 Baseline)
@@ -23,6 +23,13 @@ export const EV_GRID_INTENSITY_KG_CO2_PER_KWH = 0.716; // Central Electricity Au
 export const EV_BASE_CONSUMPTION_KWH_PER_KM = 0.145; // Typical Tata Curvv.ev / Nexon EV base consumption
 export const EV_CHARGING_TARIFF_PER_KWH_INR = 14.5; // Blended 60kW DC Fast Charge + AC overnight rate
 export const TREE_ANNUAL_ABSORPTION_KG_CO2 = 21.77; // EPA / IPCC mature tree absorption capacity per year
+
+/** Whether `POST /trips/:id/complete` may write metrics for this trip (DEC-068). */
+export function isPostTripMetricsWritable(trip: { status: string; sourceIntentId?: string | null }): boolean {
+  if (trip.status === 'COMPLETED') return true;
+  // Trip logs written before 0002 carry the column default DRAFT; they were never part of a lifecycle.
+  return trip.status === 'DRAFT' && !trip.sourceIntentId;
+}
 
 export class CarbonAnalyticsService {
   private inMemorySummaries = new Map<string, PostTripSummaryDto>();
@@ -286,6 +293,17 @@ export class CarbonAnalyticsService {
    */
   public async completeTrip(userId: string, input: CompleteTripInput): Promise<PostTripSummaryDto> {
     const trip = await getOwnedTrip(input.tripId, userId);
+    // DEC-068: this endpoint records post-trip metrics only. It never ends a trip: a planned, active, paused or
+    // cancelled trip is refused before anything is computed or written; ending goes through /transition.
+    // COMPLETED trips and legacy logs created before the lifecycle (status DRAFT, no plan link) are accepted.
+    if (!isPostTripMetricsWritable(trip)) {
+      throw new AppError(
+        'TRIP_NOT_COMPLETED',
+        409,
+        'Only a finished trip can record post-trip metrics. End the trip first (POST /trips/:id/transition).',
+        { status: trip.status }
+      );
+    }
     // Recompute from this completion's inputs, never from an earlier cached summary.
     this.inMemorySummaries.delete(trip.id);
     const summary = await this.getPostTripSummary(trip.id, {

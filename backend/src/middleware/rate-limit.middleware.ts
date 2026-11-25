@@ -40,6 +40,13 @@ export const RATE_LIMIT_POLICIES = {
   itinerary: { name: 'itinerary', windowMs: 10 * MINUTE, limit: 20 },
   /** Corridor weather / places / safety lookups (external providers): per user or IP. */
   corridorLookup: { name: 'corridorLookup', windowMs: 10 * MINUTE, limit: 60 },
+  /** Live trip start and lifecycle changes: per user. */
+  liveTripLifecycle: { name: 'liveTripLifecycle', windowMs: 10 * MINUTE, limit: 60 },
+  /**
+   * Live trip location posts: per user. The service already stores at most one fix per 5 s per trip; this only
+   * caps abusive request volume (a well-behaved client sends about 12 per minute).
+   */
+  liveTripLocation: { name: 'liveTripLocation', windowMs: MINUTE, limit: 30 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 /**
@@ -96,4 +103,6 @@ export const rateLimiters: Record<keyof typeof RATE_LIMIT_POLICIES, RateLimitReq
   planning: createRateLimiter(RATE_LIMIT_POLICIES.planning),
   itinerary: createRateLimiter(RATE_LIMIT_POLICIES.itinerary),
   corridorLookup: createRateLimiter(RATE_LIMIT_POLICIES.corridorLookup),
+  liveTripLifecycle: createRateLimiter(RATE_LIMIT_POLICIES.liveTripLifecycle),
+  liveTripLocation: createRateLimiter(RATE_LIMIT_POLICIES.liveTripLocation),
 };

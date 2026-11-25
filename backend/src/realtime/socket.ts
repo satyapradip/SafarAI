@@ -2,7 +2,14 @@ import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { config } from '../config/index.js';
 import { logger } from '../middleware/error.middleware.js';
-import { TelemetryUpdateDto, LowBatteryAlertDto } from '@safarai/types';
+import {
+  TelemetryUpdateDto,
+  LowBatteryAlertDto,
+  TRIP_LOCATION_EVENT,
+  TRIP_STATE_EVENT,
+  type TripLocationEvent,
+  type TripStateEvent,
+} from '@safarai/types';
 import { authenticateSocket, handleClientTelemetry, handleJoin, handleLeave, revalidateMembership } from './socket-auth.js';
 
 export class SocketService {
@@ -81,6 +88,23 @@ export class SocketService {
     } catch (err) {
       logger.error({ err, room, event }, 'Private realtime delivery failed; nothing was delivered');
     }
+  }
+
+  /**
+   * Committed live-trip state (Phase 8, DEC-068) to the trip room only; every member is re-authorized as the
+   * trip's owner at send time. Clients drop an event whose `stateVersion` is not newer than what they hold and
+   * reconcile with `GET /trips/:id/live` after a reconnect (REST is authoritative).
+   */
+  public emitTripState(tripId: string, event: TripStateEvent): Promise<void> {
+    return this.emitToAuthorizedMembers(`trip:${tripId}`, TRIP_STATE_EVENT, event);
+  }
+
+  /**
+   * The last accepted location fix of a live trip, to the trip's owner only (never a global or public room).
+   * The coordinates are not logged here or by the delivery path.
+   */
+  public emitTripLocation(tripId: string, event: TripLocationEvent): Promise<void> {
+    return this.emitToAuthorizedMembers(`trip:${tripId}`, TRIP_LOCATION_EVENT, event);
   }
 
   /**
