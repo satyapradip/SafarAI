@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toStationDto, type StationRow } from './station.mapper.js';
+import { toCorridorStation, toStationDto, type StationRow } from './station.mapper.js';
 
 const NOW = new Date('2026-01-01T12:00:00.000Z');
 
@@ -101,5 +101,33 @@ describe('toStationDto - UNKNOWN semantics', () => {
     expect(dto.availability.state).toBe('UNKNOWN');
     expect(dto.availability.freshness).toBe('EXPIRED');
     expect(dto.availableSlots).toBeNull();
+  });
+
+  it('preserves null lastVerifiedAt and null maxPowerKw instead of guessing from updatedAt or connectors', () => {
+    const dto = toStationDto(
+      row({
+        lastVerifiedAt: null,
+        maxPowerKw: null,
+        connectors: [{ id: 'c1', connectorType: 'CCS2', sourceType: 'OCPI', powerKw: 60, tariffPerKwh: null, quantity: 2 }] as never,
+      }),
+      NOW,
+    );
+    expect(dto.lastVerifiedAt).toBeNull();
+    expect(dto.maxPowerKw).toBeNull();
+    expect(dto.totalSlots).toBeNull();
+    expect(dto.availableSlots).toBeNull();
+  });
+
+  it('maps corridor stations with source provenance per connector and degraded expired availability', () => {
+    const corridor = toCorridorStation(
+      row({
+        connectors: [{ id: 'c1', connectorType: 'CCS2', sourceType: 'USER_REPORTED', powerKw: null, tariffPerKwh: null, quantity: null }] as never,
+        availabilities: [obs({ expiresAt: new Date('2026-01-01T11:30:00.000Z') })] as never,
+      }),
+      NOW,
+    );
+    expect(corridor.connectors).toEqual([{ connectorType: 'CCS2', sourceType: 'USER_REPORTED' }]);
+    expect(corridor.availability).toMatchObject({ state: 'UNKNOWN', freshness: 'EXPIRED', availableCount: null });
+    expect(corridor.lastVerifiedAt).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import {
   stationRepository,
   toStationDto,
   type NewConnectorInput,
+  type StationRow,
 } from '../repositories/index.js';
 import { socketService } from '../realtime/socket.js';
 import {
@@ -16,110 +17,142 @@ import {
   ChargingSessionDto,
   ConnectorType,
   StationStatus,
+  DEFAULT_STATION_SEARCH_RADIUS_KM,
 } from '@safarai/types';
 import {
   NotFoundError,
   BadRequestError,
   ForbiddenError,
   ConflictError,
+  logger,
 } from '../middleware/error.middleware.js';
 
-// Haversine distance in meters between two lat/lng points
-function calculateDistanceMeters(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number
-): number {
-  const R = 6371e3; // Earth radius in meters
-  const φ1 = (lat1 * Math.PI) / 180;
-  const φ2 = (lat2 * Math.PI) / 180;
-  const Δφ = ((lat2 - lat1) * Math.PI) / 180;
-  const Δλ = ((lon2 - lon1) * Math.PI) / 180;
+/**
+ * Most stations a location search takes from the PostGIS radius query before filters are applied. The
+ * radius query itself runs in the database (GiST index); this cap only bounds the id list. When it is
+ * reached the farthest stations in the radius are not considered, which is logged.
+ */
+export const SPATIAL_CANDIDATE_CAP = 2000;
 
-  const a =
-    Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-    Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+/**
+ * Necessary (not sufficient) database condition for "available only": the station has some station-level
+ * AVAILABLE observation. The freshest-observation and freshness rule (`isReportedAvailable`) is applied
+ * after mapping, so this only narrows the rows loaded.
+ */
+const MAY_BE_REPORTED_AVAILABLE: Prisma.ChargingStationWhereInput = {
+  availabilities: { some: { connectorId: null, state: 'AVAILABLE' } },
+};
 
-  return Math.round(R * c);
+/** The attribute filters of a station query (everything but location), as a database condition. */
+function attributeWhere(query: StationFilterQuery): Prisma.ChargingStationWhereInput {
+  const { connectorTypes, minPowerKw, maxTariff, status, search } = query;
+  const where: Prisma.ChargingStationWhereInput = {};
+
+  if (status) {
+    where.status = status;
+  }
+
+  if (minPowerKw) {
+    where.maxPowerKw = { gte: minPowerKw };
+  }
+
+  if (maxTariff || (connectorTypes && connectorTypes.length > 0)) {
+    // One connector must satisfy both, as before.
+    where.connectors = {
+      some: {
+        ...(maxTariff ? { tariffPerKwh: { lte: maxTariff } } : {}),
+        ...(connectorTypes && connectorTypes.length > 0
+          ? { connectorType: { in: connectorTypes as ConnectorType[] } }
+          : {}),
+      },
+    };
+  }
+
+  if (search) {
+    where.OR = [
+      { name: { contains: search, mode: 'insensitive' } },
+      { networkName: { contains: search, mode: 'insensitive' } },
+      { address: { contains: search, mode: 'insensitive' } },
+    ];
+  }
+
+  return where;
 }
 
 export class StationService {
   /**
-   * Search and filter charging stations with spatial radius calculation.
+   * Station search (Charging Stations phase). The query schema guarantees a location, a name search, or
+   * both.
+   * - Location: PostGIS `findWithinRadius` selects stations inside the radius in the database; attribute
+   *   filters are a database condition on those ids; the nearest `limit` are loaded. Distance is the
+   *   straight-line distance from the search location, not a road distance.
+   * - Name only: the database filters and orders by name and applies the limit. No distance.
+   * `availableOnly` keeps only fresh, source-reported availability (`isReportedAvailable`).
    */
   public async listStations(query: StationFilterQuery): Promise<ChargingStationDto[]> {
-    const {
-      latitude,
-      longitude,
-      radiusKm = 50,
-      connectorTypes,
-      minPowerKw,
-      maxTariff,
-      status,
-      availableOnly,
-      search,
-    } = query;
-
-    const where: Prisma.ChargingStationWhereInput = {};
-
-    if (status) {
-      where.status = status;
-    }
-
-    if (minPowerKw) {
-      where.maxPowerKw = { gte: minPowerKw };
-    }
-
-    if (maxTariff) {
-      where.connectors = { some: { tariffPerKwh: { lte: maxTariff } } };
-    }
-
-    if (connectorTypes && connectorTypes.length > 0) {
-      where.connectors = {
-        some: {
-          ...(maxTariff ? { tariffPerKwh: { lte: maxTariff } } : {}),
-          connectorType: { in: connectorTypes as ConnectorType[] },
-        },
-      };
-    }
-
-    if (search && search.trim().length > 0) {
-      const q = search.trim();
-      where.OR = [
-        { name: { contains: q, mode: 'insensitive' } },
-        { networkName: { contains: q, mode: 'insensitive' } },
-        { address: { contains: q, mode: 'insensitive' } },
-      ];
-    }
-
-    const stations = await stationRepository.findMany(where);
+    const { latitude, longitude, availableOnly, limit } = query;
+    const where = attributeWhere(query);
     const now = new Date();
 
-    let stationDtos: ChargingStationDto[] = stations.map((st) => {
-      const dto = toStationDto(st, now);
-      if (latitude !== undefined && longitude !== undefined) {
-        dto.distanceMeters = calculateDistanceMeters(latitude, longitude, dto.latitude, dto.longitude);
+    if (latitude === undefined || longitude === undefined) {
+      if (!availableOnly) {
+        const rows = await stationRepository.findMany(where, { take: limit });
+        return rows.map((row) => toStationDto(row, now));
       }
+      const rows = await stationRepository.findMany(
+        { AND: [where, MAY_BE_REPORTED_AVAILABLE] },
+        { take: SPATIAL_CANDIDATE_CAP },
+      );
+      if (rows.length >= SPATIAL_CANDIDATE_CAP) {
+        logger.warn({ cap: SPATIAL_CANDIDATE_CAP }, 'station availability search reached its candidate cap');
+      }
+      return rows
+        .map((row) => toStationDto(row, now))
+        .filter((st) => isReportedAvailable(st.availability))
+        .slice(0, limit);
+    }
+
+    const radiusKm = query.radiusKm ?? DEFAULT_STATION_SEARCH_RADIUS_KM;
+    const hits = await stationRepository.findWithinRadius(latitude, longitude, radiusKm * 1000, SPATIAL_CANDIDATE_CAP);
+    if (hits.length === 0) return [];
+    if (hits.length >= SPATIAL_CANDIDATE_CAP) {
+      logger.warn({ radiusKm, cap: SPATIAL_CANDIDATE_CAP }, 'station radius search reached its candidate cap');
+    }
+    // Keep exact float distances for sorting (avoid inverting sub-meter neighbours) and tie-break by id.
+    const rawDistance = new Map<string, number>();
+    for (const hit of hits) {
+      const meters = Number(hit.distanceMeters);
+      if (!Number.isFinite(meters) || meters < 0) continue;
+      const prev = rawDistance.get(hit.id);
+      if (prev === undefined || meters < prev) rawDistance.set(hit.id, meters);
+    }
+    if (rawDistance.size === 0) return [];
+    const byDistance = (a: string, b: string) => {
+      const diff = (rawDistance.get(a) ?? Number.POSITIVE_INFINITY) - (rawDistance.get(b) ?? Number.POSITIVE_INFINITY);
+      return diff !== 0 ? diff : a.localeCompare(b);
+    };
+    const inRadius: Prisma.ChargingStationWhereInput = { AND: [where, { id: { in: [...rawDistance.keys()] } }] };
+
+    const withDistance = (row: StationRow): ChargingStationDto => {
+      const dto = toStationDto(row, now);
+      const meters = rawDistance.get(dto.id);
+      dto.distanceMeters = meters !== undefined ? Math.round(meters) : undefined;
       return dto;
-    });
+    };
 
-    // Only fresh, reported availability satisfies an "available only" filter; a free count alone (for
-    // example on an UNKNOWN or stale observation) never does.
     if (availableOnly) {
-      stationDtos = stationDtos.filter((st) => isReportedAvailable(st.availability));
+      const rows = await stationRepository.findMany({ AND: [inRadius, MAY_BE_REPORTED_AVAILABLE] });
+      return rows
+        .map(withDistance)
+        .filter((st) => isReportedAvailable(st.availability))
+        .sort((a, b) => byDistance(a.id, b.id))
+        .slice(0, limit);
     }
 
-    // Apply radius filtering and sort by distance if coordinates provided
-    if (latitude !== undefined && longitude !== undefined) {
-      const maxDistanceMeters = radiusKm * 1000;
-      return stationDtos
-        .filter((st) => st.distanceMeters !== undefined && st.distanceMeters <= maxDistanceMeters)
-        .sort((a, b) => (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0));
-    }
-
-    return stationDtos;
+    const nearestIds = (await stationRepository.findIdsWhere(inRadius)).sort(byDistance).slice(0, limit);
+    if (nearestIds.length === 0) return [];
+    const rows = await stationRepository.findManyByIds(nearestIds);
+    return rows.map(withDistance).sort((a, b) => byDistance(a.id, b.id));
   }
 
   /**
@@ -162,6 +195,9 @@ export class StationService {
     const station = toStationDto(stationRow);
 
     const targetDate = new Date(dateString);
+    if (Number.isNaN(targetDate.getTime())) {
+      throw new BadRequestError('Invalid date format.');
+    }
     const startOfDay = new Date(targetDate);
     startOfDay.setHours(0, 0, 0, 0);
 
@@ -240,6 +276,9 @@ export class StationService {
     const { vehicleId, slotStartTime, durationMinutes = 30 } = body;
 
     const startDateTime = new Date(slotStartTime);
+    if (Number.isNaN(startDateTime.getTime())) {
+      throw new BadRequestError('Invalid slot start time.');
+    }
     const endDateTime = new Date(startDateTime);
     endDateTime.setMinutes(endDateTime.getMinutes() + durationMinutes);
 

@@ -35,8 +35,19 @@ export interface SpatialHit {
 export class StationRepository {
   constructor(private readonly db: PrismaClient = defaultPrisma) {}
 
-  findMany(where: Prisma.ChargingStationWhereInput): Promise<StationRow[]> {
-    return this.db.chargingStation.findMany({ where, include: stationInclude, orderBy: { name: 'asc' } });
+  findMany(where: Prisma.ChargingStationWhereInput, options: { take?: number } = {}): Promise<StationRow[]> {
+    return this.db.chargingStation.findMany({
+      where,
+      include: stationInclude,
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      ...(options.take !== undefined ? { take: options.take } : {}),
+    });
+  }
+
+  /** Ids of the stations matching `where` (no relations loaded). */
+  async findIdsWhere(where: Prisma.ChargingStationWhereInput): Promise<string[]> {
+    const rows = await this.db.chargingStation.findMany({ where, select: { id: true } });
+    return rows.map((r) => r.id);
   }
 
   findById(id: string): Promise<StationRow | null> {

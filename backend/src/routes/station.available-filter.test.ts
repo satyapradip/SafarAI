@@ -100,6 +100,7 @@ describe('isReportedAvailable', () => {
   });
 });
 
+// A name search: a request needs a location or a search (Charging Stations phase).
 describe('GET /stations?availableOnly=true', () => {
   it('returns only stations with fresh reported availability', async () => {
     const rows = [
@@ -117,7 +118,7 @@ describe('GET /stations?availableOnly=true', () => {
     ];
     vi.spyOn(stationRepository, 'findMany').mockResolvedValue(rows);
 
-    const res = await request(app).get('/api/v1/stations').query({ availableOnly: 'true' });
+    const res = await request(app).get('/api/v1/stations').query({ availableOnly: 'true', search: 'Fixture' });
 
     expect(res.status).toBe(200);
     const ids = (res.body.data as { id: string }[]).map((s) => s.id);
@@ -132,7 +133,7 @@ describe('GET /stations?availableOnly=true', () => {
     const rows = [stationRow(ID(1), { state: 'AVAILABLE', availableCount: 2 }), stationRow(ID(3), { state: 'UNKNOWN', availableCount: 3 })];
     vi.spyOn(stationRepository, 'findMany').mockResolvedValue(rows);
 
-    const res = await request(app).get('/api/v1/stations');
+    const res = await request(app).get('/api/v1/stations').query({ search: 'Fixture' });
 
     expect(res.status).toBe(200);
     expect((res.body.data as { id: string }[]).map((s) => s.id)).toEqual([ID(1), ID(3)]);

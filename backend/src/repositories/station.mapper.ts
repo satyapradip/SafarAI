@@ -32,7 +32,8 @@ export function isReportedAvailable(availability: StationAvailabilityDto): boole
   return availability.availableCount === null || availability.availableCount > 0;
 }
 
-export function toAvailabilityDto(row: StationRow, now: Date): StationAvailabilityDto {
+/** Reads only the station-level observation, so a narrower select (`id` + `availabilities`) is enough. */
+export function toAvailabilityDto(row: Pick<StationRow, 'availabilities'>, now: Date): StationAvailabilityDto {
   const obs = row.availabilities[0];
   if (!obs) {
     return { state: 'UNKNOWN', availableCount: null, totalCount: null, freshness: 'UNKNOWN', provenance: null };
@@ -139,6 +140,8 @@ export function toStationDto(row: StationRow, now: Date = new Date()): ChargingS
       expiresAt: row.expiresAt?.toISOString() ?? null,
       confidence: num(row.reliabilityScore),
     },
+    // Verification time only; never derived from createdAt / updatedAt / fetchedAt.
+    lastVerifiedAt: row.lastVerifiedAt?.toISOString() ?? null,
     averageRating:
       totalReviews > 0 ? Number((row.reviews.reduce((a, r) => a + r.rating, 0) / totalReviews).toFixed(1)) : null,
     totalReviews,
