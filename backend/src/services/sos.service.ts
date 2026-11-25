@@ -8,9 +8,11 @@ import { z } from 'zod';
 import { logger } from '../middleware/error.middleware.js';
 import { socketService } from '../realtime/socket.js';
 
-// Indian national emergency numbers held in the project. Descriptions name the service only and make no
-// claim about availability hours, response times or what a service sends. The external source of this
-// list is still to be recorded in DOCS/DATA-SOURCES.md (DOCS/PAGES.md §6.6).
+// Nationwide emergency numbers (DEC-071, owner-approved 2026-11-02; sources in DOCS/DATA-SOURCES.md §1). Only numbers
+// whose national coverage is sourced are listed. Descriptions name the service and its stated coverage only, with no
+// claim about availability hours, response times or what a service sends. Not listed: 108 (state-operated, not
+// uniform nationally) and 1091 / 181 (181 is not operational in every state; deferred until state-specific
+// availability can be represented). Keep identical to NATIONAL_HELPLINES_FALLBACK in frontend/src/lib/emergency.ts.
 const NATIONAL_HELPLINES: EmergencyHelplineEntry[] = [
   {
     name: 'National Emergency Number',
@@ -19,22 +21,10 @@ const NATIONAL_HELPLINES: EmergencyHelplineEntry[] = [
     iconType: 'POLICE',
   },
   {
-    name: 'National Highway Helpline (NHAI)',
+    name: 'NHAI Highway Helpline',
     number: '1033',
-    description: 'National highway assistance',
+    description: 'Assistance on NHAI tolled National Highways',
     iconType: 'HIGHWAY',
-  },
-  {
-    name: 'Ambulance',
-    number: '108',
-    description: 'Emergency medical services',
-    iconType: 'AMBULANCE',
-  },
-  {
-    name: 'Women Helpline',
-    number: '1091',
-    description: 'Women in distress',
-    iconType: 'WOMEN',
   },
 ];
 
@@ -70,7 +60,7 @@ export class SosService {
         latitude,
         longitude,
       },
-      helplines: NATIONAL_HELPLINES,
+      helplines: NATIONAL_HELPLINES.map((entry) => ({ ...entry })),
     };
 
     incidentStore.set(incidentId, { ownerUserId, incident });
@@ -99,7 +89,7 @@ export class SosService {
    * Returns the national emergency numbers held in the project.
    */
   public getHelplines(): EmergencyHelplineEntry[] {
-    return NATIONAL_HELPLINES;
+    return NATIONAL_HELPLINES.map((entry) => ({ ...entry }));
   }
 
   /**

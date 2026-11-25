@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { EmergencyHelplineSchema } from '@safarai/types';
+import { NATIONAL_EMERGENCY_HELPLINES } from '../../db/seed-safety.js';
 import { sosService } from '../../services/sos.service.js';
 
 // The verified caller recording the incident (R1-C: incidents belong to an account).
@@ -28,13 +30,8 @@ describe('SosService (R0: recorded incident, no fabricated dispatch)', () => {
     expect(incident.dispatch.message).toMatch(/not currently connected/i);
     expect(incident.dispatch.message).toMatch(/no emergency service, rescue team or roadside assistance has been notified/i);
 
-    // National Helplines verification
-    expect(incident.helplines.length).toBe(4);
-    const numbers = incident.helplines.map((h) => h.number);
-    expect(numbers).toContain('112'); // Police & Emergency
-    expect(numbers).toContain('1033'); // NHAI Highway Patrol
-    expect(numbers).toContain('108'); // Ambulance
-    expect(numbers).toContain('1091'); // Women Safety
+    // National helplines (DEC-071): only numbers with sourced nationwide coverage.
+    expect(incident.helplines.map((h) => h.number)).toEqual(['112', '1033']);
   });
 
   it('should never expose a dispatch, responder, rescue vehicle, ETA, landmark or safe haven', async () => {
@@ -72,19 +69,41 @@ describe('SosService (R0: recorded incident, no fabricated dispatch)', () => {
 
   it('should return the national helplines without availability or capability claims', () => {
     const helplines = sosService.getHelplines();
-    expect(helplines.length).toBeGreaterThanOrEqual(4);
+    const numbers = helplines.map((h) => h.number);
+    expect(numbers).toEqual(['112', '1033']);
+    expect(new Set(numbers).size).toBe(numbers.length);
+    for (const unverified of ['108', '102', '104', '1091', '181']) {
+      expect(numbers).not.toContain(unverified);
+    }
 
-    const nhai = helplines.find((h) => h.number === '1033');
-    expect(nhai).toBeDefined();
-    expect(nhai?.iconType).toBe('HIGHWAY');
+    // 112 is India's National Emergency Number (POLICE iconType), with no GPS-sharing or dispatch claim.
+    expect(helplines[0]).toEqual({
+      name: 'National Emergency Number',
+      number: '112',
+      description: 'Police, fire and ambulance',
+      iconType: 'POLICE',
+    });
 
+    // 1033 is labelled with its stated coverage: NHAI tolled National Highways, not every road.
+    expect(helplines[1]).toEqual({
+      name: 'NHAI Highway Helpline',
+      number: '1033',
+      description: 'Assistance on NHAI tolled National Highways',
+      iconType: 'HIGHWAY',
+    });
+
+    // Must match the committed safety seed list field-for-field and conform to EmergencyHelplineSchema.
+    expect(helplines).toEqual(NATIONAL_EMERGENCY_HELPLINES);
     for (const h of helplines) {
+      expect(EmergencyHelplineSchema.safeParse(h).success).toBe(true);
       expect(h.number).not.toMatch(/^1800/);
-      expect(`${h.name} ${h.description}`).not.toMatch(/24\/7|verified|fast|dispatch|guarantee|towing|crane|trauma/i);
+      expect(`${h.name} ${h.description}`).not.toMatch(
+        /24\/7|verified|fast|dispatch|guarantee|towing|crane|trauma|gps|auto.?share|safarai notifies/i
+      );
     }
   });
 
-  it('should retrieve existing SOS incident by id', async () => {
+  it('should retrieve existing SOS incident by id with NOT_CONNECTED dispatch and DEC-071 helplines', async () => {
     const created = await sosService.createSosIncident(OWNER_ID, {
       latitude: 19.0657,
       longitude: 72.8688,
@@ -94,5 +113,7 @@ describe('SosService (R0: recorded incident, no fabricated dispatch)', () => {
     const retrieved = sosService.getIncident(created.incidentId, OWNER_ID);
     expect(retrieved).toBeDefined();
     expect(retrieved?.incidentId).toBe(created.incidentId);
+    expect(retrieved?.dispatch.state).toBe('NOT_CONNECTED');
+    expect(retrieved?.helplines).toEqual(NATIONAL_EMERGENCY_HELPLINES);
   });
 });

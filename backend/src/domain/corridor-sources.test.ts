@@ -70,7 +70,20 @@ describe('production mode (DEMO_MODE=false)', () => {
     const res = await request(app).get('/api/v1/sos/helplines');
 
     expect(res.status).toBe(200);
-    expect(res.body.data.map((h: { number: string }) => h.number)).toEqual(expect.arrayContaining(['112', '108', '1033', '1091']));
+    expect(res.body.data).toEqual([
+      {
+        name: 'National Emergency Number',
+        number: '112',
+        description: 'Police, fire and ambulance',
+        iconType: 'POLICE',
+      },
+      {
+        name: 'NHAI Highway Helpline',
+        number: '1033',
+        description: 'Assistance on NHAI tolled National Highways',
+        iconType: 'HIGHWAY',
+      },
+    ]);
   });
 
   it('Copilot looks up no seed record: no places, advisories or safe havens', async () => {
@@ -104,8 +117,8 @@ describe('explicit demo mode (DEMO_MODE=true)', () => {
       expect(record.dataOrigin).toBe('DEMO_SEED');
     }
     expect(JSON.stringify(res.body)).not.toMatch(UNSUPPORTED_CLAIMS);
-    // The helplines are the national numbers, not seed contacts.
-    expect(res.body.data.emergencyHelplines.map((h: { number: string }) => h.number)).toEqual(expect.arrayContaining(['112']));
+    // The helplines are the national numbers, not seed contacts (DEC-071: 112 and NHAI 1033 only).
+    expect(res.body.data.emergencyHelplines.map((h: { number: string }) => h.number)).toEqual(['112', '1033']);
   });
 
   it('GET /places/corridor serves demo places only, each labelled DEMO_SEED and strictly shaped', async () => {

@@ -65,13 +65,26 @@ describe('SafetyService: Women Safety & Local Scam Radar (Sub-Phase 3C)', () => 
     expect(punctureAlert?.dataOrigin).toBe('DEMO_SEED');
   });
 
-  it('should return national emergency helplines including Women Helpline 1091', () => {
+  it('returns only the nationwide emergency helplines (DEC-071: 112 and NHAI 1033)', () => {
     const report = service.getCorridorSafetyReport(mumbaiPuneQuery);
 
     const numbers = report.emergencyHelplines.map((h) => h.number);
-    expect(numbers).toContain('112'); // Police/Unified
-    expect(numbers).toContain('1091'); // Women Safety
-    expect(numbers).toContain('1033'); // NHAI Highway
+    expect(numbers).toEqual(['112', '1033']);
+    for (const unverified of ['108', '1091', '181']) {
+      expect(numbers).not.toContain(unverified);
+    }
+    expect(report.emergencyHelplines[0]).toEqual({
+      name: 'National Emergency Number',
+      number: '112',
+      description: 'Police, fire and ambulance',
+      iconType: 'POLICE',
+    });
+    expect(report.emergencyHelplines[1]).toEqual({
+      name: 'NHAI Highway Helpline',
+      number: '1033',
+      description: 'Assistance on NHAI tolled National Highways',
+      iconType: 'HIGHWAY',
+    });
   });
 
   it('a remote route with no seed records has empty lists and no verdict', () => {
