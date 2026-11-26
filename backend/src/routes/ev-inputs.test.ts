@@ -94,6 +94,43 @@ describe('POST /itinerary/plan: intent hydration', () => {
   });
 });
 
+describe('POST /itinerary/plan: trip details from the stored plan and the request (DEC-072)', () => {
+  const ev = { mode: 'EV', evParams: { vehicleModel: 'My EV', batteryCapacityKwh: 60, startingSocPercent: 64 } };
+  const drivingConditions = { ambientTemperatureC: 38, hvacActive: false, payloadKg: 200 };
+
+  it('the stored start date and departure time are used, and the driving conditions pass through validated', async () => {
+    const sessionId = await createIntent(intent({ ...ev, departureTime: '06:15' }));
+    const planned = vi.spyOn(aiPlanningService, 'planItinerary').mockResolvedValue({} as never);
+
+    const res = await request(app)
+      .post('/api/v1/itinerary/plan')
+      .set('Authorization', asA)
+      .send({ intentSessionId: sessionId, ...endpoints, startDate: '1999-01-01', drivingConditions });
+
+    expect(res.status).toBe(200);
+    expect(planned).toHaveBeenCalledWith(expect.objectContaining({ startDate: '2026-11-15', departureTime: '06:15', drivingConditions }));
+  });
+
+  it('driving conditions outside their limits are a 400, and nothing is planned', async () => {
+    const sessionId = await createIntent(intent(ev));
+    const planned = vi.spyOn(aiPlanningService, 'planItinerary');
+
+    const res = await request(app)
+      .post('/api/v1/itinerary/plan')
+      .set('Authorization', asA)
+      .send({ intentSessionId: sessionId, ...endpoints, drivingConditions: { ...drivingConditions, ambientTemperatureC: 99 } });
+
+    expect(res.status).toBe(400);
+    expect(planned).not.toHaveBeenCalled();
+  });
+
+  it.each(['not-a-real-date', '2026-02-31'])('a trip intent with the start date %s is refused when it is created', async (startDate) => {
+    const res = await request(app).post('/api/v1/trips/intent').set('Authorization', asA).send({ ...endpoints, ...ev, startDate });
+
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('POST /routes/plan: guests', () => {
   const routeBody = {
     ...endpoints,

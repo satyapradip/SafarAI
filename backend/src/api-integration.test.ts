@@ -194,7 +194,8 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
       expect(res.body.success).toBe(true);
       expect(res.body.data.sessionId).toBeDefined();
       expect(res.body.data.distanceKmEstimated).toBeGreaterThan(0);
-      expect(res.body.data.modeHeadline).toContain('Electric Odyssey');
+      expect(res.body.data.modeHeadline).toContain('Electric trip');
+      expect(res.body.data.modeHeadline).not.toMatch(/guarantee/i);
 
       savedSessionId = res.body.data.sessionId;
     });
@@ -222,11 +223,22 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
   // -------------------------------------------------------------
   describe('Charging Stations API', () => {
     it.skipIf(!phase1SchemaReady)('[needs Phase 1 schema] should list charging stations with 200 status', async () => {
+      // A name search (no location) and a location search (PostGIS radius) both answer a list.
+      const byName = await request(app).get('/api/v1/stations').query({ search: 'charg' });
+      expect(byName.status).toBe(200);
+      expect(byName.body.success).toBe(true);
+      expect(Array.isArray(byName.body.data)).toBe(true);
+
+      const nearby = await request(app).get('/api/v1/stations').query({ latitude: 18.52, longitude: 73.86, radiusKm: 50 });
+      expect(nearby.status).toBe(200);
+      expect(Array.isArray(nearby.body.data)).toBe(true);
+    });
+
+    it.skipIf(!phase1SchemaReady)('[needs Phase 1 schema] should reject a station list with neither location nor search', async () => {
       const res = await request(app).get('/api/v1/stations');
 
-      expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
-      expect(Array.isArray(res.body.data)).toBe(true);
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
     });
 
     it.skipIf(!phase1SchemaReady)('[needs Phase 1 schema] should return 404 NOT_FOUND for nonexistent station ID', async () => {
