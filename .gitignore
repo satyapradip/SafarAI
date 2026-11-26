@@ -41,3 +41,7 @@ coverage/
 *.njsproj
 *.sln
 *.sw?
+
+# Local AI / scraping scratch
+/.firecrawl/
+/brain/
