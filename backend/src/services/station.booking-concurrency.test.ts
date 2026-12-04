@@ -111,9 +111,9 @@ describe('bookSlot transaction boundaries and locking protocol', () => {
         }),
       },
       chargingSession: {
-        count: vi.fn(async () => {
-          callOrder.push('tx.chargingSession.count');
-          return 0;
+        findMany: vi.fn(async () => {
+          callOrder.push('tx.chargingSession.findMany');
+          return [];
         }),
         create: vi.fn(async (args: { data: Record<string, unknown> }) => {
           callOrder.push('tx.chargingSession.create');
@@ -158,23 +158,24 @@ describe('bookSlot transaction boundaries and locking protocol', () => {
       'stationRepository.lockForUpdate',
       'stationRepository.findById',
       'tx.vehicle.findFirst',
-      'tx.chargingSession.count',
+      'tx.chargingSession.findMany',
       'tx.chargingSession.create',
     ]);
-    expect(tx.chargingSession.count).toHaveBeenCalledWith({
+    expect(tx.chargingSession.findMany).toHaveBeenCalledWith({
       where: {
         stationId: STATION_ID,
         status: { in: ['BOOKED', 'ACTIVE'] },
         slotStartTime: { lt: expectedEnd },
         slotEndTime: { gt: expectedStart },
       },
+      select: { slotStartTime: true, slotEndTime: true },
     });
   });
 
   it('rejects with NotFoundError when lockForUpdate finds no station and creates nothing', async () => {
     const tx = {
       vehicle: { findFirst: vi.fn() },
-      chargingSession: { count: vi.fn(), create: vi.fn() },
+      chargingSession: { findMany: vi.fn(), create: vi.fn() },
     };
     mockPrisma.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
     vi.spyOn(stationRepository, 'lockForUpdate').mockResolvedValue(false);
@@ -189,16 +190,18 @@ describe('bookSlot transaction boundaries and locking protocol', () => {
     ).rejects.toThrow(NotFoundError);
 
     expect(findSpy).not.toHaveBeenCalled();
-    expect(tx.chargingSession.count).not.toHaveBeenCalled();
+    expect(tx.chargingSession.findMany).not.toHaveBeenCalled();
     expect(tx.chargingSession.create).not.toHaveBeenCalled();
     expect(emitStationOccupancyChanged).not.toHaveBeenCalled();
   });
 
   it('rejects with ConflictError when overlapping active bookings reach totalSlots and creates nothing', async () => {
     const station = makeStation(); // totalSlots = 2
+    const slotStartTime = futureSlot();
+    const existing = { slotStartTime: new Date(slotStartTime), slotEndTime: new Date(Date.parse(slotStartTime) + 30 * 60_000) };
     const tx = {
       vehicle: { findFirst: vi.fn(async () => ({ id: VEHICLE_ID, userId: USER_A })) },
-      chargingSession: { count: vi.fn(async () => 2), create: vi.fn() },
+      chargingSession: { findMany: vi.fn(async () => [existing, existing]), create: vi.fn() },
     };
     mockPrisma.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
     vi.spyOn(stationRepository, 'lockForUpdate').mockResolvedValue(true);
@@ -207,13 +210,44 @@ describe('bookSlot transaction boundaries and locking protocol', () => {
     await expect(
       stationService.bookSlot(USER_A, STATION_ID, {
         vehicleId: VEHICLE_ID,
-        slotStartTime: futureSlot(),
+        slotStartTime,
         durationMinutes: 30,
       }),
     ).rejects.toThrow(ConflictError);
 
     expect(tx.chargingSession.create).not.toHaveBeenCalled();
     expect(emitStationOccupancyChanged).not.toHaveBeenCalled();
+  });
+
+  it('accepts a longer hold when existing adjacent holds never fill both bays', async () => {
+    const station = makeStation();
+    const start = new Date(futureSlot());
+    const middle = new Date(start.getTime() + 1_800_000);
+    const end = new Date(start.getTime() + 3_600_000);
+    const tx = {
+      vehicle: { findFirst: vi.fn().mockResolvedValue({ id: VEHICLE_ID, userId: USER_A }) },
+      chargingSession: {
+        findMany: vi.fn().mockResolvedValue([
+          { slotStartTime: start, slotEndTime: middle }, { slotStartTime: middle, slotEndTime: end },
+        ]),
+        create: vi.fn(async ({ data }) => ({ ...data, id: BOOKING_ID, createdAt: start, updatedAt: start,
+          station: { name: station.name }, vehicle: { make: 'Fixture', model: 'EV' } })),
+      },
+    };
+    mockPrisma.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
+    vi.spyOn(stationRepository, 'lockForUpdate').mockResolvedValue(true);
+    vi.spyOn(stationRepository, 'findById').mockResolvedValue(station);
+
+    const recorded = await stationService.bookSlot(USER_A, STATION_ID, { vehicleId: VEHICLE_ID,
+      slotStartTime: start.toISOString(), durationMinutes: 60 });
+    expect(recorded.slotEndTime).toBe(end.toISOString());
+    expect(tx.chargingSession.create).toHaveBeenCalledOnce();
+  });
+
+  it('rejects an unsupported duration before obtaining a station lock', async () => {
+    await expect(stationService.bookSlot(USER_A, STATION_ID, { vehicleId: VEHICLE_ID,
+      slotStartTime: futureSlot(), durationMinutes: -1 })).rejects.toThrow(BadRequestError);
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
   });
 });
 

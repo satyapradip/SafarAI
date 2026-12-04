@@ -93,7 +93,7 @@ function holdTransaction() {
   }));
   const tx = {
     vehicle: { findFirst: vi.fn(async () => ({ id: VEH_A, userId: USER_A })) },
-    chargingSession: { count: vi.fn(async () => 0), create },
+    chargingSession: { findMany: vi.fn(async () => []), create },
   };
   vi.spyOn(prisma, '$transaction').mockImplementation((async (fn: (t: typeof tx) => unknown) => fn(tx)) as never);
   return create;

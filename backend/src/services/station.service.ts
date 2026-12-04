@@ -255,9 +255,9 @@ export class StationService {
         slotEnd.setMinutes(slotEnd.getMinutes() + 30);
 
         // Count overlapping sessions
-        const bookedCount = activeSessions.filter(
-          (s) => s.slotStartTime < slotEnd && s.slotEndTime > slotStart
-        ).length;
+        const bookedCount = peakHeldSlots(activeSessions.filter(
+          (hold) => hold.slotStartTime < slotEnd && hold.slotEndTime > slotStart
+        ));
 
         const availableCount =
           station.totalSlots === null ? null : Math.max(0, station.totalSlots - bookedCount);
@@ -295,11 +295,10 @@ export class StationService {
     const { vehicleId, slotStartTime, durationMinutes = 30 } = body;
 
     const startDateTime = new Date(slotStartTime);
-    if (Number.isNaN(startDateTime.getTime())) {
-      throw new BadRequestError('Invalid slot start time.');
+    if (Number.isNaN(startDateTime.getTime()) || (durationMinutes !== 30 && durationMinutes !== 60)) {
+      throw new BadRequestError('A valid slot start time and a duration of 30 or 60 minutes are required.');
     }
-    const endDateTime = new Date(startDateTime);
-    endDateTime.setMinutes(endDateTime.getMinutes() + durationMinutes);
+    const endDateTime = new Date(startDateTime.getTime() + durationMinutes * 60_000);
 
     if (startDateTime < new Date(Date.now() - 5 * 60 * 1000)) {
       throw new BadRequestError('Cannot book charging slot in the past.');
@@ -341,17 +340,18 @@ export class StationService {
         throw new NotFoundError('Vehicle');
       }
 
-      // 3. Concurrency Lock: Count active overlapping bookings
-      const overlappingBookingsCount = await tx.chargingSession.count({
+      // 3. Only the simultaneous occupancy within the requested window consumes capacity.
+      const overlappingBookings = await tx.chargingSession.findMany({
         where: {
           stationId,
           status: { in: ['BOOKED', 'ACTIVE'] },
           slotStartTime: { lt: endDateTime },
           slotEndTime: { gt: startDateTime },
         },
+        select: { slotStartTime: true, slotEndTime: true },
       });
 
-      if (overlappingBookingsCount >= station.totalSlots) {
+      if (peakHeldSlots(overlappingBookings) >= station.totalSlots) {
         throw new ConflictError(
           `No slot hold can be recorded between ${startDateTime.toLocaleTimeString()} and ${endDateTime.toLocaleTimeString()}: all ${station.totalSlots} bays already have a SafarAI slot hold. This says nothing about live charger availability.`
         );
@@ -383,7 +383,11 @@ export class StationService {
     });
 
     // 6. Realtime: a local booking is not a charger availability observation, so slots stay UNKNOWN.
-    socketService.emitStationOccupancyChanged(stationId, null, session.stationStatus);
+    try {
+      socketService.emitStationOccupancyChanged(stationId, null, session.stationStatus);
+    } catch {
+      logger.warn('Station update could not be broadcast after hold creation');
+    }
 
     return {
       id: session.createdSession.id,

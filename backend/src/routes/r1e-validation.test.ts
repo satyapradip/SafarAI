@@ -198,7 +198,7 @@ describe('R1-E: station identifiers and queries are validated before any query',
           vehicles.find((v) => v.id === args.where.id && v.userId === args.where.userId) ?? null
         ),
       },
-      chargingSession: { count: vi.fn(async () => 0), create },
+      chargingSession: { findMany: vi.fn(async () => []), create },
     };
     vi.spyOn(prisma, '$transaction').mockImplementation((async (fn: (t: typeof tx) => unknown) => fn(tx)) as never);
     const slotStartTime = new Date(Date.now() + 60 * 60 * 1000).toISOString();
