@@ -1,5 +1,28 @@
 # SafarAI release execution log
 
+## Final candidate checkpoint, 2026-12-05
+
+Offline validation passed 2,996 tests, with 15 guarded database cases deferred. The candidate includes the beige and deep-blue interface, durable trip records, private deletion requests and dependency corrections. The Phase 3 infrastructure evidence below predates migration `0006`. Production acceptance remains conditional. [Final readiness report](FINAL-SAFARAI-MAIN-READY-REPORT.md)
+
+## Phase 3 checkpoint, 2026-12-04
+
+The local candidate passed on `feat/ui-foundation` at `21d9424` with the pending Phase 3 changes in the working tree. Production acceptance remains open. The local-hold capacity correction and bounded Open Charge Map worker are in `eaeae67` and `21d9424`, respectively. [Baseline inventory](PHASE-3-CHANGE-RECONCILIATION.md)
+
+| Check | Result |
+| --- | --- |
+| Tests | 1,709 backend, 845 frontend and 445 shared-type tests passed. The backend run enabled all 15 previously skipped PostgreSQL cases. |
+| Static checks | Workspace typecheck and lint passed. Lint reports the existing `no-img-element` warning in `CorridorPlacesCard.tsx`. `git diff --check` passed. |
+| Production builds | Types, backend and frontend built successfully. Next.js 16.4.3 stopped at a security advisory. The frontend now pins 16.4.6, which includes the November security fixes. [Next.js security release](https://nextjs.org/blog/november-2026-security-release) |
+| Disposable PostgreSQL | PostgreSQL 16.4 with PostGIS 3.4.3. A clean `prisma migrate deploy` applied `0001` through `0005`. Status reported up to date and the second deploy found no pending migrations. A separate scratch database verified the `0004` rollback refusal with an existing scan row, then rollback of `0004` and `0003` and Prisma replay through `0005`. |
+| Redis and realtime | The production-mode API stayed live when Redis paused. Readiness and an authenticated account read returned 503 and recovered after Redis resumed. A two-account Socket.IO check confirmed owner-only room membership, state and location delivery, and removal of the latest position from REST and PostgreSQL after completion. |
+| Browser | Chrome used the production build with the disposable API, PostgreSQL and Redis. Registration and cookie restoration, profile name and garage writes, Live Trip start and confirmed end, and private SOS save passed. A fixture EV plan was created through the API. The saved record preserved `37.5 km` and `0 kWh` on reload, and concurrent completion retries did not increment the odometer again. Another account received 404 for the saved trip and incident. The summary fit 375, 768 and 1440 px, with the mobile CoPilot button and tablet or desktop header control specified in `DOCS/DESIGN.md` §9. |
+| Incident retention | A separate process read the saved record. The API service refused the expired fixture row, then the purge removed it. The record contains only account ownership, coordinates and timestamps, with a 24-hour access window. |
+| Charging directory | A synthetic adapter record passed through the worker and real repository twice. PostgreSQL retained one station and one connector, with no availability observation and booking capability `NONE`. Live Open Charge Map authentication and an actual EV corridor were outside this verification. |
+
+The existing `/trips/[id]/summary` route now shows owned recorded measurements. The legacy summary specification calls for a journal, settlement, savings and a certificate. Those surfaces remain deferred under the master documentation. The existing `/sos` route and Live Trip save only the submitted coordinates with a timestamp after confirmation. Both use sourced helpline listings. [Current page inventory](../DOCS/PAGES.md)
+
+Release still requires approved live provider and attribution checks, a representative EV route with trusted charging evidence, the deployment checks in the roadmap, and the documented credential rotation. `0005` was verified forward on disposable databases. Production rollout and backup restoration remain pending. [Release roadmap](MASTER-IMPLEMENTATION-ROADMAP.md) · [Data sources](../DOCS/DATA-SOURCES.md)
+
 ## Phase 2 checkpoint, 2026-12-04
 
 **Outcome** CONDITIONAL — SOME BACKEND OR FEATURE GAPS REMAIN. Production promotion requires the deferred runtime and provider evidence. Work follows the Phase 1 audit at `5cba207` on `feat/ui-foundation`.

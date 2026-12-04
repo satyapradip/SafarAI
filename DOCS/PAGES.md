@@ -95,11 +95,13 @@ existing, working routes (`frontend/src/lib/navigation.ts`):
 
 | Section | Items |
 |---|---|
-| Plan | Dashboard (`/dashboard`), Plan a trip (`/trips/plan`), Route planner (`/routes/planner`), Live trip (only for a trip planned in this browser) |
+| Plan | Dashboard (`/dashboard`), My trips (`/trips`, DEC-069), Plan a trip (`/trips/plan`), Live trip (only for a trip planned in this browser). The legacy Route planner (`/routes/planner`) left navigation in DEC-070 and stays reachable by URL. |
 | Explore | Charging stations (`/stations`), Battery health (`/battery`) |
+| Account | Profile (`/profile`, DEC-069; also reached from the header's name and email) |
 | Safety | Emergency SOS (`/sos`) |
 
-Mobile bottom bar (< 768px): Home, Plan, Planner, Chargers, **SOS**. SOS stays one tap away on mobile; this
+Mobile bottom bar (< 768px): Home, Plan, Trips, Chargers, **SOS** (DEC-070; guests: Home → `/`, Plan, Chargers, SOS).
+Guests are not offered sign-in-only destinations in the sidebar or menu (DEC-070). SOS stays one tap away on mobile; this
 supersedes the §2.2 note that SOS is not a primary navigation destination until SOS moves into Live Trip and
 Profile. The AI Copilot is a header action from 768px and a floating button below it that never covers the
 bottom bar or a map (`DOCS/DESIGN.md` §9, current app shell). When a canonical route ships, it replaces its
@@ -130,6 +132,11 @@ Live Trip does **not** use the normal planning navigation shell. While a trip is
 
 - `/`, `/login` and `/register` are public.
 - All other canonical routes require an authenticated traveler.
+- **Current (DEC-062, 2026-11-01; DEC-069, 2026-11-02 adds `/trips` and `/profile`):** the frontend gates `/dashboard`,
+  `/battery`, `/trips` (My Trips only, not `/trips/plan` or `/trips/[id]`), `/profile`, `/stations/[id]/book`, `/fleet/*`
+  and `/admin/*` (`frontend/src/lib/auth-routes.ts`), redirecting to `/login?next=<path>` and returning there after
+  sign-in. `/sos`, guest planning (`/trips/plan`, `/routes/planner`, `/trips/[id]`) and the charger directory stay
+  public until a product decision changes that. The backend enforces authentication on every account endpoint.
 - Every protected resource (trip, vehicle, profile data, emergency contact) is readable and writable only by its owner (`DOCS/ARCHITECTURE.md` §30).
 
 ## 4. MVP Page Map
@@ -154,8 +161,9 @@ MVP priority surfaces, taken from `DOCS/PRD.md` §7 and `DOCS/PHASES.md`:
 | Basic AI Copilot | `/ai` and global entry | MVP |
 | My Trips | `/trips` | MVP |
 | Profile | `/profile` | MVP |
-| Trip Journal | `/trips/[id]/journal` | Deferred |
-| Expenses | `/expenses` | Deferred |
+| Trip Journal | `/trips/[id]/summary` | Private note for saved trips. Advanced journal remains deferred. |
+| Expenses | `/trips/[id]/summary` | Record and remove personal expenses for saved trips. |
+| Privacy notice and terms | `/privacy`, `/terms` | Public disclosures and registration links. Legal review remains due. |
 
 Deferred items are listed in §9.
 
@@ -183,6 +191,13 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 - **Navigation relationship:** Public navigation with sign-in. Entry to `/login`, `/register`.
 - **Business/rules constraints:** No fake social-login buttons; support only authentication providers that are implemented. No demo-account button in production (§8).
 - **Dependencies:** None on backend data.
+- **Current implementation (DEC-070, 2026-11-02):** headline "Every kilometre, accounted for." with the trip starter as
+  the primary action (guest planning, no account needed; places confirmed in `/trips/plan`), a labelled route
+  illustration (charging *candidates*, no numbers), four capabilities that exist today (route and energy, charging
+  candidates, trip in progress with an account, emergency help), how it works, principles, the assistant, example
+  drives (open `/trips/plan?from=&to=`, no longer the legacy planner presets) and a footer with public links and
+  sign-in/registration only. Not promoted: weather (no provider in QA), battery health (no way to record logs),
+  Scenic Explorer, testimonials, statistics or partners.
 
 ---
 
@@ -242,6 +257,9 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 - **Navigation relationship:** Home. Links to Trips, Plan, Chargers, Battery, Places, Profile, and to Live Trip for an active trip.
 - **Business/rules constraints:** Hardcoded sample vehicles, trips or chargers must never appear as the user's data.
 - **Dependencies:** Trips, vehicle, route preview, optional charger and weather summaries.
+- **Current implementation (DEC-063, 2026-11-01):** `GET /vehicles`, `GET /trips`, `GET /battery/vehicle/:id`,
+  `GET /trips/intent/:id` and the trip last planned in this browser. Weather, charger summaries and recommended
+  places are not shown yet (no corridor-independent source; the weather provider is not configured in QA).
 
 ---
 
@@ -259,6 +277,7 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 - **Navigation relationship:** Part of Onboarding, Plan and Profile.
 - **Business/rules constraints:** Ownership applies. No fallback to a default or someone else's vehicle.
 - **Dependencies:** Vehicle storage (`DOCS/PHASES.md` Phase 2).
+- **Current implementation (2026-12-04).** The Vehicles section of `/profile` (`#vehicles`) lists the traveler's garage and supports adding, editing and removing owned vehicles. A vehicle with linked trip or battery activity is retained. The planner can use a vehicle selected from the garage. Supported profile inputs are make, model, year and rated battery capacity. Vehicle-property provenance and SOC controls remain deferred.
 
 ---
 
@@ -276,6 +295,7 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 - **Navigation relationship:** Links to `/trips/[id]`, `/trips/new`, and to `/trips/[id]/live` for an active trip.
 - **Business/rules constraints:** Trip states follow `DOCS/ARCHITECTURE.md` §37: draft, planning, planned, active, paused, completed, cancelled. Only the owner sees a trip.
 - **Dependencies:** Trip storage.
+- **Current implementation (2026-12-04).** `/trips` pages through the signed-in traveler's saved records. Status filters and date order stay in the URL and apply to loaded records. Each record links to `/trips/[id]/summary`; planned, active and paused records also link to Live Trip. The summary reads the owner's durable trip record and shows recorded distance, duration, energy and average speed. After finishing a Live Trip, the traveler can enter missing measurements from its details. Cost, savings, journal, certificates and EV or scenic filters are deferred. Legacy logs without lifecycle status read "Status not recorded."
 
 ---
 
@@ -283,6 +303,7 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 
 - **Route:** `/trips/new`
 - **Page purpose:** Collect the journey intent and generate a trip. This is the most important planning experience (`DOCS/DESIGN.md` §12).
+- **Current implementation (DEC-065, 2026-11-02):** `/trips/plan` (canonical `/trips/new` not created yet). Public; saved vehicles when signed in. Submits `POST /trips/intent` and opens `/trips/[id]` with the driving conditions in the URL.
 - **Primary user:** Traveler planning a journey.
 - **MVP status:** MVP
 - **Entry points:** Plan navigation, Dashboard quick action, landing call to action, empty states.
@@ -304,6 +325,7 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 
 - **Route:** `/trips/[id]`
 - **Page purpose:** The flagship planning screen: understand the planned journey and decide whether to start it (`DOCS/DESIGN.md` §13).
+- **Current implementation (DEC-065, 2026-11-02):** `[id]` is the trip-intent session (24 h). Data: `GET /trips/intent/:id`, `POST /routes/plan` (EV with conditions), `POST /routes/calculate` (route provenance), `POST /itinerary/plan` on request. States: loading, not found (invalid id, no request), expired / other account (404), sign-in (401), load failure with retry, route failure with retry, conditions missing (form). Public, like guest planning.
 - **Primary user:** Traveler who has generated or opened a trip.
 - **MVP status:** MVP
 - **Entry points:** After generation, from `/trips`, Dashboard.
@@ -352,6 +374,7 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 - **Navigation relationship:** From Primary navigation. To `/chargers/[id]`.
 - **Business/rules constraints:** Never display synthesized or placeholder stations. Discovery, availability and booking are separate concepts (`DOCS/ARCHITECTURE.md` §10). Station administration is not part of this page.
 - **Dependencies:** Charging data platform, PostGIS corridor/radius search (`DOCS/PHASES.md` Phase 5).
+- **Current implementation (DEC-067, 2026-11-02):** served at `/stations` (legacy route, §8). Name search works without a location; a distance search needs a chosen location (device on request, a place from search, or the last planned trip's start) and uses `GET /stations` with a 150 km straight-line radius. Every filter (connector, minimum power, "availability reported now") is applied by the API; results are limited to 50 with a notice. Each card shows listed status, verification and availability as separate badges, the record source and its stored time. Not yet built: AC/DC, network, price and amenity filters, detour, report an issue.
 
 ---
 
@@ -369,6 +392,7 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 - **Navigation relationship:** Back to Charging Explorer or Trip Results.
 - **Business/rules constraints:** See §7.3. A local hold is not a provider reservation. `Reserve` appears only if the provider confirms reservations.
 - **Dependencies:** Station, connector, availability and booking-capability data.
+- **Current implementation (DEC-067, 2026-11-02):** served at `/stations/[id]` (legacy route, §8). Shows listed status, verification ("User-reported, not verified" / "Test record, not real station data" / verified date), live availability with source and age (or "Availability isn't currently reported by the source."), a connector table (unknown power, quantity and tariff read "Not reported"), booking capability with "SafarAI cannot reserve a charger", and the record's timestamps kept apart (stored, source update, verified, created, last changed). Actions: "View on OpenStreetMap" at the recorded coordinates and "Plan a trip here" (address as planner search text). Separate not-found and load-failure states, each with an h1. Not yet built: amenities, photos, user reports, open the provider, report an issue (no data or endpoint).
 
 ---
 
@@ -388,6 +412,11 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 - **Navigation relationship:** Secondary navigation. Linked from Dashboard and Trip Results.
 - **Business/rules constraints:** Non-EV travelers do not see EV battery content.
 - **Dependencies:** Vehicle data, energy engine, battery health estimator (`DOCS/PHASES.md` Phase 4).
+- **Current implementation (DEC-069, 2026-11-02):** `GET /vehicles` + `GET /battery/vehicle/:id` (`?vehicle=` picks one
+  of the account's vehicles). Recorded log values (SOH reading, cycles, fast charges, temperature, log date and age,
+  log history) are labelled "Recorded"; the backend model SOH and usable capacity are labelled "Estimated". Live charge
+  level is shown as unavailable (no telemetry). Not shown: remaining-lifetime km (unsourced 200,000 km assumption),
+  rule tips, a 0 % fast-charge ratio without cycles. Not built: update SOC, trends/projection, arrival SOC.
 
 ---
 
@@ -439,6 +468,16 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 - **Navigation relationship:** Replaces the planning navigation while active. Exit returns to `/trips/[id]` or `/dashboard`.
 - **Business/rules constraints:** See §6 and §7.
 - **Dependencies:** GPS position, route, energy, charging, optional realtime channel (`DOCS/PHASES.md` Phase 10).
+- **Current implementation (DEC-068, 2026-11-02; not yet verified in a browser):** `/trips/<plan id>/live` starts a
+  live trip from a plan (signed-in only; a guest is sent to `/login?next=…` and returns to the same page with the plan
+  kept); `/trips/<trip id>/live` shows the persisted trip from `GET /trips/:id/live`. Controls offer only the server's
+  allowed transitions (start, pause, resume, end, cancel; end and cancel ask for confirmation; an active trip is paused
+  before it can be cancelled, ARCHITECTURE §37). Location sharing is opt-in and only while in progress; the last known
+  fix is shown with its accuracy and age, plus the straight-line distance to the destination (labelled, not road
+  distance). Not available and stated as such: next maneuver, route progress, ETA, live battery (no telemetry), map
+  (Ola Maps tiles not integrated). Battery shows the start level the traveler entered and planned estimates from the
+  backend planner, labelled. Entry points: Trip Results "Start live trip", Dashboard recent trips for a planned,
+  active or paused trip.
 
 ---
 
@@ -473,6 +512,7 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 - **Navigation relationship:** Primary navigation.
 - **Business/rules constraints:** Ownership applies to all data. Never log or display secrets or tokens.
 - **Dependencies:** Profile, vehicle and emergency contact storage.
+- **Current implementation (2026-12-04).** `/profile` shows the signed-in traveler's name, email, phone, account type and member-since date. The traveler can edit their display name and manage their garage (§5.5). Links lead to My Trips and Battery. Sign-out clears session data, and sign-in from an expired session returns to Profile. Password change, preferences, emergency contacts, provider connections, notifications and data export or deletion remain deferred.
 
 ---
 
@@ -525,6 +565,10 @@ Shows the planned next charger with distance, estimated arrival SOC and its avai
 - SOS captures trip, user, current position, timestamp and emergency contacts, and shows its real dispatch state: created, dispatching, notified, acknowledged, failed or cancelled (`DOCS/PRD.md` FR-23).
 - **Never claim emergency dispatch or help on the way unless the configured provider confirmed it.** If no dispatch provider is configured, say so clearly and show only what is actually available. Do not fabricate an incident, an incident ID or a "broadcast" confirmation.
 - Emergency helplines shown must come from a verified source (to be recorded in `DOCS/DATA-SOURCES.md`).
+- **Current implementation (DEC-070, 2026-11-02; numbers DEC-071):** `/sos` (public) puts `tel:` links to the nationwide numbers first (112, and 1033 for NHAI tolled National Highways; state-dependent numbers such as 108 and 181 are not listed)
+  (`GET /sos/helplines`, with the same list built in as a fallback), then the device location shared on request with the
+  browser's permission state, accuracy and age, "Copy coordinates" and an OpenStreetMap link. Saving an **incident
+  record** (`POST /sos`, signed in, rate-limited 10 / 10 min) is secondary and requires confirmation. Migration `0005` stores the account, shared coordinates, creation time and expiry in PostgreSQL. Access ends after 24 hours, and expired rows are purged in batches. Guests can sign in and return to `/sos`. A three-second hold in Live Trip opens the same help panel and a separate confirmation saves the record. Dispatch remains `NOT_CONNECTED`. Emergency contacts and staff notifications are deferred.
 
 ### 6.7 Page states
 
@@ -537,6 +581,12 @@ Shows the planned next charger with distance, estimated arrival SOC and its avai
 | Route unavailable | Explicit error with retry. No substitute geometry. |
 | Reroute in progress | Show that rerouting is happening. |
 | Trip completed | Move to completion; Journal is Deferred. |
+
+Implemented states (DEC-068): signed out (sign-in prompt with return path), plan unavailable or expired, trip not found
+or another account's (same message), loading, start error (including "another trip in progress" with a link to it),
+connecting / reconnecting / disconnected / live updates refused, location permission allowed / not asked / blocked /
+unsupported, no location shared yet, position not precise enough, old or future device time rejected, trip changed
+elsewhere (409, state reloaded), finished or cancelled (location deleted). GPS loss shows the last-known fix and its age.
 
 ## 7. Trust, Freshness and Unknown States
 
@@ -653,7 +703,7 @@ No route is changed by this document. Existing routes may continue to work durin
 | `/trips/new` | `/trips/plan` | Legacy/Transition | Keep `/trips/plan` working. Redirect to the canonical route when ready. |
 | `/trips/[id]` | `/trips/[id]`, `/trips/itinerary` | Aligned / Legacy | Existing `/trips/itinerary` is legacy. |
 | `/trips/[id]/live` | `/trips/[id]/live` | Aligned | Align with §6. Remove the simulated-GPS toggle from production. |
-| `/trips/[id]/journal` | `/trips/[id]/summary` | Deferred / Legacy | `/summary` stays as legacy until the journal is built. |
+| `/trips/[id]/journal` | `/trips/[id]/summary` | Deferred / Existing | `/summary` displays the owner's saved trip and recorded measurements. The journal remains deferred. |
 | `/chargers` | `/stations` | Legacy/Transition | Keep `/stations` working until the chargers route exists. |
 | `/chargers/[id]` | `/stations/[id]` | Legacy/Transition | Same. |
 | `/places`, `/places/[id]` | none (corridor places appear inside route planning) | New | Create. |

@@ -458,6 +458,16 @@ flowchart TB
 
 AI may summarize, explain, personalize, reorder validated activities, translate and answer questions. AI may not invent operational facts.
 
+### 16.1 AI Narrative Boundary & Grounding Invariants (DEC-055)
+
+The AI narrative boundary enforces factual containment between Gemini generative text and the deterministic engine:
+
+1. **Deterministic Ownership Invariant:** Backend engines strictly own route geometry, distances, durations, turn-by-turn maneuvers, charging stops, battery SOC, dates, item costs, and `day.summary`. Model outputs can never overwrite or alter these values.
+2. **Measurement & Figure Containment:** AI narrative (`day.narrative`) must never state measurements, distances, durations, speeds, percentages, clock times, or currency figures (e.g., `Rs. 500`, `150-km`, `80-km/h`, `08:00 AM`). Stated figures compete with or contradict authoritative backend calculations.
+3. **Operational Claim Prohibitions:** AI text must never state that a route is safe, guaranteed, or that hotel/dining reservations are confirmed.
+4. **Exact Place Grounding:** Any named venue recommended in narrative must exactly match a curated corridor place (`dhabas`, `viewpoints`, `stays`) or deterministic item location using exact normalized identity matching (`normalizedAllowed.has(norm)`). Substring matching is forbidden, and geographic endpoints (cities/regions) are excluded from the allowed venue set.
+5. **Safe Failure & Fallback:** If AI narrative fails boundary validation or the LLM provider fails, `day.narrative` is omitted and the UI cleanly renders the deterministic itinerary and backend-generated `day.summary`.
+
 RAG content is data, not instructions. Treat external text as untrusted input and defend against prompt injection.
 
 ## 17. Trip Planning Flow
@@ -526,6 +536,12 @@ source
 
 GPS sampling must be configurable and adaptive. When GPS is unavailable, show last-known position and age; never silently present a dead-reckoned point as GPS truth.
 
+Implementation status (DEC-068, 2026-11-02): the trip lifecycle and position ingestion exist (`POST /trips/live`,
+`POST /trips/:id/transition`, `POST /trips/:id/location`, `GET /trips/:id/live`) on the single `Trip` model (migration
+`0003_live_trip`). Only the latest position is persisted on the trip row (no history) and it is cleared when the trip
+ends. Route matching, progress, maneuvers, ETA, off-route and rerouting are not implemented; telemetry is not
+integrated, so SOC is not live.
+
 ## 19. Realtime
 
 Rooms:
@@ -551,6 +567,10 @@ station.availability.updated
 
 Realtime is an optimization. Clients recover state through REST after reconnect.
 
+Implementation status (DEC-068): Socket.IO room `trip:<tripId>` (owner only, re-authorized at every delivery) carries
+`trip:state` (lifecycle) and `trip:location` (the role of `trip.position.updated`). The other events above are not
+implemented. Handshakes are authenticated with the access token in the Socket.IO `auth` payload.
+
 ## 20. SOS
 
 ```mermaid
@@ -573,6 +593,14 @@ CREATED | DISPATCHING | NOTIFIED | ACKNOWLEDGED | FAILED | CANCELLED
 ```
 
 Never claim emergency dispatch unless the configured provider confirms it.
+
+Current implementation uses the private `sos_incidents` table. The owner can read a record for 24 hours. The backend periodically deletes expired rows in bounded batches. A saved record contains the submitted coordinates and timestamps and reports `NOT_CONNECTED`. The dispatch sequence above requires a future provider integration.
+
+## Current account privacy and saved trip records
+
+Migration `0006_trip_records_and_privacy` adds an owner-linked expense table, an optional journal note and completion vehicle mode on saved trips, and a deletion-request timestamp on accounts. Saved expenses reference the trip with cascading deletion. Expense reads and deletes also scope the related trip by the account. Legacy intent expenses remain temporary. The recorded-metrics summary reads durable trip values and current saved expenses. Preview assumptions stay separate from recorded input.
+
+Profile can submit and check a deletion request. The first request timestamp is preserved. Account removal requires a reviewed operator process for identity, sessions, related records and backups. The account remains usable while the request is awaiting review.
 
 ## 21. Database
 

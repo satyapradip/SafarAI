@@ -18,7 +18,7 @@ provider is called.
 | Highway places: name, category, location, address, `rating`, `reviewCount`, `cleanlinessScore`, dietary tags, amenities, `hasEvCharger`, photo URL, specialty dishes | `backend/src/db/seed-places.ts` (`HIGHWAY_PLACES_SEED`, 18 records) | `places.service.ts` → Copilot `nearbyPlaces` (name, category, detour distance, rating); `GET /places/corridor` | None. No source, no observation time, no review provider. Ratings, review counts and cleanliness scores are unsourced numbers. |
 | Safe havens: name, type, address, `phone`, `isOpen24Hours`, `hasCctv`, `hasWomenDesk`, `features` (e.g. "24/7 Highway Police Unit", "Clean Restrooms") | `backend/src/db/seed-safety.ts` (`SAFE_HAVENS_SEED`) | `safety.service.ts` → Copilot `safeHavens`; `GET /safety/corridor` | None. Phone numbers, opening hours and facilities have no recorded source. |
 | Scam advisories: title, tactic, how to avoid, `severity`, `verifiedReportsCount`, approximate coordinates | `backend/src/db/seed-safety.ts` (`SCAM_ALERTS_SEED`) | `safety.service.ts` → Copilot `scamAlerts`; `GET /safety/corridor` | None. `verifiedReportsCount` is not backed by any report store; nothing is "active" or current. |
-| National helplines (112, 108, 1033, 1091) | `backend/src/db/seed-safety.ts` (`NATIONAL_EMERGENCY_HELPLINES`); `backend/src/services/sos.service.ts` (`NATIONAL_HELPLINES`) | `GET /safety/corridor`, `GET /sos/helplines`, SOS incidents | Well-known national numbers; the external reference is still to be recorded here. |
+| National helplines (112, 1033; DEC-071) | `backend/src/db/seed-safety.ts` (`NATIONAL_EMERGENCY_HELPLINES`); `backend/src/services/sos.service.ts` (`NATIONAL_HELPLINES`) | `GET /safety/corridor`, `GET /sos/helplines`, SOS incidents | **Corrected 2026-11-02 (DEC-071, owner-approved).** Listed nationwide: **112** "National Emergency Number — Police, fire and ambulance" ([MHA ERSS](https://www.mha.gov.in/en/commoncontent/emergency-response-support-system-erss)) and **1033** "NHAI Highway Helpline — Assistance on NHAI tolled National Highways" ([IHMCL](https://ihmcl.co.in/?p=6088): "assistance to road users on NHAI's tolled stretches"). Removed: **108** (state-operated under NHM; 102 / 104 in some states — [Rajya Sabha, 2023](https://rsdebate.nic.in/bitstream/123456789/745837/1/PQ_262_05122023_U258_p352_p353.pdf)) and **1091** (DoT short code for state police women helplines, not a national line). **181** (MWCD Women Helpline) is **deferred**: the Ministry reports it is not operational in West Bengal ([Rajya Sabha, 2024-12-11](https://rsdebate.nic.in/bitstream/123456789/753794/1/PQ_266_11122024_U1912_p445_p445.pdf): operational in 35 States/UTs, West Bengal not implementing); it returns only when the API can carry state-specific availability. The backend list and the frontend fallback are identical (test-enforced). |
 
 ### Claims that were misleading, and the R1-E mitigation
 
@@ -53,7 +53,7 @@ Removed in **both** modes (breaking change to the deprecated legacy `CorridorSaf
 nighttime driving…"), `factors` (lighting / patrol / connectivity scores and a 10/16/28-minute "emergency
 response"), `corridorName` (guessed from coordinate boxes); safe-haven `phone`, `isOpen24Hours`, `hasCctv`,
 `hasWomenDesk`, `features`; scam-alert `verifiedReportsCount`. `TripItineraryResponse.safetyScore` is now
-`number | null` and always `null`. The national helplines (112, 108, 1033, 1091) stay in the demo report and
+`number | null` and always `null`. The national helplines (112 and NHAI 1033 since DEC-071) stay in the demo report and
 are always served by `GET /sos/helplines`; they are national numbers, not seed contacts.
 
 Tests: `backend/src/domain/corridor-sources.test.ts`, the R1-G4 suite in
@@ -75,6 +75,23 @@ Tests: `backend/src/domain/corridor-sources.test.ts`, the R1-G4 suite in
   to `UNKNOWN` when there is no observation or it has expired.
 - No live station provider is called at request time. `OPEN_CHARGE_MAP_API_KEY` exists in config but no
   adapter uses it; ingestion is a separate, not-yet-built step.
+- **Station search (`GET /stations`, DEC-067).** A request needs a location (`latitude` + `longitude`
+  together) or a name `search` (2–100 characters); otherwise 400. A location search runs in PostGIS
+  (`findWithinRadius`, default 25 km, max 500 km) and reports **straight-line** distance, not road
+  distance. A name search needs no location. Results are limited (`limit`, default 50, max 100).
+- **What a station record does and does not say.**
+  - `status` is the record's **listed** status. New records default to `ACTIVE`; it is not live operating
+    status and not charging availability.
+  - **Verification** is `lastVerifiedAt` only. `createdAt` / `updatedAt` (row changes), `provenance.fetchedAt`
+    (stored in SafarAI) and `provenance.observedAt` (source update) are never shown as verification.
+    `USER_REPORTED` records are never labelled verified.
+  - **Availability** is the freshest station-level observation (`availability`), with its own source and
+    `observedAt`; most stations have none, so it is `UNKNOWN`.
+  - Connector power, quantity and tariff are nullable; null is shown as "Not reported".
+  - Amenities, opening hours and photos are not in the schema.
+- **QA fixtures.** The QA database holds two test stations (`USER_REPORTED`, source name `QA-FIXTURE`)
+  on the Pune → Nashik route. They exist only in that throwaway database, not in code or seeds. The UI
+  labels any test-fixture source name "Test record, not real station data" and never as verified.
 - **Local slot holds** (`POST /stations/:id/book`) are SafarAI database rows (`ChargingSession`,
   status `BOOKED`). They are **not charger reservations** (non-negotiable 6). R1-E corrected the booking
   page, which claimed a "Zero-Queue Guaranteed Reservation" "atomically confirmed on the network" with a
@@ -173,11 +190,19 @@ listed here. **Production readiness is not established.**
 | Access token valid up to 15 min after logout | `JWT_ACCESS_EXPIRES_IN` default `15m`, no per-token id | Accept and document, or add token ids |
 | Legacy booking status `BOOKED`; no origin column for stored holds | `SessionStatus` enum, `ChargingSession` has no origin | Origin column + enum rename with the provider integration (schema change, needs approval) |
 | Vehicle model cannot record provenance (SOC, consumption, usable capacity, odometer defaults) | `schema.prisma` `Vehicle` defaults 80 / 0.150 / 0 / 0 | Vehicle v2 (CP-13) |
-| Itinerary energy assumes trip conditions | `ai-planning.service.ts`: 28 °C, HVAC on, 22 °C cabin, 75 kg/traveler | Add trip conditions to the itinerary request |
+| Itinerary energy assumes trip conditions **only when the request sends none** (the app sends them since DEC-072; `GET /trips/:id` does not) | `ai-planning.service.ts` `ASSUMED_ENERGY_CONDITIONS`, reported as `energyConditions.source: PLANNING_ASSUMPTION`, no stops itemised | Remove the assumed run (contract change, needs approval) |
+| Charging directory ingest | The Open Charge Map worker accepts a bounded India sample, retains provider provenance and quarantines conflicts. | Verify approved source terms and attribution, authenticate a provider preflight, and validate representative records before scheduling ingestion or using them for trusted stop planning. |
+| Charging decision depends on Open-Elevation | HTTP 503 on all 3 real runs on 2026-11-07, leaving the charging requirement UNKNOWN | Contracted provider, retries, or a policy change |
 | Ola Maps key committed in `128372b`: still in `main`'s current source until PR #1 merges, and in history on every remote branch; `NEXT_PUBLIC_*` key readable in browsers | `CLAUDE.md` Known blocker | Revoke/rotate at the provider; separate, domain-whitelisted browser credential, never the server `OLA_MAPS_API_KEY` |
-| Database integration tests never run in this environment | 12 skipped (below) | Run against a disposable local PostGIS database |
+| Database and realtime validation | The Phase 3 disposable run applied migrations `0001`–`0005` and passed the API, spatial and capacity integration suites. | Retain the production rollout, backup-restore and live provider gates. [Phase 3 verification](../AUDIT/MASTER-RELEASE-EXECUTION-LOG.md#phase-3-checkpoint-2026-12-04) |
 
-### Blocked verification: database integration tests
+### Database integration tests — run 2026-11-02
+
+Run against a disposable local PostGIS 16 database (`safarai_it` in the local QA container, migrations 0001–0002,
+`SAFARAI_INTEGRATION_DB=1`, URLs set in the shell only): `station.repository.integration.test.ts` 9/9 and
+`api-integration.test.ts` 25/25 passed. The section below is kept as the record of why they were skipped before.
+
+### Blocked verification: database integration tests (historical, 2026-10-28)
 
 The 12 database tests (9 `station.repository.integration.test.ts`, 3 `api-integration.test.ts`) need
 PostgreSQL with PostGIS, migrations `0001_phase1_foundation` and `0002_trip_status`, and
@@ -203,3 +228,19 @@ The backend suite runs in forked processes (`backend/vitest.config.ts`). On Wind
 worker occasionally exits unexpectedly ("Worker exited unexpectedly"): seen once in about 16 full runs on
 2026-10-29, with no failing test but one test file left unreported. Vitest then exits non-zero. Treat a run
 whose file count is short of the total as incomplete and rerun it; never read it as a pass.
+
+## 6. Live Trip data (DEC-068, 2026-11-02)
+
+| Shown | Source | Provenance / limits |
+|---|---|---|
+| Trip status, version, start/pause/end times | `trips` row (server-owned) | Authoritative REST state; socket events only trigger a reload. |
+| Last known location | The traveler's browser Geolocation API, sent by opt-in while the trip is ACTIVE | Device-reported (not verified); stored with accuracy, device time and server receive time; latest fix only; deleted on end/cancel. Fixes more than 2 min old, recorded before the trip started, more than 5 s in the future or less precise than 1000 m are refused. |
+| Straight-line distance to destination | Computed from the last fix and the plan's destination | Great-circle distance; labelled "not the distance by road". |
+| Battery at start | `trips.start_soc_percent`, copied from the plan the traveler typed | User-entered; never telemetry. |
+| Planned distance, driving time, arrival battery | `POST /routes/plan` (routing provider + energy engine) | Estimates; shown only while the plan session (24 h) and the device-stored conditions exist. |
+| Live battery | — | UNKNOWN: no vehicle telemetry source is integrated. Browser GPS carries no battery data. |
+| Map | — | Unavailable on this page: Ola Maps tiles are not integrated (DEC-066). |
+
+Database verification for migration `0003_live_trip` is **pending**: it has not been applied to the QA PostgreSQL,
+and the DB integration and regression tests listed in `AUDIT/LIVE-TRIP-AUDIT.md` §6 have not run. Until then the
+feature is not release-ready.

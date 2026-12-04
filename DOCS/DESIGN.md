@@ -26,9 +26,9 @@ The interface must communicate three ideas immediately:
 
 ### Design language — Premium Minimalism + Modern Mobility + Editorial Typography
 
-- **Premium minimalism:** warm off-white canvas, white surfaces, 1px hairline borders and soft natural shadows. Hierarchy comes from type, spacing and alignment, not from borders, glow or blur.
-- **Modern mobility:** azure and cyan identity; the route line and the map are the hero visual; telemetry and energy figures read like a vehicle instrument cluster (monospaced, tabular).
-- **Editorial typography:** large Outfit headlines in sentence case, short supporting copy, clear eyebrows, generous line height. Few words per view.
+- **Premium minimalism:** dominant warm beige canvas, lighter surfaces, hairline borders and soft shadows. Type, spacing and alignment establish hierarchy, while navigation and small overlays may use frosted glass.
+- **Modern mobility:** deep blue for actions and focus, near-black for high-contrast sections, and travel imagery or route maps where they support the page. Use tabular figures for telemetry and energy data.
+- **Editorial typography:** Space Grotesk headlines in sentence case, short supporting copy and generous line height. Use Instrument Serif italic for a short editorial phrase.
 
 The result must look deliberately designed for SafarAI, not assembled from generic SaaS or AI-dashboard components.
 
@@ -82,9 +82,9 @@ These are not allowed anywhere in the product UI:
 - neo-brutalist styling of any kind
 - heavy black or 2px dark borders on cards, inputs, buttons or badges
 - hard offset ("neo") shadows such as `3px 3px 0 #0f172a`
-- glassmorphism outside a map overlay (§5.3), stacked blur layers, large blurred colour blobs
+- stacked blur layers, large blurred colour blobs or translucent data tables
 - glow shadows and coloured halos (`0 0 30px rgba(...)`)
-- gradient text, gradient buttons, more than one decorative gradient per view
+- gradient buttons, multiple competing gradients or gradient text outside an editorial headline
 - random floating decorations and badges that move without a state change
 - constant decorative animation (infinite float, pulse, ping, spin) — see §30
 - emoji as navigation, control or status icons
@@ -103,10 +103,10 @@ CSS variables are the single source of truth (`frontend/src/styles/tokens.css`, 
 /* Brand */
 --azure-50:  #eff6ff;
 --azure-100: #dbeafe;
---azure-500: #0a84ff;   /* fills, route line, focus ring */
---azure-600: #0066cc;   /* primary button, links, selected text (5.6:1 on white) */
---azure-700: #0052a3;   /* hover / pressed */
---azure-900: #0c2e59;
+--azure-500: #346bb0;   /* route line and focus ring */
+--azure-600: #1b477a;   /* selected controls */
+--azure-700: #15365e;   /* links */
+--azure-900: #102640;
 
 --cyan-500: #06b6d4;    /* live navigation fills, device position */
 --cyan-700: #0e7490;    /* cyan text on light surfaces */
@@ -117,19 +117,19 @@ CSS variables are the single source of truth (`frontend/src/styles/tokens.css`, 
 --crimson-50: #fef2f2;  --crimson-600: #dc2626;  --crimson-700: #b91c1c;
 
 /* Neutrals */
---obsidian:  #0b1220;   /* dark surfaces: Live Trip, footer */
+--obsidian:  #0a0b0d;   /* dark surfaces: Live Trip, footer */
 --slate-900: #0f172a;   /* primary text */
 --slate-700: #334155;   /* secondary text */
---slate-500: #64748b;   /* tertiary text; the lightest colour allowed for text on white */
+--slate-500: #536271;   /* tertiary text on beige */
 --slate-400: #94a3b8;   /* icons, placeholders, disabled; never body text */
 --slate-200: #e2e8f0;   /* hairline borders */
 --slate-100: #f1f5f9;   /* subtle fills */
 
 /* Surfaces */
---canvas:          #faf9f6;  /* warm off-white page background */
---surface:         #ffffff;
---surface-subtle:  #f6f5f1;  /* inset areas, table stripes */
---surface-overlay: rgba(255,255,255,.92); /* map overlays only (§5.3) */
+--canvas:          #f2e8d5;  /* warm beige canvas */
+--surface:         #fcf7eb;  /* cream cards and forms */
+--surface-subtle:  #eaddc6;  /* inset areas */
+--surface-overlay: rgba(252,247,235,.88); /* translucent navigation and map overlays */
 ```
 
 ## 3.2 Semantic usage
@@ -140,7 +140,7 @@ CSS variables are the single source of truth (`frontend/src/styles/tokens.css`, 
 - Amber = caution / medium SOC / advisory / unavailable data
 - Crimson = critical / emergency / low SOC / destructive
 - Obsidian & slate = text, borders, dark surfaces
-- Warm off-white and white = page canvas and planning surfaces
+- Warm beige and sand-tinted surfaces = page canvas and planning surfaces
 
 Text uses the `-600`/`-700` shades on light surfaces (WCAG AA ≥ 4.5:1); `-500` fills carry white or obsidian text only where contrast passes.
 
@@ -152,10 +152,12 @@ Never use color as the only signal. Pair it with text, iconography or shape.
 
 # 4. Typography
 
-All three families load through `next/font` (self-hosted, no render-blocking CSS `@import`, no duplicate loads). No other display or script fonts.
+Inter, Space Grotesk and Instrument Serif load through `next/font/local`. The bundled Latin WOFF2 assets come from Fontsource 5.3.0 and retain their SIL Open Font Licenses. Builds and browser rendering work without a font service. Instrument Serif is limited to the italic editorial accent. The day and night palettes follow the device color scheme.
+
+SafarAI uses warm beige for most daytime surfaces, near-black for night and dark sections, and deep blue for primary controls. Use frosted glass for navigation and small overlays, with solid backgrounds for forms and tables. Prefer related photography or clearly identified illustrative imagery. Smooth scrolling and small motion enhancements respect the system reduced-motion setting.
 
 ### Display
-`Outfit`
+`Space Grotesk`
 
 - 600–700: hero headlines and page titles (sentence case, tight tracking −0.02em)
 - 600: section headings
@@ -171,9 +173,7 @@ All three families load through `next/font` (self-hosted, no render-blocking CSS
 Uppercase is reserved for eyebrows and small badges (12px, 600, tracking 0.08em). Headlines, buttons, labels and paragraphs are never set in all caps. `font-black` (900) is not used.
 
 ### Telemetry
-`JetBrains Mono`
-
-Use JetBrains Mono with tabular numerals for technical measurements and telemetry:
+Use the system monospace font with tabular numerals for technical measurements and telemetry:
 
 - km/h
 - SOC %
@@ -219,7 +219,7 @@ Borders are 1px `--slate-200` (dark surfaces: `rgba(255,255,255,.10)`). Shadows 
 ```css
 --shadow-sm: 0 1px 2px rgba(15,23,42,.06);
 --shadow-md: 0 4px 12px -2px rgba(15,23,42,.08), 0 2px 4px -2px rgba(15,23,42,.04);
---shadow-lg: 0 16px 32px -12px rgba(15,23,42,.14);
+--shadow-lg: 0 20px 40px -15px rgba(15,23,42,.12), 0 4px 12px -4px rgba(15,23,42,.08);
 ```
 
 No hard offset shadows, no coloured glows, no 2px dark borders.
@@ -379,6 +379,12 @@ existing, working routes (`frontend/src/lib/navigation.ts`, `DOCS/PAGES.md` §3.
 - Every page has its own document title ("<Page> · SafarAI").
 - Below 768px `<main>` keeps bottom padding for the bar and the floating button, so the end of a page always
   scrolls clear of both. The live trip renders without the shell and without the floating button.
+- Header (DEC-060): brand, menu (< 768px), Ask SafarAI (≥ 768px), Live trip (only for a real stored trip),
+  account initial, name/email (truncated) and Sign out, all 40px controls. No persistent connection badge and no
+  role badge. Connection problems appear as a polite notice below the header only while genuine (browser
+  offline, or an established realtime connection lost for ≥ 4 s).
+- The rail's collapsed state is applied before the first paint (`<html data-rail="collapsed">`), so it never
+  snaps from 240px to 72px after load.
 
 ---
 
@@ -387,6 +393,14 @@ existing, working routes (`frontend/src/lib/navigation.ts`, `DOCS/PAGES.md` §3.
 ---
 
 ## PAGE 01 — Landing Page `/`
+
+**Implemented (DEC-061, 2026-11-01).** Header (sections, sign-in/dashboard, Plan a trip, mobile menu sheet) →
+hero (editorial headline, journey starter From/To → `/trips/plan?from=&to=`, route illustration labelled as such,
+no numbers) → What SafarAI checks (route & energy, charging, battery health, safety) → How it works (3 steps) →
+Truthful by design (obsidian band) → Ask SafarAI (opens the real Copilot) → Example routes (existing planner
+presets only, `#routes`) → closing CTA and footer. Removed: paid-tier pricing, stock-photo corridor cards with
+emoji tags, the neo-brutalist hero, the app bottom bar on the landing page. Testimonials and statistics stay out
+until real ones exist.
 
 ### Goal
 Explain SafarAI in <10 seconds and move the user to trip planning.
@@ -497,6 +511,14 @@ Progress indicator:
 
 This is the user's command center.
 
+**Implemented (DEC-063, 2026-11-01).** Signed-in only. PageHeader (date eyebrow, "Good evening, <first name>",
+Refresh, Plan a trip) → "Continue your journey" (`surface-raised`, the one decorative element: static contour
+lines; stored plan with route line glyph, route distance in mono when stored, View trip / Open live trip only while
+the plan's session exists, "Plan this trip again" when it has expired; empty: Plan a trip / Open route planner) beside
+"Your vehicle" (make, model, year, rated capacity; battery health as an Estimated value or Unknown) → Quick actions
+(Plan a trip, Route planner, Find chargers, Battery health, Emergency SOS) → Recent trips (recorded on the account).
+Not shown until real sources exist: search, notifications, weather, recommended places, recent activity, SOC.
+
 ## Desktop layout
 
 ```text
@@ -532,6 +554,15 @@ This is the user's command center.
 # 12. PLAN TRIP `/trips/new`
 
 This is the most important planning experience.
+
+**Implemented at `/trips/plan` (DEC-065, 2026-11-02).** One page, four numbered sections on white cards: 1 Where are
+you going (place search with source per suggestion, "Use my current location" on request, swap, start date, days) →
+2 Your vehicle (Electric / Petrol or diesel; saved vehicles or typed name + rated capacity; battery level now) →
+3 Driving conditions, EV only (outside temperature with 15/25/35 °C quick values, air conditioning on/off + cabin
+temperature, passengers and luggage, optional connectors; "More options": energy use, arrival reserve) → Trip
+preferences (travellers, group, interests, food, budget; used only for day-by-day suggestions). A sticky summary
+card (route line glyph, labelled rough distance, entered facts, "Plan journey") sits beside the form from `lg`;
+validation shows one error summary listing every problem. No vehicle catalogue, no preset values.
 
 ## Step 1 — Intent
 
@@ -602,6 +633,14 @@ Do not fake provider progress if the backend is simply waiting. Show broad meani
 # 13. TRIP RESULTS `/trips/[id]`
 
 This is the flagship planning screen.
+
+**Implemented (DEC-065, 2026-11-02).** Sticky toolbar (back to planner, eyebrow with mode and date, h1 "Origin to
+Destination", Share, Edit plan, Start live trip) → facts strip (distance and drive time from the routing provider;
+for an EV: battery on arrival "Estimated" or "Runs out", energy "Estimated", charging Needed / Not needed / Unknown)
+with route provenance and the tile source → charging card (candidates as "not a confirmed stop") and "Battery and
+energy inputs" (each value with its source badge) beside the route map (OpenStreetMap tiles, labelled) → day-by-day
+suggestions on request. Alternatives and journey cost are not shown: the backend returns one route and no
+genuinely calculated trip cost.
 
 ## Layout
 
@@ -862,6 +901,13 @@ Everything else is secondary.
 
 No dense cards. No long AI chat. No unnecessary animation.
 
+**Current implementation (DEC-068, 2026-11-02).** The route is `/trips/[id]/live` (not `/live/[tripId]`). The HUD
+above is the target; its maneuver, SOC and ETA have no data source yet, so they are not drawn. The page is a v5
+status-and-control page on light surfaces, rendered without the app shell: status and connection badges, driving
+controls at 56 px (`size="lg"`, `min-h-14`), location, battery and plan, an explicit "map unavailable" panel (Ola Maps
+tiles are not integrated), and the press-and-hold SOS. End and cancel use the v5 `Dialog`. The dark OLED driving
+canvas remains open until live data exists to fill it.
+
 ---
 
 # 22. LIVE CHARGING `/charging/session/[id]`
@@ -1085,6 +1131,10 @@ Ignore normal responsive layout. Use dedicated HUD breakpoints and landscape-fir
 ### Principles
 
 Motion should explain state, not decorate it.
+
+**Implemented tokens (DEC-070, 2026-11-02):** `slideLeft`, `slideRight`, `fadeIn` (overlays) and, on the landing page
+only, `routeDraw` (the hero route draws once, 900 ms) and `riseIn` (hero content, 450 ms). Every use is behind
+`motion-safe:`; with reduced motion nothing animates and all content is visible at once.
 
 ### Durations
 
