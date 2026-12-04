@@ -18,6 +18,7 @@
     "db:phase1:reset": "tsx src/db/phase1-db.ts reset",
     "db:phase1:deploy": "tsx src/db/phase1-db.ts deploy",
     "seed:demo": "tsx src/db/seed.demo.ts",
+    "sync:charging-directory": "node dist/jobs/sync-charging-directory.js",
     "clean": "rimraf dist",
     "lint": "eslint src --ext .ts",
     "typecheck": "tsc --noEmit"

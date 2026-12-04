@@ -1,5 +1,6 @@
 export * from './station.repository.js';
 export * from './station.mapper.js';
+export * from './provider-sync.repository.js';
 export * from './user.repository.js';
 export * from './session.repository.js';
 export * from './vehicle.repository.js';

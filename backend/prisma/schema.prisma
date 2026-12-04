@@ -89,6 +89,51 @@ enum SosStatus {
   RESOLVED
 }
 
+enum ProviderScanKind {
+  FULL_SNAPSHOT
+  INCREMENTAL_DELTA
+  BOUNDED_SAMPLE
+}
+
+enum ProviderScanOutcome {
+  COMPLETED
+  PARTIAL
+  TIMED_OUT
+  RATE_LIMITED
+  FAILED
+  MALFORMED
+  INCOMPLETE_PAGINATION
+  INTERRUPTED
+}
+
+enum QuarantineReason {
+  INVALID_COORDINATES
+  OUT_OF_COUNTRY_BOUNDS
+  COUNTRY_CODE_MISMATCH
+  SUSPECTED_COORDINATE_COLLISION
+  SPATIAL_PROXIMITY_REVIEW
+  CONFLICTING_PROVIDER_IDENTITY
+  MISSING_PROVIDER_IDENTITY
+  INVALID_CONNECTOR_DATA
+  INVALID_POWER_VALUE
+  MALFORMED_PAYLOAD
+  UNAPPROVED_PROVIDER_LICENSE
+}
+
+enum QuarantineResolutionState {
+  PENDING_REVIEW
+  RESOLVED_MERGED
+  RESOLVED_NEW_STATION
+  REJECTED_DISCARDED
+  SUPERSEDED
+}
+
+enum StationReconciliationState {
+  ACTIVE
+  MISSING_GRACE
+  SOFT_DEACTIVATED
+}
+
 model Fleet {
   id           String    @id @default(uuid()) @db.Uuid
   name         String    @db.VarChar(100)
@@ -173,40 +218,53 @@ model Vehicle {
 /// Station identity only. Connectors, tariff and availability live in their own tables
 /// so every dynamic fact carries provenance. `location` is maintained by a DB trigger
 /// from latitude/longitude (see migration 0001) and is never written by the application.
+/// Raw-SQL invariants in migration 0004_provider_sync_quarantine (keep on later migrations):
+/// CHECK constraints `charging_stations_provider_identity_pair` and
+/// `charging_stations_missed_scan_nonnegative`, plus partial/existing identity index
+/// `charging_stations_provider_provider_station_id_key`.
 model ChargingStation {
-  id                String                                @id @default(uuid()) @db.Uuid
-  adminUserId       String?                               @map("admin_user_id") @db.Uuid
-  adminUser         User?                                 @relation("AdminStation", fields: [adminUserId], references: [id], onDelete: SetNull)
-  provider          String?                               @db.VarChar(50)
-  providerStationId String?                               @map("provider_station_id") @db.VarChar(100)
-  name              String                                @db.VarChar(150)
-  networkName       String                                @map("network_name") @db.VarChar(100)
-  address           String                                @db.Text
-  latitude          Decimal                               @db.Decimal(9, 6)
-  longitude         Decimal                               @db.Decimal(9, 6)
-  location          Unsupported("geography(Point,4326)")?
-  maxPowerKw        Decimal?                              @map("max_power_kw") @db.Decimal(6, 2)
-  status            StationStatus                         @default(ACTIVE)
-  bookingCapability BookingCapability                     @default(UNKNOWN) @map("booking_capability")
+  id                  String                                @id @default(uuid()) @db.Uuid
+  adminUserId         String?                               @map("admin_user_id") @db.Uuid
+  adminUser           User?                                 @relation("AdminStation", fields: [adminUserId], references: [id], onDelete: SetNull)
+  provider            String?                               @db.VarChar(50)
+  providerStationId   String?                               @map("provider_station_id") @db.VarChar(100)
+  name                String                                @db.VarChar(150)
+  networkName         String                                @map("network_name") @db.VarChar(100)
+  address             String                                @db.Text
+  latitude            Decimal                               @db.Decimal(9, 6)
+  longitude           Decimal                               @db.Decimal(9, 6)
+  location            Unsupported("geography(Point,4326)")?
+  maxPowerKw          Decimal?                              @map("max_power_kw") @db.Decimal(6, 2)
+  status              StationStatus                         @default(ACTIVE)
+  bookingCapability   BookingCapability                     @default(UNKNOWN) @map("booking_capability")
   // provenance
-  sourceType        ProviderSourceType                    @map("source_type")
-  sourceName        String                                @map("source_name") @db.VarChar(100)
-  fetchedAt         DateTime                              @default(now()) @map("fetched_at") @db.Timestamptz()
-  sourceUpdatedAt   DateTime?                             @map("source_updated_at") @db.Timestamptz()
-  lastVerifiedAt    DateTime?                             @map("last_verified_at") @db.Timestamptz()
-  expiresAt         DateTime?                             @map("expires_at") @db.Timestamptz()
-  reliabilityScore  Decimal?                              @map("reliability_score") @db.Decimal(3, 2)
-  createdAt         DateTime                              @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt         DateTime                              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
-  connectors        StationConnector[]
-  availabilities    StationAvailability[]
-  sessions          ChargingSession[]
-  reviews           StationReview[]
+  sourceType          ProviderSourceType                    @map("source_type")
+  sourceName          String                                @map("source_name") @db.VarChar(100)
+  licenseId           String?                               @map("license_id") @db.VarChar(64)
+  fetchedAt           DateTime                              @default(now()) @map("fetched_at") @db.Timestamptz()
+  sourceUpdatedAt     DateTime?                             @map("source_updated_at") @db.Timestamptz()
+  lastVerifiedAt      DateTime?                             @map("last_verified_at") @db.Timestamptz()
+  expiresAt           DateTime?                             @map("expires_at") @db.Timestamptz()
+  reliabilityScore    Decimal?                              @map("reliability_score") @db.Decimal(3, 2)
+  // conservative sync reconciliation lifecycle (Slice 2.5.27)
+  reconciliationState StationReconciliationState            @default(ACTIVE) @map("reconciliation_state")
+  missedScanCount     Int                                   @default(0) @map("missed_scan_count")
+  lastSeenInScanAt    DateTime?                             @map("last_seen_in_scan_at") @db.Timestamptz()
+  missingSince        DateTime?                             @map("missing_since") @db.Timestamptz()
+  softDeactivatedAt   DateTime?                             @map("soft_deactivated_at") @db.Timestamptz()
+  createdAt           DateTime                              @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt           DateTime                              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  connectors          StationConnector[]
+  availabilities      StationAvailability[]
+  sessions            ChargingSession[]
+  reviews             StationReview[]
+  quarantineConflicts StationQuarantineRecord[] @relation("QuarantineConflictStation")
 
   @@unique([provider, providerStationId])
   @@index([location], type: Gist)
   @@index([adminUserId])
   @@index([status])
+  @@index([provider, reconciliationState])
   @@map("charging_stations")
 }
 
@@ -441,4 +499,83 @@ model SosRequest {
   @@index([status])
   @@index([assignedSupportStaffId])
   @@map("sos_requests")
+}
+
+/// Audit log for one charging provider synchronization or bounded sample run (Slice 2.5.27B).
+/// Only a `FULL_SNAPSHOT` with `isComplete = true`, `outcome = COMPLETED`, `startedFromBeginning = true`,
+/// `reachedEnd = true`, `pagesFetched > 0`, `pagesFailed = 0`, and no error may count toward missing
+/// reconciliation. Raw-SQL invariants in migration 0004 (keep on later migrations): CHECK constraints
+/// `provider_sync_scans_counts_nonnegative` and `provider_sync_scans_completed_state`.
+model ProviderSyncScan {
+  id                   String                    @id @default(uuid()) @db.Uuid
+  provider             String                    @db.VarChar(50)
+  sourceType           ProviderSourceType        @map("source_type")
+  scanKind             ProviderScanKind          @map("scan_kind")
+  startedFromBeginning Boolean                   @default(false) @map("started_from_beginning")
+  reachedEnd           Boolean                   @default(false) @map("reached_end")
+  startedAt            DateTime                  @default(now()) @map("started_at") @db.Timestamptz()
+  completedAt          DateTime?                 @map("completed_at") @db.Timestamptz()
+  outcome              ProviderScanOutcome       @default(INTERRUPTED)
+  isComplete           Boolean                   @default(false) @map("is_complete")
+  cursorIn             String?                   @map("cursor_in") @db.VarChar(128)
+  cursorOut            String?                   @map("cursor_out") @db.VarChar(128)
+  sourceWatermark      DateTime?                 @map("source_watermark") @db.Timestamptz()
+  pagesFetched         Int                       @default(0) @map("pages_fetched")
+  pagesFailed          Int                       @default(0) @map("pages_failed")
+  recordsObserved      Int                       @default(0) @map("records_observed")
+  recordsCreated       Int                       @default(0) @map("records_created")
+  recordsUpdated       Int                       @default(0) @map("records_updated")
+  recordsQuarantined   Int                       @default(0) @map("records_quarantined")
+  recordsRejected      Int                       @default(0) @map("records_rejected")
+  failureCategory      String?                   @map("failure_category") @db.VarChar(64)
+  failureDetail        String?                   @map("failure_detail") @db.VarChar(500)
+  quarantinedRecords   StationQuarantineRecord[] @relation("InitialQuarantineScan")
+  lastSeenQuarantines  StationQuarantineRecord[] @relation("LastQuarantineScan")
+
+  @@index([provider, startedAt(sort: Desc)])
+  @@index([provider, scanKind, isComplete, outcome])
+  @@map("provider_sync_scans")
+}
+
+/// Quarantine store for rejected or suspicious incoming provider records (Slice 2.5.27B).
+/// Preserves raw coordinates and provenance without overwriting or auto-merging into active stations.
+/// Raw-SQL invariants in migration 0004 (keep on later migrations): partial unique index
+/// `station_quarantine_records_open_dedup_key_idx` (one `PENDING_REVIEW` row per `dedup_key`,
+/// preserving resolved rows untouched) plus CHECK constraints
+/// `station_quarantine_records_occurrence_count_positive` and
+/// `station_quarantine_records_resolution_consistency`.
+model StationQuarantineRecord {
+  id                   String                    @id @default(uuid()) @db.Uuid
+  scanId               String?                   @map("scan_id") @db.Uuid
+  scan                 ProviderSyncScan?         @relation("InitialQuarantineScan", fields: [scanId], references: [id], onDelete: SetNull)
+  lastScanId           String?                   @map("last_scan_id") @db.Uuid
+  lastScan             ProviderSyncScan?         @relation("LastQuarantineScan", fields: [lastScanId], references: [id], onDelete: SetNull)
+  dedupKey             String                    @map("dedup_key") @db.VarChar(128)
+  provider             String                    @db.VarChar(50)
+  sourceType           ProviderSourceType        @map("source_type")
+  sourceProviderId     String?                   @map("source_provider_id") @db.VarChar(50)
+  providerStationId    String?                   @map("provider_station_id") @db.VarChar(100)
+  rawName              String?                   @map("raw_name") @db.VarChar(200)
+  rawLatitude          Float?                    @map("raw_latitude") @db.DoublePrecision
+  rawLongitude         Float?                    @map("raw_longitude") @db.DoublePrecision
+  reason               QuarantineReason
+  reasonDetail         String                    @map("reason_detail") @db.Text
+  conflictingStationId String?                   @map("conflicting_station_id") @db.Uuid
+  conflictingStation   ChargingStation?          @relation("QuarantineConflictStation", fields: [conflictingStationId], references: [id], onDelete: SetNull)
+  resolutionState      QuarantineResolutionState @default(PENDING_REVIEW) @map("resolution_state")
+  occurrenceCount      Int                       @default(1) @map("occurrence_count")
+  detectedAt           DateTime                  @default(now()) @map("detected_at") @db.Timestamptz()
+  lastSeenAt           DateTime                  @default(now()) @map("last_seen_at") @db.Timestamptz()
+  resolvedAt           DateTime?                 @map("resolved_at") @db.Timestamptz()
+  rawPayloadHash       String?                   @map("raw_payload_hash") @db.VarChar(128)
+  rawSnapshot          Json?                     @map("raw_snapshot")
+
+  @@index([provider, providerStationId])
+  @@index([dedupKey, resolutionState])
+  @@index([resolutionState, detectedAt(sort: Desc)])
+  @@index([scanId])
+  @@index([lastScanId])
+  @@index([conflictingStationId])
+  @@index([reason])
+  @@map("station_quarantine_records")
 }
