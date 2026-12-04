@@ -10,7 +10,7 @@
 | Original feature range | 27 ahead, zero behind GitHub main |
 | Original worktree | 266 paths, zero staged |
 
-Of the 266 original paths, 182 are in the candidate commits, one tracked file matched the baseline after line-ending normalization, and 83 original untracked paths stay in the feature checkout. The manifest records the exact path and commit membership and provides commands to resolve the local and GitHub main SHAs. The integrated target is the commit containing this report. [Change reconciliation](FINAL-CHANGE-RECONCILIATION.md), [main integration manifest](FINAL-MAIN-INTEGRATION-MANIFEST.md)
+Of the 266 original paths, 182 are in the candidate commits, one tracked file matched the baseline after line-ending normalization, and 83 original untracked paths stay in the feature checkout. The manifest records the exact path and commit membership and identifies the latest integrated target. [Change reconciliation](FINAL-CHANGE-RECONCILIATION.md), [main integration manifest](FINAL-MAIN-INTEGRATION-MANIFEST.md)
 
 ## Backend and frontend
 

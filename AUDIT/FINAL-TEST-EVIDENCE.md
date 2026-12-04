@@ -15,6 +15,8 @@ Verification ran with Node 24 and pnpm 11.22.0. Project environment files were e
 
 Windows blocked replacement of the in-use native Prisma engine. The offline build generated Prisma types with `prisma generate --no-engine`, which does not start PostgreSQL. The other device should use normal generation in a clean checkout.
 
+The first GitHub test run exposed source checks that still read a locally retained landing illustration. The follow-up commit updates those checks to cover the committed landing components and the current reduced-motion rules. The original illustration remains in the feature workspace. [First GitHub run](https://github.com/satyapradip/SafarAI/actions/runs/47427259962)
+
 ```powershell
 pnpm.cmd --filter @safarai/types build
 pnpm.cmd --filter @safarai/backend exec prisma generate --schema prisma/schema.prisma --no-engine

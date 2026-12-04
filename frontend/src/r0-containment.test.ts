@@ -347,7 +347,6 @@ describe('R0 G: unsupported landing and marketing claims are removed', () => {
     'components/landing/LandingHeader.tsx',
     'components/landing/LandingHero.tsx',
     'components/landing/JourneyStarter.tsx',
-    'components/landing/RouteIllustration.tsx',
     'components/landing/LandingSections.tsx',
     'components/landing/LandingFooter.tsx',
   ];

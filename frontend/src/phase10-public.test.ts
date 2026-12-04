@@ -123,7 +123,7 @@ describe('SOS (helplines first; the incident record notifies nobody and is confi
 });
 
 describe('landing claims', () => {
-  const files = ['LandingHero', 'LandingSections', 'LandingFooter', 'LandingHeader', 'RouteIllustration'].map((n) => code(`components/landing/${n}.tsx`));
+  const files = ['LandingHero', 'LandingSections', 'LandingFooter', 'LandingHeader'].map((n) => code(`components/landing/${n}.tsx`));
   const all = files.join('\n');
 
   it('promotes no capability without a working source: no weather, no battery health, no "charging stops"', () => {
@@ -142,10 +142,10 @@ describe('landing claims', () => {
     expect(footer).not.toContain("'/routes/planner'");
   });
 
-  it('the route illustration animation respects reduced motion', () => {
-    const art = code('components/landing/RouteIllustration.tsx');
-    expect(art).toContain('className="motion-safe:animate-routeDraw"');
-    expect(art).not.toMatch(/<animate/);
+  it('landing scroll reveals respect reduced motion', () => {
+    const styles = code('app/globals.css');
+    expect(styles).toMatch(/@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{\s*\.section-reveal\s*\{/);
+    expect(styles).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?scroll-behavior:\s*auto/);
   });
 
   it('labels the landing artwork as illustrative and serves a local optimized asset', () => {

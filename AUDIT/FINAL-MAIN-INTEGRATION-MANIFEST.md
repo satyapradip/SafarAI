@@ -10,12 +10,13 @@ The original worktree held 266 paths. The candidate reconciles 182 through commi
 | --- | --- |
 | `2b01c3abd3b8afc808f370ce0eecda7c09908a9a` | fix(backend): finish owned release workflows and patch runtime dependencies |
 | `36964d5061ba73c67b0c2205e0eb23ac21be2ea5` | feat(frontend): finish the beige and deep-blue release design |
-| Commit containing this manifest | docs(release): record offline validation and main integration |
+| `eb4b2f3617c047d2263f1de38c429e410a4f5a5a` | docs(release): record offline validation and main integration |
+| Commit containing this revision | test(frontend): verify the committed landing artwork |
 
 This file is part of the release documentation commit, so its hash is resolved from Git. Compare the local and remote SHA after integration.
 
 ```powershell
-git log --all --format="%H %s" --fixed-strings --grep="docs(release): record offline validation and main integration"
+git log --all --format="%H %s" --fixed-strings --grep="test(frontend): verify the committed landing artwork"
 git rev-parse refs/heads/main refs/heads/feat/ui-foundation
 git ls-remote --symref origin HEAD refs/heads/main
 ```
@@ -327,6 +328,16 @@ The cumulative path list for the existing commits is reproducible with `git diff
 | M | `packages/types/src/user/index.ts` | 2b01c3abd3b8 |
 | M | `pnpm-lock.yaml` | 2b01c3abd3b8 |
 | M | `pnpm-workspace.yaml` | 2b01c3abd3b8 |
+
+## CI follow-up paths
+
+| Change | Path |
+| --- | --- |
+| M | `AUDIT/FINAL-MAIN-INTEGRATION-MANIFEST.md` |
+| M | `AUDIT/FINAL-SAFARAI-MAIN-READY-REPORT.md` |
+| M | `AUDIT/FINAL-TEST-EVIDENCE.md` |
+| M | `frontend/src/phase10-public.test.ts` |
+| M | `frontend/src/r0-containment.test.ts` |
 
 ## Original paths matching the baseline after normalization
 
