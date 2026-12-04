@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { ResilientRedisClient, stateStoreUnavailable } from './redis.js';
 import { ServiceUnavailableError } from '../middleware/error.middleware.js';
 import { FakeRedisConnection, settle } from './__fixtures__/fake-redis.js';
@@ -157,5 +157,17 @@ describe('ResilientRedisClient — development/test (explicit memory fallback)',
     await redis.set('k', 'v');
     expect(connection.store.get('k')).toBe('v');
     expect(redis.usingMemoryFallback).toBe(false);
+  });
+
+  it('disconnects once and does not resume from memory or a late ready event after close', async () => {
+    const { connection, redis } = await client('memory');
+    const disconnect = vi.spyOn(connection, 'disconnect');
+    redis.close();
+    redis.close();
+    connection.comeUp();
+    expect(disconnect).toHaveBeenCalledOnce();
+    expect(redis.isConnected).toBe(false);
+    expect(redis.usingMemoryFallback).toBe(false);
+    await expect(redis.get('k')).rejects.toMatchObject({ code: 'STATE_STORE_UNAVAILABLE' });
   });
 });

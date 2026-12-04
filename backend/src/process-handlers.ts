@@ -31,3 +31,42 @@ export function installFatalErrorHandlers(proc: FatalErrorProcess, log: Pick<Log
   proc.on('uncaughtException', (error) => fatal('uncaughtException', error));
   proc.on('unhandledRejection', (reason) => fatal('unhandledRejection', reason));
 }
+
+interface ShutdownProcess {
+  on(signal: 'SIGTERM' | 'SIGINT', listener: () => void): unknown;
+  exit(code: number): void;
+}
+
+export function installShutdownHandlers(
+  proc: ShutdownProcess,
+  log: Pick<Logger, 'info' | 'error'>,
+  drain: () => Promise<void>,
+  timeoutMs = 10_000,
+): void {
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    log.info('Draining HTTP and realtime connections');
+
+    let finished = false;
+    const finish = (code: number) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      proc.exit(code);
+    };
+    const timer = setTimeout(() => {
+      log.error('Graceful shutdown timed out');
+      finish(1);
+    }, timeoutMs);
+    timer.unref();
+
+    void Promise.resolve().then(drain).then(() => finish(0), (error: unknown) => {
+      log.error({ err: error }, 'Graceful shutdown failed');
+      finish(1);
+    });
+  };
+  proc.on('SIGINT', shutdown);
+  proc.on('SIGTERM', shutdown);
+}

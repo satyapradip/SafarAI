@@ -81,6 +81,22 @@ describe('WeatherService containment (unknown weather stays unknown)', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
+  it('bounds the cache and preserves a recently read forecast on eviction', async () => {
+    config.OPENWEATHER_API_KEY = 'test-key';
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify(openWeatherPayload), { status: 200 })
+    );
+    for (let point = 0; point < 256; point += 1) {
+      await weatherService.getPointForecast(20, point / 100);
+    }
+    await weatherService.getPointForecast(20, 0);
+    await weatherService.getPointForecast(20, 2.56);
+    await weatherService.getPointForecast(20, 0);
+    expect(fetchSpy).toHaveBeenCalledTimes(257);
+    await weatherService.getPointForecast(20, 0.01);
+    expect(fetchSpy).toHaveBeenCalledTimes(258);
+  });
+
   it('uses and caches real provider data, labelled with its source', async () => {
     config.OPENWEATHER_API_KEY = 'test-key';
     config.DEMO_MODE = false;

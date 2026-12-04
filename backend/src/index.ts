@@ -3,10 +3,10 @@ import { createApp } from './app.js';
 import { config } from './config/index.js';
 import { logger } from './middleware/error.middleware.js';
 import { socketService } from './realtime/socket.js';
-import { initDatabase } from './db/prisma.js';
+import { initDatabase, prisma } from './db/prisma.js';
 import { redis } from './db/redis.js';
 import { describeDatabaseTarget } from './db/db-logging.js';
-import { installFatalErrorHandlers } from './process-handlers.js';
+import { installFatalErrorHandlers, installShutdownHandlers } from './process-handlers.js';
 
 // Uncaught exceptions and unhandled rejections are logged through the redacting logger, then the process
 // exits (code 1); it never continues in an undefined state.
@@ -16,7 +16,7 @@ const app = createApp();
 const server = http.createServer(app);
 
 // Initialize Socket.io Server
-socketService.init(server);
+const io = socketService.init(server);
 
 server.listen(config.PORT, async () => {
   logger.info(`⚡ SafarAI Backend API server running on port ${config.PORT} [${config.NODE_ENV}]`);
@@ -41,10 +41,12 @@ server.listen(config.PORT, async () => {
 });
 
 // Graceful Shutdown
-process.on('SIGTERM', () => {
-  logger.info('SIGTERM received. Shutting down HTTP server gracefully...');
-  server.close(() => {
-    logger.info('HTTP server closed');
-    process.exit(0);
-  });
+installShutdownHandlers(process, logger, async () => {
+  try {
+    // Socket.IO closes upgraded connections and drains its attached HTTP server.
+    await io.close();
+  } finally {
+    redis.close();
+    await prisma.$disconnect();
+  }
 });

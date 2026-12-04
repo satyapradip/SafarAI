@@ -20,6 +20,7 @@ export interface RedisConnection {
   del(key: string): Promise<number>;
   ping(): Promise<string>;
   connect(): Promise<void>;
+  disconnect(): void;
   on(event: 'ready' | 'close' | 'end' | 'error', listener: (...args: unknown[]) => void): unknown;
 }
 
@@ -51,6 +52,7 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 export class ResilientRedisClient {
   public isConnected = false;
+  private closed = false;
   private readonly memory: Map<string, { value: string; expiry: number | null }> | null;
   private readonly commandTimeoutMs: number;
 
@@ -63,7 +65,7 @@ export class ResilientRedisClient {
     this.memory = fallback === 'memory' ? new Map() : null;
     if (!client) return;
     client.on('ready', () => {
-      this.isConnected = true;
+      this.isConnected = !this.closed;
     });
     for (const event of ['close', 'end', 'error'] as const) {
       client.on(event, () => {
@@ -78,7 +80,16 @@ export class ResilientRedisClient {
 
   /** True while the development/test in-memory store is answering instead of Redis. */
   get usingMemoryFallback(): boolean {
-    return this.memory !== null && !this.isConnected;
+    return !this.closed && this.memory !== null && !this.isConnected;
+  }
+
+  /** Stop retries and drop process-local state after HTTP requests have drained. */
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.isConnected = false;
+    this.memory?.clear();
+    this.client?.disconnect();
   }
 
   /** Whether Redis answers a PING within `timeoutMs`. Never throws. */
@@ -96,6 +107,7 @@ export class ResilientRedisClient {
    * or no answer within the command timeout) is a 503 error.
    */
   private async run<T>(command: (client: RedisConnection) => Promise<T>, inMemory: () => T): Promise<T> {
+    if (this.closed) throw stateStoreUnavailable();
     if (this.client && this.isConnected) {
       try {
         return await withTimeout(command(this.client), this.commandTimeoutMs);
@@ -103,7 +115,7 @@ export class ResilientRedisClient {
         // Fall through: the store is unusable for this operation.
       }
     }
-    if (!this.memory) throw stateStoreUnavailable();
+    if (this.closed || !this.memory) throw stateStoreUnavailable();
     return inMemory();
   }
 

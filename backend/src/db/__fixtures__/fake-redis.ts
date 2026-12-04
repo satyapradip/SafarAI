@@ -39,6 +39,10 @@ export class FakeRedisConnection extends EventEmitter implements RedisConnection
     queueMicrotask(() => this.emit('ready'));
   }
 
+  disconnect(): void {
+    this.goDown();
+  }
+
   async get(key: string): Promise<string | null> {
     await this.ensureUp();
     return this.store.get(key) ?? null;

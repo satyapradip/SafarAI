@@ -71,6 +71,7 @@ interface CacheEntry {
 export class WeatherService {
   private cache: Map<string, CacheEntry> = new Map();
   private readonly CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes in-memory cache
+  private readonly CACHE_MAX_ENTRIES = 256;
 
   /**
    * Samples coordinates along a travel corridor (max 5 checkpoints) and fetches the forecast
@@ -151,8 +152,12 @@ export class WeatherService {
   ): Promise<WeatherCheckpoint | null> {
     const cacheKey = `${latitude.toFixed(2)},${longitude.toFixed(2)},${targetDate || 'default'}`;
     const cached = this.cache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.data;
+    if (cached) {
+      this.cache.delete(cacheKey);
+      if (cached.expiresAt > Date.now()) {
+        this.cache.set(cacheKey, cached);
+        return cached.data;
+      }
     }
 
     let result: WeatherCheckpoint | null = null;
@@ -175,6 +180,10 @@ export class WeatherService {
       return null;
     }
 
+    if (this.cache.size >= this.CACHE_MAX_ENTRIES && !this.cache.has(cacheKey)) {
+      const oldest = this.cache.keys().next();
+      if (!oldest.done) this.cache.delete(oldest.value);
+    }
     this.cache.set(cacheKey, {
       data: result,
       expiresAt: Date.now() + this.CACHE_TTL_MS,
