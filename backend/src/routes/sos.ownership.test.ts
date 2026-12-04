@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi, beforeAll } from 'vitest';
+import { mockSosPersistence } from '../db/__fixtures__/fake-sos-prisma.js';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import type { Express } from 'express';
@@ -25,6 +26,9 @@ let app: Express;
 beforeAll(() => {
   app = createApp();
 });
+let persistence: ReturnType<typeof mockSosPersistence>;
+beforeEach(() => { persistence = mockSosPersistence(); });
+afterEach(() => vi.restoreAllMocks());
 
 describe('R1-C: SOS incidents', () => {
   it('an unauthenticated caller cannot record an incident, and nothing is emitted', async () => {
@@ -89,6 +93,16 @@ describe('R1-C: SOS incidents', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.incidentId).toBe(created.body.data.incidentId);
     expect(res.body.data.dispatch.state).toBe('NOT_CONNECTED');
+  });
+
+  it('keeps an expired record inaccessible to its owner and never accepts a failed write', async () => {
+    const created = await request(app).post('/api/v1/sos').set('Authorization', asA).send(sosBody);
+    persistence.rows[0].expiresAt = new Date(0);
+    expect((await request(app).get(`/api/v1/sos/${created.body.data.incidentId}`).set('Authorization', asA)).status).toBe(404);
+    persistence.create.mockRejectedValueOnce(new Error('fixture storage unavailable'));
+    const failed = await request(app).post('/api/v1/sos').set('Authorization', asA).send(sosBody);
+    expect(failed.status).toBe(503);
+    expect(failed.body.error.code).toBe('SOS_RECORD_UNAVAILABLE');
   });
 
   it('helplines stay public', async () => {

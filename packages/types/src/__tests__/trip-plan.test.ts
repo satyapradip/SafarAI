@@ -498,7 +498,7 @@ describe('TripPlan cross-section consistency', () => {
     });
 
     it('rejects NON_EV_MODE as an UNAVAILABLE reason (it only means NOT_APPLICABLE)', () => {
-      expectRejected(plan(weatherWithout(unavailable('NON_EV_MODE'))), 'Invalid enum value');
+      expectRejected(plan(weatherWithout(unavailable('NON_EV_MODE'))), 'Invalid option');
     });
 
     it('rejects a code that belongs to another section', () => {

@@ -4,12 +4,14 @@ import {
   createTripSchema,
   tripListQuerySchema,
   tripIntentSchema,
+  tripJournalSchema,
   ApiResponse,
   TripDto,
   TripIntentResponse,
   PlanItineraryInput,
 } from '@safarai/types';
 import { tripService } from '../services/trip.service.js';
+import { vehicleService } from '../services/vehicle.service.js';
 import { aiPlanningService } from '../services/ai-planning.service.js';
 import { config } from '../config/index.js';
 import {
@@ -40,12 +42,37 @@ function calculateEstimatedRoadDistanceKm(lat1: number, lon1: number, lat2: numb
 }
 
 export class TripController {
+  public async getJournal(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) throw new UnauthorizedError();
+      const data = await tripService.getJournal(req.params.tripId, req.user.sub);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public async saveJournal(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) throw new UnauthorizedError();
+      const data = await tripService.saveJournal(req.params.tripId, req.user.sub, tripJournalSchema.parse(req.body));
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /**
    * Save Dual-Mode Trip Intent setup session
    */
   public async saveTripIntent(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const intent = tripIntentSchema.parse(req.body);
+      if (intent.evParams?.savedVehicleId) {
+        if (!req.user) throw new UnauthorizedError();
+        await vehicleService.getAccessibleVehicle(intent.evParams.savedVehicleId, req.user, 'WRITE');
+      }
 
       const distanceKm = calculateEstimatedRoadDistanceKm(
         intent.origin.latitude,

@@ -19,6 +19,20 @@ const vehicle = { make: 'Fixture', model: 'EV', year: 2025, batteryCapacityKwh: 
 afterEach(() => vi.restoreAllMocks());
 
 describe('account setup writes', () => {
+  it('stores a deletion request only for the authenticated account and preserves its original timestamp', async () => {
+    const path = '/api/v1/auth/me/privacy/deletion';
+    const requestedAt = new Date('2026-12-04T01:02:03Z');
+    const save = vi.spyOn(prisma.user, 'updateMany').mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    const read = vi.spyOn(prisma.user, 'findUnique').mockResolvedValue({ dataDeletionRequestedAt: requestedAt } as never);
+    expect((await request(app).post(path)).status).toBe(401);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await request(app).post(path).set('Authorization', auth).send({ userId: id });
+      expect(result.status).toBe(202);
+      expect(result.body.data).toEqual({ deletionRequestedAt: requestedAt.toISOString() });
+    }
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ where: { id: userId, dataDeletionRequestedAt: null } }));
+    expect(read).toHaveBeenCalledWith({ where: { id: userId }, select: { dataDeletionRequestedAt: true } });
+  });
   it('creates an owned vehicle with explicitly supplied rated capacity and rejects injected ownership', async () => {
     const create = vi.spyOn(vehicleRepository, 'create').mockResolvedValue({ ...vehicle, id, userId } as never);
     expect((await request(app).post('/api/v1/vehicles').send(vehicle)).status).toBe(401);

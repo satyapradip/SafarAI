@@ -17,6 +17,7 @@ export interface RedisConnection {
   get(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<unknown>;
   set(key: string, value: string, mode: 'EX', seconds: number): Promise<unknown>;
+  set(key: string, value: string, mode: 'EX', seconds: number, condition: 'NX'): Promise<unknown>;
   del(key: string): Promise<number>;
   ping(): Promise<string>;
   connect(): Promise<void>;
@@ -153,6 +154,19 @@ export class ResilientRedisClient {
     return this.run(
       (client) => client.del(key),
       () => (this.memory!.delete(key) ? 1 : 0)
+    );
+  }
+
+  async setIfAbsent(key: string, value: string, seconds: number): Promise<boolean> {
+    return this.run(
+      async (client) => (await client.set(key, value, 'EX', seconds, 'NX')) === 'OK',
+      () => {
+        const existing = this.memory!.get(key);
+        const now = Date.now();
+        if (existing && (existing.expiry === null || existing.expiry > now)) return false;
+        this.memory!.set(key, { value, expiry: now + seconds * 1000 });
+        return true;
+      }
     );
   }
 

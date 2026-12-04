@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { copilotService } from '../services/copilot.service.js';
 
 /** A query-string number: a non-empty string that parses (an empty string is not 0). */
-const queryNumber = (min: number, max: number) => z.string().trim().min(1).pipe(z.coerce.number().min(min).max(max));
+const queryNumber = (min: number, max: number) => z.string().trim().min(1).transform(Number).pipe(z.number().min(min).max(max));
 
 const corridorContextQuerySchema = z.object({
   lat: queryNumber(-90, 90),

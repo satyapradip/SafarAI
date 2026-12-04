@@ -155,6 +155,7 @@ model User {
   passwordHash         String            @map("password_hash") @db.VarChar(255)
   role                 UserRole          @default(DRIVER)
   phoneNumber          String?           @map("phone_number") @db.VarChar(30)
+  dataDeletionRequestedAt DateTime?       @map("data_deletion_requested_at") @db.Timestamptz()
   createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt            DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
   vehicles             Vehicle[]
@@ -162,6 +163,7 @@ model User {
   trips                Trip[]
   stationReviews       StationReview[]
   driverSosRequests    SosRequest[]      @relation("DriverSos")
+  sosIncidents         SosIncident[]
   assignedSosRequests  SosRequest[]      @relation("AssignedStaffSos")
   administeredStations ChargingStation[] @relation("AdminStation")
   sessions             Session[]
@@ -412,6 +414,8 @@ model Trip {
   endLatitude            Decimal    @map("end_latitude") @db.Decimal(9, 6)
   endLongitude           Decimal    @map("end_longitude") @db.Decimal(9, 6)
   distanceKm             Decimal?   @map("distance_km") @db.Decimal(8, 2)
+  /// Distance already applied for a live trip by the post-trip metrics transaction.
+  odometerDistanceKm     Decimal?   @map("odometer_distance_km") @db.Decimal(8, 2)
   durationMinutes        Int?       @map("duration_minutes")
   energyUsedKwh          Decimal?   @map("energy_used_kwh") @db.Decimal(6, 2)
   avgSpeedKmh            Decimal?   @map("avg_speed_kmh") @db.Decimal(5, 2)
@@ -438,11 +442,25 @@ model Trip {
   createdAt              DateTime   @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt              DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
   routes                 Route[]
+  expenses               TripExpense[]
+  journalNote            String?    @map("journal_note") @db.VarChar(4000)
+  completionVehicleMode  String?    @map("completion_vehicle_mode") @db.VarChar(8)
 
   @@index([userId, createdAt])
   @@index([userId, status])
   @@index([vehicleId])
   @@map("trips")
+}
+
+model TripExpense {
+  id        String   @id @default(uuid()) @db.Uuid
+  tripId    String   @map("trip_id") @db.Uuid
+  trip      Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  details   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([tripId, createdAt, id])
+  @@map("trip_expenses")
 }
 
 model BatteryHealthLog {
@@ -499,6 +517,21 @@ model SosRequest {
   @@index([status])
   @@index([assignedSupportStaffId])
   @@map("sos_requests")
+}
+
+/// Private incident record. Dispatch and the legacy operator SosRequest workflow are separate.
+model SosIncident {
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerUserId String   @map("owner_user_id") @db.Uuid
+  owner       User     @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  latitude    Float
+  longitude   Float
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz()
+
+  @@index([ownerUserId, createdAt])
+  @@index([expiresAt])
+  @@map("sos_incidents")
 }
 
 /// Audit log for one charging provider synchronization or bounded sample run (Slice 2.5.27B).

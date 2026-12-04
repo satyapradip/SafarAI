@@ -190,7 +190,10 @@ describe('POST /trips/:id/complete no longer completes an unfinished trip', () =
 
   it('a COMPLETED trip still records its post-trip metrics', async () => {
     vi.spyOn(prisma.trip, 'findFirst').mockResolvedValue(row('COMPLETED') as never);
+    vi.spyOn(prisma.tripExpense, 'findMany').mockResolvedValue([]);
     const update = vi.spyOn(prisma.trip, 'update').mockResolvedValue({} as never);
+    vi.spyOn(prisma, '$queryRaw').mockResolvedValue([{ id: TRIP }]);
+    vi.spyOn(prisma, '$transaction').mockImplementation((async (run: (tx: typeof prisma) => Promise<unknown>) => run(prisma)) as never);
     const res = await request(app)
       .post(`/api/v1/trips/${TRIP}/complete`)
       .set('Authorization', auth(USER_A))

@@ -156,10 +156,14 @@ export class PlanningPolicyDefaultsError extends Error {
 const configuredDefaults = (defaults: unknown): PlanningPolicyDefaults => {
   const parsed = planningPolicyDefaultsSchema.safeParse(defaults);
   if (!parsed.success) {
-    throw new PlanningPolicyDefaultsError(parsed.error.issues.map(({ path, message }) => ({ path, message })));
+    throw new PlanningPolicyDefaultsError(parsed.error.issues.map(normalizeIssue));
   }
   return parsed.data;
 };
+
+function normalizeIssue({ path, message }: { path: PropertyKey[]; message: string }) {
+  return { path: path.map((key) => typeof key === 'symbol' ? String(key) : key), message };
+}
 
 /** Planning policy fields as requested. Every field optional; omitted thresholds take the configured system defaults. */
 const planningPolicyRequestFields = z
@@ -305,7 +309,7 @@ export type PlanningPolicyResolution =
 
 const policyIssues = (source: PlanningPolicyIssueSource, error: z.ZodError): PlanningPolicyResolution => ({
   ok: false,
-  issues: error.issues.map(({ path, message }) => ({ source, path, message })),
+  issues: error.issues.map((issue) => ({ source, ...normalizeIssue(issue) })),
 });
 
 /**

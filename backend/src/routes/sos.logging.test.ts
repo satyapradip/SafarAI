@@ -7,6 +7,7 @@ import { config } from '../config/index.js';
 import { logger } from '../middleware/error.middleware.js';
 import { sosService } from '../services/sos.service.js';
 import { socketService } from '../realtime/socket.js';
+import { mockSosPersistence } from '../db/__fixtures__/fake-sos-prisma.js';
 
 // Hermetic: no Redis connection from importing the app. Vitest hoists vi.mock above the imports.
 vi.mock('../db/redis.js', () => ({
@@ -40,13 +41,15 @@ function spyOnAllLogs() {
 
 describe('SOS request logs carry no coordinates', () => {
   it('a recorded alert', async () => {
-    vi.spyOn(socketService, 'emitSosNewRequest').mockResolvedValue(undefined);
+    mockSosPersistence();
+    const emit = vi.spyOn(socketService, 'emitSosNewRequest');
     const logged = spyOnAllLogs();
 
     const res = await request(app).post('/api/v1/sos').set('Authorization', auth).send({ ...COORDS, vehicleMode: 'EV' });
 
     expect(res.status).toBeLessThan(300);
     expect(res.body.data.dispatch.state).toBe('NOT_CONNECTED');
+    expect(emit).not.toHaveBeenCalled();
     expect(logged()).toContain(res.body.data.incidentId);
     expect(logged()).not.toMatch(COORD_PATTERN);
   });

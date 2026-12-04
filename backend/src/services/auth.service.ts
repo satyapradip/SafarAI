@@ -10,6 +10,7 @@ import {
   UserDto,
   UserRole,
   UpdateProfileRequest,
+  AccountPrivacyDto,
 } from '@safarai/types';
 import { prisma } from '../db/prisma.js';
 import { redis } from '../db/redis.js';
@@ -196,9 +197,12 @@ export class AuthService {
       throw new UnauthorizedError('Invalid or expired refresh token');
     }
 
-    // Invalidate the old refresh token JTI immediately (rotation) after confirming user
+    // Claim this rotation once across all API processes before issuing tokens.
     const remainingSeconds = Math.max(1, payload.exp - Math.floor(Date.now() / 1000));
-    await redis.set(`denylist:token:${payload.jti}`, 'revoked', 'EX', remainingSeconds);
+    if (!(await redis.setIfAbsent(`denylist:token:${payload.jti}`, 'revoked', remainingSeconds))) {
+      await revokeAllSessionsOfUser(payload.sub);
+      throw new UnauthorizedError('Refresh token reuse detected. Session terminated for security.');
+    }
 
     const newAccessToken = this.generateAccessToken(user);
     const { token: newRefreshToken } = this.generateRefreshToken(user);
@@ -254,6 +258,21 @@ export class AuthService {
       }
       throw new ServiceUnavailableError('PROFILE_UNAVAILABLE', 'Profile data is temporarily unavailable');
     }
+  }
+
+  async getAccountPrivacy(userId: string): Promise<AccountPrivacyDto> {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { dataDeletionRequestedAt: true } })
+      .catch(() => { throw new ServiceUnavailableError('PROFILE_UNAVAILABLE', 'Privacy settings are temporarily unavailable.'); });
+    if (!user) throw new NotFoundError('User');
+    return { deletionRequestedAt: user.dataDeletionRequestedAt?.toISOString() ?? null };
+  }
+
+  async requestDataDeletion(userId: string): Promise<AccountPrivacyDto> {
+    await prisma.user.updateMany({
+      where: { id: userId, dataDeletionRequestedAt: null },
+      data: { dataDeletionRequestedAt: new Date() },
+    }).catch(() => { throw new ServiceUnavailableError('PROFILE_UNAVAILABLE', 'The deletion request could not be saved.'); });
+    return this.getAccountPrivacy(userId);
   }
 }
 

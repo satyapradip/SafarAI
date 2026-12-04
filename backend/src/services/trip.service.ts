@@ -2,9 +2,10 @@ import type { Trip as TripRow } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { prisma } from '../db/prisma.js';
-import { CreateTripRequest, TripDto } from '@safarai/types';
+import { CreateTripRequest, TripDto, TripJournalDto } from '@safarai/types';
 import type { VehicleActor } from './vehicle.service.js';
 import { ConflictError, NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
+import { getOwnedTrip } from './trip-access.service.js';
 
 type Decimalish = { toString(): string } | number | null;
 
@@ -111,6 +112,24 @@ export class TripService {
     if (!trip) return null;
 
     return toTripDto(trip);
+  }
+
+  public async getJournal(tripId: string, userId: string): Promise<TripJournalDto> {
+    const trip = await getOwnedTrip(tripId, userId);
+    return { note: trip.journalNote };
+  }
+
+  public async saveJournal(tripId: string, userId: string, data: TripJournalDto): Promise<TripJournalDto> {
+    await getOwnedTrip(tripId, userId);
+    try {
+      const trip = await prisma.trip.update({
+        where: { id: tripId, userId }, data: { journalNote: data.note || null }, select: { journalNote: true },
+      });
+      return { note: trip.journalNote };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') throw new NotFoundError('Trip');
+      throw new ServiceUnavailableError('TRIPS_UNAVAILABLE', 'The trip note could not be saved.');
+    }
   }
 }
 

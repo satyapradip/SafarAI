@@ -30,6 +30,8 @@ router.post('/:tripId/complete', authenticate, (req, res, next) =>
 router.get('/:tripId/summary', authenticate, (req, res, next) =>
   carbonAnalyticsController.getPostTripSummary(req, res, next)
 );
+router.get('/:tripId/journal', authenticate, (req, res, next) => tripController.getJournal(req, res, next));
+router.put('/:tripId/journal', authenticate, (req, res, next) => tripController.saveJournal(req, res, next));
 
 // Specific Trip / Live Itinerary by ID. Guest intent sessions stay readable by their session id; a
 // signed-in user's session only by that user (R1-B).

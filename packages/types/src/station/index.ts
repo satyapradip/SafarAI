@@ -97,10 +97,10 @@ export const stationFilterQuerySchema = z
     latitude: latitudeQuerySchema.optional(),
     longitude: longitudeQuerySchema.optional(),
     radiusKm: z.coerce.number().positive().max(500).optional(),
-    connectorTypes: z
-      .union([connectorTypeSchema, boundedRequestList(z.array(connectorTypeSchema))])
-      .transform((val) => (Array.isArray(val) ? val : [val]))
-      .optional(),
+    connectorTypes: z.preprocess(
+      (value) => value === undefined || Array.isArray(value) ? value : [value],
+      boundedRequestList(z.array(connectorTypeSchema)).optional()
+    ),
     minPowerKw: z.coerce.number().positive().optional(),
     maxTariff: z.coerce.number().positive().optional(),
     status: stationStatusSchema.optional(),

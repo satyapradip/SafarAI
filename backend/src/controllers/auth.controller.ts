@@ -121,6 +121,26 @@ export class AuthController {
       next(error);
     }
   }
+
+  async getPrivacy(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) throw new UnauthorizedError();
+      const data = await authService.getAccountPrivacy(req.user.sub);
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async requestDeletion(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) throw new UnauthorizedError();
+      const data = await authService.requestDataDeletion(req.user.sub);
+      res.status(202).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 export const authController = new AuthController();

@@ -23,6 +23,11 @@ vi.mock('../db/redis.js', () => {
       },
       del: async (key: string) => (store.delete(key) ? 1 : 0),
       exists: async (key: string) => (store.has(key) ? 1 : 0),
+      setIfAbsent: async (key: string, value: string) => {
+        if (store.has(key)) return false;
+        store.set(key, value);
+        return true;
+      },
       isConnected: false,
     },
   };
@@ -356,6 +361,19 @@ describe('R1-D: refresh rotation, replay revocation and logout', () => {
 
     const replay = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie);
     expect(replay.status).toBe(401);
+  });
+
+  it('accepts a refresh cookie from the configured browser origin', async () => {
+    const { cookie } = await login();
+    const result = await request(app).post('/api/v1/auth/refresh').set('Origin', config.CORS_ORIGIN).set('Cookie', cookie);
+    expect(result.status).toBe(200);
+  });
+
+  it('rejects an untrusted browser origin before rotating the session', async () => {
+    const { cookie } = await login();
+    const rejected = await request(app).post('/api/v1/auth/refresh').set('Origin', 'https://external.example.test').set('Cookie', cookie);
+    expect(rejected.status).toBe(403);
+    expect((await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie)).status).toBe(200);
   });
 
   it('a replayed refresh token revokes every session of the user, including issued access tokens', async () => {

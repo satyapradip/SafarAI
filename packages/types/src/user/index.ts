@@ -24,3 +24,7 @@ export type SessionRecord = z.infer<typeof sessionSchema>;
 
 export const updateProfileSchema = z.object({ name: z.string().trim().min(1).max(100) }).strict();
 export type UpdateProfileRequest = z.infer<typeof updateProfileSchema>;
+
+export interface AccountPrivacyDto {
+  deletionRequestedAt: string | null;
+}

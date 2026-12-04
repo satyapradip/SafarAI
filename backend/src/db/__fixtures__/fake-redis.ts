@@ -48,8 +48,9 @@ export class FakeRedisConnection extends EventEmitter implements RedisConnection
     return this.store.get(key) ?? null;
   }
 
-  async set(key: string, value: string, mode?: 'EX', seconds?: number): Promise<'OK'> {
+  async set(key: string, value: string, mode?: 'EX', seconds?: number, condition?: 'NX'): Promise<'OK' | null> {
     await this.ensureUp();
+    if (condition === 'NX' && this.store.has(key)) return null;
     this.store.set(key, value);
     if (mode === 'EX' && seconds) this.ttl.set(key, seconds);
     return 'OK';

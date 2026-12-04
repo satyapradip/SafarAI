@@ -7,6 +7,7 @@ import { initDatabase, prisma } from './db/prisma.js';
 import { redis } from './db/redis.js';
 import { describeDatabaseTarget } from './db/db-logging.js';
 import { installFatalErrorHandlers, installShutdownHandlers } from './process-handlers.js';
+import { sosService } from './services/sos.service.js';
 
 // Uncaught exceptions and unhandled rejections are logged through the redacting logger, then the process
 // exits (code 1); it never continues in an undefined state.
@@ -17,6 +18,15 @@ const server = http.createServer(app);
 
 // Initialize Socket.io Server
 const io = socketService.init(server);
+let incidentCleanup: Promise<void> | null = null;
+const purgeExpiredIncidents = () => {
+  if (incidentCleanup) return;
+  incidentCleanup = sosService.purgeExpired().catch(() => {
+    logger.warn('Expired incident cleanup is temporarily unavailable');
+  }).finally(() => { incidentCleanup = null; });
+};
+const incidentCleanupTimer = setInterval(purgeExpiredIncidents, 15 * 60_000);
+incidentCleanupTimer.unref();
 
 server.listen(config.PORT, async () => {
   logger.info(`⚡ SafarAI Backend API server running on port ${config.PORT} [${config.NODE_ENV}]`);
@@ -42,11 +52,16 @@ server.listen(config.PORT, async () => {
 
 // Graceful Shutdown
 installShutdownHandlers(process, logger, async () => {
+  clearInterval(incidentCleanupTimer);
   try {
     // Socket.IO closes upgraded connections and drains its attached HTTP server.
     await io.close();
   } finally {
-    redis.close();
-    await prisma.$disconnect();
+    try {
+      redis.close();
+    } finally {
+      await incidentCleanup;
+      await prisma.$disconnect();
+    }
   }
 });

@@ -35,5 +35,5 @@ export type CurrencyCode = (typeof ISO_4217_CURRENCY_CODES)[number];
 
 /** A money currency. Every money value carries one; no currency is ever assumed. */
 export const currencyCodeSchema = z.enum(ISO_4217_CURRENCY_CODES, {
-  errorMap: () => ({ message: 'expected an ISO 4217 currency code for a means of payment' }),
+  error: 'expected an ISO 4217 currency code for a means of payment',
 });

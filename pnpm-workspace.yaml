@@ -3,6 +3,10 @@ packages:
   - 'backend'
   - 'packages/*'
 
+overrides:
+  engine.io: 6.6.12
+  'ws@8': 8.23.0
+
 allowBuilds:
   '@prisma/client': true
   '@prisma/engines': true

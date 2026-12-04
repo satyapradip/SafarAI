@@ -113,7 +113,7 @@ export const CorridorPlacesQuerySchema = z.object({
     .unknown()
     .refine((value) => value === undefined, {
       message: 'hasEvCharger is not supported: place records carry no verified EV charger facts',
-    }),
+    }).optional(),
   cleanWashroomOnly: z.preprocess((val) => val === 'true' || val === true, z.boolean()).optional(),
   maxDetourKm: z.coerce.number().min(1).max(50).optional().default(15),
 });

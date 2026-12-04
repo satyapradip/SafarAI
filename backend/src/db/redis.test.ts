@@ -110,6 +110,13 @@ describe('ResilientRedisClient — production (no fallback)', () => {
 });
 
 describe('ResilientRedisClient — development/test (explicit memory fallback)', () => {
+  it('claims a session rotation key exactly once while it is valid', async () => {
+    const redis = new ResilientRedisClient(null, 'memory');
+    const claims = await Promise.all([redis.setIfAbsent('rotation', 'first', 60), redis.setIfAbsent('rotation', 'second', 60)]);
+    expect(claims).toEqual([true, false]);
+    expect(await redis.get('rotation')).toBe('first');
+    redis.close();
+  });
   it('answers from its own in-memory store while Redis is down, honouring TTLs', async () => {
     const { connection, redis } = await client('memory');
     connection.goDown();

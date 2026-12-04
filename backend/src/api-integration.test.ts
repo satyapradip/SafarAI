@@ -1,12 +1,31 @@
-import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
-import { createApp } from './app.js';
-import { Express } from 'express';
-import { prisma } from './db/prisma.js';
-import { assertIntegrationTarget } from './db/target-guard.js';
-import { routingService } from './services/routing.service.js';
-import { ElevationClient } from './domain/routing/elevation-client.js';
-import { canonicalRoute, NOW } from './providers/routing/__fixtures__/routing.js';
+import type { Express } from 'express';
+import { loadAfterIntegrationGuard } from './db/target-guard.js';
+
+// Guard runs BEFORE dynamic import of app/config/prisma/services so dotenv.config() or PrismaClient
+// can never initialize when SAFARAI_INTEGRATION_DB=1 has an unsafe or incomplete target.
+const { optedIn: integrationDbOptIn, modules } = await loadAfterIntegrationGuard(
+  process.env,
+  async () => {
+    const [
+      { createApp },
+      { prisma },
+      { routingService },
+      { ElevationClient },
+      { canonicalRoute, NOW },
+    ] = await Promise.all([
+      import('./app.js'),
+      import('./db/prisma.js'),
+      import('./services/routing.service.js'),
+      import('./domain/routing/elevation-client.js'),
+      import('./providers/routing/__fixtures__/routing.js'),
+    ]);
+    return { createApp, prisma, routingService, ElevationClient, canonicalRoute, NOW };
+  },
+);
+
+const { createApp, prisma, routingService, ElevationClient, canonicalRoute, NOW } = modules;
 
 /**
  * Routing and elevation are external providers: these API tests stub them with labelled test data
@@ -31,14 +50,6 @@ function stubRoutingProviders() {
   });
   // Test elevations (rising terrain), one per requested point.
   vi.spyOn(ElevationClient, 'fetchElevations').mockImplementation(async (points) => points.map((_, i) => 500 + i * 100));
-}
-
-// The database-backed tests below run only on the explicit opt-in (SAFARAI_INTEGRATION_DB=1), and only
-// after the target guard accepts DATABASE_URL (a local database, or the Neon endpoint named by
-// SAFARAI_PHASE1_ENDPOINT); a rejected target fails this file. Without the opt-in no probe is sent.
-const integrationDbOptIn = process.env.SAFARAI_INTEGRATION_DB === '1';
-if (integrationDbOptIn) {
-  assertIntegrationTarget(process.env);
 }
 
 // Station endpoints read the Phase 1 tables. Until migration 0001 is applied to the configured
@@ -76,6 +87,12 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
 
   beforeAll(() => {
     app = createApp();
+  });
+
+  afterAll(async () => {
+    if (integrationDbOptIn) {
+      await prisma.$disconnect();
+    }
   });
 
   beforeEach(() => {

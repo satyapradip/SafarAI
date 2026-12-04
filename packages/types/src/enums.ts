@@ -35,13 +35,12 @@ export const MAX_REQUEST_LIST_ITEMS = 32;
  * a list within the bound. Input and output types are those of `list`. `maxItems` defaults to
  * MAX_REQUEST_LIST_ITEMS; a field with its own documented limit passes that limit instead.
  */
-export function boundedRequestList<S extends z.ZodTypeAny>(
+export function boundedRequestList<S extends z.ZodType<unknown, unknown[]>>(
   list: S,
   maxItems: number = MAX_REQUEST_LIST_ITEMS
-): z.ZodType<z.output<S>, z.ZodTypeDef, z.input<S>> {
+): z.ZodType<z.output<S>, z.input<S>> {
   return z.array(z.unknown()).max(maxItems).pipe(list) as unknown as z.ZodType<
     z.output<S>,
-    z.ZodTypeDef,
     z.input<S>
   >;
 }

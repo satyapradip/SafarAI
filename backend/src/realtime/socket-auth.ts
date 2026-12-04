@@ -162,7 +162,7 @@ export async function authorizeRoom(room: unknown, user: SocketUser): Promise<Ro
 
   if (room.startsWith('sos:ticket:')) {
     if (!user) return { ok: false, code: 'UNAUTHORIZED' };
-    return sosService.isIncidentOwner(room.slice('sos:ticket:'.length), user.sub) ? { ok: true, room } : { ok: false, code: 'NOT_FOUND' };
+    return await sosService.isIncidentOwner(room.slice('sos:ticket:'.length), user.sub) ? { ok: true, room } : { ok: false, code: 'NOT_FOUND' };
   }
 
   if (room === 'sos:support') return { ok: false, code: 'FORBIDDEN' };

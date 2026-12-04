@@ -1,9 +1,10 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import type { Express, Request } from 'express';
 import { createApp } from '../app.js';
 import { config } from '../config/index.js';
+import { mockSosPersistence } from '../db/__fixtures__/fake-sos-prisma.js';
 import { RATE_LIMIT_POLICIES, clientAddressKey, rateLimitKey } from './rate-limit.middleware.js';
 
 // Hermetic: no Redis connection from importing the app. Vitest hoists vi.mock above the imports.
@@ -70,7 +71,10 @@ describe('R1-D: sensitive endpoints have their own budgets', () => {
 });
 
 describe('R1-D: SOS budget is per verified user', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('a user within the budget records incidents; past it gets 429; another user is unaffected', async () => {
+    mockSosPersistence();
     const within = await burst(RATE_LIMIT_POLICIES.sos.limit, () =>
       request(app).post('/api/v1/sos').set('Authorization', token(USER_A)).send(sosBody)
     );

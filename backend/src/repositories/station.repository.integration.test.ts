@@ -1,14 +1,17 @@
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
-import { Prisma, PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { assertIntegrationTarget } from '../db/target-guard.js';
-import { StationRepository, type NewStationInput } from './station.repository.js';
+import type { StationRepository, NewStationInput } from './station.repository.js';
 
 /**
  * Requires a PostgreSQL + PostGIS database with migration 0001 applied.
  * Gated on an explicit opt-in so it can never run against an unintended (e.g. shared/cloud) database:
- *   SAFARAI_INTEGRATION_DB=1 DATABASE_URL=<disposable test db> pnpm --filter @safarai/backend test
- * A non-local (Neon) DATABASE_URL additionally requires SAFARAI_PHASE1_ENDPOINT=<its ep- id> to match.
- * When the opt-in is absent the suite is SKIPPED and reported as BLOCKED - it is not a pass.
+ *   SAFARAI_INTEGRATION_DB=1 DATABASE_URL=<disposable db> DIRECT_URL=<disposable db> pnpm --filter @safarai/backend test
+ * A remote disposable Neon branch additionally requires SAFARAI_INTEGRATION_ENDPOINT=<its ep- id> (and must
+ * never equal SAFARAI_PHASE1_ENDPOINT). When the opt-in is absent the suite is SKIPPED and reported as BLOCKED.
+ *
+ * `station.repository.ts` imports `db/prisma.js` -> `config/index.js` (`dotenv.config()`), so repository and
+ * Prisma modules are loaded dynamically ONLY AFTER `assertIntegrationTarget(process.env)` passes.
  *
  * Every fixture is tagged sourceName = TEST_SOURCE; afterAll removes all such rows (connectors and
  * availabilities cascade), even if a test fails or times out.
@@ -44,13 +47,19 @@ describe.skipIf(!optedIn)('StationRepository against PostGIS', () => {
   // Test-owned client: StationRepository.create() opens an interactive transaction (Prisma default 5 s),
   // which expires over a remote Neon round trip. The repository accepts an injected client for this reason.
   let prisma: PrismaClient;
+  let PrismaSql: (typeof import('@prisma/client'))['Prisma'];
   let stationRepository: StationRepository;
 
-  // Fail closed: a remote DB must be named by SAFARAI_PHASE1_ENDPOINT and match DATABASE_URL.
-  beforeAll(() => {
+  // Fail closed BEFORE dynamic import of station.repository / @prisma/client / config (dotenv.config).
+  beforeAll(async () => {
     assertIntegrationTarget(process.env);
-    prisma = new PrismaClient({ transactionOptions: { maxWait: REMOTE_TIMEOUT_MS, timeout: REMOTE_TIMEOUT_MS } });
-    stationRepository = new StationRepository(prisma);
+    const [{ Prisma, PrismaClient: ClientCtor }, { StationRepository: RepoCtor }] = await Promise.all([
+      import('@prisma/client'),
+      import('./station.repository.js'),
+    ]);
+    PrismaSql = Prisma;
+    prisma = new ClientCtor({ transactionOptions: { maxWait: REMOTE_TIMEOUT_MS, timeout: REMOTE_TIMEOUT_MS } });
+    stationRepository = new RepoCtor(prisma);
     guarded = true;
   });
 
@@ -68,7 +77,7 @@ describe.skipIf(!optedIn)('StationRepository against PostGIS', () => {
     async () => {
       const created = await stationRepository.create(fixture());
       const [{ ok }] = await prisma.$queryRaw<{ ok: boolean }[]>(
-        Prisma.sql`SELECT location IS NOT NULL AS ok FROM charging_stations WHERE id = ${created.id}::uuid`,
+        PrismaSql.sql`SELECT location IS NOT NULL AS ok FROM charging_stations WHERE id = ${created.id}::uuid`,
       );
       expect(ok).toBe(true);
 
@@ -84,7 +93,7 @@ describe.skipIf(!optedIn)('StationRepository against PostGIS', () => {
     'has GiST indexes on the spatial columns',
     async () => {
       const rows = await prisma.$queryRaw<{ tablename: string }[]>(
-        Prisma.sql`SELECT tablename FROM pg_indexes WHERE indexdef ILIKE '%USING gist%' AND tablename IN ('charging_stations','places','routes')`,
+        PrismaSql.sql`SELECT tablename FROM pg_indexes WHERE indexdef ILIKE '%USING gist%' AND tablename IN ('charging_stations','places','routes')`,
       );
       expect(rows.map((r) => r.tablename).sort()).toEqual(['charging_stations', 'places', 'routes']);
     },

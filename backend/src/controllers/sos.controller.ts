@@ -44,7 +44,7 @@ export class SosController {
       if (!req.user) {
         throw new UnauthorizedError();
       }
-      const incident = sosService.getIncident(req.params.id, req.user.sub);
+      const incident = await sosService.getIncident(req.params.id, req.user.sub);
       if (!incident) {
         throw new NotFoundError('SOS incident');
       }

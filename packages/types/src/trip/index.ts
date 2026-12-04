@@ -166,12 +166,16 @@ export type Waypoint = z.infer<typeof waypointSchema>;
 export const evParamsSchema = z.object({
   // Vehicle facts have no defaults: a missing value is a validation error, never a stand-in vehicle.
   vehicleModel: z.string(),
+  savedVehicleId: z.string().uuid().optional(),
   batteryCapacityKwh: z.number().positive(),
   startingSocPercent: z.number().min(5).max(100),
   targetArrivalSocPercent: z.number().min(10).max(50).default(15),
   acComfortLevel: z.enum(['ECO', 'NORMAL', 'MAX']).default('NORMAL'),
 });
 export type EvParams = z.infer<typeof evParamsSchema>;
+
+export const tripJournalSchema = z.object({ note: z.string().trim().max(4000).nullable() }).strict();
+export type TripJournalDto = z.infer<typeof tripJournalSchema>;
 
 export const touristParamsSchema = z.object({
   vehicleFuelType: z.enum(['PETROL', 'DIESEL', 'HYBRID']).default('PETROL'),

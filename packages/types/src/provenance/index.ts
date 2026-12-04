@@ -98,7 +98,7 @@ export const factSchema = <T extends z.ZodTypeAny>(valueSchema: T) => {
     .superRefine((fact, ctx) => {
       if (fact.freshness !== FreshnessStateEnum.CONFLICTING) return;
       // Generic narrowing does not reach `observations`; the CONFLICTING variant always has it.
-      const observations = (fact as { observations: { value: unknown }[] }).observations;
+      const observations = (fact as unknown as { observations: { value: unknown }[] }).observations;
       // Parsed values have a stable key order, so serialization compares them structurally.
       const distinct = new Set(observations.map((o) => JSON.stringify(o.value)));
       if (distinct.size < 2) {

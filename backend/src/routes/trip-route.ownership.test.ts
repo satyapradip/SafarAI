@@ -63,6 +63,8 @@ const tripRow = (id: string, userId: string, vehicleId: string): Row => ({
   startLocationName: 'Origin',
   endLocationName: 'Destination',
   createdAt: new Date('2026-02-01'),
+  updatedAt: new Date('2026-02-01'),
+  journalNote: null,
 });
 
 const vehicles: Row[] = [vehicleRow(VEH_A, USER_A), vehicleRow(VEH_B, USER_B)];
@@ -148,24 +150,48 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  const storedExpenses: Row[] = [];
+  const tripRows = trips.map((trip) => ({ ...trip }));
   (redis as unknown as { store: Map<string, string> }).store.clear();
   db = {
     vehicleFindFirst: vi.fn(async (args: { where?: unknown }) => vehicles.find((v) => matches(v, args.where)) ?? null),
     vehicleUpdate: vi.fn(async (args: { where: { id: string; userId: string } }) => ({
       count: vehicles.filter((v) => matches(v, args.where)).length,
     })),
-    tripFindFirst: vi.fn(async (args: { where?: unknown }) => trips.find((t) => matches(t, args.where)) ?? null),
+    tripFindFirst: vi.fn(async (args: { where?: unknown }) => tripRows.find((t) => matches(t, args.where)) ?? null),
     tripCreate: vi.fn(async (args: { data: Row }) => ({
       id: 'c0c0c0c0-0000-4000-8000-0000000000c1',
       createdAt: new Date(),
       ...args.data,
       vehicle: vehicles.find((v) => v.id === args.data.vehicleId),
     })),
-    tripUpdate: vi.fn(async (args: { where: { id: string } }) => trips.find((t) => t.id === args.where.id)),
+    tripUpdate: vi.fn(async (args: { where: { id: string; userId: string }; data: Row }) => {
+      const trip = tripRows.find((row) => matches(row, args.where));
+      if (!trip) return null;
+      Object.assign(trip, args.data);
+      return trip;
+    }),
   };
+  vi.spyOn(prisma.tripExpense, 'create').mockImplementation((async ({ data }: { data: { trip: { connect: { id: string; userId: string } }; id: string; details: unknown; createdAt: Date } }) => {
+    const trip = tripRows.find((row) => matches(row, data.trip.connect));
+    if (!trip) throw new Error('Fixture trip missing');
+    const row = { id: data.id, tripId: trip.id, details: data.details, createdAt: data.createdAt };
+    storedExpenses.push(row);
+    return row;
+  }) as never);
+  const matchesExpense = (row: Row, where: { tripId: string; trip: { userId: string }; id?: string }) =>
+    row.tripId === where.tripId && (where.id === undefined || row.id === where.id) &&
+    tripRows.some((trip) => trip.id === row.tripId && trip.userId === where.trip.userId);
+  vi.spyOn(prisma.tripExpense, 'findMany').mockImplementation((async ({ where }: { where: Parameters<typeof matchesExpense>[1] }) =>
+    storedExpenses.filter((row) => matchesExpense(row, where))) as never);
+  vi.spyOn(prisma.tripExpense, 'deleteMany').mockImplementation((async ({ where }: { where: Parameters<typeof matchesExpense>[1] }) => {
+    const index = storedExpenses.findIndex((row) => matchesExpense(row, where));
+    return { count: index < 0 ? 0 : storedExpenses.splice(index, 1).length };
+  }) as never);
   vi.spyOn(prisma.vehicle, 'findFirst').mockImplementation(db.vehicleFindFirst as never);
   vi.spyOn(prisma, '$transaction').mockImplementation((async (run: (tx: unknown) => unknown) => run({
-    vehicle: { updateMany: db.vehicleUpdate }, trip: { create: db.tripCreate },
+    $queryRaw: async () => [{ id: TRIP_A }], vehicle: { updateMany: db.vehicleUpdate },
+    trip: { create: db.tripCreate, findFirst: db.tripFindFirst, update: db.tripUpdate },
   })) as never);
   vi.spyOn(prisma.trip, 'findFirst').mockImplementation(db.tripFindFirst as never);
   vi.spyOn(prisma.trip, 'create').mockImplementation(db.tripCreate as never);
@@ -365,6 +391,22 @@ describe('R1-B: intent sessions and itineraries belong to their creator', () => 
 });
 
 describe('R1-B: completion and summary of a stored trip are owner-only', () => {
+  it('applies live-trip mileage once when the owner repeats metric completion', async () => {
+    const stored = { id: TRIP_A, userId: USER_A, vehicleId: VEH_A, status: 'COMPLETED', sourceIntentId: 'intent_fixture',
+      startLocationName: 'Start', endLocationName: 'End', updatedAt: new Date('2026-02-01'), odometerDistanceKm: null as unknown };
+    db.tripFindFirst.mockResolvedValue(stored);
+    db.tripUpdate.mockImplementation(async ({ data }: { data: { odometerDistanceKm: unknown } }) => {
+      stored.odometerDistanceKm = data.odometerDistanceKm;
+      return stored;
+    });
+    const path = `/api/v1/trips/${TRIP_A}/complete`;
+    expect((await request(app).post(path).set('Authorization', asA).send(completeBody)).status).toBe(200);
+    expect((await request(app).post(path).set('Authorization', asA).send(completeBody)).status).toBe(200);
+    expect(db.vehicleUpdate).toHaveBeenCalledOnce();
+    expect(db.vehicleUpdate.mock.calls[0][0].where).toEqual({ id: VEH_A, userId: USER_A });
+    expect(String(stored.odometerDistanceKm)).toBe('150');
+  });
+
   it('User A cannot complete User B\'s trip; nothing is written', async () => {
     const res = await request(app).post(`/api/v1/trips/${TRIP_B}/complete`).set('Authorization', asA).send(completeBody);
 
@@ -386,7 +428,7 @@ describe('R1-B: completion and summary of a stored trip are owner-only', () => {
     const summary = await request(app).get(`/api/v1/trips/${TRIP_A}/summary`).set('Authorization', asA);
 
     expect(complete.status).toBe(200);
-    expect(db.tripUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: TRIP_A } }));
+    expect(db.tripUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: TRIP_A, userId: USER_A } }));
     expect(summary.status).toBe(200);
     expect(summary.body.data.tripId).toBe(TRIP_A);
   });
@@ -435,6 +477,13 @@ describe('R1-B: completion and summary of a stored trip are owner-only', () => {
 });
 
 describe('R1-B: trip expenses are scoped to the trip\'s owner', () => {
+  it('rejects fractional paise and custom splits that do not balance', async () => {
+    const path = `/api/v1/trips/${TRIP_A}/expenses`;
+    const create = vi.spyOn(prisma.tripExpense, 'create');
+    expect((await request(app).post(path).set('Authorization', asA).send({ ...expenseBody, amount: 10.001 })).status).toBe(400);
+    expect((await request(app).post(path).set('Authorization', asA).send({ ...expenseBody, splitType: 'CUSTOM', amount: 210 })).status).toBe(400);
+    expect(create).not.toHaveBeenCalled();
+  });
   it('User A cannot read, add to, settle or delete User B\'s trip expenses', async () => {
     const added = await request(app).post(`/api/v1/trips/${TRIP_B}/expenses`).set('Authorization', asB).send(expenseBody);
     expect(added.status).toBe(201);
@@ -445,7 +494,7 @@ describe('R1-B: trip expenses are scoped to the trip\'s owner', () => {
     expectNotFound(await request(app).post(`/api/v1/trips/${TRIP_B}/expenses`).set('Authorization', asA).send(expenseBody));
     expectNotFound(await request(app).delete(`/api/v1/trips/${TRIP_B}/expenses/${expenseId}`).set('Authorization', asA));
 
-    expect(expenseService.getTripExpenses(TRIP_B).map((e) => e.id)).toEqual([expenseId]);
+    expect((await expenseService.getSavedExpenses(TRIP_B, USER_B)).map((e) => e.id)).toEqual([expenseId]);
   });
 
   it('User A cannot reach expenses of User B\'s intent session', async () => {
@@ -467,11 +516,25 @@ describe('R1-B: trip expenses are scoped to the trip\'s owner', () => {
 
   it('a failed trip lookup is 503 and the expense store is not reached', async () => {
     db.tripFindFirst.mockRejectedValue(new Error('db down'));
-    const getExpenses = vi.spyOn(expenseService, 'getTripExpenses');
+    const getExpenses = vi.spyOn(expenseService, 'getSavedExpenses');
 
     const res = await request(app).get(`/api/v1/trips/${TRIP_A}/expenses`).set('Authorization', asA);
 
     expect(res.status).toBe(503);
     expect(getExpenses).not.toHaveBeenCalled();
+  });
+});
+
+describe('owned trip journal', () => {
+  it('saves a trimmed private note and clears it on explicit request', async () => {
+    const path = `/api/v1/trips/${TRIP_A}/journal`;
+    expect((await request(app).put(path).set('Authorization', asB).send({ note: 'Other account' })).status).toBe(404);
+    expect((await request(app).put(path).set('Authorization', asA).send({ note: 'x'.repeat(4001) })).status).toBe(400);
+    expect((await request(app).put(path).set('Authorization', asA).send({ note: ' A private trip note ' })).body.data).toEqual({ note: 'A private trip note' });
+    expect((await request(app).get(path).set('Authorization', asB)).status).toBe(404);
+    const read = await request(app).get(path).set('Authorization', asA);
+    expect(read.body.data).toEqual({ note: 'A private trip note' });
+    expect(read.headers['cache-control']).toBe('no-store');
+    expect((await request(app).put(path).set('Authorization', asA).send({ note: null })).body.data).toEqual({ note: null });
   });
 });

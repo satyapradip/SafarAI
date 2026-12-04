@@ -5,8 +5,20 @@ import {
   TripExpenseSummaryDto,
   SettlementTransfer,
   ExpenseCategory,
+  CreateExpenseRequestSchema,
 } from '@safarai/types';
-import { logger } from '../middleware/error.middleware.js';
+import { Prisma, type TripExpense } from '@prisma/client';
+import { prisma } from '../db/prisma.js';
+import { logger, NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
+
+function expenseUnavailable() {
+  return new ServiceUnavailableError('EXPENSES_UNAVAILABLE', 'Trip expenses are temporarily unavailable.');
+}
+
+function storedExpense(row: TripExpense): ExpenseItemDto {
+  const details = CreateExpenseRequestSchema.parse({ ...(row.details as object), tripId: row.tripId });
+  return { ...details, id: row.id, createdAt: row.createdAt.toISOString() };
+}
 
 /**
  * In-trip expense wallet and bilateral debt settlement engine.
@@ -21,6 +33,14 @@ export class ExpenseService {
    * Add a new expense to a trip.
    */
   public addExpense(request: CreateExpenseRequest): ExpenseItemDto {
+    const expense = this.buildExpense(request);
+    const existing = this.store.get(expense.tripId) ?? [];
+    existing.push(expense);
+    this.store.set(expense.tripId, existing);
+    return expense;
+  }
+
+  private buildExpense(request: CreateExpenseRequest): ExpenseItemDto {
     const { tripId, title, amount, category, paidByTravelerId, paidByTravelerName, splitType, shares, receiptUrl } = request;
 
     // For EQUAL split, recalculate share amounts evenly
@@ -36,7 +56,7 @@ export class ExpenseService {
       }));
     }
 
-    const expense: ExpenseItemDto = {
+    return {
       id: crypto.randomUUID(),
       tripId,
       title,
@@ -50,12 +70,43 @@ export class ExpenseService {
       createdAt: new Date().toISOString(),
     };
 
-    const existing = this.store.get(tripId) || [];
-    existing.push(expense);
-    this.store.set(tripId, existing);
+  }
 
-    logger.info({ tripId, expenseId: expense.id, amount, category }, 'Expense added to trip');
-    return expense;
+  public async addSavedExpense(userId: string, request: CreateExpenseRequest): Promise<ExpenseItemDto> {
+    const { id, tripId, createdAt, receiptUrl, ...details } = this.buildExpense(request);
+    try {
+      const row = await prisma.tripExpense.create({ data: {
+        id,
+        trip: { connect: { id: tripId, userId } },
+        details: { ...details, ...(receiptUrl === undefined ? {} : { receiptUrl }) },
+        createdAt: new Date(createdAt),
+      } });
+      return storedExpense(row);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') throw new NotFoundError('Trip');
+      throw expenseUnavailable();
+    }
+  }
+
+  public async getSavedExpenses(tripId: string, userId: string): Promise<ExpenseItemDto[]> {
+    try {
+      const rows = await prisma.tripExpense.findMany({
+        where: { tripId, trip: { userId } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+      return rows.map(storedExpense);
+    } catch {
+      throw expenseUnavailable();
+    }
+  }
+
+  public async deleteSavedExpense(tripId: string, expenseId: string, userId: string): Promise<boolean> {
+    try {
+      const result = await prisma.tripExpense.deleteMany({ where: { id: expenseId, tripId, trip: { userId } } });
+      return result.count === 1;
+    } catch {
+      throw expenseUnavailable();
+    }
   }
 
   /**
@@ -87,14 +138,17 @@ export class ExpenseService {
    * with guaranteed zero-penny rounding (Sum(netBalances) === 0).
    */
   public getSettlement(tripId: string): TripExpenseSummaryDto {
-    const expenses = this.store.get(tripId) || [];
+    return this.calculateSettlement(tripId, this.getTripExpenses(tripId));
+  }
+
+  public calculateSettlement(tripId: string, expenses: readonly ExpenseItemDto[]): TripExpenseSummaryDto {
 
     // Aggregate totals
     let totalSpent = 0;
-    const categoryTotals: Record<string, number> = {};
-    const perTravelerPaid: Record<string, number> = {};
-    const perTravelerOwes: Record<string, number> = {};
-    const travelerNames: Record<string, string> = {};
+    const categoryTotals: Record<string, number> = Object.create(null);
+    const perTravelerPaid: Record<string, number> = Object.create(null);
+    const perTravelerOwes: Record<string, number> = Object.create(null);
+    const travelerNames: Record<string, string> = Object.create(null);
 
     for (const expense of expenses) {
       totalSpent += expense.amount;

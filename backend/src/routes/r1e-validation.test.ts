@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import type { Express } from 'express';
@@ -272,6 +272,7 @@ describe('R1-E: payloads and query strings are validated at runtime', () => {
 // ---- Trip summary and expenses -------------------------------------------------------------------------
 
 describe('R1-E: trip summary and expenses never fabricate or accept unbounded input', () => {
+  beforeEach(() => vi.spyOn(prisma.tripExpense, 'findMany').mockResolvedValue([]));
   const ownTrip = () =>
     vi.spyOn(prisma.trip, 'findFirst').mockImplementation((async (args: { where: { id: string; userId: string } }) =>
       args.where.id === TRIP_A && args.where.userId === USER_A

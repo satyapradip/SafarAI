@@ -15,6 +15,7 @@ import {
   responseLogSerializer,
 } from './error.middleware.js';
 import { sosService } from '../services/sos.service.js';
+import { mockSosPersistence } from '../db/__fixtures__/fake-sos-prisma.js';
 import { weatherService } from '../services/weather.service.js';
 import { config } from '../config/index.js';
 import { dummySecret } from './__fixtures__/dummy-credentials.js';
@@ -230,6 +231,7 @@ describe('service logs carry no coordinates', () => {
   });
 
   it('recording an SOS incident logs its id but not the location', async () => {
+    mockSosPersistence();
     const info = vi.spyOn(logger, 'info');
     const incident = await sosService.createSosIncident('00000000-0000-4000-8000-0000000000aa', {
       latitude: 18.7845,

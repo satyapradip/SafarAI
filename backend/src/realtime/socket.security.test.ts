@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import { tripIntentSchema } from '@safarai/types';
 import { config } from '../config/index.js';
 import { prisma } from '../db/prisma.js';
+import { mockSosPersistence } from '../db/__fixtures__/fake-sos-prisma.js';
 import { redis } from '../db/redis.js';
 import { socketService } from './socket.js';
 import { authenticateSocket, type HandshakeSocket } from './socket-auth.js';
@@ -154,6 +155,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+  mockSosPersistence();
   tripFindFirst = vi.fn(async (args: { where?: unknown }) => trips.find((t) => matches(t, args.where)) ?? null);
   vi.spyOn(prisma.trip, 'findFirst').mockImplementation(tripFindFirst as never);
 });

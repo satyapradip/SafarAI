@@ -1,10 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { mockSosPersistence } from '../../db/__fixtures__/fake-sos-prisma.js';
 import { EmergencyHelplineSchema } from '@safarai/types';
 import { NATIONAL_EMERGENCY_HELPLINES } from '../../db/seed-safety.js';
 import { sosService } from '../../services/sos.service.js';
 
 // The verified caller recording the incident (R1-C: incidents belong to an account).
 const OWNER_ID = '00000000-0000-4000-8000-0000000000aa';
+beforeEach(() => { mockSosPersistence(); });
+afterEach(() => vi.restoreAllMocks());
 
 describe('SosService (R0: recorded incident, no fabricated dispatch)', () => {
   // R0: this test previously asserted a "BROADCAST" status, a landmark guessed from a coordinate bounding
@@ -110,7 +113,7 @@ describe('SosService (R0: recorded incident, no fabricated dispatch)', () => {
       vehicleMode: 'PETROL',
     });
 
-    const retrieved = sosService.getIncident(created.incidentId, OWNER_ID);
+    const retrieved = await sosService.getIncident(created.incidentId, OWNER_ID);
     expect(retrieved).toBeDefined();
     expect(retrieved?.incidentId).toBe(created.incidentId);
     expect(retrieved?.dispatch.state).toBe('NOT_CONNECTED');

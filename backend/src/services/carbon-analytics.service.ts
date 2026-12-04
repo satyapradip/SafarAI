@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { Prisma } from '@prisma/client';
 import {
   PostTripSummaryDto,
   CompleteTripInput,
@@ -9,6 +10,7 @@ import {
   ExpenseSettlementSummaryDto,
   JourneyMilestonesDto,
   MetricSource,
+  TripExpenseSummaryDto,
 } from '@safarai/types';
 import { prisma } from '../db/prisma.js';
 import { expenseService } from './expense.service.js';
@@ -32,8 +34,6 @@ export function isPostTripMetricsWritable(trip: { status: string; sourceIntentId
 }
 
 export class CarbonAnalyticsService {
-  private inMemorySummaries = new Map<string, PostTripSummaryDto>();
-
   /**
    * Calculates ESG carbon abatement metrics comparing EV vs ICE baseline. Every figure is a modelled
    * estimate (fixed emission factors). `energyInputSource` states whether the EV energy behind it was
@@ -172,10 +172,15 @@ export class CarbonAnalyticsService {
     tripId: string,
     params?: Partial<CompleteTripInput>
   ): Promise<PostTripSummaryDto> {
-    // Check in-memory completed cache first
-    const cached = this.inMemorySummaries.get(tripId);
-    if (cached) return cached;
+    return this.buildPostTripSummary(tripId, params, expenseService.getSettlement(tripId));
+  }
 
+  private buildPostTripSummary(
+    tripId: string,
+    params?: Partial<CompleteTripInput>,
+    expenseData: TripExpenseSummaryDto = expenseService.calculateSettlement(tripId, []),
+    completedAt = new Date()
+  ): PostTripSummaryDto {
     // R1-E: a summary needs the trip's real distance and duration. Without them there is no summary (404);
     // a default corridor (previously Mumbai -> Pune, 164 km, 185 min) is never substituted.
     if (params?.distanceKm === undefined || params?.durationMinutes === undefined) {
@@ -217,7 +222,6 @@ export class CarbonAnalyticsService {
     );
 
     // 4. Multi-Traveler Expense Settlement from ExpenseService
-    const expenseData = expenseService.getSettlement(tripId);
     const expenseSettlement: ExpenseSettlementSummaryDto = {
       totalSpentInr: expenseData.totalSpent,
       perPersonShareInr:
@@ -235,7 +239,7 @@ export class CarbonAnalyticsService {
     // 5. Journey Milestones and a summary reference (R1-G1: not a certificate; nothing is verified)
     const referenceHash = crypto
       .createHash('sha256')
-      .update(`${tripId}-${distanceKm}-${carbonMetrics.co2SavedKg}-${Date.now()}`)
+      .update(`${tripId}-${distanceKm}-${carbonMetrics.co2SavedKg}-${completedAt.toISOString()}`)
       .digest('hex')
       .substring(0, 12)
       .toUpperCase();
@@ -246,7 +250,7 @@ export class CarbonAnalyticsService {
       scenicStops: params?.scenicStops ?? [],
       // No elevation source exists, so the highest point reached is UNKNOWN (previously always 640 m).
       highestElevationReachedMeters: null,
-      completedAt: new Date().toISOString(),
+      completedAt: completedAt.toISOString(),
       summaryReference: `SAFAR-SUM-${referenceHash}`,
     };
 
@@ -265,13 +269,12 @@ export class CarbonAnalyticsService {
       milestones,
     };
 
-    this.inMemorySummaries.set(tripId, summary);
     return summary;
   }
 
   /**
    * The post-trip summary of a stored trip owned by `userId` (R1-B). Another user's trip answers 404
-   * before any summary is read or computed, so the tripId-keyed summary cache is never reached for it.
+   * before any measurements or expenses are read.
    */
   public async getOwnedPostTripSummary(
     userId: string,
@@ -279,12 +282,23 @@ export class CarbonAnalyticsService {
     params?: Partial<CompleteTripInput>
   ): Promise<PostTripSummaryDto> {
     const trip = await getOwnedTrip(tripId, userId);
-    // Place names default to the stored trip's own names, never to an invented corridor.
-    return this.getPostTripSummary(trip.id, {
+    const vehicleMode = params?.vehicleMode ?? (trip.completionVehicleMode === 'EV' || trip.completionVehicleMode === 'PETROL'
+      ? trip.completionVehicleMode : undefined);
+    const isPreview = params?.distanceKm !== undefined && params.durationMinutes !== undefined;
+    if (!isPreview && (!isPostTripMetricsWritable(trip) || !vehicleMode || trip.distanceKm == null || !trip.durationMinutes)) {
+      throw new NotFoundError('Trip summary');
+    }
+    const expenses = await expenseService.getSavedExpenses(trip.id, userId);
+    return this.buildPostTripSummary(trip.id, {
       ...params,
+      distanceKm: params?.distanceKm ?? Number(trip.distanceKm),
+      durationMinutes: params?.durationMinutes ?? trip.durationMinutes ?? undefined,
+      energyUsedKwh: params?.energyUsedKwh ?? (trip.energyUsedKwh == null ? undefined : Number(trip.energyUsedKwh)),
+      actualCostIncurredInr: trip.costIncurred == null ? undefined : Number(trip.costIncurred),
+      vehicleMode,
       originName: params?.originName ?? trip.startLocationName,
       destinationName: params?.destinationName ?? trip.endLocationName,
-    });
+    }, expenseService.calculateSettlement(trip.id, expenses), trip.endedAt ?? trip.updatedAt);
   }
 
   /**
@@ -304,13 +318,13 @@ export class CarbonAnalyticsService {
         { status: trip.status }
       );
     }
-    // Recompute from this completion's inputs, never from an earlier cached summary.
-    this.inMemorySummaries.delete(trip.id);
-    const summary = await this.getPostTripSummary(trip.id, {
+    // The response is computed locally and only published after the durable updates commit.
+    const expenses = await expenseService.getSavedExpenses(trip.id, userId);
+    const summary = this.buildPostTripSummary(trip.id, {
       ...input,
       originName: input.originName ?? trip.startLocationName,
       destinationName: input.destinationName ?? trip.endLocationName,
-    });
+    }, expenseService.calculateSettlement(trip.id, expenses), trip.endedAt ?? trip.updatedAt);
 
     // R1-G1: the stored trip keeps only figures backed by this completion's reported inputs. An estimate
     // (energy from distance, cost from estimated energy, carbon from estimated energy) never overwrites
@@ -318,27 +332,49 @@ export class CarbonAnalyticsService {
     const energyReported = summary.energyMetrics.energyUsedSource === 'REPORTED';
     const carbonBasisReported = summary.carbonMetrics.energyInputSource !== 'ESTIMATED';
     try {
-      await prisma.trip.update({
-        where: { id: trip.id },
-        data: {
-          distanceKm: summary.distanceKm,
-          durationMinutes: summary.durationMinutes,
-          avgSpeedKmh: summary.avgSpeedKmh,
-          ...(energyReported ? { energyUsedKwh: summary.energyMetrics.energyUsedKwh } : {}),
-          ...(summary.financialSavings.actualCostSource === 'REPORTED'
-            ? { costIncurred: summary.financialSavings.actualCostIncurredInr }
-            : {}),
-          ...(carbonBasisReported
-            ? { iceCostBaseline: summary.financialSavings.iceCostBaselineInr, co2SavedKg: summary.carbonMetrics.co2SavedKg }
-            : {}),
-        },
-      });
-    } catch {
-      this.inMemorySummaries.delete(trip.id);
+      await prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM trips WHERE id = ${trip.id}::uuid AND user_id = ${userId}::uuid FOR UPDATE
+        `;
+        if (locked.length === 0) throw new NotFoundError('Trip');
+        const current = await tx.trip.findFirst({ where: { id: trip.id, userId } });
+        if (!current) throw new NotFoundError('Trip');
+        if (!isPostTripMetricsWritable(current)) throw new AppError('TRIP_NOT_COMPLETED', 409, 'Only a finished trip can record post-trip metrics.');
+
+        const distance = new Prisma.Decimal(summary.distanceKm).toDecimalPlaces(2);
+        const contribution = current.sourceIntentId && current.vehicleId ? distance : null;
+        if (contribution && current.vehicleId) {
+          const delta = contribution.minus(current.odometerDistanceKm ?? 0);
+          if (!delta.isZero()) {
+            const updated = await tx.vehicle.updateMany({ where: { id: current.vehicleId, userId },
+              data: { odometerKm: { increment: delta } } });
+            if (updated.count !== 1) throw new NotFoundError('Vehicle');
+          }
+        }
+
+        await tx.trip.update({
+          where: { id: trip.id, userId },
+          data: {
+            distanceKm: distance,
+            ...(contribution ? { odometerDistanceKm: contribution } : {}),
+            durationMinutes: summary.durationMinutes,
+            avgSpeedKmh: summary.avgSpeedKmh,
+            completionVehicleMode: input.vehicleMode,
+            ...(energyReported ? { energyUsedKwh: summary.energyMetrics.energyUsedKwh } : {}),
+            ...(summary.financialSavings.actualCostSource === 'REPORTED'
+              ? { costIncurred: summary.financialSavings.actualCostIncurredInr }
+              : {}),
+            ...(carbonBasisReported
+              ? { iceCostBaseline: summary.financialSavings.iceCostBaselineInr, co2SavedKg: summary.carbonMetrics.co2SavedKg }
+              : {}),
+          },
+        });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+    } catch (error) {
+      if (error instanceof AppError) throw error;
       throw new ServiceUnavailableError('TRIPS_UNAVAILABLE', 'Trip data is temporarily unavailable');
     }
 
-    this.inMemorySummaries.set(trip.id, summary);
     logger.info({ tripId: input.tripId, co2SavedKg: summary.carbonMetrics.co2SavedKg }, 'Trip marked as completed with ESG carbon metrics');
     return summary;
   }

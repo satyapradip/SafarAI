@@ -20,10 +20,10 @@ export const CompleteTripSchema = z.object({
   tripId: z.string().min(1).max(100),
   distanceKm: z.number().min(0).max(20_000),
   durationMinutes: z.number().int().min(1).max(100_000),
-  energyUsedKwh: z.number().min(0).max(100_000).optional(),
+  energyUsedKwh: z.number().min(0).max(9_999.99).optional(),
   avgSpeedKmh: z.number().min(0).max(300).optional(),
   regenEnergyKwh: z.number().min(0).max(100_000).optional(),
-  actualCostIncurredInr: z.number().min(0).max(10_000_000).optional(),
+  actualCostIncurredInr: z.number().min(0).max(999_999.99).optional(),
   vehicleMode: z.enum(['EV', 'PETROL']).optional().default('EV'),
   originName: z.string().max(200).optional(),
   destinationName: z.string().max(200).optional(),
@@ -31,6 +31,9 @@ export const CompleteTripSchema = z.object({
   scenicStops: boundedRequestList(z.array(z.string().max(200)).max(MAX_SCENIC_STOPS), MAX_SCENIC_STOPS).optional(),
   elevationGainMeters: z.number().min(0).max(100_000).optional(),
   elevationLossMeters: z.number().min(0).max(100_000).optional(),
+}).refine((input) => input.avgSpeedKmh !== undefined || input.distanceKm / (input.durationMinutes / 60) <= 300, {
+  message: 'Check the recorded distance and duration',
+  path: ['durationMinutes'],
 });
 
 /**

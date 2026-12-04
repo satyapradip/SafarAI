@@ -216,10 +216,9 @@ export class LiveTripService {
     const existing = await this.existingForPlan(input.intentSessionId, userId);
     if (existing) return { trip: existing, created: false };
 
-    let vehicle: { id: string; make: string; model: string } | null = null;
-    if (input.vehicleId) vehicle = await this.deps.findVehicle(input.vehicleId, actor);
-
     const plan = intent.response.intent;
+    const vehicleId = input.vehicleId ?? plan.evParams?.savedVehicleId;
+    const vehicle = vehicleId ? await this.deps.findVehicle(vehicleId, actor) : null;
     const typedVehicle = plan.evParams?.vehicleModel?.trim() || null;
     const startSoc = plan.evParams?.startingSocPercent;
     try {

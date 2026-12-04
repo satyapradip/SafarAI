@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { carbonAnalyticsService } from '../../services/carbon-analytics.service.js';
 import { prisma } from '../../db/prisma.js';
 
@@ -91,6 +91,12 @@ describe('a summary never contains a fabricated corridor', () => {
 });
 
 describe('completeTrip stores only reported figures', () => {
+  beforeEach(() => {
+    vi.spyOn(prisma.tripExpense, 'findMany').mockResolvedValue([]);
+    vi.spyOn(prisma, '$queryRaw').mockResolvedValue([{ id: TRIP }]);
+    vi.spyOn(prisma, '$transaction').mockImplementation((async (run: (tx: typeof prisma) => Promise<unknown>) => run(prisma)) as never);
+  });
+
   const ownTrip = () =>
     vi.spyOn(prisma.trip, 'findFirst').mockResolvedValue({
       id: TRIP,
@@ -110,7 +116,8 @@ describe('completeTrip stores only reported figures', () => {
 
     expect(summary.energyMetrics.energyUsedSource).toBe('ESTIMATED');
     const data = (update.mock.calls[0][0] as { data: Record<string, unknown> }).data;
-    expect(data).toEqual({ distanceKm: 150, durationMinutes: 180, avgSpeedKmh: 50 });
+    expect(String(data.distanceKm)).toBe('150');
+    expect(data).toEqual({ distanceKm: data.distanceKm, durationMinutes: 180, avgSpeedKmh: 50, completionVehicleMode: 'EV' });
   });
 
   it('reported energy and cost are stored, with the carbon modelled from them', async () => {
