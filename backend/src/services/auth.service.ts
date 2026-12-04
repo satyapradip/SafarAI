@@ -1,6 +1,7 @@
 import argon2 from 'argon2';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
+import { Prisma } from '@prisma/client';
 import {
   RegisterRequest,
   LoginRequest,
@@ -8,6 +9,7 @@ import {
   TokenPayload,
   UserDto,
   UserRole,
+  UpdateProfileRequest,
 } from '@safarai/types';
 import { prisma } from '../db/prisma.js';
 import { redis } from '../db/redis.js';
@@ -17,6 +19,7 @@ import {
   ConflictError,
   UnauthorizedError,
   NotFoundError,
+  ServiceUnavailableError,
 } from '../middleware/error.middleware.js';
 import { isIssuedBeforeRevocation, revokeAllSessionsOfUser } from '../middleware/auth.middleware.js';
 
@@ -239,6 +242,18 @@ export class AuthService {
     }
 
     return this.formatUserDto(user);
+  }
+
+  async updateMe(userId: string, data: UpdateProfileRequest): Promise<UserDto> {
+    try {
+      const user = await prisma.user.update({ where: { id: userId }, data: { name: data.name } });
+      return this.formatUserDto(user);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new NotFoundError('User');
+      }
+      throw new ServiceUnavailableError('PROFILE_UNAVAILABLE', 'Profile data is temporarily unavailable');
+    }
   }
 }
 

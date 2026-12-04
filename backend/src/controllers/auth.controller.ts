@@ -5,6 +5,7 @@ import {
   ApiResponse,
   AuthResponse,
   UserDto,
+  updateProfileSchema,
 } from '@safarai/types';
 import { authService } from '../services/auth.service.js';
 import { config } from '../config/index.js';
@@ -108,6 +109,16 @@ export class AuthController {
       res.status(200).json(response);
     } catch (err) {
       next(err);
+    }
+  }
+
+  async updateMe(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) throw new UnauthorizedError();
+      const user = await authService.updateMe(req.user.sub, updateProfileSchema.parse(req.body));
+      res.json({ success: true, data: user });
+    } catch (error) {
+      next(error);
     }
   }
 }

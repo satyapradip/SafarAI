@@ -1,8 +1,9 @@
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import type { TokenPayload } from '@safarai/types';
+import type { CreateVehicleRequest, TokenPayload, UpdateVehicleRequest } from '@safarai/types';
 import { prisma } from '../db/prisma.js';
-import { NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
+import { ConflictError, NotFoundError, ServiceUnavailableError } from '../middleware/error.middleware.js';
+import { vehicleRepository } from '../repositories/vehicle.repository.js';
 
 /** What the caller wants to do with a vehicle. Only the owner may write. */
 export type VehicleAccess = 'READ' | 'WRITE';
@@ -59,6 +60,28 @@ export async function findAccessibleVehicle(vehicleId: string, actor: VehicleAct
 }
 
 export class VehicleService {
+  async createVehicle(actor: VehicleActor, data: CreateVehicleRequest) {
+    try {
+      return await vehicleRepository.create({ ...data, userId: actor.sub });
+    } catch {
+      throw vehiclesUnavailable();
+    }
+  }
+
+  async updateVehicle(actor: VehicleActor, id: string, data: UpdateVehicleRequest) {
+    if (!vehicleIdSchema.safeParse(id).success) throw new NotFoundError('Vehicle');
+    const vehicle = await vehicleRepository.updateOwned(id, actor.sub, data).catch(() => { throw vehiclesUnavailable(); });
+    if (!vehicle) throw new NotFoundError('Vehicle');
+    return vehicle;
+  }
+
+  async deleteVehicle(actor: VehicleActor, id: string): Promise<void> {
+    if (!vehicleIdSchema.safeParse(id).success) throw new NotFoundError('Vehicle');
+    const result = await vehicleRepository.deleteOwned(id, actor.sub).catch(() => { throw vehiclesUnavailable(); });
+    if (result === 'NOT_FOUND') throw new NotFoundError('Vehicle');
+    if (result === 'IN_USE') throw new ConflictError('This vehicle has associated activity and cannot be deleted.');
+  }
+
   /**
    * Lists the vehicles the caller may see (R1): their own, plus their fleet's when the database confirms
    * they manage it. A guest gets an empty list. Other users' vehicles are never returned (the previous

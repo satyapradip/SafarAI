@@ -8,5 +8,8 @@ const router = Router();
 router.get('/', optionalAuthenticate, (req, res, next) => vehicleController.getVehicles(req, res, next));
 // Another user's vehicle answers 404 like a missing one (R1).
 router.get('/:id', authenticate, (req, res, next) => vehicleController.getVehicleById(req, res, next));
+router.post('/', authenticate, (req, res, next) => vehicleController.createVehicle(req, res, next));
+router.patch('/:id', authenticate, (req, res, next) => vehicleController.updateVehicle(req, res, next));
+router.delete('/:id', authenticate, (req, res, next) => vehicleController.deleteVehicle(req, res, next));
 
 export const vehicleRoutes: Router = router;

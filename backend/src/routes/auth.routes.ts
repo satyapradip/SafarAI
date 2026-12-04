@@ -11,5 +11,6 @@ router.post('/login', rateLimiters.login, (req, res, next) => authController.log
 router.post('/refresh', rateLimiters.refresh, (req, res, next) => authController.refresh(req, res, next));
 router.post('/logout', (req, res, next) => authController.logout(req, res, next));
 router.get('/me', authenticate, (req, res, next) => authController.getMe(req, res, next));
+router.patch('/me', authenticate, (req, res, next) => authController.updateMe(req, res, next));
 
 export const authRoutes: Router = router;
