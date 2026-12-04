@@ -110,7 +110,7 @@ export class CarbonAnalyticsService {
       if (vehicleMode === 'PETROL') {
         actualCost = iceCostBaselineInr;
       } else {
-        const kwh = energyUsedKwh || distanceKm * EV_BASE_CONSUMPTION_KWH_PER_KM;
+        const kwh = energyUsedKwh ?? distanceKm * EV_BASE_CONSUMPTION_KWH_PER_KM;
         actualCost = Math.round(kwh * EV_CHARGING_TARIFF_PER_KWH_INR);
       }
     }

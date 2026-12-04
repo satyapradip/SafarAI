@@ -151,7 +151,9 @@ beforeEach(() => {
   (redis as unknown as { store: Map<string, string> }).store.clear();
   db = {
     vehicleFindFirst: vi.fn(async (args: { where?: unknown }) => vehicles.find((v) => matches(v, args.where)) ?? null),
-    vehicleUpdate: vi.fn(async (args: { where: { id: string } }) => vehicles.find((v) => v.id === args.where.id)),
+    vehicleUpdate: vi.fn(async (args: { where: { id: string; userId: string } }) => ({
+      count: vehicles.filter((v) => matches(v, args.where)).length,
+    })),
     tripFindFirst: vi.fn(async (args: { where?: unknown }) => trips.find((t) => matches(t, args.where)) ?? null),
     tripCreate: vi.fn(async (args: { data: Row }) => ({
       id: 'c0c0c0c0-0000-4000-8000-0000000000c1',
@@ -162,7 +164,9 @@ beforeEach(() => {
     tripUpdate: vi.fn(async (args: { where: { id: string } }) => trips.find((t) => t.id === args.where.id)),
   };
   vi.spyOn(prisma.vehicle, 'findFirst').mockImplementation(db.vehicleFindFirst as never);
-  vi.spyOn(prisma.vehicle, 'update').mockImplementation(db.vehicleUpdate as never);
+  vi.spyOn(prisma, '$transaction').mockImplementation((async (run: (tx: unknown) => unknown) => run({
+    vehicle: { updateMany: db.vehicleUpdate }, trip: { create: db.tripCreate },
+  })) as never);
   vi.spyOn(prisma.trip, 'findFirst').mockImplementation(db.tripFindFirst as never);
   vi.spyOn(prisma.trip, 'create').mockImplementation(db.tripCreate as never);
   vi.spyOn(prisma.trip, 'update').mockImplementation(db.tripUpdate as never);
@@ -252,7 +256,7 @@ describe('R1-B: trip creation attaches only the caller\'s own vehicle', () => {
 
     expectNotFound(res);
     expect(db.tripCreate).not.toHaveBeenCalled();
-    expect(db.vehicleUpdate).not.toHaveBeenCalled();
+    expect(db.vehicleUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: VEH_B, userId: USER_A } }));
   });
 
   it('the owner creates a trip on their own vehicle', async () => {
@@ -260,16 +264,40 @@ describe('R1-B: trip creation attaches only the caller\'s own vehicle', () => {
 
     expect(res.status).toBe(201);
     expect(db.tripCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ userId: USER_A, vehicleId: VEH_A }) }));
-    expect(db.vehicleUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: VEH_A } }));
+    expect(db.vehicleUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: VEH_A, userId: USER_A } }));
   });
 
-  it('a failed vehicle lookup is 503 and writes nothing', async () => {
-    db.vehicleFindFirst.mockRejectedValue(new Error('db down'));
+  it('a failed owner-scoped vehicle write is 503 and creates no trip', async () => {
+    db.vehicleUpdate.mockRejectedValue(new Error('db down'));
 
     const res = await request(app).post('/api/v1/trips').set('Authorization', asA).send(tripBody(VEH_A));
 
     expect(res.status).toBe(503);
     expect(db.tripCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('saved trip detail and pagination', () => {
+  it('returns an owned saved record and gives the same 404 to other users and guests', async () => {
+    db.tripFindFirst.mockImplementation(async (args: { where: unknown }) =>
+      matches({ id: TRIP_A, userId: USER_A }, args.where)
+        ? { ...tripBody(VEH_A), id: TRIP_A, userId: USER_A, status: 'COMPLETED', createdAt: new Date() }
+        : null
+    );
+    const url = `/api/v1/trips/${TRIP_A}`;
+    const result = await request(app).get(url).set('Authorization', asA);
+    expect(result.status).toBe(200);
+    expect(result.body.data).toMatchObject({ id: TRIP_A, status: 'COMPLETED', durationMinutes: 180 });
+    expectNotFound(await request(app).get(url).set('Authorization', asB));
+    expectNotFound(await request(app).get(url));
+  });
+
+  it('validates a requested page before touching storage', async () => {
+    const list = vi.spyOn(prisma.trip, 'findMany').mockResolvedValue([]);
+    expect((await request(app).get('/api/v1/trips?limit=0').set('Authorization', asA)).status).toBe(400);
+    expect(list).not.toHaveBeenCalled();
+    expect((await request(app).get('/api/v1/trips?limit=2&offset=1').set('Authorization', asA)).status).toBe(200);
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: USER_A }, take: 2, skip: 1 }));
   });
 });
 

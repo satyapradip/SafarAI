@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { boundedRequestList, tripStatusSchema, type TripStatus } from '../enums.js';
 
 export const createTripSchema = z.object({
+  requestId: z.string().uuid().optional(),
   vehicleId: z.string().uuid(),
   startLocationName: z.string().min(2),
   endLocationName: z.string().min(2),
@@ -19,6 +20,11 @@ export const createTripSchema = z.object({
 });
 
 export type CreateTripRequest = z.infer<typeof createTripSchema>;
+
+export const tripListQuerySchema = z.object({
+  limit: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int().max(100)).optional(),
+  offset: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().max(100_000)).optional(),
+});
 
 /**
  * Persisted Trip (Phase 1 canonical contract; Phase 8 / DEC-068). `status` follows the ARCHITECTURE §37 state

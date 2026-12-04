@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import {
   createTripSchema,
+  tripListQuerySchema,
   tripIntentSchema,
   ApiResponse,
   TripDto,
@@ -139,7 +141,7 @@ export class TripController {
         throw new UnauthorizedError();
       }
 
-      const trips = await tripService.getUserTrips(req.user.sub);
+      const trips = await tripService.getUserTrips(req.user.sub, tripListQuerySchema.parse(req.query));
 
       const response: ApiResponse<TripDto[]> = {
         success: true,
@@ -200,6 +202,13 @@ export class TripController {
         }
       }
 
+      if (z.string().uuid().safeParse(tripId).success) {
+        const trip = callerUserId ? await tripService.getTripById(tripId, callerUserId) : null;
+        if (!trip) throw new NotFoundError('Trip');
+        res.json({ success: true, data: trip });
+        return;
+      }
+
       // 3. DEMO ONLY: demo trip ids or ad-hoc query-param trips with a hardcoded demo vehicle.
       // Disabled unless DEMO_MODE is explicitly enabled, so production never treats an arbitrary
       // trip id as a demo trip.
@@ -237,8 +246,6 @@ export class TripController {
         return;
       }
 
-      // Saved trip-log rows (DEC-045) are completed logs, not plans: they have no itinerary and are
-      // not re-planned with an assumed vehicle/SOC.
       throw new NotFoundError('Trip itinerary');
     } catch (err) {
       next(err);
