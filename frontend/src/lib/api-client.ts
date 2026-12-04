@@ -1,33 +1,113 @@
-import { ApiResponse, ApiErrorResponse } from '@safarai/types';
+import { ApiResponse, ApiErrorResponse, UserDto } from '@safarai/types';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 
-// In-memory access token storage
+// In-memory access token storage (never localStorage, never a URL).
 let currentAccessToken: string | null = null;
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (token: string) => void;
-  reject: (err: unknown) => void;
-}> = [];
+const tokenListeners = new Set<(token: string | null) => void>();
 
 export function setAccessToken(token: string | null) {
+  if (token === currentAccessToken) return;
   currentAccessToken = token;
+  // Realtime reconnects with the new token (SocketProvider); a listener failure never breaks auth.
+  tokenListeners.forEach((listener) => {
+    try {
+      listener(token);
+    } catch {
+      // ignore
+    }
+  });
 }
 
 export function getAccessToken(): string | null {
   return currentAccessToken;
 }
 
-const processQueue = (error: unknown, token: string | null = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else if (token) {
-      prom.resolve(token);
-    }
-  });
-  failedQueue = [];
-};
+/** Called after every access-token change (sign-in, refresh, sign-out). Returns the unsubscribe function. */
+export function subscribeAccessToken(listener: (token: string | null) => void): () => void {
+  tokenListeners.add(listener);
+  return () => {
+    tokenListeners.delete(listener);
+  };
+}
+
+export interface RefreshedSession {
+  accessToken: string;
+  user?: UserDto;
+}
+
+let refreshInFlight: Promise<RefreshedSession> | null = null;
+let refreshAbort: AbortController | null = null;
+/**
+ * Incremented when the session ends on this page (sign-out). A refresh that started before the session ended
+ * must not apply its token afterwards: that would silently sign the page back in after the traveler signed out.
+ */
+let sessionEpoch = 0;
+
+export function getSessionEpoch(): number {
+  return sessionEpoch;
+}
+
+/** Thrown by `refreshSession` when the session ended while the refresh was in flight. */
+export const SESSION_ENDED = 'Session ended during refresh';
+
+/**
+ * Rotates the refresh cookie for a new access token. Single-flight for the whole page: every caller (API
+ * retries, session restore, realtime) shares one request, because refresh tokens rotate and a second
+ * concurrent use of the same cookie is treated as replay by the backend (R1-D). A failure clears the token;
+ * a result that arrives after `endSession()` is discarded.
+ */
+export function refreshSession(): Promise<RefreshedSession> {
+  if (!refreshInFlight) {
+    const startedIn = sessionEpoch;
+    const controller = new AbortController();
+    refreshAbort = controller;
+    const refresh = (async () => {
+      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error('Refresh token expired');
+      const body: ApiResponse<{ accessToken: string; user?: UserDto }> = await res.json();
+      const accessToken = body?.data?.accessToken;
+      if (typeof accessToken !== 'string' || accessToken.length === 0) throw new Error('Refresh returned no token');
+      if (sessionEpoch !== startedIn) throw new Error(SESSION_ENDED);
+      setAccessToken(accessToken);
+      return { accessToken, user: body.data.user };
+    })()
+      .catch((err: unknown) => {
+        // Only the session this refresh belonged to is cleared; a newer sign-in is never touched.
+        if (sessionEpoch === startedIn) setAccessToken(null);
+        throw err;
+      })
+      .finally(() => {
+        if (refreshInFlight === refresh) {
+          refreshInFlight = null;
+          refreshAbort = null;
+        }
+      });
+    refreshInFlight = refresh;
+  }
+  return refreshInFlight;
+}
+
+/**
+ * Ends the session on this page now: clears the token (realtime reconnects anonymously) and makes any refresh
+ * still in flight discard its result. Call it before the sign-out request.
+ */
+export function endSession(): number {
+  sessionEpoch += 1;
+  refreshAbort?.abort();
+  refreshAbort = null;
+  refreshInFlight = null;
+  setAccessToken(null);
+  return sessionEpoch;
+}
+
+/** Shown when the SafarAI server cannot be reached at all (no HTTP response). */
+export const NETWORK_ERROR_MESSAGE = 'SafarAI could not be reached. Check your connection and try again.';
 
 export class ApiError extends Error {
   constructor(
@@ -45,13 +125,19 @@ export async function apiClient<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
+  const startedIn = sessionEpoch;
+  const requireCurrentSession = () => {
+    if (startedIn !== sessionEpoch) throw new ApiError('SESSION_CHANGED', 401, 'Your sign-in session changed.');
+  };
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
   const headers = new Headers(options.headers || {});
   headers.set('Content-Type', 'application/json');
 
-  if (currentAccessToken) {
-    headers.set('Authorization', `Bearer ${currentAccessToken}`);
+  // The token this request is sent with; a 401 for an older token than the current one needs no new refresh.
+  const sentToken = currentAccessToken;
+  if (sentToken) {
+    headers.set('Authorization', `Bearer ${sentToken}`);
   }
 
   const config: RequestInit = {
@@ -63,62 +149,43 @@ export async function apiClient<T>(
   let response: Response;
   try {
     response = await fetch(url, config);
-  } catch (networkErr) {
-    throw new ApiError(
-      'NETWORK_ERROR',
-      0,
-      (networkErr instanceof Error && networkErr.message) || 'Network connection failed. Please check your internet.'
-    );
+  } catch {
+    requireCurrentSession();
+    // The browser's own text ("Failed to fetch", "Load failed", …) differs per browser and means nothing to a
+    // traveler; the code stays NETWORK_ERROR for callers that branch on it.
+    throw new ApiError('NETWORK_ERROR', 0, NETWORK_ERROR_MESSAGE);
   }
+  requireCurrentSession();
 
-  // Handle 401 Unauthorized with Single-Flight Refresh Queue
-  if (response.status === 401 && !endpoint.includes('/auth/login') && !endpoint.includes('/auth/refresh')) {
-    if (isRefreshing) {
-      try {
-        const retryToken = await new Promise<string>((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        });
-
-        headers.set('Authorization', `Bearer ${retryToken}`);
-        response = await fetch(url, { ...config, headers });
-      } catch (queueErr) {
-        throw new ApiError('UNAUTHORIZED', 401, 'Please sign in to access this resource');
-      }
+  // 401: retry once with a newer token. If another caller already rotated the token while this request was in
+  // flight, use that token (a second rotation is not needed); otherwise share one refresh (refreshSession).
+  // Sign-in, refresh and sign-out never trigger a refresh.
+  if (response.status === 401 && !/\/auth\/(login|refresh|logout)(\?|$)/.test(endpoint)) {
+    let newAccessToken: string;
+    const current = currentAccessToken;
+    if (current && current !== sentToken) {
+      newAccessToken = current;
     } else {
-      isRefreshing = true;
-
       try {
-        const refreshRes = await fetch(`${API_BASE_URL}/auth/refresh`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-        });
-
-        if (!refreshRes.ok) {
-          throw new Error('Refresh token expired');
-        }
-
-        const refreshData: ApiResponse<{ accessToken: string }> = await refreshRes.json();
-        const newAccessToken = refreshData.data.accessToken;
-        setAccessToken(newAccessToken);
-
-        processQueue(null, newAccessToken);
-
-        // Retry original request
-        headers.set('Authorization', `Bearer ${newAccessToken}`);
-        response = await fetch(url, { ...config, headers });
-      } catch (refreshErr) {
-        processQueue(refreshErr, null);
-        setAccessToken(null);
+        ({ accessToken: newAccessToken } = await refreshSession());
+      } catch {
+        requireCurrentSession();
         throw new ApiError('SESSION_EXPIRED', 401, 'Session expired. Please sign in again.');
-      } finally {
-        isRefreshing = false;
       }
+    }
+    requireCurrentSession();
+    headers.set('Authorization', `Bearer ${newAccessToken}`);
+    try {
+      response = await fetch(url, { ...config, headers });
+    } catch {
+      requireCurrentSession();
+      throw new ApiError('NETWORK_ERROR', 0, NETWORK_ERROR_MESSAGE);
     }
   }
 
   // Robust response parsing
   const rawText = await response.text();
+  requireCurrentSession();
   // A parsed JSON body: normally the API envelope ({ success, data } or { success: false, error }).
   let data: unknown;
   try {

@@ -1,8 +1,9 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { UserDto, UserRole } from '@safarai/types';
-import { apiClient, setAccessToken, getAccessToken } from '@/lib/api-client';
+import { apiClient, setAccessToken, getAccessToken, refreshSession, endSession, getSessionEpoch } from '@/lib/api-client';
 import { DEMO_SEED_PASSWORD, DEMO_SIGN_IN_UNAVAILABLE } from '@/lib/demo-access';
 
 interface AuthContextType {
@@ -47,21 +48,28 @@ export const DEMO_CREDENTIALS: Record<UserRole, { email: string; name: string; d
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserDto | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const queryClient = useQueryClient();
+  const authRequest = useRef<AbortController | null>(null);
+
+  const changeSession = () => {
+    const epoch = endSession();
+    authRequest.current?.abort();
+    const controller = new AbortController();
+    authRequest.current = controller;
+    queryClient.clear();
+    setUser(null);
+    return { epoch, controller };
+  };
 
   const fetchCurrentUser = async () => {
+    const epoch = getSessionEpoch();
     try {
-      // Try refresh or me
+      // Restore the session from the refresh cookie (shared single-flight refresh, see refreshSession).
       if (!getAccessToken()) {
         try {
-          const refreshRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1'}/auth/refresh`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-          });
-          if (refreshRes.ok) {
-            const data = await refreshRes.json();
-            setAccessToken(data.data.accessToken);
-            setUser(data.data.user);
+          const refreshed = await refreshSession();
+          if (refreshed.user && epoch === getSessionEpoch()) {
+            setUser(refreshed.user);
             setIsLoading(false);
             return;
           }
@@ -70,15 +78,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      if (getAccessToken()) {
+      if (epoch === getSessionEpoch() && getAccessToken()) {
         const userData = await apiClient<UserDto>('/auth/me');
-        setUser(userData);
+        if (epoch === getSessionEpoch()) setUser(userData);
       }
     } catch {
-      setUser(null);
-      setAccessToken(null);
+      if (epoch === getSessionEpoch()) {
+        setUser(null);
+        setAccessToken(null);
+      }
     } finally {
-      setIsLoading(false);
+      if (epoch === getSessionEpoch()) setIsLoading(false);
     }
   };
 
@@ -88,27 +98,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // No default password: a missing password is never replaced by the demo seed password.
   const login = async (email: string, password: string) => {
+    const { epoch, controller } = changeSession();
     setIsLoading(true);
     try {
       const data = await apiClient<{ user: UserDto; accessToken: string }>('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email, password }),
+        signal: controller.signal,
       });
-      setAccessToken(data.accessToken);
-      setUser(data.user);
+      if (epoch === getSessionEpoch()) {
+        setAccessToken(data.accessToken);
+        setUser(data.user);
+      }
     } finally {
-      setIsLoading(false);
+      if (epoch === getSessionEpoch()) {
+        authRequest.current = null;
+        setIsLoading(false);
+      }
     }
   };
 
   const logout = async () => {
+    // End the session on this page first: an in-flight refresh can no longer sign the page back in, and the
+    // socket reconnects anonymously at once. The sign-out request itself needs only the refresh cookie.
+    const { epoch, controller } = changeSession();
+    setIsLoading(false);
     try {
-      await apiClient('/auth/logout', { method: 'POST' });
+      await apiClient('/auth/logout', { method: 'POST', signal: controller.signal });
     } catch {
-      // Ignore network errors on logout
+      // Ignore network errors on logout: the page session already ended above.
     } finally {
-      setAccessToken(null);
-      setUser(null);
+      if (epoch === getSessionEpoch()) authRequest.current = null;
     }
   };
 
