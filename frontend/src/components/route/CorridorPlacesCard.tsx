@@ -1,5 +1,7 @@
 'use client';
 
+import Image from 'next/image';
+
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
@@ -63,7 +65,7 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
   // R1-G4 (D1): no verified places source exists. Unavailable is stated as such, never as "no stops".
   if (error) {
     return (
-      <div className="rounded-3xl bg-white border border-slate-200/90 p-5 sm:p-7 space-y-2" data-testid="places-source-unavailable">
+      <div className="rounded-3xl bg-surface border border-slate-200/90 p-5 sm:p-7 space-y-2" data-testid="places-source-unavailable">
         <h3 className="text-base font-black text-slate-900 font-display">Corridor stops</h3>
         <p className="text-xs text-slate-600 font-medium">
           {isSourceUnavailable(error, 'PLACES_PROVIDER_UNAVAILABLE') ? PLACES_SOURCE_UNAVAILABLE : SOURCE_LOAD_FAILED}
@@ -116,7 +118,7 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
   };
 
   return (
-    <div className="antigravity-card rounded-3xl bg-white border border-slate-200/90 shadow-soft-float p-5 sm:p-7 space-y-6">
+    <div className="antigravity-card rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float p-5 sm:p-7 space-y-6">
       {/* Header with Title & Live Count */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center space-x-3">
@@ -159,7 +161,7 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
               onClick={() => setActiveTab(tab.id as TabType)}
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all shrink-0 min-h-[36px] ${
                 activeTab === tab.id
-                  ? 'bg-slate-900 text-white shadow-xs'
+                  ? 'bg-obsidian text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
               }`}
             >
@@ -179,7 +181,7 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
             className={`px-3 py-1 rounded-xl font-bold flex items-center gap-1.5 transition-all min-h-[32px] ${
               pureVegOnly
                 ? 'bg-emerald-50 text-emerald-700 border-2 border-emerald-400 shadow-xs'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                : 'bg-surface text-slate-600 border border-slate-200 hover:bg-slate-50'
             }`}
           >
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
@@ -192,7 +194,7 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
             className={`px-3 py-1 rounded-xl font-bold flex items-center gap-1.5 transition-all min-h-[32px] ${
               cleanWashroomOnly
                 ? 'bg-blue-50 text-blue-700 border-2 border-blue-400 shadow-xs'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                : 'bg-surface text-slate-600 border border-slate-200 hover:bg-slate-50'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />
@@ -217,23 +219,24 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
             return (
               <div
                 key={place.id}
-                className="group rounded-2xl border border-slate-200/90 bg-white hover:border-azure-400/60 p-4 transition-all shadow-xs hover:shadow-soft-float flex flex-col justify-between"
+                className="group rounded-2xl border border-slate-200/90 bg-surface hover:border-azure-400/60 p-4 transition-all shadow-xs hover:shadow-soft-float flex flex-col justify-between"
               >
                 <div>
                   {/* Top Thumbnail & Badges */}
                   <div className="relative h-32 rounded-xl overflow-hidden mb-3 bg-slate-100">
                     {/* Background photo */}
-                    <img
+                    <Image
                       src={place.photoUrl}
-                      alt={place.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      loading="lazy"
+                      alt=""
+                      fill
+                      sizes="(min-width: 768px) 40vw, 90vw"
+                      className="object-cover motion-safe:group-hover:scale-105 transition-transform duration-300"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent pointer-events-none" />
 
                     {/* Category pill */}
                     <div className="absolute top-2.5 left-2.5">
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border backdrop-blur-md bg-white/90 ${catBadge.bg}`}>
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border backdrop-blur-md bg-surface/90 ${catBadge.bg}`}>
                         {catBadge.label}
                       </span>
                     </div>
@@ -342,7 +345,7 @@ export function CorridorPlacesCard({ origin, destination }: CorridorPlacesCardPr
               setPureVegOnly(false);
               setCleanWashroomOnly(false);
             }}
-            className="mt-3 px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-xs hover:bg-slate-800 transition"
+            className="mt-3 px-4 py-1.5 rounded-xl bg-obsidian text-white text-xs font-bold shadow-xs hover:bg-obsidian-panel transition"
           >
             Reset Filters
           </button>

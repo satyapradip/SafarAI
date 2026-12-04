@@ -121,8 +121,9 @@ describe('header, rail, menu and bottom bar', () => {
 
   it('the desktop rail collapses, remembers it safely and does not animate its width', () => {
     const sidebar = code('components/shared/Sidebar.tsx');
-    expect(sidebar).toContain("localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0')");
-    expect(sidebar).toMatch(/try \{\s*setCollapsed\(localStorage\.getItem\(COLLAPSED_KEY\) === '1'\);/);
+    expect(sidebar).toContain("localStorage.setItem(RAIL_COLLAPSED_KEY, next ? '1' : '0')");
+    // Restored before the first paint by the root layout's script (no 240 → 72px snap after hydration).
+    expect(code('app/layout.tsx')).toContain('<script dangerouslySetInnerHTML={{ __html: RAIL_PREPAINT_SCRIPT }} />');
     expect(sidebar).toContain('aria-expanded={!collapsed}');
     expect(sidebar).not.toMatch(/transition-\[width\]|transition-all/);
     expect(sidebar).toContain("aria-current={active ? 'page' : undefined}");
@@ -153,10 +154,10 @@ describe('Phase 1: app shell completion', () => {
   it('D2: the rail starts at md as an icon rail and expands only at lg; the menu is below md', () => {
     const sidebar = code('components/shared/Sidebar.tsx');
     expect(sidebar).toMatch(/'sticky top-16 hidden [^']*w-\[72px\][^']*md:flex'/);
-    expect(sidebar).toContain("!collapsed && 'lg:w-60'");
-    expect(sidebar).toContain('<SidebarNav variant="rail" collapsed={collapsed} />');
+    expect(sidebar).toContain("'lg:w-60 lg:[html[data-rail=collapsed]_&]:w-[72px]'");
+    expect(sidebar).toContain('<SidebarNav variant="rail" />');
     // Icon-only links keep their name as screen-reader text, not only a tooltip.
-    expect(sidebar).toContain("label: 'sr-only lg:not-sr-only lg:truncate'");
+    expect(sidebar).toContain("label: 'sr-only lg:not-sr-only lg:truncate lg:[html[data-rail=collapsed]_&]:sr-only'");
     expect(sidebar).toContain('<span className={classes.label}>{item.label}</span>');
     expect(sidebar).not.toContain('aria-label={collapsed ? item.label');
     // The collapse toggle exists only where expanding fits.
@@ -188,7 +189,7 @@ describe('Phase 1: app shell completion', () => {
       expect(code(map), map).toContain('data-avoid-floating=""');
     }
     // The national helplines on SOS are never covered either.
-    expect(code('app/(dashboard)/sos/page.tsx')).toMatch(/<div data-avoid-floating="" className="[^"]*">\s*<div className="flex items-center justify-between">\s*<div className="[^"]*">\s*<PhoneCall/);
+    expect(code('app/(dashboard)/sos/page.tsx')).toMatch(/<section aria-labelledby="helplines-heading" data-avoid-floating="">/);
     expect(code('components/shared/AppShell.tsx')).toContain("'min-w-0 flex-1 pb-40 focus:outline-none md:pb-8'");
   });
 
@@ -210,10 +211,14 @@ describe('Phase 1: app shell completion', () => {
   });
 
   it('the sign-in pages (outside the shell) are one main landmark each', () => {
+    // Frontend rebuild slice 3: both pages render inside the shared AuthShell, which owns the one <main>.
     for (const page of ['app/(auth)/login/page.tsx', 'app/(auth)/register/page.tsx']) {
-      expect(code(page).match(/<main\b/g), page).toHaveLength(1);
-      expect(code(page), page).toContain('<main id="main-content"');
+      expect(code(page), page).toContain('<AuthShell');
+      expect(code(page), page).not.toMatch(/<main\b/);
     }
+    const shell = code('components/auth/AuthShell.tsx');
+    expect(shell.match(/<main\b/g)).toHaveLength(1);
+    expect(shell).toContain('<main id="main-content"');
   });
 
   it('every page has its own document title', () => {
@@ -282,7 +287,8 @@ describe('Phase 1 QA fixes', () => {
     expect(navbar).toMatch(/<div className="truncate text-sm[^"]*">\{user\.name\}<\/div>/);
     expect(navbar).toMatch(/<div className="truncate text-xs[^"]*">\{user\.email\}<\/div>/);
     expect(navbar).toMatch(/aria-label="Sign out"[\s\S]*?className="flex h-10 w-10 shrink-0 /);
-    expect(navbar).toContain('<span className="shrink-0 whitespace-nowrap">');
+    // Frontend rebuild slice 1: no role badge in the global header (RBAC itself is unchanged).
+    expect(navbar).not.toMatch(/RoleBadge/);
   });
 
   it('the mobile menu sheet closes when the viewport reaches md (no inert page, one Main nav)', () => {

@@ -28,34 +28,36 @@ function walk(dir: string): string[] {
 
 const sourceFiles = walk(SRC).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
 
-describe('A. wizard place selection', () => {
-  const step = code('components/wizard/StepRoute.tsx');
+// DEC-065: the five-step wizard is replaced by the one-page planner (app/trips/plan/page.tsx). The same
+// guarantees are pinned on the new code; the form rules themselves are unit-tested in lib/trip-planner-form.test.ts.
+describe('A. planner place selection', () => {
   const page = code('app/trips/plan/page.tsx');
+  const form = code('lib/trip-planner-form.ts');
 
   it('typing never keeps the previous coordinates', () => {
-    expect(step).not.toMatch(/\.\.\.origin,\s*name/);
-    expect(step).not.toMatch(/\.\.\.destination,\s*name/);
-    // Phase 2: the input lives in components/ui/combobox.tsx; the field still turns every keystroke into
-    // unselected text.
+    expect(page).not.toMatch(/\.\.\.form\.origin,\s*name|\.\.\.origin,\s*name/);
+    // The input lives in components/ui/combobox.tsx; the field turns every keystroke into unselected text.
     expect(code('components/wizard/PlaceSearchField.tsx')).toContain('onInputChange={(value) => onChange(typePlace(value))}');
   });
 
-  it('the wizard has no preset places and submits only resolved, ready places', () => {
-    expect(page).not.toMatch(/DEFAULT_ORIGIN|DEFAULT_DESTINATION/);
-    expect(page).toContain('routeSelection(originDraft, destinationDraft)');
-    expect(page).toMatch(/if \(!origin \|\| !destination \|\| !selection\.ready\)/);
-    expect(page).toContain('canSubmit={selection.ready}');
+  it('the planner has no preset places and submits only resolved, ready places', () => {
+    expect(page).not.toMatch(/DEFAULT_ORIGIN|DEFAULT_DESTINATION|PRESET_ROUTES|Mumbai|19\.0657/);
+    expect(form).toContain('routeSelection(form.origin, form.destination)');
+    expect(form).toMatch(/if \(Object\.keys\(errors\)\.length > 0 \|\| !selection\.origin \|\| !selection\.destination\) return \{ ok: false, errors \}/);
+    // Submission goes through the validator; nothing is posted before it passes.
+    expect(page).toMatch(/const result = validatePlannerForm\(form, savedVehicles, today\);\s*if \(!result\.ok\)/);
+    expect(page).toContain("apiClient<TripIntentResponse>('/trips/intent', { method: 'POST', body: JSON.stringify(result.intent) })");
   });
 
-  it('steps after the route cannot be reached until both places are chosen', () => {
-    expect(page).toMatch(/if \(step > ROUTE_STEP && !selection\.ready\)/);
-    expect(page).toContain('onClick={() => goToStep(stepNum)}');
-    expect(page).not.toMatch(/setCurrentStep\(\(prev\) => Math\.min\(TOTAL_STEPS/);
+  it('a double click sends one plan request', () => {
+    expect(page).toMatch(/if \(submittingRef\.current\) return;/);
+    expect(page).toMatch(/submittingRef\.current = true;/);
   });
 
-  it('places stored by the old wizard (v2) are restored as text only', () => {
-    expect(page).toContain('queryOnlyDraft(parsed.origin?.name)');
-    expect(page).toContain('restorePlaceDraft(parsed.originDraft)');
+  it('places stored by the old wizard (v2, v3) are still read; v2 only as text', () => {
+    expect(form).toContain('queryOnlyDraft((v4 as { name?: unknown } | null | undefined)?.name)');
+    expect(form).toContain('if (v3 !== undefined) return restorePlaceDraft(v3);');
+    expect(form).toContain("LEGACY_DRAFT_KEYS = ['safarai_trip_intent_v3', 'safarai_trip_intent_v2']");
   });
 
   it('the place search reuses the planner geocoder and offers only valid results', () => {
@@ -70,13 +72,14 @@ describe('A. wizard place selection', () => {
     expect(combobox).toMatch(/role="listbox"/);
   });
 
-  it('quick-pick corridors show no unsourced distances', () => {
-    expect(step).not.toMatch(/distanceKm:\s*\d/);
+  it('the planner shows no unsourced distances and labels every place suggestion with its source', () => {
+    expect(page).not.toMatch(/distanceKm:\s*\d/);
+    expect(code('components/wizard/PlaceSearchField.tsx')).toContain('PLACE_SOURCE_LABELS[hub.source]');
   });
 });
 
 describe('B. landing travel console', () => {
-  const consoleSrc = code('components/landing/FloatingTravelConsole.tsx');
+  const consoleSrc = code('components/landing/JourneyStarter.tsx');
 
   it('has no fields that are discarded (SOC, vehicle, connector, power, battery, SOS)', () => {
     expect(consoleSrc).not.toMatch(/<select/);
@@ -91,9 +94,9 @@ describe('B. landing travel console', () => {
 });
 
 describe('C. navigation and sharing', () => {
-  it('the footer /#scenic link has a target', () => {
-    expect(code('components/landing/LandingFooter.tsx')).toContain('href="/#scenic"');
-    expect(code('components/landing/ScenicCorridorsGrid.tsx')).toMatch(/<section id="scenic"/);
+  it('the footer /#routes link has a target', () => {
+    expect(code('components/landing/LandingFooter.tsx')).toContain("href: '/#routes'");
+    expect(code('components/landing/LandingSections.tsx')).toMatch(/<section id="routes"/);
   });
 
   it('the 404 search plans a trip through the wizard, not an unread planner parameter', () => {
@@ -110,14 +113,15 @@ describe('C. navigation and sharing', () => {
 
   it('trip sharing falls back to the clipboard and reports the outcome', () => {
     const trip = code('app/trips/[id]/page.tsx');
-    expect(trip).toContain('shareOrCopyLink({ title: itinerary.title, url: window.location.href }, navigator)');
+    expect(trip).toContain("shareOrCopyLink({ title: intent ? routeTitle(intent) : 'SafarAI trip', url: window.location.href }, navigator)");
     expect(trip).not.toMatch(/if \(navigator\.share\)/);
     expect(trip).toMatch(/role="status"[^>]*data-testid="share-status"/);
   });
 
-  it('no link to the always-unavailable trip summary or an ESG certificate', () => {
+  it('opens a saved trip by its server-issued ID and offers no certificate', () => {
     const trip = code('app/trips/[id]/page.tsx');
-    expect(trip).not.toMatch(/summaryUrl|\/summary|ESG|Certificate/);
+    expect(trip).toContain('encodeURIComponent(save.data.id)}/summary');
+    expect(trip).not.toMatch(/ESG|Certificate/);
     expect(code('components/shared/Sidebar.tsx')).not.toMatch(/tripSummaryHref|Trip summary/);
   });
 
@@ -172,11 +176,14 @@ describe('D. geolocation only after a user action', () => {
     expect(stations).toContain('centreLabel(centre)');
   });
 
-  it('the stations page has no default search location and searches nothing without one', () => {
+  // Charging Stations phase: a name search runs without a location; a distance search needs one, and with
+  // neither nothing is requested (the API answers 400 for that too).
+  it('the stations page has no default search location; a distance search needs one, a name search does not', () => {
     const stations = code('app/(dashboard)/stations/page.tsx');
     expect(stations).not.toMatch(/19\.076|72\.8777|Mumbai/);
     expect(stations).toContain('useState<SearchCentre | null>(null)');
-    expect(stations).toMatch(/const fetchStations = useCallback\(async \(\) => \{\s*if \(!centre\) return;/);
+    expect(stations).toMatch(/const fetchStations = useCallback\(async \(\) => \{\s*if \(!request\.ok\) \{/);
+    expect(stations).toMatch(/buildStationSearchQuery\(\{\s*centre: centre \? \{ lat: centre\.lat, lng: centre\.lng \} : null,\s*search: submittedSearch,/);
     expect(stations).toContain('data-testid={centre ? \'stations-search-centre\' : \'stations-no-search-location\'}');
     // The three ways forward from the empty state.
     expect(stations).toContain('Use my location');
@@ -221,9 +228,9 @@ describe('D. geolocation only after a user action', () => {
 
 // Findings from browser QA (slice 1).
 describe('browser QA regressions', () => {
-  it('F1: the wizard removes ?from=&to= after applying them, so a reload keeps the chosen places', () => {
+  it('F1: the planner removes ?from=&to= (and ?session=) after applying them, so a reload keeps the chosen places', () => {
     expect(code('app/trips/plan/page.tsx')).toMatch(
-      /setCurrentStep\(ROUTE_STEP\);\s*window\.history\.replaceState\(window\.history\.state, '', window\.location\.pathname\);/
+      /if \(prefill \|\| session\) window\.history\.replaceState\(window\.history\.state, '', window\.location\.pathname\);/
     );
   });
 
@@ -237,9 +244,9 @@ describe('browser QA regressions', () => {
     expect(notFound).toMatch(/aria-label="Destination to plan a trip to"/);
   });
 
-  it('F4: the stations count is shown only after a search has a location', () => {
+  it('F4: the stations count is shown only after a search (by location or name) has run', () => {
     expect(code('app/(dashboard)/stations/page.tsx')).toMatch(
-      /\{centre && !isLoading && \(\s*<div className="[^"]*" data-testid="stations-result-count">/
+      /\{hasSearched && !isLoading && \(\s*<div className="[^"]*" data-testid="stations-result-count">/
     );
   });
 });
@@ -262,9 +269,12 @@ describe('E. truthful product language', () => {
     }
   });
 
-  it('the realtime badge reports a connection, not "LIVE" data', () => {
+  // Frontend rebuild slice 1: the persistent header badge is replaced by contextual feedback that appears only
+  // for a genuine connection failure (lib/connection-notice.ts) and never claims "LIVE" data.
+  it('connection state is reported in context, never as a persistent or "LIVE" badge', () => {
     const navbar = code('components/shared/Navbar.tsx');
-    expect(navbar).not.toMatch(/'LIVE'|'CONNECTING'/);
-    expect(navbar).toContain("isConnected ? 'Connected' : 'Offline'");
+    expect(navbar).not.toMatch(/'LIVE'|'CONNECTING'|isConnected|'Offline'/);
+    expect(code('app/layout.tsx')).toContain('<ConnectionNotice />');
+    expect(code('components/shared/ConnectionNotice.tsx')).not.toMatch(/'LIVE'|Live data/);
   });
 });

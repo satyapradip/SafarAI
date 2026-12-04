@@ -162,7 +162,7 @@ export default function BookSlotPage() {
 
   if (!station) {
     return (
-      <div className="max-w-md mx-auto my-16 p-8 bg-white rounded-3xl border border-slate-100 text-center space-y-4 shadow-sm">
+      <div className="max-w-md mx-auto my-16 p-8 bg-surface rounded-3xl border border-slate-100 text-center space-y-4 shadow-sm">
         <AlertCircle className="w-12 h-12 text-rose-500 mx-auto" />
         <h2 className="text-lg font-extrabold text-slate-900">Station Not Found</h2>
         <ButtonLink href="/stations" variant="secondary" className="mt-2">
@@ -192,7 +192,7 @@ export default function BookSlotPage() {
       </div>
 
       {/* Main Reservation Card Container */}
-      <div className="rounded-3xl bg-white p-6 sm:p-8 shadow-[0_15px_35px_-5px_rgba(0,50,120,0.08)] border border-slate-100 space-y-6">
+      <div className="rounded-3xl bg-surface p-6 sm:p-8 shadow-[0_15px_35px_-5px_rgba(0,50,120,0.08)] border border-slate-100 space-y-6">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 font-display">
             Hold a Charging Slot in SafarAI
@@ -357,7 +357,7 @@ export default function BookSlotPage() {
       {/* Confirmation Modal Pass */}
       {bookingSuccess && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-100 text-center space-y-6">
+          <div className="bg-surface rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-100 text-center space-y-6">
             {/* Animated Checkmark */}
             <div className="w-16 h-16 rounded-3xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto text-emerald-600 shadow-sm">
               <CheckCircle2 className="w-9 h-9" />

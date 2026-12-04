@@ -3,7 +3,7 @@ import { NotFoundView } from '@/components/error/NotFoundView';
 
 export const metadata = {
   title: { absolute: 'Page not found · SafarAI' },
-  description: 'Uncharted horizon. Recalculating your travel trajectory with SafarAI Journey Intelligence.',
+  description: 'The requested SafarAI page could not be found.',
 };
 
 /**

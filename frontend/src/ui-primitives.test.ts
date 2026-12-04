@@ -107,7 +107,7 @@ describe('buttons', () => {
     expect(buttonClasses({ size: 'sm' })).toContain('h-8');
     expect(buttonClasses({ size: 'md' })).toContain('h-10');
     expect(buttonClasses({ size: 'lg' })).toContain('h-12');
-    expect(buttonClasses({ size: 'icon' })).toMatch(/h-10 w-10/);
+    expect(buttonClasses({ size: 'icon' })).toMatch(/h-12 w-12 sm:h-10 sm:w-10/);
   });
 
   it('page overrides replace token radius and shadow instead of both applying', () => {
@@ -175,7 +175,11 @@ describe('primitives are used for overlays, links and fields', () => {
 
   it('superseded unused primitives are removed', () => {
     expect(existsSync(join(SRC, 'components/ui/input.tsx'))).toBe(false);
-    expect(existsSync(join(SRC, 'components/ui/badge.tsx'))).toBe(false);
+    // ui/badge.tsx was the v4 badge (removed). The file now holds the v5 general Badge (frontend rebuild,
+    // slice 1): token tones, sentence case, never the v4 uppercase/black styling. Provenance stays <StatusBadge>.
+    const badge = code('components/ui/badge.tsx');
+    expect(badge).toContain("export type BadgeTone = 'neutral' | 'info' | 'positive' | 'warning' | 'critical'");
+    expect(badge).not.toMatch(/uppercase|font-black|shadow-neo|border-slate-900/);
   });
 
   // Browser QA finding: the quick SOS could only be held with a mouse or touch, so keyboard users could not

@@ -84,19 +84,26 @@ describe('intentLoadFailure: an unavailable session is explicit', () => {
 describe('source guards (R1-F)', () => {
   const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
-  it('the itinerary page has no default Mumbai-Pune corridor and never swallows a failed intent lookup', () => {
+  // DEC-065: trip results read the plan only from its intent session (no URL or device fallback endpoints).
+  it('trip results have no default corridor and never swallow a failed intent lookup', () => {
     const page = read('../app/trips/[id]/page.tsx');
-    expect(page).not.toMatch(/Mumbai BKC|Pune Hinjewadi|19\.0657|18\.5913/);
+    expect(page).not.toMatch(/Mumbai BKC|Pune Hinjewadi|19\.0657|18\.5913|resolveTripEndpoints|parseStoredTrip/);
     expect(page).not.toMatch(/Continue with default corridor/);
-    expect(page).toMatch(/throw intentLoadFailure\(err\)/);
-    expect(page).toMatch(/href=\{error\.reason === 'SIGN_IN_REQUIRED' \? '\/login' : '\/trips\/plan'\}/);
+    // An expired / other account's session (404) and a refused one (401) each get their own state and way out.
+    expect(page).toMatch(/if \(status === 404 \|\| status === 401\)/);
+    expect(page).toContain('TRIP_SESSION_UNAVAILABLE');
+    expect(page).toMatch(/href=\{`\/login\?next=\$\{encodeURIComponent\(`\/trips\/\$\{tripId\}`\)\}`\}/);
+    expect(page).toMatch(/href=\{replan \?\? '\/trips\/plan'\}/);
+    // Any other failure keeps its message and offers a retry.
+    expect(page).toMatch(/onClick=\{\(\) => void intentQuery\.refetch\(\)\}/);
   });
 
   it('both SOS surfaces offer a sign-in path through the shared failure mapping', () => {
     for (const rel of ['../app/(dashboard)/sos/page.tsx', '../components/copilot/QuickSOSButton.tsx']) {
       const src = read(rel);
       expect(src).toMatch(/describeSosRecordFailure\(err\)/);
-      expect(src).toMatch(/href="\/login"/);
+      // DEC-070: the sign-in link returns the traveler to /sos afterwards.
+      expect(src).toMatch(/href=\{loginHrefFor\('\/sos'\)\}/);
     }
   });
 

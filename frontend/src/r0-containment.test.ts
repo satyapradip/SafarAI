@@ -206,11 +206,42 @@ describe('R0 D: dashboard cannot expose fabricated metrics', () => {
     ]);
   });
 
-  it('uses explicit empty states and the stored-trip parser', () => {
+  // DEC-063 (2026-11-01): the dashboard now reads account endpoints. Its components must still never render SOC,
+  // connector, consumption or odometer (possible schema defaults) or cost/savings/CO2 claims, and every section
+  // keeps its explicit empty state.
+  const dashboardFiles = [
+    dash,
+    'components/dashboard/JourneyCard.tsx',
+    'components/dashboard/VehicleCard.tsx',
+    'components/dashboard/RecentTrips.tsx',
+    'components/dashboard/QuickActions.tsx',
+  ];
+
+  it('never renders default-prone vehicle fields or savings/carbon claims', () => {
+    for (const f of dashboardFiles) {
+      expectAbsent(f, [
+        'currentSocPercent',
+        'preferredConnector',
+        'baseConsumptionKwhKm',
+        'odometerKm',
+        'usableCapacityKwh',
+        'costIncurred',
+        'iceCostBaseline',
+        'netFinancialSavings',
+        'co2SavedKg',
+        /carbon|CO₂ saved|savings/i,
+      ]);
+    }
+  });
+
+  it('uses explicit empty states, the stored-trip hook and real endpoints only', () => {
     const text = code(dash);
-    expect(text).toContain('DASHBOARD_NO_TRIPS');
-    expect(text).toContain('DASHBOARD_NO_ACCOUNT_DATA');
-    expect(text).toContain('parseLastPlannedTrip(');
+    expect(text).toContain('useLastPlannedTrip()');
+    expect(text).toContain("apiClient<VehicleDto[]>('/vehicles')");
+    expect(text).toContain("apiClient<TripDto[]>('/trips')");
+    expect(code('components/dashboard/RecentTrips.tsx')).toContain('DASHBOARD_NO_TRIPS');
+    expect(code('components/dashboard/VehicleCard.tsx')).toContain('DASHBOARD_NO_VEHICLE');
+    expect(code('components/dashboard/JourneyCard.tsx')).toContain('DASHBOARD_NO_JOURNEY');
   });
 });
 
@@ -258,7 +289,8 @@ describe('R0 F: Live Trip cannot expose fabricated telemetry', () => {
       'simSpeedMultiplier',
       'setCurrentCoordIndex',
       'progressPercent',
-      'COMPLETE',
+      // The old simulator's own 'COMPLETE' phase (the lifecycle status COMPLETED is real server state, DEC-068).
+      /'COMPLETE'/,
       'useState(85)',
       '?? 85',
       'setSocPercent',
@@ -276,7 +308,6 @@ describe('R0 F: Live Trip cannot expose fabricated telemetry', () => {
       'Simulated fast charge',
       'dynamicEta',
       'Est. Arrival',
-      '/summary',
       'ESG',
       'Real-Time Device GPS Stream Active',
       'calculateDistanceKm',
@@ -288,19 +319,23 @@ describe('R0 F: Live Trip cannot expose fabricated telemetry', () => {
     const text = code(live);
     expect(text).toContain('LIVE_TELEMETRY_NOT_CONNECTED');
     expect(text).toContain('speedFromDevice(pos.coords.speed)');
-    expect(text).toContain('currentManeuver={null}');
+    // DEC-068: no turn-by-turn panel at all; the page states that guidance is unavailable.
+    expect(text).toContain('TURN_BY_TURN_UNAVAILABLE');
+    expect(text).not.toMatch(/currentManeuver=\{(?!null)/);
   });
 
-  it('shows no fabricated post-trip certificate or computed summary', () => {
+  it('uses the owned trip record for post-trip measurements and shows no fabricated certificate', () => {
+    expect(code(live)).toMatch(/trip\.status === 'COMPLETED' && \(\s*<ButtonLink href=\{`\/trips\/\$\{encodeURIComponent\(trip\.id\)\}\/summary`\}/);
+    const summary = code('app/trips/[id]/summary/page.tsx');
+    expect(summary).toContain('apiClient<TripDto>(`/trips/${encodeURIComponent(id)}`, { signal })');
+    expect(summary).toContain('tripHistoryRow(detail.data)');
     expectAbsent('app/trips/[id]/summary/page.tsx', [
       /certificate/i,
       /JOURNEY COMPLETED/i,
       'SAFAR-ESG',
-      'distanceKm',
       '0.145',
       'Grove Guardian',
       'Math.random',
-      'apiClient',
     ]);
   });
 });
@@ -308,15 +343,13 @@ describe('R0 F: Live Trip cannot expose fabricated telemetry', () => {
 describe('R0 G: unsupported landing and marketing claims are removed', () => {
   const files = [
     'app/page.tsx',
-    'components/landing/HeroHorizon.tsx',
-    'components/landing/FeaturePillars.tsx',
-    'components/landing/HowItWorksFlow.tsx',
-    'components/landing/ScenicCorridorsGrid.tsx',
-    'components/landing/TierPricingMatrix.tsx',
-    'components/landing/StatsAndTestimonials.tsx',
-    'components/landing/FloatingTravelConsole.tsx',
+    // Frontend rebuild slice 2: the landing page was redesigned; the same rules apply to its new components.
+    'components/landing/LandingHeader.tsx',
+    'components/landing/LandingHero.tsx',
+    'components/landing/JourneyStarter.tsx',
+    'components/landing/RouteIllustration.tsx',
+    'components/landing/LandingSections.tsx',
     'components/landing/LandingFooter.tsx',
-    'components/landing/LandingNavbar.tsx',
   ];
 
   it('has no invented statistics, guarantees, SLAs, testimonial, pricing, hotline, live claims or demo entry', () => {
@@ -362,7 +395,7 @@ describe('R0 G: unsupported landing and marketing claims are removed', () => {
   });
 
   it('does not prefill the travel console with a vehicle, battery level, route or location', () => {
-    const text = code('components/landing/FloatingTravelConsole.tsx');
+    const text = code('components/landing/JourneyStarter.tsx');
     expect(text).not.toMatch(/useState\('(Mumbai|Goa|Tata|Pune|18\.5204)/);
     expect(text).not.toMatch(/useState\(85\)/);
     expect(text).not.toContain('estimatedRangeKm');

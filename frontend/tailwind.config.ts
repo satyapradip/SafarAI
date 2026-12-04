@@ -39,7 +39,7 @@ const LEGACY_V4 = {
 };
 
 const config: Config = {
-  darkMode: ['class'],
+  darkMode: 'media',
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
@@ -62,14 +62,20 @@ const config: Config = {
         amber: { 50: token('amber-50'), 500: token('amber-500'), 700: token('amber-700') },
         crimson: { 50: token('crimson-50'), 600: token('crimson-600'), 700: token('crimson-700') },
         slate: {
+          50: token('slate-50'),
           100: token('slate-100'),
           200: token('slate-200'),
+          300: token('slate-300'),
           400: token('slate-400'),
           500: token('slate-500'),
+          600: token('slate-600'),
           700: token('slate-700'),
+          800: token('slate-800'),
           900: token('slate-900'),
         },
+        action: { DEFAULT: token('brand-fill'), pressed: token('brand-pressed') },
         obsidian: token('obsidian'),
+        'obsidian-panel': token('obsidian-panel'),
         canvas: token('canvas'),
         surface: {
           DEFAULT: token('surface'),
@@ -82,7 +88,16 @@ const config: Config = {
       fontFamily: {
         sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
         display: ['var(--font-display)', 'var(--font-sans)', 'system-ui', 'sans-serif'],
+        editorial: ['var(--font-editorial)', 'Georgia', 'serif'],
         mono: ['var(--font-mono)', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      },
+      // Editorial display scale (DESIGN.md §4 "Scale"): fluid between the mobile and desktop sizes, Outfit,
+      // sentence case, tight tracking. Body and caption use Tailwind's text-base / text-sm / text-xs.
+      fontSize: {
+        'display-hero': ['clamp(2.75rem, 1.9rem + 3.6vw, 5.25rem)', { lineHeight: '1.02', letterSpacing: '-0.03em' }],
+        'display-1': ['clamp(2.125rem, 1.7rem + 1.8vw, 3.5rem)', { lineHeight: '1.08', letterSpacing: '-0.025em' }],
+        'display-2': ['clamp(1.75rem, 1.5rem + 1vw, 2.5rem)', { lineHeight: '1.15', letterSpacing: '-0.02em' }],
+        'display-3': ['clamp(1.25rem, 1.15rem + 0.45vw, 1.625rem)', { lineHeight: '1.25', letterSpacing: '-0.015em' }],
       },
       borderRadius: {
         badge: 'var(--radius-sm)',
@@ -115,6 +130,9 @@ const config: Config = {
         slideLeft: 'slideLeft var(--duration-drawer) var(--ease-standard) both',
         slideRight: 'slideRight var(--duration-drawer) var(--ease-standard) both',
         fadeIn: 'fadeIn var(--duration-card) var(--ease-standard) both',
+        // Landing (DEC-070): the hero route draws once; content rises in. Used only with motion-safe:.
+        routeDraw: 'routeDraw 0.9s var(--ease-standard) 0.15s both',
+        riseIn: 'riseIn 0.45s var(--ease-standard) both',
       },
       keyframes: {
         // slideLeft enters from the right edge; slideRight enters from the left edge (navigation sheet).
@@ -129,6 +147,14 @@ const config: Config = {
         fadeIn: {
           from: { opacity: '0' },
           to: { opacity: '1' },
+        },
+        routeDraw: {
+          from: { strokeDashoffset: '1' },
+          to: { strokeDashoffset: '0' },
+        },
+        riseIn: {
+          from: { opacity: '0', transform: 'translateY(12px)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
         },
       },
     },

@@ -13,7 +13,7 @@ export function StationCardSkeleton({ count = 1 }: StationCardSkeletonProps) {
       {cards.map((_, idx) => (
         <div
           key={idx}
-          className="rounded-3xl bg-white p-5 sm:p-6 border border-slate-200/80 shadow-soft-float flex flex-col justify-between space-y-4"
+          className="rounded-3xl bg-surface p-5 sm:p-6 border border-slate-200/80 shadow-soft-float flex flex-col justify-between space-y-4"
         >
           <div>
             {/* Top Header: Network Pill + Distance + Bay Availability Badge */}

@@ -320,7 +320,7 @@ export function TripExpenseTracker({
           <button
             type="button"
             onClick={() => fetchExpenses(expenses)}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-slate-800 transition"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-obsidian-panel transition"
             title="Refresh expenses"
           >
             <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
@@ -329,7 +329,7 @@ export function TripExpenseTracker({
             type="button"
             onClick={onClose}
             aria-label="Close expense wallet"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-obsidian-panel transition"
           >
             <X className="h-5 w-5" />
           </button>
@@ -339,7 +339,7 @@ export function TripExpenseTracker({
       {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {/* Total Spent Summary Card */}
-        <div className="rounded-2xl bg-gradient-to-br from-emerald-950/60 to-slate-900 border border-emerald-500/40 p-4">
+        <div className="rounded-2xl bg-gradient-to-br from-emerald-950/60 to-obsidian border border-emerald-500/40 p-4">
           <div className="flex items-baseline justify-between">
             <span className="text-xs uppercase tracking-wider text-slate-400 font-bold">
               Total Trip Spend
@@ -352,19 +352,19 @@ export function TripExpenseTracker({
           {/* Category Mini-Bars */}
           {summary?.categoryTotals && (
             <div className="mt-3 pt-3 border-t border-slate-800/80 grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="p-1.5 rounded-lg bg-slate-900/80 border border-slate-800">
+              <div className="p-1.5 rounded-lg bg-obsidian/80 border border-slate-800">
                 <div className="text-slate-400 text-[10px]">Charging</div>
                 <div className="font-mono font-bold text-emerald-400">
                   ₹{summary.categoryTotals.CHARGING || 0}
                 </div>
               </div>
-              <div className="p-1.5 rounded-lg bg-slate-900/80 border border-slate-800">
+              <div className="p-1.5 rounded-lg bg-obsidian/80 border border-slate-800">
                 <div className="text-slate-400 text-[10px]">Food</div>
                 <div className="font-mono font-bold text-cyan-400">
                   ₹{summary.categoryTotals.FOOD || 0}
                 </div>
               </div>
-              <div className="p-1.5 rounded-lg bg-slate-900/80 border border-slate-800">
+              <div className="p-1.5 rounded-lg bg-obsidian/80 border border-slate-800">
                 <div className="text-slate-400 text-[10px]">Tolls</div>
                 <div className="font-mono font-bold text-rose-400">
                   ₹{summary.categoryTotals.TOLL || 0}
@@ -376,7 +376,7 @@ export function TripExpenseTracker({
 
         {/* Bilateral Settlement Matrix */}
         {summary?.settlementTransfers && summary.settlementTransfers.length > 0 && (
-          <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-3.5">
+          <div className="rounded-2xl bg-obsidian/80 border border-slate-800 p-3.5">
             <span className="text-xs font-bold uppercase tracking-wider text-cyan-400 mb-2.5 block">
               🤝 Bilateral Settlement Plan (Minimal Transfers)
             </span>
@@ -416,7 +416,7 @@ export function TripExpenseTracker({
                   setCategory(p.category);
                   setIsAddModalOpen(true);
                 }}
-                className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-left text-xs font-medium text-slate-200 truncate transition"
+                className="p-2 rounded-xl bg-obsidian hover:bg-obsidian-panel border border-slate-800 text-left text-xs font-medium text-slate-200 truncate transition"
               >
                 {p.label}
               </button>
@@ -442,17 +442,17 @@ export function TripExpenseTracker({
 
           <div className="space-y-2">
             {expenses.length === 0 ? (
-              <div className="p-6 text-center rounded-2xl bg-slate-900/40 border border-dashed border-slate-800 text-xs text-slate-500">
+              <div className="p-6 text-center rounded-2xl bg-obsidian/40 border border-dashed border-slate-800 text-xs text-slate-500">
                 No trip expenses logged yet. Tap "Add Bill" or use a quick preset above.
               </div>
             ) : (
               expenses.map((item) => (
                 <div
                   key={item.id}
-                  className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-between text-xs"
+                  className="p-3 rounded-xl bg-obsidian/90 border border-slate-800 flex items-center justify-between text-xs"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center">
+                    <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-obsidian-panel flex items-center justify-center">
                       {getCategoryIcon(item.category)}
                     </div>
                     <div className="truncate">
@@ -470,7 +470,7 @@ export function TripExpenseTracker({
                     <button
                       type="button"
                       onClick={() => handleDeleteExpense(item.id)}
-                      className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-slate-800 transition"
+                      className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-obsidian-panel transition"
                       title="Delete expense"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -514,7 +514,7 @@ export function TripExpenseTracker({
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Jio-BP DC Charging"
                   required
-                  className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                  className="w-full bg-obsidian border border-slate-800 rounded-lg p-2 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-400"
                 />
               </div>
 
@@ -528,7 +528,7 @@ export function TripExpenseTracker({
                   onFocus={(e) => e.target.select()}
                   placeholder="e.g. 650"
                   required
-                  className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 font-mono text-slate-100 focus:outline-none focus:border-emerald-400"
+                  className="w-full bg-obsidian border border-slate-800 rounded-lg p-2 font-mono text-slate-100 focus:outline-none focus:border-emerald-400"
                 />
               </div>
 
@@ -538,7 +538,7 @@ export function TripExpenseTracker({
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-emerald-400"
+                    className="w-full bg-obsidian border border-slate-800 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-emerald-400"
                   >
                     <option value="CHARGING">⚡ Charging</option>
                     <option value="FOOD">🍽️ Food</option>
@@ -554,7 +554,7 @@ export function TripExpenseTracker({
                   <select
                     value={paidBy}
                     onChange={(e) => setPaidBy(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-emerald-400"
+                    className="w-full bg-obsidian border border-slate-800 rounded-lg p-2 text-slate-100 focus:outline-none focus:border-emerald-400"
                   >
                     {travelers.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -569,7 +569,7 @@ export function TripExpenseTracker({
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-semibold"
+                  className="px-3 py-1.5 rounded-lg bg-obsidian-panel text-slate-300 font-semibold"
                 >
                   Cancel
                 </button>

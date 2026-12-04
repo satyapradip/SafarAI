@@ -14,7 +14,7 @@ export function ChargingRecommendationCard({ stops }: ChargingRecommendationCard
   }
 
   return (
-    <div className="bg-slate-900/70 backdrop-blur-xl border border-amber-500/30 rounded-2xl p-5 shadow-2xl space-y-4">
+    <div className="bg-obsidian/70 backdrop-blur-xl border border-amber-500/30 rounded-2xl p-5 shadow-2xl space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30">
@@ -43,7 +43,7 @@ export function ChargingRecommendationCard({ stops }: ChargingRecommendationCard
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-slate-200">{stop.stationName}</span>
-                <span className="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded font-medium">
+                <span className="text-[10px] bg-obsidian-panel text-slate-300 px-2 py-0.5 rounded font-medium">
                   {stop.networkName}
                 </span>
                 <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded font-semibold">
@@ -64,7 +64,7 @@ export function ChargingRecommendationCard({ stops }: ChargingRecommendationCard
               </div>
             </div>
 
-            <div className="flex items-center gap-4 sm:gap-6 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800/80 text-xs">
+            <div className="flex items-center gap-4 sm:gap-6 bg-obsidian/60 p-2.5 rounded-lg border border-slate-800/80 text-xs">
               <div>
                 <div className="text-[10px] text-slate-500 uppercase tracking-wider">Arrival & Target</div>
                 <div className="font-bold text-slate-200 mt-0.5">

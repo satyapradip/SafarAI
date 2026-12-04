@@ -11,7 +11,7 @@ export function StationBookingSkeleton() {
       </div>
 
       {/* Main Reservation Card */}
-      <div className="rounded-3xl bg-white p-6 sm:p-10 border border-slate-100 shadow-[0_15px_35px_-5px_rgba(0,50,120,0.08)] space-y-8">
+      <div className="rounded-3xl bg-surface p-6 sm:p-10 border border-slate-100 shadow-[0_15px_35px_-5px_rgba(0,50,120,0.08)] space-y-8">
         {/* Header: Title & Verified Badge */}
         <div className="pb-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-2">

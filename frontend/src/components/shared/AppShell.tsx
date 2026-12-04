@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useCopilot } from '@/components/copilot/FloatingCoPilotButton';
 import { isFullBleedRoute, usesAppShell } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
+import { RequireAuth } from '@/components/auth/RequireAuth';
 import { ErrorBoundary } from './ErrorBoundary';
 import { MobileBottomNav } from './MobileBottomNav';
 import { Navbar } from './Navbar';
@@ -32,7 +33,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const fullBleed = isFullBleedRoute(pathname);
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-slate-900">
+    <div className="journey-surface flex min-h-screen flex-col bg-canvas text-slate-900">
       <a
         href="#main-content"
         className="sr-only z-50 rounded-control bg-azure-600 px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-3"
@@ -52,7 +53,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             !fullBleed && 'mx-auto w-full max-w-7xl px-4 pt-6 sm:px-6 lg:px-8 lg:pt-8'
           )}
         >
-          <ErrorBoundary>{children}</ErrorBoundary>
+          <ErrorBoundary>
+            <RequireAuth>{children}</RequireAuth>
+          </ErrorBoundary>
         </main>
       </div>
       <MobileBottomNav />

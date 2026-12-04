@@ -52,10 +52,11 @@ describe('wizard drive-time honesty', () => {
     expect(page).not.toMatch(/\/\s*60\)\s*\*\s*60/);
     expect(page).not.toMatch(/Math\.max\(10/);
     expect(page).not.toContain('durationMinutesEstimated');
-    expect(page).toContain('roughRoadDistanceKm(origin, destination)');
+    expect(page).toContain('roughRoadDistanceKm(selection.origin, selection.destination)');
   });
 
-  it.each(['components/wizard/StepRoute.tsx', 'components/wizard/WizardSummaryCard.tsx'])(
+  // DEC-065: the wizard's route step and summary card are replaced by the planner summary.
+  it.each(['components/planner/PlannerSummary.tsx'])(
     '%s labels the distance as a rough estimate and shows no invented drive time',
     (rel) => {
       const src = code(rel);
@@ -114,7 +115,11 @@ describe('SOS location transparency', () => {
   it('the quick SOS control keeps the sent fix quality after recording, from the clock at send time', () => {
     const quick = code('components/copilot/QuickSOSButton.tsx');
     // The quality is captured from the same fix and time the request uses...
-    expect(quick).toMatch(/const sentAtMs = Date\.now\(\);\s*setNowMs\(sentAtMs\);\s*setIsModalOpen\(true\);/);
+    // DEC-070: the hold only opens the help panel; the record is saved later, after confirmation.
+    expect(quick).toMatch(/const sentAtMs = Date\.now\(\);\s*setNowMs\(sentAtMs\);\s*setSentFix\(describeFixWhenSent\(currentLocation, sentAtMs\)\);/);
+    const openPanel = quick.slice(quick.indexOf('const openHelpPanel'), quick.indexOf('const saveRecord'));
+    expect(openPanel).toContain('setIsModalOpen(true)');
+    expect(openPanel).not.toContain('apiClient');
     expect(quick).toContain('setSentFix(describeFixWhenSent(currentLocation, sentAtMs))');
     // ...and rendered once an incident exists, instead of being hidden.
     expect(quick).toMatch(/\{incident && sentFix && \(/);

@@ -59,30 +59,44 @@ describe('demo sign-in is a development convenience only (DOCS/PAGES.md §8)', (
 
 describe('landing corridor links open the corridor that was clicked', () => {
   it('links only to planner presets that exist, otherwise to the trip wizard', () => {
-    const grid = code('components/landing/ScenicCorridorsGrid.tsx');
+    const grid = code('components/landing/LandingSections.tsx');
     const planner = code('app/(dashboard)/routes/planner/page.tsx');
     expect(grid).not.toContain('?dest=');
     const presets = [...grid.matchAll(/\/routes\/planner\?preset=([a-z-]+)/g)].map((m) => m[1]);
-    expect(presets.length).toBeGreaterThan(0);
     for (const id of presets) expect(planner).toContain(`id: '${id}'`);
+    // DEC-070: examples open the trip planner with both names as search text (the legacy presets prefill
+    // driving conditions nobody entered).
+    expect(grid).toContain('href={wizardPrefillHref(r.from, r.to)}');
     expect(planner).toMatch(/PRESET_ROUTES\.find\(\(p\) => p\.id === searchParams\.get\('preset'\)\)/);
   });
 });
 
-describe('no unsupported guarantees or verification claims on sign-up and in the trip wizard', () => {
+// DEC-065: the wizard components are replaced by the planner and results components; the same claims rules apply
+// to every file of the new journey.
+describe('no unsupported guarantees or verification claims on sign-up, in the planner and in trip results', () => {
   it.each([
     'app/(auth)/register/page.tsx',
-    'components/wizard/ModeSelectorCard.tsx',
-    'components/wizard/TouristParamSelector.tsx',
-    'components/wizard/StepBudgetFood.tsx',
-    'components/wizard/WizardSummaryCard.tsx',
+    'app/trips/plan/page.tsx',
+    'components/planner/PlannerParts.tsx',
+    'components/planner/PlannerSummary.tsx',
+    'app/trips/[id]/page.tsx',
+    'components/trip/ConditionsForm.tsx',
+    'components/trip/ItinerarySection.tsx',
   ])('%s', (file) => {
     expectAbsent(file, [/guarantee/i, /verified safe/i, /safe-haven/i, /zero (anxiety|battery|compromises)/i, /radar active/i, /Certified/]);
   });
 
-  it('the wizard summary shows no assumed vehicle or SOC while they are unset', () => {
-    expectAbsent('components/wizard/WizardSummaryCard.tsx', ["'Tata Nexon EV Max'", '|| 90', "|| 'NORMAL'"]);
-    expect(code('components/wizard/WizardSummaryCard.tsx')).toContain('summary-ev-facts-missing');
+  it('the planner summary shows no assumed vehicle or battery level while they are unset', () => {
+    for (const file of ['components/planner/PlannerSummary.tsx', 'app/trips/plan/page.tsx']) {
+      expectAbsent(file, ["'Tata Nexon EV Max'", 'POPULAR_EVS', '40.5', '|| 90', "|| 'NORMAL'", 'ARAI']);
+    }
+    expect(code('components/planner/PlannerSummary.tsx')).toContain('Not entered');
+  });
+
+  it('trip results show no itinerary cost, CO2 or safety score', () => {
+    for (const file of ['app/trips/[id]/page.tsx', 'components/trip/ItinerarySection.tsx']) {
+      expectAbsent(file, ['totalEstimatedCost', 'estimatedCost', 'co2SavedKg', 'safetyScore', 'socExpectedPercent']);
+    }
   });
 });
 

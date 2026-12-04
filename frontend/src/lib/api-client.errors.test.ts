@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { ApiError, apiClient } from './api-client';
+import { ApiError, NETWORK_ERROR_MESSAGE, apiClient } from './api-client';
 
 // R1-F: a non-JSON error response (proxy error page, framework stack trace) must never reach the
 // user-facing message of the thrown error. Exercised through the real apiClient with a mocked fetch.
@@ -40,4 +40,17 @@ describe('apiClient: non-JSON error responses', () => {
 
     await expect(apiClient('/stations/x')).rejects.toMatchObject({ code: 'NOT_FOUND', statusCode: 404, message: 'Charging station not found' });
   });
+});
+
+describe('apiClient: no HTTP response at all', () => {
+  it.each(['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'])(
+    'a fetch rejection (%s) becomes NETWORK_ERROR with one readable message',
+    async (raw) => {
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError(raw); }));
+      const err = await apiClient('/auth/login', { method: 'POST' }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ApiError);
+      expect(err).toMatchObject({ code: 'NETWORK_ERROR', statusCode: 0, message: NETWORK_ERROR_MESSAGE });
+      expect((err as ApiError).message).not.toContain(raw);
+    }
+  );
 });

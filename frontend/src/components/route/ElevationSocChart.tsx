@@ -25,7 +25,7 @@ export function ElevationSocChart({
 }: ElevationSocChartProps) {
   if (!waypoints || waypoints.length === 0) {
     return (
-      <div className="h-64 flex flex-col items-center justify-center bg-slate-900/40 rounded-xl border border-slate-800/80 text-slate-500 text-xs">
+      <div className="h-64 flex flex-col items-center justify-center bg-obsidian/40 rounded-xl border border-slate-800/80 text-slate-500 text-xs">
         <Mountain className="w-8 h-8 text-slate-600 mb-2" />
         <div>Calculate a journey to view elevation & battery discharge profiles</div>
       </div>
@@ -48,7 +48,7 @@ export function ElevationSocChart({
   const elevDomainMax = Math.ceil((maxElev + 50) / 50) * 50;
 
   return (
-    <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+    <div className="bg-obsidian/60 backdrop-blur-xl border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">

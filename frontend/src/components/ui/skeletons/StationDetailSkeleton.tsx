@@ -14,7 +14,7 @@ export function StationDetailSkeleton() {
       </div>
 
       {/* Main Station Header Card */}
-      <div className="rounded-3xl bg-white p-6 sm:p-8 shadow-[0_15px_35px_-5px_rgba(0,50,120,0.08)] border border-slate-100 space-y-6">
+      <div className="rounded-3xl bg-surface p-6 sm:p-8 shadow-[0_15px_35px_-5px_rgba(0,50,120,0.08)] border border-slate-100 space-y-6">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 pb-6 border-b border-slate-100">
           <div className="space-y-3 flex-1">
             <div className="flex items-center space-x-2">
@@ -58,7 +58,7 @@ export function StationDetailSkeleton() {
       </div>
 
       {/* Charging Connectors Available Grid */}
-      <div className="rounded-3xl bg-white p-6 sm:p-8 border border-slate-100 shadow-sm space-y-4">
+      <div className="rounded-3xl bg-surface p-6 sm:p-8 border border-slate-100 shadow-sm space-y-4">
         <Skeleton variant="text" className="w-48 h-6 rounded-lg" label="Loading connectors..." />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
           {[1, 2, 3].map((i) => (
@@ -75,7 +75,7 @@ export function StationDetailSkeleton() {
       </div>
 
       {/* Station Amenities */}
-      <div className="rounded-3xl bg-white p-6 sm:p-8 border border-slate-100 shadow-sm space-y-4">
+      <div className="rounded-3xl bg-surface p-6 sm:p-8 border border-slate-100 shadow-sm space-y-4">
         <Skeleton variant="text" className="w-36 h-5 rounded-lg" label="Loading amenities..." />
         <div className="flex flex-wrap gap-2.5 pt-1">
           {[1, 2, 3, 4, 5].map((i) => (

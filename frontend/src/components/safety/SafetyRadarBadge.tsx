@@ -68,7 +68,7 @@ export function SafetyRadarBadge({ origin, destination }: SafetyRadarBadgeProps)
   if (error || !report) {
     const unavailable = isSourceUnavailable(error, 'SAFETY_SOURCE_UNAVAILABLE');
     return (
-      <div className="rounded-3xl bg-white border border-slate-200/90 p-5 sm:p-7 space-y-3" data-testid="safety-source-unavailable">
+      <div className="rounded-3xl bg-surface border border-slate-200/90 p-5 sm:p-7 space-y-3" data-testid="safety-source-unavailable">
         <div className="flex items-center gap-2">
           <Info className="w-5 h-5 text-slate-500 shrink-0" />
           <h3 className="text-base font-black text-slate-900 font-display">Route safety information</h3>
@@ -80,7 +80,7 @@ export function SafetyRadarBadge({ origin, destination }: SafetyRadarBadgeProps)
   }
 
   return (
-    <div className="rounded-3xl bg-white border border-slate-200/90 shadow-soft-float p-5 sm:p-7 space-y-5">
+    <div className="rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float p-5 sm:p-7 space-y-5">
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-base sm:text-lg font-black text-slate-900 font-display">Scam advisories &amp; stop records</h3>
@@ -146,7 +146,7 @@ export function SafetyRadarBadge({ origin, destination }: SafetyRadarBadgeProps)
             <button
               onClick={() => setActiveTab('HAVENS')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold min-h-[36px] ${
-                activeTab === 'HAVENS' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
+                activeTab === 'HAVENS' ? 'bg-obsidian text-white' : 'bg-slate-100 text-slate-600'
               }`}
             >
               Stop records ({report.safeHavens.length})

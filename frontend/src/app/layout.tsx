@@ -1,16 +1,18 @@
 import type { Metadata } from 'next';
-import { Inter, JetBrains_Mono, Outfit } from 'next/font/google';
+import localFont from 'next/font/local';
 import 'leaflet/dist/leaflet.css';
 import '@/styles/tokens.css';
 import './globals.css';
 import { Providers } from '@/providers/index';
 import { FloatingCoPilotButton } from '@/components/copilot/FloatingCoPilotButton';
+import { ConnectionNotice } from '@/components/shared/ConnectionNotice';
+import { RAIL_PREPAINT_SCRIPT } from '@/lib/navigation';
 
 // DESIGN.md §4: self-hosted through next/font (no render-blocking stylesheet, no request to Google from the
 // browser). Each family is exposed as a CSS variable and mapped to font-display / font-sans / font-mono.
-const outfit = Outfit({ subsets: ['latin'], display: 'swap', variable: '--font-display' });
-const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-sans' });
-const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], display: 'swap', variable: '--font-mono' });
+const display = localFont({ src: '../assets/fonts/space-grotesk-latin-wght-normal.woff2', weight: '300 700', display: 'swap', variable: '--font-display' });
+const inter = localFont({ src: '../assets/fonts/inter-latin-wght-normal.woff2', weight: '100 900', display: 'swap', variable: '--font-sans' });
+const editorial = localFont({ src: '../assets/fonts/instrument-serif-latin-400-italic.woff2', weight: '400', style: 'italic', display: 'swap', variable: '--font-editorial', preload: false });
 
 export const metadata: Metadata = {
   // Each page names itself (route layouts set `title`); the landing page uses the default.
@@ -22,6 +24,7 @@ export const metadata: Metadata = {
   // roadside-assistance provider is connected (DOCS/PAGES.md §7.3, §6.6).
   description: 'Energy-aware EV route planning, charging station discovery, and battery health analytics.',
   keywords: ['EV', 'Electric Vehicle', 'Route Planner', 'Charging Station', 'Battery Health', 'SOH', 'PostGIS'],
+  openGraph: { siteName: 'SafarAI', type: 'website', title: 'SafarAI', description: 'Plan EV trips with route, energy and charging information.' },
 };
 
 export default function RootLayout({
@@ -33,16 +36,20 @@ export default function RootLayout({
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${outfit.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      className={`${display.variable} ${inter.variable} ${editorial.variable}`}
+      // The pre-paint script below may add data-rail before hydration.
+      suppressHydrationWarning
     >
       <head>
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <script dangerouslySetInnerHTML={{ __html: RAIL_PREPAINT_SCRIPT }} />
       </head>
       <body>
         <Providers>
           {children}
           <FloatingCoPilotButton />
+          <ConnectionNotice />
         </Providers>
       </body>
     </html>

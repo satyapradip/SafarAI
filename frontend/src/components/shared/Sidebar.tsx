@@ -8,63 +8,60 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Compass,
+  History,
   LayoutDashboard,
   LifeBuoy,
   Radio,
   Route,
+  UserRound,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { isNavItemActive, primaryNavSections, type NavKey } from '@/lib/navigation';
-import { liveTripHref } from '@/lib/trip-navigation';
+import { isNavItemActive, primaryNavSections, RAIL_COLLAPSED_KEY, type NavKey } from '@/lib/navigation';
+import { eligibleLiveTripHref } from '@/lib/trip-navigation';
 import { useLastPlannedTrip } from '@/lib/use-last-planned-trip';
+import { useStoredPlanSession } from '@/lib/use-stored-plan-session';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/providers/AuthProvider';
 
 export const NAV_ICONS: Record<NavKey, LucideIcon> = {
   dashboard: LayoutDashboard,
+  trips: History,
   plan: Compass,
   planner: Route,
   live: Radio,
   stations: Zap,
   battery: BatteryCharging,
+  profile: UserRound,
   sos: LifeBuoy,
 };
 
 /**
- * When the list shows icons only. The rail is icon-only at md (tablet) and expands at lg unless the traveler
- * collapsed it; the menu sheet always shows labels. Labels stay in the DOM as screen-reader text, so every
- * link keeps its accessible name at every width.
+ * Rail layout. The rail is icon-only at md (tablet) and shows labels at lg, unless <html data-rail="collapsed">
+ * (set before the first paint, see RAIL_PREPAINT_SCRIPT). Collapsed styling is CSS, not React state, so the
+ * first frame is already correct. Labels stay in the DOM as screen-reader text at every width.
  */
-type Compact = 'never' | 'below-lg' | 'always';
-
-const COMPACT_CLASSES: Record<Compact, { heading: string; link: string; label: string }> = {
-  never: { heading: '', link: 'px-3', label: 'truncate' },
-  'below-lg': {
-    heading: 'sr-only lg:not-sr-only',
-    link: 'justify-center px-0 lg:justify-start lg:px-3',
-    label: 'sr-only lg:not-sr-only lg:truncate',
-  },
-  always: { heading: 'sr-only', link: 'justify-center px-0', label: 'sr-only' },
+// Class names are written out in full: Tailwind only generates classes it finds literally in the source.
+const RAIL = {
+  heading: 'sr-only lg:not-sr-only lg:[html[data-rail=collapsed]_&]:sr-only',
+  link: 'justify-center px-0 lg:justify-start lg:px-3 lg:[html[data-rail=collapsed]_&]:justify-center lg:[html[data-rail=collapsed]_&]:px-0',
+  label: 'sr-only lg:not-sr-only lg:truncate lg:[html[data-rail=collapsed]_&]:sr-only',
 };
+const SHEET = { heading: '', link: 'px-3', label: 'truncate' };
 
 /**
  * The navigation list, shared by the rail and the mobile menu. Only real routes; the live trip only for a
  * real stored trip (R1-G1), never a demo or summary link.
  */
-export function SidebarNav({
-  variant = 'sheet',
-  collapsed = false,
-  onNavigate,
-}: {
-  variant?: 'rail' | 'sheet';
-  collapsed?: boolean;
-  onNavigate?: () => void;
-}) {
+export function SidebarNav({ variant = 'sheet', onNavigate }: { variant?: 'rail' | 'sheet'; onNavigate?: () => void }) {
   const pathname = usePathname();
   const activeTrip = useLastPlannedTrip();
-  const sections = primaryNavSections(liveTripHref(activeTrip));
-  const compact: Compact = variant === 'sheet' ? 'never' : collapsed ? 'always' : 'below-lg';
-  const classes = COMPACT_CLASSES[compact];
+  // DEC-064: the live trip item only while the backend still holds the stored plan's session.
+  const { status: planSession } = useStoredPlanSession(activeTrip);
+  // Guests are not offered sign-in-only pages (DEC-070); while the session is being restored the guest set is shown.
+  const { user } = useAuth();
+  const sections = primaryNavSections(eligibleLiveTripHref(activeTrip, planSession), user !== null);
+  const classes = variant === 'rail' ? RAIL : SHEET;
 
   return (
     <nav aria-label="Main" className="space-y-6">
@@ -83,7 +80,7 @@ export function SidebarNav({
                     href={item.href}
                     onClick={onNavigate}
                     aria-current={active ? 'page' : undefined}
-                    title={compact === 'never' ? undefined : item.label}
+                    title={variant === 'rail' ? item.label : undefined}
                     className={cn(
                       'flex min-h-[44px] items-center gap-3 rounded-control text-sm font-medium transition-colors duration-micro ease-standard',
                       'focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2',
@@ -105,34 +102,28 @@ export function SidebarNav({
   );
 }
 
-const COLLAPSED_KEY = 'safarai_sidebar_collapsed';
-
 /**
  * Navigation rail (≥ md, decision D2): a 72px icon rail at md (tablet); at lg 240px, or 72px when the
  * traveler collapsed it (kept per browser). The collapse toggle exists only at lg, where expanding fits.
  */
 export function Sidebar() {
+  // Mirrors <html data-rail> for the toggle's accessible state only; the layout itself is CSS.
   const [collapsed, setCollapsed] = useState(false);
 
-  // Restored after mount (the server render is expanded); storage may be unavailable.
   useEffect(() => {
-    try {
-      setCollapsed(localStorage.getItem(COLLAPSED_KEY) === '1');
-    } catch {
-      // Keep the expanded default.
-    }
+    setCollapsed(document.documentElement.getAttribute('data-rail') === 'collapsed');
   }, []);
 
   const toggle = () => {
-    setCollapsed((current) => {
-      const next = !current;
-      try {
-        localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0');
-      } catch {
-        // The preference simply is not remembered.
-      }
-      return next;
-    });
+    const next = !collapsed;
+    setCollapsed(next);
+    if (next) document.documentElement.setAttribute('data-rail', 'collapsed');
+    else document.documentElement.removeAttribute('data-rail');
+    try {
+      localStorage.setItem(RAIL_COLLAPSED_KEY, next ? '1' : '0');
+    } catch {
+      // The preference simply is not remembered.
+    }
   };
 
   return (
@@ -140,11 +131,11 @@ export function Sidebar() {
       className={cn(
         // Width changes instantly: layout properties are not animated (DESIGN.md §30).
         'sticky top-16 hidden h-[calc(100vh-4rem)] w-[72px] shrink-0 flex-col justify-between border-r border-slate-200 bg-surface p-3 md:flex',
-        !collapsed && 'lg:w-60'
+        'lg:w-60 lg:[html[data-rail=collapsed]_&]:w-[72px]'
       )}
     >
       <div className="overflow-y-auto pt-3">
-        <SidebarNav variant="rail" collapsed={collapsed} />
+        <SidebarNav variant="rail" />
       </div>
       <button
         type="button"
@@ -154,11 +145,12 @@ export function Sidebar() {
         className={cn(
           'hidden min-h-[44px] items-center gap-3 rounded-control px-3 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:flex',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2',
-          collapsed && 'justify-center px-0'
+          '[html[data-rail=collapsed]_&]:justify-center [html[data-rail=collapsed]_&]:px-0'
         )}
       >
-        {collapsed ? <ChevronsRight className="h-5 w-5" aria-hidden="true" /> : <ChevronsLeft className="h-5 w-5" aria-hidden="true" />}
-        {!collapsed && <span>Collapse</span>}
+        <ChevronsLeft className="h-5 w-5 [html[data-rail=collapsed]_&]:hidden" aria-hidden="true" />
+        <ChevronsRight className="hidden h-5 w-5 [html[data-rail=collapsed]_&]:block" aria-hidden="true" />
+        <span className="[html[data-rail=collapsed]_&]:hidden">Collapse</span>
       </button>
     </aside>
   );

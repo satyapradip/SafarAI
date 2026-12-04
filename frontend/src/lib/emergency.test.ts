@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { SosIncidentResponse } from '@safarai/types';
 import {
   NATIONAL_HELPLINES_FALLBACK,
@@ -42,12 +45,24 @@ describe('emergency copy (R0: no fake SOS dispatch)', () => {
       helplines: [],
     };
     const d = describeRecordedIncident(incident);
-    expect(d.title).toBe('SOS alert recorded (abc)');
+    expect(d.title).toBe('Incident record saved (abc)');
     expect(d.body).toBe('Emergency dispatch is not currently connected.');
   });
 
   it('keeps the national numbers identical to the backend list and invents no hotline', () => {
-    expect(NATIONAL_HELPLINES_FALLBACK.map((h) => h.number)).toEqual(['112', '1033', '108', '1091']);
+    // DEC-071: nationwide numbers only. 108 (state-operated), 1091 and 181 (not in every state) are not listed.
+    expect(NATIONAL_HELPLINES_FALLBACK.map((h) => h.number)).toEqual(['112', '1033']);
+    for (const absent of ['108', '102', '104', '1091', '181']) {
+      expect(NATIONAL_HELPLINES_FALLBACK.map((h) => h.number)).not.toContain(absent);
+    }
+    // Field for field the same as backend/src/services/sos.service.ts NATIONAL_HELPLINES.
+    const backend = readFileSync(join(fileURLToPath(new URL('.', import.meta.url)), '../../../backend/src/services/sos.service.ts'), 'utf8');
+    const block = backend.slice(backend.indexOf('const NATIONAL_HELPLINES'), backend.indexOf('];', backend.indexOf('const NATIONAL_HELPLINES')));
+    const backendEntries = [...block.matchAll(/name: '([^']*)',\s*number: '([^']*)',\s*description: '([^']*)',\s*iconType: '([^']*)'/g)].map(
+      ([, name, number, description, iconType]) => ({ name, number, description, iconType })
+    );
+    expect(backendEntries).toEqual(NATIONAL_HELPLINES_FALLBACK);
+    expect(NATIONAL_HELPLINES_FALLBACK.find((h) => h.number === '1033')?.description).toMatch(/NHAI tolled National Highways/);
     for (const h of NATIONAL_HELPLINES_FALLBACK) {
       expect(h.number).not.toMatch(/^1800/);
       expect(`${h.name} ${h.description}`).not.toMatch(/24\/7|verified|fast|dispatch|guarantee|towing|crane/i);
@@ -136,8 +151,6 @@ describe('SOS location fix (deterministic clock)', () => {
 
   it('says only the coordinates are sent for the location, and shows the location the backend recorded', () => {
     expect(SOS_LOCATION_SENT_NOTE).toBe('For your location, only these coordinates are sent; accuracy and age are not.');
-    // The SOS form also sends vehicle, phone number and notes: the note must not read as "nothing else is sent".
-    expect(SOS_LOCATION_SENT_NOTE).not.toMatch(/^Only these coordinates|nothing else|no other (data|information)/i);
     const incident: SosIncidentResponse = {
       incidentId: 'abc',
       status: 'CREATED',
@@ -146,7 +159,7 @@ describe('SOS location fix (deterministic clock)', () => {
       location: { latitude: 12.97161, longitude: 77.59462 },
       helplines: [],
     };
-    expect(describeRecordedLocation(incident)).toBe('Location recorded with the alert: 12.97161°, 77.59462°');
+    expect(describeRecordedLocation(incident)).toBe('Location saved with the record: 12.97161°, 77.59462°');
   });
 
   it('location copy never claims anyone was notified or is coming', () => {

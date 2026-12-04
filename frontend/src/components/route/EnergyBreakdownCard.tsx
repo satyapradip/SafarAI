@@ -66,7 +66,7 @@ export function EnergyBreakdownCard({
   ];
 
   return (
-    <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+    <div className="bg-obsidian/60 backdrop-blur-xl border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
@@ -94,7 +94,7 @@ export function EnergyBreakdownCard({
             }`}
           >
             <div className="flex items-center justify-between mb-2">
-              <span className="p-1.5 rounded-lg bg-slate-900 border border-slate-800">
+              <span className="p-1.5 rounded-lg bg-obsidian border border-slate-800">
                 {item.icon}
               </span>
               <span

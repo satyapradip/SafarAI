@@ -40,7 +40,7 @@ function designCssBlock(heading: string): Map<string, string> {
 const hexToChannels = (hex: string) =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
 
-const tokens = declarations(TOKENS);
+const tokens = declarations(TOKENS.slice(0, TOKENS.indexOf('@media (prefers-color-scheme: dark)')));
 const theme = tailwindConfig.theme!.extend! as Record<string, Record<string, unknown>>;
 
 describe('tokens.css matches DESIGN.md v5', () => {
@@ -106,7 +106,8 @@ describe('Tailwind maps the tokens (one token system)', () => {
     const shadows = Object.keys(theme.boxShadow);
     expect(shadows.filter((s) => /glow|glass|antigravity|neo-(azure|emerald|amber|beige|white)/.test(s))).toEqual([]);
     expect((theme.fontFamily as Record<string, unknown>).script).toBeUndefined();
-    expect(Object.keys(theme.animation)).toEqual(['slideLeft', 'slideRight', 'fadeIn']);
+    // DEC-070 adds the landing's one-time route draw and rise-in, used only behind motion-safe:.
+    expect(Object.keys(theme.animation)).toEqual(['slideLeft', 'slideRight', 'fadeIn', 'routeDraw', 'riseIn']);
   });
 });
 
@@ -114,12 +115,17 @@ describe('fonts and global CSS', () => {
   const layout = read('app/layout.tsx');
   const globals = read('app/globals.css');
 
-  it('loads Outfit, Inter and JetBrains Mono through next/font as CSS variables', () => {
-    expect(layout).toMatch(/import \{ Inter, JetBrains_Mono, Outfit \} from 'next\/font\/google';/);
+  it('loads Space Grotesk, Inter and one editorial font through next/font', () => {
+    expect(layout).toMatch(/import localFont from 'next\/font\/local';/);
+    for (const name of ['space-grotesk-latin-wght-normal', 'inter-latin-wght-normal', 'instrument-serif-latin-400-italic']) {
+      expect(layout).toContain(`${name}.woff2`);
+      expect(readFileSync(join(SRC, 'assets', 'fonts', `${name}.woff2`)).subarray(0, 4).toString()).toBe('wOF2');
+    }
     expect(layout).toContain("variable: '--font-display'");
     expect(layout).toContain("variable: '--font-sans'");
-    expect(layout).toContain("variable: '--font-mono'");
-    expect(layout).toContain('className={`${outfit.variable} ${inter.variable} ${jetbrainsMono.variable}`}');
+    expect(layout).toContain("variable: '--font-editorial'");
+    expect(layout).toContain('className={`${display.variable} ${inter.variable} ${editorial.variable}`}');
+    expect(TOKENS).toMatch(/@media \(prefers-color-scheme: dark\)[\s\S]*--canvas: 12 14 17/);
   });
 
   it('has no render-blocking font import, CDN stylesheet or duplicate font load', () => {

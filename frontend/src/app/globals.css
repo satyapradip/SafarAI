@@ -30,6 +30,48 @@
 }
 
 @layer utilities {
+  .journey-accent {
+    color: rgb(var(--ink-accent));
+    background: linear-gradient(108deg, rgb(var(--ink-accent)), rgb(var(--blue-accent)));
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .journey-surface {
+    background-image: radial-gradient(ellipse at 88% 2%, rgb(var(--blue-accent) / 0.07), transparent 56%);
+  }
+
+  .journey-overlay {
+    background-color: var(--surface-overlay);
+    backdrop-filter: blur(16px);
+  }
+
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .section-reveal {
+        animation: section-reveal linear both;
+        animation-timeline: view();
+        animation-range: entry 0% cover 24%;
+      }
+    }
+  }
+
+  @keyframes section-reveal {
+    from { opacity: 0.8; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :is(.bg-obsidian, .bg-obsidian-panel, .bg-slate-950) :is(.text-slate-200, .text-slate-300),
+    :is(.bg-obsidian, .bg-obsidian-panel, .bg-slate-950):is(.text-slate-200, .text-slate-300) {
+      color: rgb(203 213 225);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .journey-accent { -webkit-text-fill-color: currentColor; }
+  }
+
   /* Hides the scrollbar of a horizontally scrolling row while keeping it scrollable. */
   .scrollbar-none {
     scrollbar-width: none;

@@ -1,183 +1,173 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import {
-  BatteryWarning,
-  Car,
-} from 'lucide-react';
-import { PageHeader } from '@/components/ui/page-header';
-import { BatteryHealthResponse, VehicleDto } from '@safarai/types';
+import React, { Suspense } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { BatteryWarning, Car, Gauge, RefreshCw } from 'lucide-react';
+import type { BatteryHealthResponse, VehicleDto } from '@safarai/types';
+import { useAuth } from '@/providers/AuthProvider';
 import { apiClient } from '@/lib/api-client';
-import { SohCircularGauge } from '@/components/battery/SohCircularGauge';
-import { SohDegradationChart } from '@/components/battery/SohDegradationChart';
-import { DegradationBreakdownCards } from '@/components/battery/DegradationBreakdownCards';
-import { BatteryDashboardSkeleton } from '@/components/ui/skeletons/BatteryDashboardSkeleton';
-import { Skeleton } from '@/components/ui/skeleton';
+import { PageHeader } from '@/components/ui/page-header';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { Field, Select } from '@/components/ui/field';
+import { EmptyState } from '@/components/ui/empty-state';
+import { LoadingState } from '@/components/ui/loading-state';
+import { AccountLoadError } from '@/components/account/AccountLoadError';
+import { BatteryEstimatePanel, LiveBatteryCard } from '@/components/battery/BatteryPanels';
 import { BATTERY_STATE_COPY, deriveBatteryHealthState } from '@/lib/battery-health-state';
+import { batteryEstimateView } from '@/lib/battery-view';
+import { vehicleProfiles } from '@/lib/vehicles';
 
 /**
- * Battery health (R0 containment).
- *
- * Shows only the signed-in traveler's vehicles and health derived from recorded battery logs. There is no
- * fallback vehicle or dataset: without a vehicle, recorded history or a reachable API the page says so.
+ * Battery (DOCS/PAGES.md §5.11, DEC-069). Signed-in only. Data: `GET /vehicles` and `GET /battery/vehicle/:id`
+ * for the chosen vehicle (`?vehicle=<id>`, default the oldest). Recorded log values and model estimates are
+ * labelled apart (lib/battery-view.ts); live charge level is unavailable because no telemetry source exists.
+ * No fallback vehicle or dataset: loading, empty, unknown and error states say what is missing.
  */
 export default function BatteryPage() {
-  const [batteryData, setBatteryData] = useState<BatteryHealthResponse | null>(null);
-  const [healthFailed, setHealthFailed] = useState(false);
-  const [vehicles, setVehicles] = useState<VehicleDto[]>([]);
-  const [vehiclesLoaded, setVehiclesLoaded] = useState(false);
-  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  return (
+    <Suspense fallback={<LoadingState label="Loading battery health…" className="min-h-[40vh]" />}>
+      <BatteryContent />
+    </Suspense>
+  );
+}
 
-  const loadHealth = async (vehicleId: string) => {
-    try {
-      setHealthFailed(false);
-      setBatteryData(await apiClient<BatteryHealthResponse>(`/battery/vehicle/${vehicleId}`));
-    } catch {
-      // No fallback dataset: a failed load is shown as unavailable.
-      setBatteryData(null);
-      setHealthFailed(true);
-    }
+function BatteryContent() {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const vehiclesQuery = useQuery({
+    queryKey: ['account', userId, 'vehicles'],
+    queryFn: () => apiClient<VehicleDto[]>('/vehicles'),
+    enabled: userId !== null,
+  });
+  const vehicles = vehicleProfiles(vehiclesQuery.data);
+
+  // The requested vehicle only if it is one of this account's; otherwise the oldest (the backend's primary).
+  const requested = searchParams.get('vehicle');
+  const selected = vehicles.find((v) => v.id === requested) ?? vehicles[0] ?? null;
+  const selectedId = selected?.id ?? null;
+
+  const healthQuery = useQuery({
+    queryKey: ['account', userId, 'battery', selectedId],
+    queryFn: () => apiClient<BatteryHealthResponse>(`/battery/vehicle/${encodeURIComponent(selectedId ?? '')}`),
+    enabled: selectedId !== null,
+  });
+
+  const selectVehicle = (id: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('vehicle', id);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   };
-
-  // Fetch the traveler's vehicles and the first vehicle's battery health. No fallback data.
-  useEffect(() => {
-    async function loadData() {
-      setIsLoading(true);
-      try {
-        const vehList = await apiClient<VehicleDto[]>('/vehicles');
-        const list = Array.isArray(vehList) ? vehList : [];
-        setVehicles(list);
-        setVehiclesLoaded(true);
-        if (list.length > 0) {
-          setSelectedVehicleId(list[0].id);
-          await loadHealth(list[0].id);
-        }
-      } catch {
-        setVehicles([]);
-        setVehiclesLoaded(false);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    loadData();
-  }, []);
-
-  const handleVehicleChange = async (vehicleId: string) => {
-    setSelectedVehicleId(vehicleId);
-    setIsLoading(true);
-    setBatteryData(null);
-    await loadHealth(vehicleId);
-    setIsLoading(false);
-  };
-
-  if (isLoading && !vehiclesLoaded && vehicles.length === 0) {
-    return <BatteryDashboardSkeleton />;
-  }
 
   const view = deriveBatteryHealthState({
-    vehiclesLoaded,
+    vehiclesLoaded: vehiclesQuery.isSuccess,
     vehicleCount: vehicles.length,
-    health: batteryData,
-    healthFailed,
+    health: healthQuery.data ?? null,
+    healthFailed: healthQuery.isError,
   });
+  const estimate = view.kind === 'ESTIMATED' ? batteryEstimateView(view.health) : null;
+  const isRefreshing = vehiclesQuery.isFetching || healthQuery.isFetching;
 
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Battery health"
-        title="Battery health & SOH"
-        description="Estimated from the battery logs recorded for your vehicle. Live vehicle telemetry is not connected."
+        eyebrow="Battery"
+        title="Battery health"
+        description="Estimated from the battery logs recorded for your vehicle. SafarAI is not connected to your vehicle, so there is no live reading."
         actions={
-          vehicles.length > 0 &&
-          selectedVehicleId && (
-            // Vehicle selector
-            <div className="flex min-h-[44px] items-center gap-2 rounded-control border border-slate-200 bg-surface px-3.5">
-              <Car className="h-4 w-4 shrink-0 text-azure-600" aria-hidden="true" />
-              <select
-                value={selectedVehicleId}
-                onChange={(e) => handleVehicleChange(e.target.value)}
-                className="cursor-pointer bg-transparent pr-4 text-sm font-medium text-slate-900 focus:outline-none"
-                aria-label="Vehicle"
-              >
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.make} {v.model}
-                  </option>
-                ))}
-              </select>
-            </div>
+          vehicles.length > 0 && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                void vehiclesQuery.refetch();
+                if (selectedId) void healthQuery.refetch();
+              }}
+              disabled={isRefreshing}
+            >
+              <RefreshCw className={isRefreshing ? 'h-4 w-4 motion-safe:animate-spin' : 'h-4 w-4'} aria-hidden="true" />
+              {isRefreshing ? 'Refreshing…' : 'Refresh'}
+            </Button>
           )
         }
       />
 
-      {isLoading && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-4 p-8 rounded-3xl bg-white border border-slate-100 shadow-sm flex flex-col items-center justify-center space-y-4">
-              <Skeleton variant="circle" className="w-44 h-44" />
-              <Skeleton variant="text" className="w-32 h-4" />
-            </div>
-            <div className="lg:col-span-8 p-8 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-4">
-              <Skeleton variant="text" className="w-48 h-6 rounded-md" />
-              <div className="h-64 rounded-2xl bg-slate-50 border border-slate-100 flex items-end p-6 gap-3">
-                {[80, 75, 70, 68, 65, 62, 60, 58].map((val, idx) => (
-                  <Skeleton key={idx} variant="default" style={{ height: `${val}%` }} className="flex-1 rounded-t-md" />
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
+      {vehiclesQuery.isPending && <LoadingState label="Loading your vehicles…" className="min-h-[30vh]" />}
+
+      {vehiclesQuery.isError && <AccountLoadError error={vehiclesQuery.error} onRetry={() => void vehiclesQuery.refetch()} subject="Your vehicles" />}
+
+      {vehiclesQuery.isSuccess && view.kind === 'NO_VEHICLE' && (
+        <EmptyState
+          icon={<Car className="h-6 w-6" />}
+          title={BATTERY_STATE_COPY.NO_VEHICLE.title}
+          description={`${BATTERY_STATE_COPY.NO_VEHICLE.body} Vehicles cannot be added in SafarAI yet.`}
+          data-testid="battery-state-no_vehicle"
+          actions={<ButtonLink href="/profile#vehicles" variant="secondary">View your profile</ButtonLink>}
+        />
       )}
 
-      {!isLoading && view.kind === 'ESTIMATED' && (
-        <div className="space-y-8">
-          <p className="text-xs text-slate-500 font-semibold" data-testid="battery-health-basis">
-            Model estimate from {view.health.historicalLogs.length} recorded battery log
-            {view.health.historicalLogs.length === 1 ? '' : 's'}. Not a live reading or a diagnostic.
-          </p>
+      {selected && (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="min-w-0 space-y-6 lg:col-span-2">
+            {vehicles.length > 1 ? (
+              <Field label="Vehicle" className="w-full max-w-sm">
+                {(control) => (
+                  <Select {...control} value={selected.id} onChange={(e) => selectVehicle(e.target.value)}>
+                    {vehicles.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.title}
+                        {v.year ? ` (${v.year})` : ''}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            ) : (
+              <p className="flex items-center gap-2 text-sm text-slate-700">
+                <Car className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                <span>
+                  Vehicle: <span className="font-medium text-slate-900">{selected.title}</span>
+                  {selected.year ? ` (${selected.year})` : ''}
+                </span>
+              </p>
+            )}
 
-          {/* Top Row: Circular SOH Gauge + Recorded SOH History */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            {/* Left: Circular Gauge */}
-            <div className="lg:col-span-4 flex flex-col">
-              <SohCircularGauge
-                sohPercent={view.health.currentSohPercent}
-                usableKwh={view.health.currentUsableCapacityKwh}
-                nominalKwh={view.health.nominalCapacityKwh}
-                remainingKm={view.health.estimatedRemainingLifetimeKm}
-              />
-            </div>
+            {healthQuery.isPending && <LoadingState label="Loading battery health…" className="min-h-[24vh]" />}
 
-            {/* Right: Recorded SOH History */}
-            <div className="lg:col-span-8 flex flex-col">
-              <SohDegradationChart
-                currentSoh={view.health.currentSohPercent}
-                logs={view.health.historicalLogs}
+            {healthQuery.isError && (
+              <AccountLoadError error={healthQuery.error} onRetry={() => void healthQuery.refetch()} subject="Battery health" />
+            )}
+
+            {view.kind === 'NO_HISTORY' && (
+              <EmptyState
+                icon={<BatteryWarning className="h-6 w-6" />}
+                title={BATTERY_STATE_COPY.NO_HISTORY.title}
+                description={BATTERY_STATE_COPY.NO_HISTORY.body}
+                data-testid="battery-state-no_history"
               />
-            </div>
+            )}
+
+            {view.kind === 'ESTIMATED' && estimate && <BatteryEstimatePanel view={estimate} />}
           </div>
 
-          {/* Degradation Breakdown (model, from recorded logs) */}
-          <DegradationBreakdownCards
-            breakdown={view.health.degradationBreakdown}
-            fastChargeCount={view.health.totalFastChargeSessions}
-            fastChargeRatio={view.health.fastChargeRatioPercent}
-            avgTempC={view.health.avgOperatingTempC}
-          />
-        </div>
-      )}
-
-      {!isLoading && view.kind !== 'ESTIMATED' && (
-        <div
-          className="p-10 rounded-3xl bg-white border border-slate-200/90 text-center space-y-3 shadow-soft-float"
-          role="status"
-          data-testid={`battery-state-${view.kind.toLowerCase()}`}
-        >
-          <BatteryWarning className="w-10 h-10 text-slate-300 mx-auto" />
-          <h2 className="text-base font-black text-slate-900">{BATTERY_STATE_COPY[view.kind].title}</h2>
-          <p className="text-xs text-slate-600 max-w-sm mx-auto font-medium">{BATTERY_STATE_COPY[view.kind].body}</p>
+          <aside className="min-w-0 space-y-6" aria-label="Live battery and planning">
+            <LiveBatteryCard />
+            <div className="rounded-card border border-slate-200 bg-surface p-6">
+              <p className="flex items-center gap-2 font-display text-base font-semibold text-slate-900">
+                <Gauge className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                Planning a trip
+              </p>
+              <p className="mt-2 text-sm text-slate-700">
+                Trip planning uses the charge level you enter for each trip, not a stored or live value.
+              </p>
+              <ButtonLink href="/trips/plan" variant="secondary" size="sm" className="mt-4">
+                Plan a trip
+              </ButtonLink>
+            </div>
+          </aside>
         </div>
       )}
     </div>

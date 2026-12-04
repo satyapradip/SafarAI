@@ -71,9 +71,30 @@ describe('searchLocationsDynamic (fetch mocked, no Ola key)', () => {
     vi.resetModules();
     const { searchLocationsDynamic } = await import('./geocoding');
     const results = await searchLocationsDynamic('zzqx unique place');
-    expect(results).toEqual([{ name: 'Mysuru', state: undefined, latitude: 12.2958, longitude: 76.6394, isGeocoded: true }]);
+    // DEC-066: every result says where it came from (Photon = OpenStreetMap data).
+    expect(results).toEqual([{ name: 'Mysuru', state: undefined, latitude: 12.2958, longitude: 76.6394, isGeocoded: true, source: 'OPENSTREETMAP' }]);
     expect(results.every((r) => isValidLatLng(r))).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('labels SafarAI list results and Ola Maps results with their source', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ predictions: [{ description: 'Hampi, Karnataka, India', geometry: { location: { lat: 15.335, lng: 76.46 } } }] }),
+      }))
+    );
+    vi.stubEnv('NEXT_PUBLIC_OLA_MAPS_API_KEY', 'test-browser-key');
+    vi.resetModules();
+    const { searchPlaces, COMPREHENSIVE_INDIAN_HUBS } = await import('./geocoding');
+    const list = await searchPlaces('');
+    expect(list.results.length).toBeGreaterThan(0);
+    expect(list.results.every((r) => r.source === 'SAFARAI_LIST')).toBe(true);
+    expect(COMPREHENSIVE_INDIAN_HUBS.every((h) => h.source === undefined)).toBe(true); // the constant itself is untouched
+    const ola = await searchPlaces('hampi');
+    expect(ola.results.filter((r) => r.source === 'OLA_MAPS').length).toBeGreaterThan(0);
+    expect(ola.results.every((r) => r.source === 'OLA_MAPS' || r.source === 'SAFARAI_LIST')).toBe(true);
   });
 });
 

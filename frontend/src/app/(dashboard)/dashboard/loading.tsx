@@ -5,7 +5,7 @@ export default function DashboardLoading() {
   return (
     <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Hero Welcome Header Skeleton */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-4">
+      <div className="p-6 sm:p-8 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="space-y-2">
             <div className="flex items-center gap-3">
@@ -28,7 +28,7 @@ export default function DashboardLoading() {
         <Skeleton variant="text" className="w-48 h-5 rounded-md" />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="p-5 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-3">
+            <div key={i} className="p-5 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float space-y-3">
               <div className="flex justify-between items-center">
                 <Skeleton variant="pill" className="w-24 h-5" />
                 <Skeleton variant="circle" className="w-7 h-7" />
@@ -50,7 +50,7 @@ export default function DashboardLoading() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {[1, 2].map((i) => (
-            <div key={i} className="p-6 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-4">
+            <div key={i} className="p-6 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float space-y-4">
               <div className="flex justify-between items-start">
                 <div className="space-y-1.5 w-3/4">
                   <Skeleton variant="pill" className="w-24 h-5" />
@@ -78,7 +78,7 @@ export default function DashboardLoading() {
       {/* Metric Overview Cards (4 Columns) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-soft-float space-y-2">
+          <div key={i} className="p-6 rounded-3xl bg-surface border border-slate-200/80 shadow-soft-float space-y-2">
             <div className="flex justify-between items-center">
               <Skeleton variant="text" className="w-28 h-3.5" />
               <Skeleton variant="circle" className="w-6 h-6" />

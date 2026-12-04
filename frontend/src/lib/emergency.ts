@@ -14,14 +14,14 @@ export const SOS_DISPATCH_NOT_CONNECTED =
 export const SOS_CONTACTS_NOT_CONFIGURED = 'Not configured. Saving emergency contacts is not available yet.';
 
 export const SOS_RECORD_FAILED =
-  'The SOS alert could not be recorded. Nobody has been notified. Call 112 or another helpline directly.';
+  'The incident record could not be saved. Nobody has been notified. Call 112 or another helpline directly.';
 
 /** Recording an SOS needs an account (R1-C); a guest is told so and shown a sign-in path (R1-F). */
 export const SOS_SIGN_IN_REQUIRED =
-  'Sign in to record an SOS alert in SafarAI. Nothing has been recorded and nobody has been notified. In an emergency, call 112 or another helpline now.';
+  'Sign in to save an incident record in SafarAI. Nothing has been saved and nobody has been notified. In an emergency, call 112 or another helpline now.';
 
 export const SOS_RATE_LIMITED =
-  'Too many SOS alerts were recorded recently, so this one was not recorded. Nobody has been notified. Call 112 or another helpline directly.';
+  'Too many incident records were saved recently, so this one was not saved. Nobody has been notified. Call 112 or another helpline directly.';
 
 /** Why recording failed, as shown to the traveler. Never implies an alert was sent. */
 export interface SosRecordFailure {
@@ -40,7 +40,42 @@ export function describeSosRecordFailure(err: unknown): SosRecordFailure {
 }
 
 export const SOS_LOCATION_REQUIRED =
-  'Your location is not available, so an SOS alert cannot be recorded. Call a helpline directly.';
+  'Your location is not available, so an incident record cannot be saved. Call a helpline directly.';
+
+/**
+ * The incident record (`POST /sos`, DEC-070). The backend keeps it in server memory only and emits it to a support
+ * room that no client can join, so no person sees it. It is therefore a secondary, confirmed action, never
+ * presented as an alert or as a way to get help.
+ */
+export const SOS_RECORD_TITLE = 'Save an incident record';
+export const SOS_RECORD_EXPLAINER =
+  'SafarAI saves the time and location on your account for 24 hours. Call a helpline directly to ask for help.';
+export const SOS_RECORD_CONFIRM_TITLE = 'Save this incident record?';
+export const SOS_RECORD_CONFIRM_BODY =
+  'Nobody will be told about it. If you need help now, cancel and call 112 instead.';
+
+/** Geolocation permission as the browser reports it (Permissions API), or what is known without it. */
+export type GeoPermissionState = 'granted' | 'prompt' | 'denied' | 'unsupported' | 'unknown';
+
+export function describeGeoPermission(state: GeoPermissionState): string {
+  switch (state) {
+    case 'granted':
+      return 'Location access is allowed for this site.';
+    case 'prompt':
+      return 'Your browser will ask before sharing your location.';
+    case 'denied':
+      return 'Location access is blocked for this site. Allow it in your browser settings to share your location.';
+    case 'unsupported':
+      return 'This browser cannot share a location.';
+    default:
+      return 'Your browser has not said whether location access is allowed.';
+  }
+}
+
+/** "18.52043, 73.85674" — the form to read out or paste for a helpline operator. */
+export function formatCoordinatesForSharing(latitude: number, longitude: number): string {
+  return `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+}
 
 /**
  * A device location fix as the browser reported it (Phase 1). Accuracy and the fix time are kept so the
@@ -62,10 +97,6 @@ export const SOS_FIX_STALE_AFTER_MS = 2 * 60 * 1000;
 /** A fix with a wider accuracy radius than this is shown as approximate. */
 export const SOS_FIX_INACCURATE_ABOVE_M = 200;
 
-/**
- * About the location only: the alert also carries what the traveler typed (for example vehicle, phone
- * number and notes on the SOS page), so this must never read as "nothing else is sent".
- */
 export const SOS_LOCATION_SENT_NOTE = 'For your location, only these coordinates are sent; accuracy and age are not.';
 
 /** Shown only where the traveler can request a new fix (the SOS page's "Update location" control). */
@@ -170,28 +201,27 @@ export function describeFixWhenSent(
 /** The coordinates the backend recorded with the alert, as it returned them. */
 export function describeRecordedLocation(incident: SosIncidentResponse): string {
   const { latitude, longitude } = incident.location;
-  return `Location recorded with the alert: ${latitude.toFixed(5)}°, ${longitude.toFixed(5)}°`;
+  return `Location saved with the record: ${latitude.toFixed(5)}°, ${longitude.toFixed(5)}°`;
 }
 
 /**
  * The national numbers from the backend list (backend/src/services/sos.service.ts), shown when that list
  * cannot be loaded so an emergency surface never has no number. Keep the two lists identical.
+ * DEC-071: nationwide numbers only (112, NHAI 1033). 108, 1091 and 181 are not nationwide and are not listed.
  */
 export const NATIONAL_HELPLINES_FALLBACK: EmergencyHelplineEntry[] = [
   { name: 'National Emergency Number', number: '112', description: 'Police, fire and ambulance', iconType: 'POLICE' },
-  { name: 'National Highway Helpline (NHAI)', number: '1033', description: 'National highway assistance', iconType: 'HIGHWAY' },
-  { name: 'Ambulance', number: '108', description: 'Emergency medical services', iconType: 'AMBULANCE' },
-  { name: 'Women Helpline', number: '1091', description: 'Women in distress', iconType: 'WOMEN' },
+  { name: 'NHAI Highway Helpline', number: '1033', description: 'Assistance on NHAI tolled National Highways', iconType: 'HIGHWAY' },
 ];
 
 /** What a recorded incident means, stated from the response's own dispatch state. */
 export function describeRecordedIncident(incident: SosIncidentResponse): { title: string; body: string } {
   if (incident.dispatch.state === 'NOT_CONNECTED') {
     return {
-      title: `SOS alert recorded (${incident.incidentId})`,
+      title: `Incident record saved (${incident.incidentId})`,
       body: incident.dispatch.message,
     };
   }
   // Exhaustive today; a new dispatch state must be described explicitly before it is shown.
-  return { title: `SOS alert recorded (${incident.incidentId})`, body: SOS_DISPATCH_NOT_CONNECTED };
+  return { title: `Incident record saved (${incident.incidentId})`, body: SOS_DISPATCH_NOT_CONNECTED };
 }

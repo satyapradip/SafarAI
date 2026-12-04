@@ -13,7 +13,22 @@ export interface LocationHub {
   latitude: number;
   longitude: number;
   isGeocoded?: boolean;
+  /**
+   * Where a search result came from (DEC-066), shown next to it: SafarAI's built-in list of places, the Ola Maps
+   * Places API, or Photon (OpenStreetMap data) when Ola Maps found nothing. Set by `searchPlaces`.
+   */
+  source?: PlaceSource;
 }
+
+export type PlaceSource = 'SAFARAI_LIST' | 'OLA_MAPS' | 'OPENSTREETMAP';
+
+export const PLACE_SOURCE_LABELS: Readonly<Record<PlaceSource, string>> = {
+  SAFARAI_LIST: 'SafarAI place list',
+  OLA_MAPS: 'Ola Maps',
+  OPENSTREETMAP: 'OpenStreetMap (Photon)',
+};
+
+const tagged = (hubs: LocationHub[], source: PlaceSource): LocationHub[] => hubs.map((h) => ({ ...h, source: h.source ?? source }));
 
 /** Photon GeoJSON features as place results: a feature without valid coordinates or a name is omitted. */
 export function mapPhotonFeatures(json: unknown): LocationHub[] {
@@ -145,11 +160,11 @@ export async function searchLocationsDynamic(
 export async function searchPlaces(query: string, abortSignal?: AbortSignal): Promise<PlaceSearchOutcome> {
   const trimmed = (query || '').trim().toLowerCase();
   if (!trimmed) {
-    return { results: COMPREHENSIVE_INDIAN_HUBS.slice(0, 15), providerFailed: false };
+    return { results: tagged(COMPREHENSIVE_INDIAN_HUBS.slice(0, 15), 'SAFARAI_LIST'), providerFailed: false };
   }
 
   // 1. Check local comprehensive dictionary
-  const localMatches = COMPREHENSIVE_INDIAN_HUBS.filter(
+  const localMatches = tagged(COMPREHENSIVE_INDIAN_HUBS, 'SAFARAI_LIST').filter(
     (hub) =>
       hub.name.toLowerCase().includes(trimmed) ||
       (hub.state ?? '').toLowerCase().includes(trimmed)
@@ -172,6 +187,7 @@ export async function searchPlaces(query: string, abortSignal?: AbortSignal): Pr
           latitude: p.latitude,
           longitude: p.longitude,
           isGeocoded: true,
+          source: 'OLA_MAPS' as const,
         }));
         return { results: [...localMatches, ...mappedOla].slice(0, 10), providerFailed: false };
       }
@@ -187,7 +203,7 @@ export async function searchPlaces(query: string, abortSignal?: AbortSignal): Pr
       const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5&lat=20.5937&lon=78.9629`;
       const res = await fetch(url, { signal: abortSignal });
       if (res.ok) {
-        const geocodedHubs = mapPhotonFeatures(await res.json());
+        const geocodedHubs = tagged(mapPhotonFeatures(await res.json()), 'OPENSTREETMAP');
 
         // Combine local matches + geocoded results (deduplicating by coordinate proximity)
         const combined = [...localMatches];

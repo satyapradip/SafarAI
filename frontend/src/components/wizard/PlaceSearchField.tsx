@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, MapPin, RotateCcw } from 'lucide-react';
 import { Combobox, type ComboboxStatus } from '@/components/ui/combobox';
-import { searchPlaces, type LocationHub } from '@/lib/geocoding';
+import { PLACE_SOURCE_LABELS, searchPlaces, type LocationHub } from '@/lib/geocoding';
 import {
   PLACE_SEARCH_MESSAGES,
   resolvePlace,
@@ -104,7 +104,9 @@ export function PlaceSearchField({ label, placeholder, draft, onChange, error, s
       renderOption={(hub) => (
         <>
           <span className="block font-medium text-slate-900">{hub.name}</span>
-          {hub.state && <span className="block text-xs text-slate-500">{hub.state}</span>}
+          <span className="block text-xs text-slate-500">
+            {[hub.state, hub.source ? PLACE_SOURCE_LABELS[hub.source] : null].filter(Boolean).join(' · ')}
+          </span>
         </>
       )}
       onSelect={(hub) => {

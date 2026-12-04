@@ -5,7 +5,7 @@ export function TripItinerarySkeleton() {
   return (
     <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header Banner */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-4">
+      <div className="p-6 sm:p-8 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           {/* Fluid width: beside the tablet rail a fixed 480px title plus the action placeholders overflowed. */}
           <div className="min-w-0 flex-1 space-y-2">
@@ -46,7 +46,7 @@ export function TripItinerarySkeleton() {
         {[1, 2, 3].map((step) => (
           <div
             key={step}
-            className="p-6 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float flex flex-col md:flex-row md:items-center justify-between gap-6"
+            className="p-6 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float flex flex-col md:flex-row md:items-center justify-between gap-6"
           >
             <div className="flex items-start space-x-4">
               <Skeleton variant="circle" className="w-12 h-12" />

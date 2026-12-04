@@ -287,7 +287,7 @@ export default function LeafletRouteMap({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
               pinMode === 'origin'
                 ? 'bg-emerald-500 text-slate-950 shadow-[0_0_15px_rgba(16,185,129,0.8)] ring-2 ring-white'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                : 'text-slate-300 hover:text-white hover:bg-obsidian-panel/80'
             }`}
           >
             <MapPin className="w-3.5 h-3.5 text-emerald-400" />
@@ -300,7 +300,7 @@ export default function LeafletRouteMap({
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
               pinMode === 'destination'
                 ? 'bg-sky-500 text-slate-950 shadow-[0_0_15px_rgba(14,165,233,0.8)] ring-2 ring-white'
-                : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                : 'text-slate-300 hover:text-white hover:bg-obsidian-panel/80'
             }`}
           >
             <Flag className="w-3.5 h-3.5 text-sky-400" />
@@ -308,7 +308,7 @@ export default function LeafletRouteMap({
           </button>
 
           {pinMode && (
-            <span className="text-[10px] font-semibold text-amber-300 animate-pulse px-2 hidden sm:inline-flex items-center gap-1">
+            <span className="text-xs font-semibold text-amber-300 animate-pulse px-2 hidden sm:inline-flex items-center gap-1">
               <MousePointerClick className="w-3 h-3" />
               Click any point on map
             </span>
@@ -416,15 +416,15 @@ export default function LeafletRouteMap({
             <Popup className="antigravity-popup">
               <div className="p-2 text-slate-900 min-w-[210px]">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase font-black tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                  <span className="text-xs uppercase font-black tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
                     Charging Stop
                   </span>
                   <span className="text-xs font-black text-slate-800">{stop.chargerPowerKw} kW</span>
                 </div>
                 <div className="font-black text-xs text-slate-900 mt-1.5">{stop.stationName}</div>
-                <div className="text-[11px] font-medium text-slate-600">{stop.networkName} • {stop.connectorType}</div>
+                <div className="text-xs font-medium text-slate-600">{stop.networkName} • {stop.connectorType}</div>
                 
-                <div className="mt-2 pt-2 border-t border-slate-200 grid grid-cols-2 gap-1.5 text-[11px]">
+                <div className="mt-2 pt-2 border-t border-slate-200 grid grid-cols-2 gap-1.5 text-xs">
                   <div>
                     <span className="text-slate-500">Arrival SOC:</span>{' '}
                     <strong className="text-rose-600 font-bold">{stop.arrivalSocPercent}%</strong>
@@ -461,25 +461,25 @@ export default function LeafletRouteMap({
             >
               <Popup className="antigravity-popup">
                 <div className="p-2 text-slate-900 min-w-[220px] max-w-[260px]">
-                  <span className="text-[10px] uppercase font-black tracking-wider text-slate-700 bg-slate-100 border border-dashed border-slate-400 px-2 py-0.5 rounded-full">
+                  <span className="text-xs uppercase font-black tracking-wider text-slate-700 bg-slate-100 border border-dashed border-slate-400 px-2 py-0.5 rounded-full">
                     {CHARGING_UI_COPY.candidateHeading}
                   </span>
                   <div className="font-black text-xs text-slate-900 mt-1.5">{candidate.stationName}</div>
-                  <div className="text-[11px] font-medium text-slate-600">{candidate.networkName}</div>
-                  <ul className="mt-2 pt-2 border-t border-slate-200 text-[11px] text-slate-700 list-disc pl-4 space-y-0.5">
+                  <div className="text-xs font-medium text-slate-600">{candidate.networkName}</div>
+                  <ul className="mt-2 pt-2 border-t border-slate-200 text-xs text-slate-700 list-disc pl-4 space-y-0.5">
                     {candidateReasonLabels(candidate).map((reason) => (
                       <li key={reason}>{reason}</li>
                     ))}
                   </ul>
-                  <div className="mt-1.5 text-[11px] text-slate-600">
+                  <div className="mt-1.5 text-xs text-slate-600">
                     Connectors: {CONNECTOR_EVIDENCE_LABELS[candidate.connectorEvidence]}
                   </div>
-                  <div className="text-[11px] text-slate-600">
+                  <div className="text-xs text-slate-600">
                     {availability.known
                       ? `Availability: ${availability.text}${availability.counts ? ` (${availability.counts})` : ''}`
                       : availability.text}
                   </div>
-                  <div className="text-[11px] text-slate-600">
+                  <div className="text-xs text-slate-600">
                     {distanceFromRouteDisplay(candidate.distanceFromRouteMeters)}
                     {candidateRoutePositionApproximate(candidate) && '; position along the route is approximate'}
                   </div>
@@ -534,13 +534,13 @@ export default function LeafletRouteMap({
             <Popup className="antigravity-popup">
               <div className="p-2 text-slate-900 min-w-[200px]">
                 <div className="flex items-center justify-between gap-1 mb-1">
-                  <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${item.isSwapped ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-800'}`}>
+                  <span className={`text-xs uppercase font-bold px-2 py-0.5 rounded-full ${item.isSwapped ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-800'}`}>
                     {item.isSwapped ? 'Weather-Swap' : item.type.replace('_', ' ')}
                   </span>
-                  {item.timeSlot && <span className="text-[10px] text-slate-500">{item.timeSlot}</span>}
+                  {item.timeSlot && <span className="text-xs text-slate-500">{item.timeSlot}</span>}
                 </div>
                 <div className="font-bold text-xs text-slate-900">{item.title}</div>
-                <div className="text-[11px] text-slate-600 mt-0.5">{item.locationName}</div>
+                <div className="text-xs text-slate-600 mt-0.5">{item.locationName}</div>
               </div>
             </Popup>
           </Marker>
@@ -548,8 +548,8 @@ export default function LeafletRouteMap({
       </MapContainer>
 
       {/* Floating Map Legend HUD with Antigravity Glassmorphism */}
-      <div className="absolute bottom-4 left-4 z-[1000] bg-slate-950/85 backdrop-blur-xl border border-slate-700/80 px-3.5 py-2.5 rounded-2xl text-[11px] text-slate-200 space-y-1.5 shadow-2xl pointer-events-none">
-        <div className="font-black text-slate-100 text-[10px] uppercase tracking-wider">Route Indicator</div>
+      <div className="absolute bottom-4 left-4 z-[1000] bg-slate-950/85 backdrop-blur-xl border border-slate-700/80 px-3.5 py-2.5 rounded-2xl text-xs text-slate-200 space-y-1.5 shadow-2xl pointer-events-none">
+        <div className="font-black text-slate-100 text-xs uppercase tracking-wider">Route Indicator</div>
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.8)]"></span> Start Waypoint
           <span className="w-2.5 h-2.5 rounded-full bg-sky-400 ml-2 shadow-[0_0_8px_rgba(56,189,248,0.8)]"></span> Destination

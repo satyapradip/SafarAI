@@ -5,7 +5,7 @@ export function RoutePlannerSkeleton() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header Banner */}
-      <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-3">
+      <div className="p-6 sm:p-8 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-2">
             <div className="flex items-center gap-2">
@@ -33,7 +33,7 @@ export function RoutePlannerSkeleton() {
         {/* Left Column: Route Setup & Vehicle Telemetry */}
         <div className="lg:col-span-5 space-y-6">
           {/* Origin & Destination Inputs Card */}
-          <div className="p-6 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-4">
+          <div className="p-6 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float space-y-4">
             <Skeleton variant="text" className="w-36 h-5 rounded-md" />
             <div className="space-y-3">
               <Skeleton variant="default" className="w-full h-12 rounded-2xl" />
@@ -45,7 +45,7 @@ export function RoutePlannerSkeleton() {
           </div>
 
           {/* EV Model & Environmental Load Parameters */}
-          <div className="p-6 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-5">
+          <div className="p-6 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float space-y-5">
             <div className="flex items-center justify-between">
               <Skeleton variant="text" className="w-44 h-5" />
               <Skeleton variant="pill" className="w-20 h-5" />
@@ -74,7 +74,7 @@ export function RoutePlannerSkeleton() {
         {/* Right Column: Elevation Profile & Recommended Routes */}
         <div className="lg:col-span-7 space-y-6">
           {/* Topographic Elevation Profile Card */}
-          <div className="p-6 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-4">
+          <div className="p-6 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float space-y-4">
             <div className="flex items-center justify-between">
               <div className="space-y-1">
                 <Skeleton variant="text" className="w-56 h-5 rounded-md" />
@@ -101,7 +101,7 @@ export function RoutePlannerSkeleton() {
             {[1, 2].map((i) => (
               <div
                 key={i}
-                className="p-6 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-4"
+                className="p-6 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float space-y-4"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">

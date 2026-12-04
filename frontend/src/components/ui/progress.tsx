@@ -18,7 +18,7 @@ const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(
         aria-valuemax={100}
         aria-valuenow={clampedValue}
         className={cn(
-          'relative h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800',
+          'relative h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-obsidian-panel',
           className
         )}
         {...props}

@@ -93,7 +93,7 @@ export function AiBatteryCoach({ tips = [], sohPercent = 96.4 }: AiBatteryCoachP
           </span>
         </div>
 
-        <span className="px-3.5 py-1.5 rounded-xl bg-white text-azure-700 font-black text-xs shrink-0 text-center shadow-md">
+        <span className="px-3.5 py-1.5 rounded-xl bg-surface text-azure-700 font-black text-xs shrink-0 text-center shadow-md">
           Active Limit: 80%
         </span>
       </div>

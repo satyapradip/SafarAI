@@ -31,7 +31,7 @@ export function Slider({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full appearance-none cursor-pointer accent-azure-600 focus:outline-none"
+        className="w-full h-2.5 bg-slate-200 dark:bg-obsidian-panel rounded-full appearance-none cursor-pointer accent-azure-600 focus:outline-none"
         style={{
           background: `linear-gradient(to right, #0a84ff 0%, #0066cc ${percentage}%, #e2e8f0 ${percentage}%, #e2e8f0 100%)`,
         }}

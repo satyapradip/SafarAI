@@ -21,7 +21,7 @@ export function DcfcSimulator({ currentSoh }: DcfcSimulatorProps) {
   const projected5YearSoh = Math.max(65, Number((currentSoh - projected5YearLoss).toFixed(1)));
 
   return (
-    <div className="rounded-3xl bg-white p-6 sm:p-8 shadow-[0_15px_35px_-5px_rgba(0,50,120,0.08)] border border-slate-100 space-y-6">
+    <div className="rounded-3xl bg-surface p-6 sm:p-8 shadow-[0_15px_35px_-5px_rgba(0,50,120,0.08)] border border-slate-100 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
         <div>
           <div className="flex items-center space-x-2">

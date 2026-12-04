@@ -117,14 +117,14 @@ export function NotFoundView() {
   if (!isMounted) return null;
 
   return (
-    <div className="min-h-screen bg-[#060a14] text-slate-100 flex flex-col justify-between items-center selection:bg-cyan-500/20 selection:text-cyan-200 overflow-x-hidden relative">
+    <div className="relative flex min-h-screen flex-col items-center justify-between overflow-x-hidden bg-obsidian text-white selection:bg-azure-500/30 selection:text-white">
       {/* Ambient background lighting gradient */}
       <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_90%_70%_at_50%_-15%,rgba(30,58,138,0.3),rgba(255,255,255,0))]" />
 
       {/* Top Header Navigation Strip */}
       <header className="relative z-20 w-full max-w-7xl mx-auto px-4 sm:px-8 py-3.5 sm:py-4 flex items-center justify-between">
         <Link href="/" className="flex items-center space-x-2.5 group">
-          <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-white/10 text-white border border-white/20 shadow-neo-sm group-hover:scale-105 transition-transform backdrop-blur-md">
+          <div className="flex h-9 w-9 items-center justify-center rounded-control border border-white/20 bg-white/10 text-white shadow-raised backdrop-blur-md transition-transform duration-300 ease-standard group-hover:scale-105">
             <Zap className="h-4 w-4 fill-amber-300 text-amber-300" />
           </div>
           <div>
@@ -162,7 +162,7 @@ export function NotFoundView() {
             )}
           </button>
 
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/60 border border-slate-700/80 text-[11px] text-slate-300 font-mono">
+          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian-panel/60 border border-slate-700/80 text-[11px] text-slate-300 font-mono">
             <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
             <span>LAT 404° • UNMAPPED SECTOR</span>
           </div>
@@ -208,7 +208,7 @@ export function NotFoundView() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Where would you like to travel? (e.g. Pune, Lonavala)"
-                className="w-full min-h-[48px] pl-11 pr-28 py-2.5 sm:py-3 rounded-2xl bg-slate-900/80 border border-slate-700/80 text-white placeholder-slate-500 text-xs sm:text-sm focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 shadow-lg backdrop-blur-xl transition"
+                className="w-full min-h-[48px] pl-11 pr-28 py-2.5 sm:py-3 rounded-2xl bg-obsidian/80 border border-slate-700/80 text-white placeholder-slate-500 text-xs sm:text-sm focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 shadow-lg backdrop-blur-xl transition"
               />
               <button
                 type="submit"
@@ -223,14 +223,14 @@ export function NotFoundView() {
           <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pt-0.5">
             <span className="text-[11px] text-slate-500 font-medium">Quick Waypoints:</span>
             {[
-              { name: 'Mumbai-Pune Expwy', href: '/routes/planner?preset=mumbai-pune' },
+              { name: 'Mumbai to Pune', href: '/trips/plan?from=Mumbai&to=Pune' },
               { name: 'Fast Chargers', href: '/stations' },
               { name: 'Trip Planner', href: '/trips/plan' },
             ].map((tag) => (
               <Link
                 key={tag.name}
                 href={tag.href}
-                className="px-2.5 py-0.5 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/60 text-[11px] font-medium transition"
+                className="px-2.5 py-0.5 rounded-lg bg-obsidian-panel/70 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/60 text-[11px] font-medium transition"
               >
                 {tag.name}
               </Link>
@@ -242,7 +242,7 @@ export function NotFoundView() {
             <button
               type="button"
               onClick={() => router.back()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-bold border border-slate-700 hover:border-slate-600 shadow-sm transition active:scale-[0.98] cursor-pointer min-h-[42px]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-obsidian-panel/80 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-bold border border-slate-700 hover:border-slate-600 shadow-sm transition active:scale-[0.98] cursor-pointer min-h-[42px]"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Go Back</span>
@@ -250,18 +250,18 @@ export function NotFoundView() {
 
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-white text-slate-950 hover:bg-slate-100 text-xs sm:text-sm font-extrabold shadow-lg transition active:scale-[0.98] min-h-[42px]"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-surface text-slate-950 hover:bg-slate-100 text-xs sm:text-sm font-extrabold shadow-lg transition active:scale-[0.98] min-h-[42px]"
             >
               <Home className="w-4 h-4" />
               <span>Return to Home</span>
             </Link>
 
             <Link
-              href="/routes/planner"
+              href="/trips/plan"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-azure-600 hover:bg-azure-500 text-white text-xs sm:text-sm font-bold shadow-lg transition active:scale-[0.98] min-h-[42px]"
             >
               <Compass className="w-4 h-4" />
-              <span>Route Planner</span>
+              <span>Plan a trip</span>
             </Link>
 
             <Link
@@ -275,7 +275,7 @@ export function NotFoundView() {
             <button
               type="button"
               onClick={handleCoPilotOpen}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#2a2420] to-[#1c1815] text-azure-500 hover:text-azure-100 border border-azure-500/50 shadow-md text-xs sm:text-sm font-bold transition active:scale-[0.98] cursor-pointer min-h-[42px]"
+              className="inline-flex min-h-12 cursor-pointer items-center gap-1.5 rounded-control border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition duration-300 ease-standard hover:bg-white/20 active:scale-[0.98] sm:text-sm"
             >
               <Radio className="w-4 h-4 text-azure-500 animate-pulse" />
               <span>Ask Safar CoPilot</span>

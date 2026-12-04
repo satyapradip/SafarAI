@@ -11,10 +11,10 @@
   /* Brand */
   --azure-50: 239 246 255;   /* #eff6ff */
   --azure-100: 219 234 254;  /* #dbeafe */
-  --azure-500: 10 132 255;   /* #0a84ff  fills, route line, focus ring */
-  --azure-600: 0 102 204;    /* #0066cc  primary button, links, selected text */
-  --azure-700: 0 82 163;     /* #0052a3  hover / pressed */
-  --azure-900: 12 46 89;     /* #0c2e59 */
+  --azure-500: 52 107 176;   /* #346bb0  route line and focus ring */
+  --azure-600: 27 71 122;    /* #1b477a  selected controls */
+  --azure-700: 21 54 94;     /* #15365e  links */
+  --azure-900: 16 38 64;     /* #102640 */
 
   --cyan-500: 6 182 212;     /* #06b6d4  live navigation fills, device position */
   --cyan-700: 14 116 144;    /* #0e7490  cyan text on light surfaces */
@@ -31,19 +31,24 @@
   --crimson-700: 185 28 28;  /* #b91c1c */
 
   /* Neutrals */
-  --obsidian: 11 18 32;      /* #0b1220  dark surfaces: Live Trip, footer */
+  --obsidian: 10 11 13;      /* #0a0b0d  dark surfaces: Live Trip, footer */
+  --obsidian-panel: 22 29 40;
   --slate-900: 15 23 42;     /* #0f172a  primary text */
+  --slate-800: 30 41 59;
   --slate-700: 51 65 85;     /* #334155  secondary text */
-  --slate-500: 100 116 139;  /* #64748b  tertiary text; lightest text colour on white */
+  --slate-600: 71 85 105;
+  --slate-500: 83 98 113;    /* #536271  tertiary text on beige */
   --slate-400: 148 163 184;  /* #94a3b8  icons, placeholders, disabled; never body text */
+  --slate-300: 203 213 225;
   --slate-200: 226 232 240;  /* #e2e8f0  hairline borders */
   --slate-100: 241 245 249;  /* #f1f5f9  subtle fills */
+  --slate-50: 248 250 252;
 
   /* Surfaces */
-  --canvas: 250 249 246;          /* #faf9f6  warm off-white page background */
-  --surface: 255 255 255;         /* #ffffff */
-  --surface-subtle: 246 245 241;  /* #f6f5f1  inset areas */
-  --surface-overlay: rgba(255, 255, 255, 0.92); /* map overlays only (§5.3); not a channel value */
+  --canvas: 242 232 213;          /* #f2e8d5  warm beige page background */
+  --surface: 252 247 235;         /* #fcf7eb  cream cards and controls */
+  --surface-subtle: 234 221 198;  /* #eaddc6  inset areas */
+  --surface-overlay: rgba(252, 247, 235, 0.88);
 
   /* Radius (§5.1) */
   --radius-sm: 8px;    /* badges, small chips */
@@ -55,11 +60,53 @@
   /* Shadows (§5.2): soft, natural, neutral. No offset or coloured shadows. */
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
-  --shadow-lg: 0 16px 32px -12px rgba(15, 23, 42, 0.14);
+  --shadow-lg: 0 20px 40px -15px rgba(15, 23, 42, 0.12), 0 4px 12px -4px rgba(15, 23, 42, 0.08);
 
   /* Motion (§30) */
   --ease-standard: cubic-bezier(0.16, 1, 0.3, 1);
-  --duration-micro: 150ms;
-  --duration-card: 240ms;
+  --duration-micro: 300ms;
+  --duration-card: 320ms;
   --duration-drawer: 320ms;
+  --font-mono: ui-monospace, 'SFMono-Regular', monospace;
+  --ink-accent: 20 45 78;
+  --blue-accent: 37 77 122;
+  --brand-fill: 22 51 87;
+  --brand-pressed: 13 35 63;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: 12 14 17;
+    --surface: 22 27 34;
+    --surface-subtle: 30 37 45;
+    --surface-overlay: rgba(22, 27, 34, 0.88);
+    --slate-50: 16 21 38;
+    --slate-100: 27 34 56;
+    --slate-200: 56 67 96;
+    --slate-300: 80 95 127;
+    --slate-400: 152 167 196;
+    --slate-500: 164 180 208;
+    --slate-600: 176 190 216;
+    --slate-700: 196 209 229;
+    --slate-800: 221 229 242;
+    --slate-900: 244 236 217;
+    --azure-50: 29 34 67;
+    --azure-100: 37 43 83;
+    --azure-500: 139 168 255;
+    --azure-700: 163 197 234;
+    --azure-900: 215 228 242;
+    --cyan-700: 120 224 240;
+    --emerald-50: 15 48 42;
+    --emerald-700: 121 229 179;
+    --amber-50: 54 40 20;
+    --amber-700: 255 209 132;
+    --crimson-50: 58 30 42;
+    --crimson-700: 255 174 183;
+    --ink-accent: 236 223 198;
+    --blue-accent: 165 198 234;
+    --brand-fill: 35 73 124;
+    --brand-pressed: 29 59 102;
+    --shadow-lg: 0 20px 40px -15px rgba(0, 0, 0, 0.4), 0 4px 12px -4px rgba(0, 0, 0, 0.28);
+  }
 }

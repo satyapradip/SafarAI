@@ -91,7 +91,7 @@ export function DegradationBreakdownCards({
         {cards.map((c, i) => (
           <div
             key={i}
-            className="antigravity-card p-5 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float hover:border-azure-400/50 flex flex-col justify-between"
+            className="antigravity-card p-5 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float hover:border-azure-400/50 flex flex-col justify-between"
           >
             <div>
               <div className="flex items-center justify-between">

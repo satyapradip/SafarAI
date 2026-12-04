@@ -56,11 +56,14 @@ describe('source guards (R1-G4)', () => {
     expect(card).toMatch(/· demo/);
   });
 
-  it('the itinerary page shows no numeric safety score and labels demo corridor data', () => {
+  // DEC-065: trip results show the itinerary on demand (components/trip/ItinerarySection.tsx) and no safety
+  // score at all (there is no safety source); demo corridor data is still labelled.
+  it('trip results show no safety score and label demo corridor data', () => {
     const page = read('app/trips/[id]/page.tsx');
-    expect(page).not.toMatch(/\{itinerary\.safetyScore\} \/ 100/);
-    expect(page).toMatch(/safetyScoreLabel\(itinerary\.safetyScore\)/);
-    expect(page).toMatch(/itinerary\.corridorDataOrigin === 'DEMO_SEED'/);
+    const section = read('components/trip/ItinerarySection.tsx');
+    expect(page).not.toMatch(/safetyScore/);
+    expect(section).not.toMatch(/safetyScore/);
+    expect(section).toMatch(/itinerary\.corridorDataOrigin === 'DEMO_SEED' && <Notice tone="warning">\{ITINERARY_DEMO_NOTICE\}<\/Notice>/);
   });
 
   it('no frontend source claims verified safety or dials a place phone number', () => {

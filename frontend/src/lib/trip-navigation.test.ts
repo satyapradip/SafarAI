@@ -71,7 +71,10 @@ describe('source guards: shared navigation (R1-G1)', () => {
     (rel) => {
       const src = read(rel);
       expect(src).not.toMatch(/\|\| *'demo'|\/trips\/demo|\|\| *164|19\.0657|72\.8688|15\.4909|73\.8278|ESG Carbon Pass/);
-      expect(src).toMatch(/liveTripHref\(activeTrip\)/);
+      // DEC-064: the live trip link needs the stored plan's session confirmed by the backend.
+      expect(src).toMatch(/const \{ status: planSession \} = useStoredPlanSession\(activeTrip\);/);
+      expect(src).toMatch(/eligibleLiveTripHref\(activeTrip, planSession\)/);
+      expect(src).not.toMatch(/[^e]liveTripHref\(activeTrip\)/);
     }
   );
 

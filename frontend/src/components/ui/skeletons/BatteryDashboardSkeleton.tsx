@@ -23,7 +23,7 @@ export function BatteryDashboardSkeleton() {
       {/* Top Row: Circular SOH Gauge + Degradation Forecast Curve */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Left: Circular Gauge Card */}
-        <div className="lg:col-span-4 p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float flex flex-col items-center justify-center space-y-6">
+        <div className="lg:col-span-4 p-6 sm:p-8 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float flex flex-col items-center justify-center space-y-6">
           <div className="flex items-center justify-between w-full">
             <Skeleton variant="text" className="w-32 h-4" />
             <Skeleton variant="circle" className="w-6 h-6" />
@@ -51,7 +51,7 @@ export function BatteryDashboardSkeleton() {
         </div>
 
         {/* Right: Degradation Regression Chart */}
-        <div className="lg:col-span-8 p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-6">
+        <div className="lg:col-span-8 p-6 sm:p-8 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">
               <Skeleton variant="text" className="w-64 h-5 rounded-md" />
@@ -81,7 +81,7 @@ export function BatteryDashboardSkeleton() {
         {[1, 2, 3].map((i) => (
           <div
             key={i}
-            className="p-6 rounded-3xl bg-white border border-slate-200/90 shadow-soft-float space-y-3"
+            className="p-6 rounded-3xl bg-surface border border-slate-200/90 shadow-soft-float space-y-3"
           >
             <div className="flex items-center justify-between">
               <Skeleton variant="text" className="w-28 h-4" />

@@ -23,6 +23,7 @@ import {
   type Provenance,
 } from '@safarai/types';
 import { AlertTriangle, BatteryCharging, CheckCircle2, Clock, HelpCircle, Info, Plug, Route as RouteIcon } from 'lucide-react';
+import { SOURCE_TYPE_LABELS, isTestFixtureSource, stationDetailsHref } from '@/lib/station-display';
 
 /**
  * The canonical charging result (B5, DEC-054). Renders a `ChargingUiState` from
@@ -45,7 +46,7 @@ interface ChargingPlanCardProps {
 
 function Shell({ tone, children, kind }: { tone: 'neutral' | 'warn' | 'ok'; children: React.ReactNode; kind: string }) {
   const toneClass =
-    tone === 'warn' ? 'border-amber-200 bg-amber-50/60' : tone === 'ok' ? 'border-emerald-200 bg-white' : 'border-slate-200/90 bg-white';
+    tone === 'warn' ? 'border-amber-200 bg-amber-50/60' : tone === 'ok' ? 'border-emerald-200 bg-surface' : 'border-slate-200/90 bg-surface';
   return (
     <section
       data-testid="charging-plan-card"
@@ -74,7 +75,7 @@ function AvailabilityLine({ availability, now }: { availability: ChargingAvailab
   const a = availabilityDisplay(availability);
   if (!a.known) {
     return (
-      <div data-testid="charging-availability-unknown" className="flex items-center gap-1.5 text-[11px] text-slate-500 italic">
+      <div data-testid="charging-availability-unknown" className="flex items-center gap-1.5 text-xs text-slate-500 italic">
         <HelpCircle className="w-3.5 h-3.5 shrink-0" />
         <span>{a.text}</span>
       </div>
@@ -82,7 +83,7 @@ function AvailabilityLine({ availability, now }: { availability: ChargingAvailab
   }
   const age = dataAgeDisplay(a.observedAt, now, 'OBSERVED');
   return (
-    <div data-testid="charging-availability-known" className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-700">
+    <div data-testid="charging-availability-known" className="flex flex-wrap items-center gap-1.5 text-xs text-slate-700">
       <span className="font-semibold">Availability: {a.text}</span>
       {a.counts && <span>({a.counts})</span>}
       {age && <span className="text-slate-500">· {age}</span>}
@@ -95,10 +96,26 @@ function SourceLine({ provenance, now }: { provenance: Provenance; now: Date }) 
   const s = sourceDisplay(provenance);
   const age = dataAgeDisplay(s.time, now, s.timeKind);
   return (
-    <div className="text-[11px] text-slate-500">
+    <div className="text-xs text-slate-500" data-testid="charging-source">
       Source: <span className="font-semibold text-slate-700">{s.sourceName}</span>
+      {' '}({SOURCE_TYPE_LABELS[s.sourceType]}
+      {s.sourceType === 'USER_REPORTED' && ', not verified'}
+      {isTestFixtureSource(s.sourceName) && ', test record, not real station data'})
       {age && <span> · {age}</span>}
     </div>
+  );
+}
+
+/** Link to the station's details page. Opening it does not make a candidate a stop. */
+function StationDetailsLink({ stationId, stationName }: { stationId: string; stationName: string }) {
+  return (
+    <Link
+      href={stationDetailsHref(stationId)}
+      className="inline-flex min-h-[24px] items-center text-xs font-semibold text-azure-700 hover:text-azure-800 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 rounded-sm"
+      data-testid="charging-station-details-link"
+    >
+      Station details<span className="sr-only">: {stationName}</span>
+    </Link>
   );
 }
 
@@ -109,11 +126,11 @@ function StopItem({ stop, now }: { stop: ChargingStop; now: Date }) {
   return (
     <li data-testid="charging-stop" className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
+        <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
           Stop {stop.sequence}
         </span>
         <span className="text-sm font-bold text-slate-900">{stop.stationName}</span>
-        <span className="text-[11px] text-slate-600">{stop.networkName}</span>
+        <span className="text-xs text-slate-600">{stop.networkName}</span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-[12px] text-slate-700">
         <div>
@@ -138,38 +155,40 @@ function StopItem({ stop, now }: { stop: ChargingStop; now: Date }) {
         <div className="text-slate-600">{detourDisplay(stop.detourDistanceMeters)}</div>
       </div>
       {time.assumesStationPower && (
-        <p className="text-[11px] text-slate-500">
+        <p className="text-xs text-slate-500">
           The charging time assumes your vehicle accepts the station&apos;s full power; it is an estimate, not a guarantee.
         </p>
       )}
       <AvailabilityLine availability={stop.availability} now={now} />
       <SourceLine provenance={stop.provenance} now={now} />
+      <StationDetailsLink stationId={stop.stationId} stationName={stop.stationName} />
     </li>
   );
 }
 
 function CandidateItem({ candidate, now }: { candidate: ChargingCandidate; now: Date }) {
   return (
-    <li data-testid="charging-candidate" className="p-3 rounded-xl border border-dashed border-slate-300 bg-white space-y-1.5">
+    <li data-testid="charging-candidate" className="p-3 rounded-xl border border-dashed border-slate-300 bg-surface space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
           {CHARGING_UI_COPY.candidateHeading}
         </span>
         <span className="text-sm font-semibold text-slate-800">{candidate.stationName}</span>
-        <span className="text-[11px] text-slate-500">{candidate.networkName}</span>
+        <span className="text-xs text-slate-500">{candidate.networkName}</span>
       </div>
-      <div className="text-[11px] text-slate-600">
+      <div className="text-xs text-slate-600">
         {distanceFromRouteDisplay(candidate.distanceFromRouteMeters)}
         {candidateRoutePositionApproximate(candidate) && ' · position along the route is approximate'}
       </div>
-      <div className="text-[11px] text-slate-600">Connectors: {CONNECTOR_EVIDENCE_LABELS[candidate.connectorEvidence]}</div>
-      <ul className="text-[11px] text-slate-600 list-disc pl-4">
+      <div className="text-xs text-slate-600">Connectors: {CONNECTOR_EVIDENCE_LABELS[candidate.connectorEvidence]}</div>
+      <ul className="text-xs text-slate-600 list-disc pl-4">
         {candidateReasonLabels(candidate).map((reason) => (
           <li key={reason}>{reason}</li>
         ))}
       </ul>
       <AvailabilityLine availability={candidate.availability} now={now} />
       <SourceLine provenance={candidate.provenance} now={now} />
+      <StationDetailsLink stationId={candidate.stationId} stationName={candidate.stationName} />
     </li>
   );
 }
@@ -184,7 +203,7 @@ function RejectedSummary({ rejected }: { rejected: ChargingRejectionSummary }) {
   const shown = parts.filter(([count]) => count > 0);
   if (shown.length === 0) return null;
   return (
-    <ul className="text-[11px] text-slate-600 list-disc pl-4" data-testid="charging-rejected-summary">
+    <ul className="text-xs text-slate-600 list-disc pl-4" data-testid="charging-rejected-summary">
       {shown.map(([count, label]) => (
         <li key={label}>
           {count} station{count === 1 ? '' : 's'} {label}
@@ -209,7 +228,7 @@ export function ChargingPlanCard({ state, onEnterConnectors, plannerHref = '/rou
     </div>
   );
   const staleNote = state.stale && (
-    <p data-testid="charging-stale" className="text-[11px] font-semibold text-amber-700">
+    <p data-testid="charging-stale" className="text-xs font-semibold text-amber-700">
       {STALE_COPY}
     </p>
   );
@@ -270,7 +289,7 @@ export function ChargingPlanCard({ state, onEnterConnectors, plannerHref = '/rou
               type="button"
               data-testid="charging-enter-connectors"
               onClick={onEnterConnectors}
-              className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
+              className="px-3 py-1.5 rounded-xl bg-obsidian text-white text-xs font-bold hover:bg-obsidian-panel"
             >
               Enter vehicle connectors
             </button>
@@ -332,7 +351,7 @@ export function ChargingPlanCard({ state, onEnterConnectors, plannerHref = '/rou
           <Link
             href={plannerHref}
             data-testid="charging-open-route-planner"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-obsidian text-white text-xs font-bold hover:bg-obsidian-panel"
           >
             <RouteIcon className="w-3.5 h-3.5" />
             Open the Route Planner

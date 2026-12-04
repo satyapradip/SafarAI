@@ -103,17 +103,22 @@ describe('source guards (R1-G5)', () => {
   const srcDir = fileURLToPath(new URL('..', import.meta.url));
   const read = (rel: string) => readFileSync(join(srcDir, rel), 'utf8');
 
-  it('the wizard has no default EV parameters and restores no stored vehicle facts', () => {
+  // DEC-065: the one-page planner replaces the wizard and its EV selector. Its rules are unit-tested in
+  // lib/trip-planner-form.test.ts (no default vehicle, SOC or conditions; nothing vehicle-related is stored).
+  it('the planner has no default EV parameters, no preset catalogue and restores no stored vehicle facts', () => {
     const page = read('app/trips/plan/page.tsx');
-    expect(page).not.toMatch(/DEFAULT_EV_PARAMS|batteryCapacityKwh: 40\.5|startingSocPercent: 90|setEvParams\(parsed\.evParams\)/);
-    expect(page).toMatch(/useState<EvParamsDraft>\(emptyEvDraft\)/);
-    expect(page).toMatch(/setSubmissionError\(EV_FACTS_REQUIRED\)/);
+    const form = read('lib/trip-planner-form.ts');
+    expect(page).not.toMatch(/DEFAULT_EV_PARAMS|POPULAR_EVS|batteryCapacityKwh: 40\.5|startingSocPercent: 90|type="range"/);
+    expect(page).toMatch(/useState<PlannerForm>\(emptyPlannerForm\)/);
+    expect(form).toMatch(/startingSocPercent: '',/);
+    expect(form).toMatch(/vehicle: null,/);
+    // The stored draft carries no vehicle, battery or condition fields.
+    const draft = form.slice(form.indexOf('export function draftToStore'), form.indexOf('const oneOf'));
+    expect(draft).not.toMatch(/vehicle|SocPercent|conditions|Capacity/);
   });
 
-  it('the EV selector has no SOC slider default and makes no range guarantee', () => {
-    const selector = read('components/wizard/EVParamSelector.tsx');
-    expect(selector).not.toMatch(/type="range"|guarantee zero range anxiety|never risk a zero-battery/);
-    expect(selector).toMatch(/startingSocPercent: parseSocInput\(e\.target\.value\)/);
+  it('the planner makes no range guarantee', () => {
+    expect(read('app/trips/plan/page.tsx')).not.toMatch(/guarantee zero range anxiety|never risk a zero-battery|range anxiety/i);
   });
 
   it('the route planner has no fallback vehicles, ids, capacity, consumption or SOC', () => {
@@ -123,9 +128,12 @@ describe('source guards (R1-G5)', () => {
     expect(planner).toMatch(/useState<number \| null>\(null\)/);
   });
 
-  it('the itinerary page sends no default vehicle facts', () => {
+  it('trip results send no default vehicle facts (route plan and itinerary use the intent only)', () => {
     const page = read('app/trips/[id]/page.tsx');
-    expect(page).not.toMatch(/batteryCapacityKwh: 40\.5|startingSocPercent: 85/);
-    expect(page).toMatch(/requireEvItineraryFacts\(/);
+    const results = read('lib/trip-results.ts');
+    const plan = read('lib/trip-plan.ts');
+    expect(page + results + plan).not.toMatch(/batteryCapacityKwh: 40\.5|startingSocPercent: 85|\?\? 0\.145|\?\? 28|\?\? 150/);
+    expect(results).toMatch(/requireEvItineraryFacts\(intent\.evParams\)/);
+    expect(plan).toMatch(/currentSocPercent: ev\.startingSocPercent,\s*batteryCapacityKwh: ev\.batteryCapacityKwh,/);
   });
 });

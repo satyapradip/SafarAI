@@ -2,40 +2,25 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { LogOut, Menu, MessageSquareText, Radio, X, Zap } from 'lucide-react';
+import { LogOut, Menu, MessageSquareText, Radio, X } from 'lucide-react';
 import { useCopilot } from '@/components/copilot/FloatingCoPilotButton';
 import { useAuth } from '@/providers/AuthProvider';
-import { useSocket } from '@/providers/SocketProvider';
 import { ButtonLink } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/dialog';
-import { liveTripHref } from '@/lib/trip-navigation';
+import { eligibleLiveTripHref } from '@/lib/trip-navigation';
 import { useLastPlannedTrip } from '@/lib/use-last-planned-trip';
-import { RoleBadge } from './RoleBadge';
+import { useStoredPlanSession } from '@/lib/use-stored-plan-session';
+import { Brand } from './Brand';
 import { SidebarNav } from './Sidebar';
-
-function Brand() {
-  return (
-    <Link
-      href="/"
-      className="flex items-center gap-2.5 rounded-control focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
-      aria-label="SafarAI home"
-    >
-      <span className="flex h-9 w-9 items-center justify-center rounded-control bg-azure-600 text-white" aria-hidden="true">
-        <Zap className="h-4 w-4" />
-      </span>
-      <span className="font-display text-lg font-semibold tracking-tight text-slate-900">SafarAI</span>
-    </Link>
-  );
-}
 
 /**
  * App header (DESIGN.md §9): brand, the menu button below `md` (opens the navigation sheet; the rail takes
- * over from md), a quick link to a real live trip, the Copilot action (≥ md, decision D3), the realtime
- * connection state and the account.
+ * over from md), a quick link to a real live trip, the Copilot action (≥ md, decision D3) and the account.
+ * There is no persistent connection badge or role badge: connection problems are reported in context
+ * (ConnectionNotice) and roles still govern access (RBAC) without being labelled on every page.
  */
 export function Navbar() {
   const { user, logout } = useAuth();
-  const { isConnected } = useSocket();
   const { open: openCopilot } = useCopilot();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -53,11 +38,13 @@ export function Navbar() {
   }, [menuOpen]);
 
   // R1-G1: the stored trip with only the facts it stored; no invented endpoints or demo id.
+  // DEC-064: only while the backend still holds the stored plan's session (not for an expired plan).
   const activeTrip = useLastPlannedTrip();
-  const liveHudHref = liveTripHref(activeTrip);
+  const { status: planSession } = useStoredPlanSession(activeTrip);
+  const liveHudHref = eligibleLiveTripHref(activeTrip, planSession);
 
   return (
-    <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-surface px-4 sm:px-6">
+    <header className="journey-overlay sticky top-0 z-40 flex h-16 items-center justify-between gap-3 border-b border-slate-200 px-4 sm:px-6">
       <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"
@@ -87,34 +74,32 @@ export function Navbar() {
 
         {/* Live trip quick launch (route guidance and device location; no vehicle telemetry is connected) */}
         {liveHudHref && (
-          <ButtonLink href={liveHudHref} variant="secondary" size="sm" className="hidden shrink-0 sm:inline-flex">
+          <ButtonLink href={liveHudHref} variant="secondary" className="hidden shrink-0 sm:inline-flex">
             <Radio className="h-3.5 w-3.5 text-cyan-700" aria-hidden="true" />
             Live trip
           </ButtonLink>
         )}
 
-        {/* Realtime server connection only. It says nothing about live vehicle, charger or trip data, so it
-            is not labelled "Live"; when not connected it says so instead of "connecting" indefinitely. */}
-        <span
-          className={`hidden shrink-0 items-center gap-1.5 rounded-pill border px-2.5 py-1 text-xs font-medium md:inline-flex ${
-            isConnected ? 'border-emerald-600/30 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-100 text-slate-700'
-          }`}
-          title={isConnected ? 'Connected to the SafarAI realtime server' : 'Not connected to the SafarAI realtime server'}
-        >
-          <span className={`h-1.5 w-1.5 rounded-full ${isConnected ? 'bg-emerald-600' : 'bg-slate-400'}`} aria-hidden="true" />
-          {isConnected ? 'Connected' : 'Offline'}
-        </span>
-
         {user ? (
           <div className="flex min-w-0 items-center gap-3 border-l border-slate-200 pl-3">
-            {/* Long names and emails truncate on one line each; the full text stays in the DOM. */}
-            <div className="hidden min-w-0 max-w-[16rem] text-right sm:block" title={`${user.name} · ${user.email}`}>
-              <div className="truncate text-sm font-medium leading-tight text-slate-900">{user.name}</div>
-              <div className="truncate text-xs text-slate-500">{user.email}</div>
-            </div>
-            <span className="shrink-0 whitespace-nowrap">
-              <RoleBadge role={user.role} />
-            </span>
+            {/* The identity opens the profile. Long names and emails truncate; the full text stays in the DOM. */}
+            <Link
+              href="/profile"
+              aria-label={`Your profile: ${user.name}`}
+              title={`${user.name} · ${user.email}`}
+              className="flex min-h-[40px] min-w-0 items-center gap-3 rounded-control focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
+            >
+              <span
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-pill bg-azure-50 font-display text-sm font-semibold text-azure-700"
+                aria-hidden="true"
+              >
+                {(user.name.trim()[0] ?? '?').toUpperCase()}
+              </span>
+              <div className="hidden min-w-0 max-w-[16rem] sm:block">
+                <div className="truncate text-sm font-medium leading-tight text-slate-900">{user.name}</div>
+                <div className="truncate text-xs text-slate-500">{user.email}</div>
+              </div>
+            </Link>
             <button
               type="button"
               onClick={() => logout()}
@@ -126,7 +111,7 @@ export function Navbar() {
             </button>
           </div>
         ) : (
-          <ButtonLink href="/login" variant="primary" size="sm">
+          <ButtonLink href="/login" variant="primary" className="shrink-0">
             Sign in
           </ButtonLink>
         )}

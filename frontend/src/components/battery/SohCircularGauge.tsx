@@ -58,7 +58,7 @@ export function SohCircularGauge({
   const health = getHealthBadge();
 
   return (
-    <div className="rounded-3xl bg-white p-6 sm:p-8 shadow-[0_15px_35px_-5px_rgba(0,50,120,0.08)] border border-slate-100 flex flex-col items-center justify-between text-center relative overflow-hidden">
+    <div className="rounded-3xl bg-surface p-6 sm:p-8 shadow-[0_15px_35px_-5px_rgba(0,50,120,0.08)] border border-slate-100 flex flex-col items-center justify-between text-center relative overflow-hidden">
       {/* Background Soft Radial Glow */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-azure-400/10 rounded-full blur-3xl pointer-events-none -z-10" />
 

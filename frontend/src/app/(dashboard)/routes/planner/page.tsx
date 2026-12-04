@@ -261,6 +261,7 @@ function RoutePlannerContent() {
   const [hvacActive, setHvacActive] = useState<boolean>(true);
   const [targetCabinTempC, setTargetCabinTempC] = useState<number>(22);
   const [payloadKg, setPayloadKg] = useState<number>(150);
+  const [conditionsConfirmed, setConditionsConfirmed] = useState(false);
   // Reserve the user explicitly chose; null = the configured system default (sent as nothing, DEC-054).
   const [reserveOverride, setReserveOverride] = useState<number | null>(null);
   // Connectors the user explicitly selected; empty = unknown. Never pre-filled (DEC-052).
@@ -393,6 +394,10 @@ function RoutePlannerContent() {
   const mutatePlan = planMutation.mutate;
   const resetPlan = planMutation.reset;
   const triggerCalculation = useCallback(() => {
+    if (!conditionsConfirmed) {
+      resetPlan();
+      return;
+    }
     // R1-G5 (D5): only explicit facts (no 50 kWh, 0.15 kWh/km or 75 % fallback, no invented vehicle id).
     const vehicle = plannerVehicleFields({
       savedVehicleId: activeVehicle ? activeVehicle.id : null,
@@ -422,6 +427,7 @@ function RoutePlannerContent() {
   }, [
     mutatePlan,
     resetPlan,
+    conditionsConfirmed,
     intentData,
     activeVehicle,
     typedCapacityKwh,
@@ -581,7 +587,7 @@ function RoutePlannerContent() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* Header with Antigravity Glassmorphism and High Contrast */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-soft-float">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl bg-surface/95 backdrop-blur-xl border border-slate-200/90 shadow-soft-float">
         <div>
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-2xl bg-azure-50 text-azure-600 border border-azure-200/60 shadow-xs">
@@ -600,7 +606,7 @@ function RoutePlannerContent() {
           <button
             onClick={() => triggerCalculation()}
             disabled={planMutation.isPending}
-            className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-azure-600 to-sky-600 hover:from-azure-700 hover:to-sky-700 text-white font-black text-xs shadow-lg shadow-azure-600/25 transition-all active:scale-95 disabled:opacity-50"
+            className="flex min-h-12 items-center gap-2 rounded-control bg-azure-600 px-5 py-3 text-sm font-semibold text-white shadow-raised transition duration-300 ease-standard hover:bg-azure-700 active:scale-[0.98] disabled:opacity-50"
           >
             <RotateCcw className={`w-4 h-4 ${planMutation.isPending ? 'animate-spin' : ''}`} />
             {planMutation.isPending ? 'Simulating Physics...' : 'Recalculate Journey'}
@@ -617,19 +623,19 @@ function RoutePlannerContent() {
       )}
 
       {intentData && (
-        <div className="p-5 rounded-3xl bg-gradient-to-r from-emerald-500/10 via-azure-500/10 to-sky-500/10 border-2 border-slate-900 shadow-neo flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="flex flex-col items-start justify-between gap-4 rounded-panel border border-slate-200 bg-surface p-5 shadow-raised md:flex-row md:items-center">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 font-black text-[10px] tracking-wide uppercase border border-slate-900 shadow-xs">
+              <span className="inline-flex items-center gap-1.5 rounded-pill bg-azure-500/10 px-2.5 py-1 text-xs font-semibold text-azure-700">
                 <Sparkles className="w-3 h-3" />
-                Active Wizard Session
+                Active trip plan
               </span>
               <span className="text-xs font-bold text-slate-700">
                 {intentData.modeHeadline}
               </span>
             </div>
 
-            <h2 className="text-base sm:text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">
+            <h2 className="flex flex-wrap items-center gap-2 font-display text-base font-semibold text-slate-900 sm:text-lg">
               <span>{intentData.intent.origin.name}</span>
               <span className="text-azure-600">→</span>
               <span>{intentData.intent.destination.name}</span>
@@ -664,13 +670,13 @@ function RoutePlannerContent() {
           <div className="flex items-center gap-2 self-stretch md:self-auto shrink-0">
             <Link
               href="/trips/plan"
-              className="px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-100 text-slate-900 border-2 border-slate-900 font-bold text-xs flex items-center gap-1.5 shadow-neo-sm hover:shadow-neo active:translate-x-0.5 active:translate-y-0.5 transition-all"
+              className="flex min-h-12 items-center gap-1.5 rounded-control border border-slate-200 bg-surface px-4 py-2.5 text-sm font-semibold text-slate-900 transition duration-300 ease-standard hover:bg-slate-100 active:scale-[0.98]"
             >
-              <span>Modify Wizard</span>
+              <span>Edit trip plan</span>
             </Link>
             <button
               onClick={handleClearIntent}
-              className="px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white border-2 border-slate-900 font-bold text-xs flex items-center gap-1.5 shadow-neo-sm hover:shadow-neo active:translate-x-0.5 active:translate-y-0.5 transition-all"
+              className="flex min-h-12 items-center gap-1.5 rounded-control bg-azure-600 px-4 py-2.5 text-sm font-semibold text-white transition duration-300 ease-standard hover:bg-azure-700 active:scale-[0.98]"
               title="Switch to default preset routes"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -681,7 +687,7 @@ function RoutePlannerContent() {
       )}
 
       {/* Dynamic Location Search & Journey Corridor Bar */}
-      <div className="p-4 sm:p-6 rounded-3xl bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-soft-float space-y-4 relative">
+      <div className="p-4 sm:p-6 rounded-3xl bg-surface/95 backdrop-blur-xl border border-slate-200/90 shadow-soft-float space-y-4 relative">
         {/* Click outside overlay to dismiss dropdowns */}
         {activeDropdown && (
           <div
@@ -724,7 +730,7 @@ function RoutePlannerContent() {
                 onKeyDown={handleOriginKeyDown}
                 onBlur={handleOriginBlur}
                 placeholder="Search any Indian city, airport, landmark (e.g. Kolkata, Mumbai)..."
-                className="w-full h-12 pl-10 pr-9 rounded-2xl bg-slate-50 border-2 border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all shadow-xs"
+                className="w-full h-12 pl-10 pr-9 rounded-2xl bg-slate-50 border-2 border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-surface transition-all shadow-xs"
               />
               {originQuery && (
                 <button
@@ -742,7 +748,7 @@ function RoutePlannerContent() {
 
             {/* Origin Autocomplete Dropdown */}
             {activeDropdown === 'origin' && (
-              <div className="absolute z-50 left-0 right-0 mt-2 bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl shadow-xl overflow-hidden max-h-60 overflow-y-auto">
+              <div className="absolute z-50 left-0 right-0 mt-2 bg-surface/95 backdrop-blur-xl border border-slate-200 rounded-2xl shadow-xl overflow-hidden max-h-60 overflow-y-auto">
                 <div className="p-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100 flex items-center justify-between">
                   <span>Select Starting Point</span>
                   {isSearchingOrigin && <span className="text-emerald-600 animate-pulse text-[9px]">Searching...</span>}
@@ -806,7 +812,7 @@ function RoutePlannerContent() {
                 onKeyDown={handleDestKeyDown}
                 onBlur={handleDestBlur}
                 placeholder="Search destination city (e.g. Goa, Pune, Agra)..."
-                className="w-full h-12 pl-10 pr-9 rounded-2xl bg-slate-50 border-2 border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-azure-500 focus:bg-white transition-all shadow-xs"
+                className="w-full h-12 pl-10 pr-9 rounded-2xl bg-slate-50 border-2 border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-azure-500 focus:bg-surface transition-all shadow-xs"
               />
               {destQuery && (
                 <button
@@ -824,7 +830,7 @@ function RoutePlannerContent() {
 
             {/* Destination Autocomplete Dropdown */}
             {activeDropdown === 'destination' && (
-              <div className="absolute z-50 left-0 right-0 mt-2 bg-white/95 backdrop-blur-xl border border-slate-200 rounded-2xl shadow-xl overflow-hidden max-h-60 overflow-y-auto">
+              <div className="absolute z-50 left-0 right-0 mt-2 bg-surface/95 backdrop-blur-xl border border-slate-200 rounded-2xl shadow-xl overflow-hidden max-h-60 overflow-y-auto">
                 <div className="p-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-slate-100 flex items-center justify-between">
                   <span>Select Destination Point</span>
                   {isSearchingDest && <span className="text-azure-600 animate-pulse text-[9px]">Searching...</span>}
@@ -888,7 +894,7 @@ function RoutePlannerContent() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Parameters Configuration Panel (Left 4 cols) */}
         <div className="lg:col-span-4 space-y-5">
-          <div className="bg-slate-900/70 backdrop-blur-xl border border-slate-800 rounded-2xl p-5 shadow-2xl space-y-5">
+          <div className="bg-obsidian/70 backdrop-blur-xl border border-slate-800 rounded-2xl p-5 shadow-2xl space-y-5">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2 border-b border-slate-800/80 pb-3">
               <Car className="w-4 h-4 text-emerald-400" />
               Vehicle & Environmental Parameters
@@ -1013,6 +1019,13 @@ function RoutePlannerContent() {
             </div>
 
             {/* Ambient Temperature Slider */}
+            <div className="space-y-2 rounded-control border border-slate-200 bg-surface p-3 text-sm text-slate-700">
+              <p>The displayed temperature, cabin and payload settings start as estimates. Adjust them to match this trip before calculating.</p>
+              <label className="flex min-h-[48px] items-center gap-3">
+                <input type="checkbox" checked={conditionsConfirmed} onChange={(event) => setConditionsConfirmed(event.target.checked)} className="h-5 w-5 accent-azure-600" />
+                Use these conditions for my estimate
+              </label>
+            </div>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-300 flex items-center gap-1.5">
@@ -1027,7 +1040,7 @@ function RoutePlannerContent() {
                 step="1"
                 value={ambientTemperatureC}
                 onChange={(e) => setAmbientTemperatureC(Number(e.target.value))}
-                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500"
+                className="w-full h-1.5 bg-obsidian-panel rounded-lg appearance-none cursor-pointer accent-cyan-500"
               />
               <div className="flex justify-between text-[10px] text-slate-500">
                 <span>-10°C Cold</span>
@@ -1046,11 +1059,11 @@ function RoutePlannerContent() {
                   type="button"
                   onClick={() => setHvacActive(!hvacActive)}
                   className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
-                    hvacActive ? 'bg-emerald-500' : 'bg-slate-800'
+                    hvacActive ? 'bg-emerald-500' : 'bg-obsidian-panel'
                   }`}
                 >
                   <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                    className={`bg-surface w-4 h-4 rounded-full shadow-md transform transition-transform ${
                       hvacActive ? 'translate-x-5' : 'translate-x-0'
                     }`}
                   />
@@ -1070,7 +1083,7 @@ function RoutePlannerContent() {
                     step="1"
                     value={targetCabinTempC}
                     onChange={(e) => setTargetCabinTempC(Number(e.target.value))}
-                    className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-azure-500"
+                    className="w-full h-1.5 bg-obsidian-panel rounded-lg appearance-none cursor-pointer accent-azure-500"
                   />
                   <div className="flex justify-between text-[10px] text-slate-500">
                     <span>18°C Chilled</span>
@@ -1096,7 +1109,7 @@ function RoutePlannerContent() {
                 step="25"
                 value={payloadKg}
                 onChange={(e) => setPayloadKg(Number(e.target.value))}
-                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
+                className="w-full h-1.5 bg-obsidian-panel rounded-lg appearance-none cursor-pointer accent-amber-500"
               />
               <div className="flex justify-between text-[10px] text-slate-500">
                 <span>0 kg (Solo Driver)</span>
@@ -1129,7 +1142,7 @@ function RoutePlannerContent() {
                 value={reserveSliderValue}
                 aria-label="Minimum arrival battery reserve"
                 onChange={(e) => setReserveOverride(Number(e.target.value))}
-                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                className="w-full h-1.5 bg-obsidian-panel rounded-lg appearance-none cursor-pointer accent-purple-500"
               />
               {reserveOverride !== null && (
                 <button
@@ -1187,7 +1200,7 @@ function RoutePlannerContent() {
           {/* Quick Stats Banner */}
           {plan && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-soft-float">
+              <div className="p-4 rounded-2xl bg-surface border border-slate-200/90 shadow-soft-float">
                 <div className="text-[10px] uppercase font-bold text-slate-600 flex items-center gap-1">
                   <Navigation className="w-3 h-3 text-azure-600" /> Total Distance
                 </div>
@@ -1196,7 +1209,7 @@ function RoutePlannerContent() {
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-soft-float">
+              <div className="p-4 rounded-2xl bg-surface border border-slate-200/90 shadow-soft-float">
                 <div className="text-[10px] uppercase font-bold text-slate-600 flex items-center gap-1">
                   <Zap className="w-3 h-3 text-emerald-600" /> Net Energy
                 </div>
@@ -1205,7 +1218,7 @@ function RoutePlannerContent() {
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-soft-float">
+              <div className="p-4 rounded-2xl bg-surface border border-slate-200/90 shadow-soft-float">
                 <div className="text-[10px] uppercase font-bold text-slate-600 flex items-center gap-1">
                   <Battery className="w-3 h-3 text-purple-600" /> Arrival SOC
                 </div>
@@ -1233,7 +1246,7 @@ function RoutePlannerContent() {
                 )}
               </div>
 
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-soft-float">
+              <div className="p-4 rounded-2xl bg-surface border border-slate-200/90 shadow-soft-float">
                 <div className="text-[10px] uppercase font-bold text-slate-600 flex items-center gap-1">
                   <TrendingDown className="w-3 h-3 text-cyan-600" /> Max Climb
                 </div>
@@ -1271,7 +1284,7 @@ function RoutePlannerContent() {
           )}
 
           {/* Interactive Active Corridor & Pin Drop Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-white border border-slate-200/90 rounded-2xl shadow-soft-float">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-surface border border-slate-200/90 rounded-2xl shadow-soft-float">
             <div className="flex flex-wrap items-center gap-4 text-xs">
               <div className="flex items-center gap-2">
                 <span className="w-3 h-3 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]"></span>
@@ -1284,7 +1297,7 @@ function RoutePlannerContent() {
               <span className="text-slate-300 font-black">→</span>
 
               <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-sky-500 shadow-[0_0_8px_rgba(14,165,233,0.8)]"></span>
+                <span className="h-3 w-3 rounded-full bg-azure-600"></span>
                 <div>
                   <span className="text-[10px] uppercase font-extrabold text-slate-400 block">Destination</span>
                   <span className="font-bold text-slate-800 line-clamp-1">{destination.name || `${destination.latitude.toFixed(4)}, ${destination.longitude.toFixed(4)}`}</span>
@@ -1303,7 +1316,7 @@ function RoutePlannerContent() {
           </div>
 
           {/* Interactive Map Canvas */}
-          <div className="relative rounded-3xl overflow-hidden border border-slate-200/90 shadow-soft-float bg-slate-900 min-h-[420px]">
+          <div className="relative rounded-3xl overflow-hidden border border-slate-200/90 shadow-soft-float bg-obsidian min-h-[420px]">
             <DynamicRouteMap
               origin={origin}
               destination={destination}
@@ -1326,7 +1339,7 @@ function RoutePlannerContent() {
 
           {/* Phase 4: Unified AI Multi-Day Itinerary Callout */}
           {plan && (
-            <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 border border-emerald-500/30 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
+            <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-slate-950 via-obsidian to-emerald-950 border border-emerald-500/30 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
               <div className="space-y-1.5 max-w-xl">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-bold">
                   <Sparkles className="w-3.5 h-3.5" />
@@ -1355,7 +1368,7 @@ function RoutePlannerContent() {
                     type="button"
                     disabled
                     title={PLANNER_SESSION_REQUIRED}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-slate-800 text-slate-400 font-extrabold text-xs sm:text-sm border border-slate-700 opacity-60 cursor-not-allowed"
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-obsidian-panel text-slate-400 font-extrabold text-xs sm:text-sm border border-slate-700 opacity-60 cursor-not-allowed"
                   >
                     <Calendar className="w-4 h-4" />
                     <span>Itinerary not available</span>
@@ -1387,7 +1400,7 @@ function RoutePlannerContent() {
 
           {/* Trip Actions Banner */}
           {plan && (
-            <div className="p-4 bg-slate-900/80 backdrop-blur-xl border border-slate-800 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="p-4 bg-obsidian/80 backdrop-blur-xl border border-slate-800 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>
                 <div className="text-xs font-bold text-slate-200">
                   Journey plan ready for navigation
@@ -1402,7 +1415,7 @@ function RoutePlannerContent() {
                   type="button"
                   disabled
                   title="Saving plans is not available yet"
-                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 text-slate-400 font-semibold text-xs border border-slate-700 opacity-50 cursor-not-allowed"
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-obsidian-panel text-slate-400 font-semibold text-xs border border-slate-700 opacity-50 cursor-not-allowed"
                 >
                   <BookmarkPlus className="w-4 h-4" />
                   Save Plan (not available yet)
@@ -1422,7 +1435,7 @@ function RoutePlannerContent() {
                     disabled
                     title={PLANNER_SESSION_REQUIRED}
                     data-testid="planner-live-unavailable"
-                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-800 text-slate-400 font-semibold text-xs border border-slate-700 opacity-50 cursor-not-allowed"
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-obsidian-panel text-slate-400 font-semibold text-xs border border-slate-700 opacity-50 cursor-not-allowed"
                   >
                     <Navigation className="w-4 h-4" />
                     Live navigation (needs a trip session)

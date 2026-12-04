@@ -25,7 +25,7 @@ describe('describeSosRecordFailure', () => {
 
   it('every failure message says nothing was recorded or sent, and points to a helpline', () => {
     for (const message of [SOS_SIGN_IN_REQUIRED, SOS_RATE_LIMITED, SOS_RECORD_FAILED]) {
-      expect(message).toMatch(/not recorded|Nothing has been recorded|could not be recorded/);
+      expect(message).toMatch(/not saved|Nothing has been saved|could not be saved/);
       expect(message).toMatch(/[Nn]obody has been notified/);
       expect(message).toMatch(/112|helpline/);
       expect(message).not.toMatch(/dispatched|on the way|help is coming|alert sent|notified (police|emergency)/i);

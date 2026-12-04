@@ -16,7 +16,7 @@ export function AdminTableSkeleton() {
       {/* KPI Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-3">
+          <div key={i} className="p-6 rounded-3xl bg-surface border border-slate-100 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <Skeleton variant="text" className="w-24 h-3.5" />
               <Skeleton variant="circle" className="w-5 h-5" />
@@ -28,7 +28,7 @@ export function AdminTableSkeleton() {
       </div>
 
       {/* Table Container */}
-      <div className="rounded-3xl bg-white border border-slate-100 shadow-sm overflow-hidden">
+      <div className="rounded-3xl bg-surface border border-slate-100 shadow-sm overflow-hidden">
         <div className="p-6 border-b border-slate-100 flex items-center justify-between">
           <div className="space-y-1">
             <Skeleton variant="text" className="w-52 h-5 rounded-md" />

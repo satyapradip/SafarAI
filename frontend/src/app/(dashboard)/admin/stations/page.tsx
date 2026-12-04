@@ -105,7 +105,7 @@ export default function StationAdminPage() {
 
       {/* KPI Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-2">
+        <div className="p-6 rounded-3xl bg-surface border border-slate-100 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-400 uppercase">Managed Stations</span>
             <Building2 className="w-5 h-5 text-azure-600" />
@@ -114,7 +114,7 @@ export default function StationAdminPage() {
           <p className="text-[11px] text-slate-500 font-medium">Linked to your operator account</p>
         </div>
 
-        <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-2">
+        <div className="p-6 rounded-3xl bg-surface border border-slate-100 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-400 uppercase">Active Charging Bays</span>
             <Zap className="w-5 h-5 text-emerald-500" />
@@ -127,7 +127,7 @@ export default function StationAdminPage() {
           </p>
         </div>
 
-        <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-2">
+        <div className="p-6 rounded-3xl bg-surface border border-slate-100 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-400 uppercase">Total Grid Capacity</span>
             <TrendingUp className="w-5 h-5 text-amber-500" />
@@ -138,7 +138,7 @@ export default function StationAdminPage() {
           </p>
         </div>
 
-        <div className="p-6 rounded-3xl bg-white border border-slate-100 shadow-sm space-y-2">
+        <div className="p-6 rounded-3xl bg-surface border border-slate-100 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-400 uppercase">Uptime & Health</span>
             <CheckCircle2 className="w-5 h-5 text-slate-400" />
@@ -156,7 +156,7 @@ export default function StationAdminPage() {
       )}
 
       {/* Stations Table */}
-      <div className="rounded-3xl bg-white border border-slate-100 shadow-sm overflow-hidden">
+      <div className="rounded-3xl bg-surface border border-slate-100 shadow-sm overflow-hidden">
         <div className="p-6 border-b border-slate-100 flex items-center justify-between">
           <div>
             <h3 className="text-base font-extrabold text-slate-900">Station Inventory & Live Controls</h3>

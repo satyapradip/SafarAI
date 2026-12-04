@@ -1,26 +1,36 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { ChargingStationDto, ConnectorType } from '@safarai/types';
+import Link from 'next/link';
+import { ChargingStationDto, ConnectorType, MIN_STATION_SEARCH_LENGTH } from '@safarai/types';
+import { MapPin, Navigation, Zap } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { StationCard } from '@/components/station/StationCard';
 import { StationCardSkeleton } from '@/components/ui/skeletons/StationCardSkeleton';
 import { StationFilterBar } from '@/components/station/StationFilterBar';
 import { DynamicStationMap } from '@/components/map/DynamicStationMap';
-import Link from 'next/link';
-import { Zap, MapPin, Navigation } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
+import { Notice } from '@/components/ui/notice';
+import { EmptyState, ErrorState } from '@/components/ui/empty-state';
 import { PlaceSearchField } from '@/components/wizard/PlaceSearchField';
 import { NO_VERIFIED_CHARGING_DATA, isReportedAvailable } from '@/lib/station-availability';
+import {
+  STATION_SEARCH_RADIUS_KM,
+  buildStationSearchQuery,
+  normaliseStationSearch,
+  sortStations,
+  type StationSort,
+} from '@/lib/station-display';
 import { parseLastPlannedTrip } from '@/lib/dashboard';
 import { isValidLatLng } from '@/lib/place-coordinates';
 import { deviceLocationMessage, requestDeviceLocation } from '@/lib/device-location';
 import { EMPTY_PLACE, resolvePlace, type PlaceDraft } from '@/lib/place-selection';
 
 /**
- * The search centre for the station query, and where it came from. There is no default centre: until the
- * traveler shares a location, chooses a place or has planned a trip, nothing is searched.
+ * The search centre for a distance search, and where it came from. There is no default centre: until the
+ * traveler shares a location, chooses a place or has planned a trip, no distance search runs. A name
+ * search does not need one.
  */
 type SearchCentre =
   | { source: 'LAST_TRIP'; lat: number; lng: number; label: string }
@@ -34,28 +44,30 @@ function centreLabel(centre: SearchCentre): string {
 }
 
 /**
- * Charging station list (R0 containment).
+ * Charging station search (Charging Stations phase).
  *
- * Shows only stations returned by the SafarAI API. There is no client-side fallback: when the API returns
- * nothing or fails, the page says so. Availability is read from the canonical `availability` section.
+ * Shows only stations returned by the SafarAI API; there is no client-side fallback. Every filter is sent to
+ * the API. A name search works without a location; a distance search needs one. Availability is read from
+ * the canonical `availability` section; the listed status is not live status.
  */
 export default function StationsPage() {
   const [stations, setStations] = useState<ChargingStationDto[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
 
-  // Filters State
-  const [search, setSearch] = useState('');
+  // Filters (all sent to the API)
+  const [searchText, setSearchText] = useState('');
+  const [submittedSearch, setSubmittedSearch] = useState('');
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [selectedConnectors, setSelectedConnectors] = useState<ConnectorType[]>([]);
   const [minPowerKw, setMinPowerKw] = useState<number | undefined>(undefined);
   const [availableOnly, setAvailableOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<'distance' | 'power' | 'tariff' | 'rating'>('distance');
+  const [sortBy, setSortBy] = useState<StationSort>('distance');
 
-  // Selected Station State
   const [selectedStationId, setSelectedStationId] = useState<string | null>(null);
 
-  // Search centre for the API query. It is a query parameter only, stated on the page with its source,
-  // and null until one exists (no default location).
+  // Search centre: a query parameter only, stated on the page with its source, null until one exists.
   const [centre, setCentre] = useState<SearchCentre | null>(null);
   const [isLocating, setIsLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState<string | null>(null);
@@ -87,6 +99,11 @@ export default function StationsPage() {
     }
   };
 
+  const handleClearLocation = () => {
+    setCentre(null);
+    setPlaceDraft(EMPTY_PLACE);
+  };
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
@@ -101,45 +118,67 @@ export default function StationsPage() {
     // No automatic location request: the traveler can choose "Use my location".
   }, []);
 
+  const handleSearchSubmit = () => {
+    const text = normaliseStationSearch(searchText);
+    if (text.length > 0 && text.length < MIN_STATION_SEARCH_LENGTH) {
+      setSearchError(`Enter at least ${MIN_STATION_SEARCH_LENGTH} characters.`);
+      return;
+    }
+    setSearchError(null);
+    setSubmittedSearch(text);
+  };
+
+  // The API query for the current location, name and filters; not ok when there is nothing to search.
+  const request = useMemo(
+    () =>
+      buildStationSearchQuery({
+        centre: centre ? { lat: centre.lat, lng: centre.lng } : null,
+        search: submittedSearch,
+        connectors: selectedConnectors,
+        minPowerKw,
+        availableOnly,
+      }),
+    [centre, submittedSearch, selectedConnectors, minPowerKw, availableOnly]
+  );
+
   // Each request gets a sequence number; only the latest one may update the list, so a slow response for an
-  // earlier centre or filter can never replace the results for the current one.
+  // earlier location, name or filter can never replace the results for the current one.
   const requestSeq = useRef(0);
 
   // Fetch stations from the API only. Empty or failed results are shown as such, never filled in.
   const fetchStations = useCallback(async () => {
-    if (!centre) return;
+    if (!request.ok) {
+      // Nothing to search (no location and no name): back to the start state.
+      requestSeq.current += 1;
+      setStations([]);
+      setHasSearched(false);
+      setLoadFailed(false);
+      setIsLoading(false);
+      return;
+    }
     const seq = ++requestSeq.current;
     try {
       setIsLoading(true);
       setLoadFailed(false);
 
-      const params = new URLSearchParams();
-      params.append('latitude', centre.lat.toString());
-      params.append('longitude', centre.lng.toString());
-      params.append('radiusKm', '150');
-
-      if (minPowerKw) params.append('minPowerKw', minPowerKw.toString());
-      if (availableOnly) params.append('availableOnly', 'true');
-
-      const res = await apiClient<ChargingStationDto[]>(
-        `/stations?${params.toString()}`
-      );
+      const res = await apiClient<ChargingStationDto[]>(`/stations?${request.query}`);
 
       if (seq !== requestSeq.current) return;
-      const list = Array.isArray(res) ? res : [];
+      let list = Array.isArray(res) ? res : [];
+      // The API applies "available only"; the REST result is re-checked with the same rule.
+      if (availableOnly) list = list.filter((st) => isReportedAvailable(st.availability));
       setStations(list);
-      // Auto-select the first station only when none is selected (read from state, not a closure).
-      if (list.length > 0) {
-        setSelectedStationId((current) => current || list[0].id);
-      }
+      setHasSearched(true);
+      setSelectedStationId((current) => (current && list.some((s) => s.id === current) ? current : list[0]?.id ?? null));
     } catch {
       if (seq !== requestSeq.current) return;
       setStations([]);
+      setHasSearched(true);
       setLoadFailed(true);
     } finally {
       if (seq === requestSeq.current) setIsLoading(false);
     }
-  }, [centre, minPowerKw, availableOnly]);
+  }, [request, availableOnly]);
 
   useEffect(() => {
     fetchStations();
@@ -155,80 +194,50 @@ export default function StationsPage() {
   };
 
   const handleResetFilters = () => {
-    setSearch('');
+    setSearchText('');
+    setSubmittedSearch('');
+    setSearchError(null);
     setSelectedConnectors([]);
     setMinPowerKw(undefined);
     setAvailableOnly(false);
     setSortBy('distance');
   };
 
-  // Filter and sort stations locally for instantaneous response
-  const filteredStations = useMemo(() => {
-    return stations
-      .filter((st) => {
-        // Search filter
-        if (search.trim()) {
-          const q = search.toLowerCase().trim();
-          const matchName = st.name.toLowerCase().includes(q);
-          const matchNetwork = st.networkName.toLowerCase().includes(q);
-          const matchAddress = st.address.toLowerCase().includes(q);
-          if (!matchName && !matchNetwork && !matchAddress) return false;
-        }
+  // Distance only exists on a location search; otherwise the list is ordered by name.
+  const effectiveSort: StationSort = sortBy === 'distance' && !centre ? 'name' : sortBy;
+  const sortedStations = useMemo(() => sortStations(stations, effectiveSort), [stations, effectiveSort]);
+  const limitReached = request.ok && stations.length >= request.limit;
 
-        // Connector filter
-        if (selectedConnectors.length > 0) {
-          const hasConnector = selectedConnectors.some((c) => st.connectorTypes.includes(c));
-          if (!hasConnector) return false;
-        }
+  // Map centre: the search location, otherwise the selected (or first) result's recorded coordinates.
+  const mapStation = sortedStations.find((s) => s.id === selectedStationId) ?? sortedStations[0];
+  const mapCentre: [number, number] | null = centre
+    ? [centre.lat, centre.lng]
+    : mapStation && isValidLatLng({ latitude: mapStation.latitude, longitude: mapStation.longitude })
+    ? [mapStation.latitude, mapStation.longitude]
+    : null;
 
-        // Min Power filter
-        if (minPowerKw && (st.maxPowerKw ?? 0) < minPowerKw) {
-          return false;
-        }
-
-        // Available Only
-        if (availableOnly && (!isReportedAvailable(st.availability) || st.status !== 'ACTIVE')) {
-          return false;
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
-        if (sortBy === 'distance') {
-          return (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0);
-        }
-        if (sortBy === 'power') {
-          return (b.maxPowerKw ?? 0) - (a.maxPowerKw ?? 0);
-        }
-        if (sortBy === 'tariff') {
-          // UNKNOWN tariffs sort last
-          if (a.tariffPerKwh === null) return b.tariffPerKwh === null ? 0 : 1;
-          if (b.tariffPerKwh === null) return -1;
-          return a.tariffPerKwh - b.tariffPerKwh;
-        }
-        if (sortBy === 'rating') {
-          // Unrated stations sort last; a missing rating is not treated as zero stars.
-          if (a.averageRating == null) return b.averageRating == null ? 0 : 1;
-          if (b.averageRating == null) return -1;
-          return b.averageRating - a.averageRating;
-        }
-        return 0;
-      });
-  }, [stations, search, selectedConnectors, minPowerKw, availableOnly, sortBy]);
+  const searchSummary = request.ok
+    ? [
+        submittedSearch ? `matching “${submittedSearch}”` : null,
+        centre ? `within ${STATION_SEARCH_RADIUS_KM} km (straight-line) of ${centreLabel(centre)}` : null,
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : null;
 
   return (
     <div className="space-y-6">
-      {/* Result count: stations returned by the API, nothing derived. Shown only after a search has a
-          location; before that no search has run, so a "0" would read as a result. */}
+      {/* Result count: stations returned by the API, nothing derived. Shown only after a search has run;
+          before that a "0" would read as a result. */}
       <PageHeader
         title="Charging stations"
-        description="Stations known to SafarAI within 150 km of the location you choose. Availability is shown only when a source reports it."
-        actions={centre && !isLoading && (
+        description={`Search SafarAI's station records by name, or near a location you choose (within ${STATION_SEARCH_RADIUS_KM} km, straight-line). Availability is shown only when a source reports it.`}
+        actions={hasSearched && !isLoading && (
           <div className="flex items-center gap-2.5 rounded-control border border-slate-200 bg-surface px-4 py-2.5" data-testid="stations-result-count">
             <MapPin className="h-4 w-4 text-azure-600" aria-hidden="true" />
             <div className="text-left">
               <div className="text-sm font-semibold text-slate-900">{stations.length} stations</div>
-              <div className="text-xs text-slate-500">Returned by SafarAI</div>
+              <div className="text-xs text-slate-600">Returned by SafarAI</div>
             </div>
           </div>
         )}
@@ -238,52 +247,52 @@ export default function StationsPage() {
           (device location on request, a place chosen from search) or the last planned trip's start. */}
       <section
         aria-labelledby="stations-search-location"
-        className={centre ? 'flex flex-wrap items-center gap-3 text-sm' : 'rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-4'}
+        className={centre ? 'flex flex-wrap items-center gap-3 text-sm' : 'rounded-card border border-slate-200 bg-surface p-5 sm:p-6 space-y-4'}
         data-testid={centre ? 'stations-search-centre' : 'stations-no-search-location'}
       >
         {centre ? (
-          <p id="stations-search-location" className="text-slate-600">
+          <p id="stations-search-location" className="text-slate-700">
             Searching near: <span className="font-medium text-slate-900">{centreLabel(centre)}</span>
           </p>
         ) : (
           <div>
-            <h2 id="stations-search-location" className="text-lg font-semibold font-display text-slate-900">
-              Choose where to look for chargers
+            <h2 id="stations-search-location" className="font-display text-lg font-semibold text-slate-900">
+              Search by name, or choose where to look
             </h2>
-            <p className="mt-1 text-sm text-slate-600 max-w-xl">
-              SafarAI searches within 150 km of a location you choose. Share your device location, search for a
-              place, or plan a trip to search around its start.
+            <p className="mt-1 max-w-xl text-sm text-slate-700">
+              Type a station, network or address below; no location is needed. To find stations near a place,
+              share your device location, search for a place, or plan a trip to search around its start.
             </p>
           </div>
         )}
 
         <div className="flex flex-wrap items-center gap-3">
           {centre?.source !== 'DEVICE' && (
-            <button
-              type="button"
-              onClick={handleUseMyLocation}
-              disabled={isLocating}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
-            >
-              <MapPin className="w-4 h-4" aria-hidden="true" />
+            <Button variant="secondary" size="md" onClick={handleUseMyLocation} disabled={isLocating}>
+              <MapPin className="h-4 w-4" aria-hidden="true" />
               {isLocating ? 'Locating…' : 'Use my location'}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="md"
             onClick={() => setShowPlaceSearch((v) => !v)}
             aria-expanded={showPlaceSearch}
             aria-controls="stations-place-search"
-            className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
           >
             {centre ? 'Choose another location' : 'Choose a location'}
-          </button>
+          </Button>
+          {centre && (
+            <Button variant="ghost" size="md" onClick={handleClearLocation}>
+              Search by name only
+            </Button>
+          )}
           {!centre && (
             <Link
               href="/trips/plan"
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-azure-600 text-sm font-semibold text-white hover:bg-azure-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
+              className="inline-flex h-10 items-center gap-1.5 rounded-control bg-azure-600 px-4 text-sm font-semibold text-white hover:bg-azure-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
             >
-              <Navigation className="w-4 h-4" aria-hidden="true" />
+              <Navigation className="h-4 w-4" aria-hidden="true" />
               Plan a trip
             </Link>
           )}
@@ -309,97 +318,97 @@ export default function StationsPage() {
         )}
       </section>
 
-      {centre && (
-        <>
-      {/* Interactive Filter Bar */}
       <StationFilterBar
-        search={search}
-        onSearchChange={setSearch}
+        searchText={searchText}
+        onSearchTextChange={setSearchText}
+        onSearchSubmit={handleSearchSubmit}
+        searchError={searchError}
         selectedConnectors={selectedConnectors}
         onToggleConnector={handleToggleConnector}
         minPowerKw={minPowerKw}
         onMinPowerChange={setMinPowerKw}
         availableOnly={availableOnly}
         onToggleAvailableOnly={() => setAvailableOnly((v) => !v)}
-        sortBy={sortBy}
+        sortBy={effectiveSort}
         onSortChange={setSortBy}
+        canSortByDistance={centre !== null}
         onReset={handleResetFilters}
-        totalResults={filteredStations.length}
       />
 
-      {/* Split View Layout: Left Station Cards List + Right Sticky Leaflet Map */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Station Cards List */}
-        <div className="lg:col-span-6 space-y-4">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-600 px-1">
-            <span>Showing {filteredStations.length} of {stations.length} Charging Stations</span>
-            {filteredStations.length > 0 && (
-              <span className="text-azure-600 font-black">Sorted by {sortBy.toUpperCase()}</span>
+      <Notice tone="info" title="What these station records can and cannot tell you" data-testid="stations-data-limits">
+        A listed status is SafarAI&apos;s record, not live operating status. Availability appears only when a source
+        reports it; most stations have none. User-reported and test records are not verified. SafarAI cannot
+        reserve a charger.
+      </Notice>
+
+      {!request.ok ? null : (
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-6" aria-live="polite" aria-busy={isLoading}>
+            {searchSummary && !isLoading && hasSearched && (
+              <p className="px-1 text-sm text-slate-700" data-testid="stations-search-summary">
+                {stations.length} {stations.length === 1 ? 'station' : 'stations'} {searchSummary}
+                {stations.length > 1 && <>, sorted by {effectiveSort === 'distance' ? 'nearest' : effectiveSort}</>}
+              </p>
             )}
+
+            {isLoading && <StationCardSkeleton count={3} />}
+
+            {!isLoading && loadFailed && (
+              <ErrorState
+                title="Charging stations could not be loaded"
+                description="Nothing is shown in their place. Check your connection and try again."
+                actions={
+                  <Button onClick={fetchStations} variant="secondary" size="md">
+                    Try again
+                  </Button>
+                }
+                data-testid="stations-load-failed"
+              />
+            )}
+
+            {!isLoading && !loadFailed && hasSearched && stations.length === 0 && (
+              <EmptyState
+                icon={<Zap className="h-8 w-8" />}
+                title={NO_VERIFIED_CHARGING_DATA}
+                description="SafarAI has no charging station records matching this search. Try another name, a wider area or fewer filters."
+                actions={
+                  <Button onClick={handleResetFilters} variant="secondary" size="md">
+                    Clear filters
+                  </Button>
+                }
+                data-testid="stations-no-verified-data"
+              />
+            )}
+
+            {!isLoading && limitReached && (
+              <Notice tone="warning" data-testid="stations-limit-reached">
+                Showing the first {request.ok ? request.limit : stations.length} results. Narrow the search with a
+                name or filters to see others.
+              </Notice>
+            )}
+
+            {!isLoading &&
+              sortedStations.map((station) => (
+                <StationCard
+                  key={station.id}
+                  station={station}
+                  isSelected={station.id === selectedStationId}
+                  onSelect={(st) => setSelectedStationId(st.id)}
+                />
+              ))}
           </div>
 
-          {isLoading && (
-            <div className="space-y-4">
-              <StationCardSkeleton count={3} />
-            </div>
-          )}
-
-          {!isLoading && stations.length === 0 && (
-            <div
-              className="p-10 rounded-3xl bg-white border border-slate-200/90 text-center space-y-3 shadow-soft-float"
-              role="status"
-              data-testid="stations-no-verified-data"
-            >
-              <Zap className="w-10 h-10 text-slate-300 mx-auto" />
-              <h4 className="text-base font-black text-slate-900">{NO_VERIFIED_CHARGING_DATA}</h4>
-              <p className="text-xs text-slate-600 max-w-sm mx-auto font-medium">
-                {loadFailed
-                  ? 'Charging stations could not be loaded. Nothing is shown in their place.'
-                  : 'SafarAI has no charging station records for this area yet.'}
-              </p>
-              {loadFailed && (
-                <Button onClick={fetchStations} variant="secondary" size="sm">
-                  Try Again
-                </Button>
-              )}
-            </div>
-          )}
-
-          {!isLoading && stations.length > 0 && filteredStations.length === 0 && (
-            <div className="p-10 rounded-3xl bg-white border border-slate-200/90 text-center space-y-3 shadow-soft-float">
-              <Zap className="w-10 h-10 text-slate-300 mx-auto" />
-              <h4 className="text-base font-black text-slate-900">No charging stations match your filters</h4>
-              <p className="text-xs text-slate-600 max-w-sm mx-auto font-medium">
-                Try a lower power threshold or different plug types.
-              </p>
-              <Button onClick={handleResetFilters} variant="secondary" size="sm">
-                Reset All Filters
-              </Button>
-            </div>
-          )}
-
-          {!isLoading &&
-            filteredStations.map((station) => (
-              <StationCard
-                key={station.id}
-                station={station}
-                isSelected={station.id === selectedStationId}
-                onSelect={(st) => setSelectedStationId(st.id)}
+          {mapCentre && sortedStations.length > 0 && (
+            <div className="h-[460px] lg:sticky lg:top-24 lg:col-span-6 lg:h-[650px]">
+              <DynamicStationMap
+                stations={sortedStations}
+                selectedStationId={selectedStationId}
+                onSelectStation={(st) => setSelectedStationId(st.id)}
+                center={mapCentre}
               />
-            ))}
+            </div>
+          )}
         </div>
-
-        {/* Right Column: Sticky Interactive Leaflet Map */}
-        <div className="lg:col-span-6 lg:sticky lg:top-24 h-[650px]">
-          <DynamicStationMap
-            stations={filteredStations}
-            selectedStationId={selectedStationId}
-            onSelectStation={(st) => setSelectedStationId(st.id)}
-            center={[centre.lat, centre.lng]}
-          />
-        </div>
-      </div>
-        </>
       )}
     </div>
   );

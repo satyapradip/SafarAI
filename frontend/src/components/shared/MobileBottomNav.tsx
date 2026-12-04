@@ -3,7 +3,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { isNavItemActive, MOBILE_NAV_ITEMS, usesAppShell } from '@/lib/navigation';
+import { isNavItemActive, mobileNavItems, usesAppShell } from '@/lib/navigation';
+import { useAuth } from '@/providers/AuthProvider';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './Sidebar';
 
@@ -13,6 +14,7 @@ import { NAV_ICONS } from './Sidebar';
  */
 export function MobileBottomNav() {
   const pathname = usePathname();
+  const { user } = useAuth();
 
   if (pathname === '/login' || pathname === '/register' || !usesAppShell(pathname)) {
     return null;
@@ -25,7 +27,7 @@ export function MobileBottomNav() {
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <ul className="mx-auto flex max-w-md items-stretch justify-between px-2">
-        {MOBILE_NAV_ITEMS.map((item) => {
+        {mobileNavItems(user !== null).map((item) => {
           const active = isNavItemActive(pathname, item);
           const Icon = NAV_ICONS[item.key];
           const isSos = item.key === 'sos';

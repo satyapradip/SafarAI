@@ -12,22 +12,22 @@ export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 const BASE =
   'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control font-sans font-semibold ' +
-  'transition-colors duration-micro ease-standard select-none ' +
+  'transition duration-micro ease-standard select-none motion-safe:active:scale-[0.98] ' +
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2 ' +
   'disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60';
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-azure-600 text-white hover:bg-azure-700',
+  primary: 'bg-action text-white hover:bg-action-pressed',
   secondary: 'border border-slate-200 bg-surface text-slate-900 hover:border-slate-300 hover:bg-surface-subtle',
   ghost: 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
-  danger: 'bg-crimson-600 text-white hover:bg-crimson-700',
+  danger: 'bg-crimson-600 text-white hover:bg-red-800',
 };
 
 const SIZES: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs',
-  md: 'h-10 px-4 text-sm',
+  sm: 'min-h-[48px] px-3 text-xs sm:min-h-8',
+  md: 'min-h-[48px] px-4 text-sm sm:min-h-10',
   lg: 'h-12 px-6 text-base',
-  icon: 'h-10 w-10',
+  icon: 'h-12 w-12 sm:h-10 sm:w-10',
 };
 
 export function buttonClasses({

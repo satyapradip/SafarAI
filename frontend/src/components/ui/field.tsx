@@ -76,7 +76,14 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
 );
 Input.displayName = 'Input';
 
-export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
+export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(
+  ({ className, ...props }, ref) => (
+    <select ref={ref} className={cn(CONTROL, 'min-h-[44px] cursor-pointer py-2.5 pr-9', className)} {...props} />
+  )
+);
+Select.displayName = 'Select';
+
+export const Textarea =React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
   ({ className, rows = 3, ...props }, ref) => (
     <textarea ref={ref} rows={rows} className={cn(CONTROL, 'py-2.5', className)} {...props} />
   )

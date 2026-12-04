@@ -34,7 +34,7 @@ export function CoPilotTurnByTurn({
         className={`rounded-2xl border p-4 text-center ${
           highContrastMode
             ? 'bg-black/90 border-slate-800 text-slate-400'
-            : 'bg-slate-900/80 border-slate-800 text-slate-400'
+            : 'bg-obsidian/80 border-slate-800 text-slate-400'
         }`}
       >
         <p className="text-sm font-mono" data-testid="turn-by-turn-unavailable">
@@ -78,7 +78,7 @@ export function CoPilotTurnByTurn({
 
   const hudBg = highContrastMode
     ? 'bg-black/95 border-cyan-500/30 shadow-[0_0_25px_rgba(6,182,212,0.15)]'
-    : 'bg-slate-900/90 border-slate-700/60 backdrop-blur-xl';
+    : 'bg-obsidian/90 border-slate-700/60 backdrop-blur-xl';
 
   return (
     <div className={`rounded-2xl border p-4 sm:p-5 transition-all ${hudBg}`} data-testid="turn-by-turn">
@@ -95,7 +95,7 @@ export function CoPilotTurnByTurn({
               In {formatDistance(currentManeuver.distanceMeters)}
             </span>
             {currentManeuver.speedLimitKmh && (
-              <span className="px-1.5 py-0.5 rounded border border-slate-600 bg-slate-800 text-[10px] font-bold text-slate-300 font-mono">
+              <span className="px-1.5 py-0.5 rounded border border-slate-600 bg-obsidian-panel text-[10px] font-bold text-slate-300 font-mono">
                 MAX {currentManeuver.speedLimitKmh}
               </span>
             )}

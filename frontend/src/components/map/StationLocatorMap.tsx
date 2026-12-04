@@ -7,6 +7,7 @@ import 'leaflet/dist/leaflet.css';
 import { ChargingStationDto } from '@safarai/types';
 import Link from 'next/link';
 import { describeStationAvailability } from '@/lib/station-availability';
+import { powerLabel, stationDetailsHref, stationVerification } from '@/lib/station-display';
 
 interface StationLocatorMapProps {
   stations: ChargingStationDto[];
@@ -157,31 +158,31 @@ export function StationLocatorMap({
             >
               <Popup className="custom-station-popup">
                 <div className="p-1 max-w-[240px]">
-                  <div className="text-[10px] font-black text-azure-600 uppercase tracking-wider">
-                    {st.networkName}
-                  </div>
-                  <h4 className="text-sm font-black text-slate-900 mt-0.5 leading-snug">
-                    {st.name}
-                  </h4>
-                  <p className="text-[11px] font-medium text-slate-600 mt-1 line-clamp-2">
-                    {st.address}
-                  </p>
+                  <div className="text-xs font-semibold text-azure-700">{st.networkName}</div>
+                  <h4 className="text-sm font-semibold text-slate-900 mt-0.5 leading-snug">{st.name}</h4>
+                  <p className="text-xs text-slate-600 mt-1 line-clamp-2">{st.address}</p>
 
-                  <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-100 text-xs">
-                    <span className="font-black text-slate-900">⚡ {st.maxPowerKw === null ? 'Power unknown' : `${st.maxPowerKw} kW`}</span>
-                    <span className="font-bold text-slate-600">
-                      {describeStationAvailability(st.availability).label}
-                    </span>
-                  </div>
+                  <dl className="mt-2 pt-2 border-t border-slate-100 space-y-0.5 text-xs text-slate-700">
+                    <div>
+                      <dt className="inline">Max power: </dt>
+                      <dd className="inline font-medium">{powerLabel(st.maxPowerKw)}</dd>
+                    </div>
+                    <div>
+                      <dt className="inline">Availability: </dt>
+                      <dd className="inline font-medium">{describeStationAvailability(st.availability).label}</dd>
+                    </div>
+                    <div>
+                      <dt className="inline">Record: </dt>
+                      <dd className="inline">{stationVerification(st).label}</dd>
+                    </div>
+                  </dl>
 
-                  <div className="mt-3">
-                    <Link
-                      href={`/stations/${st.id}`}
-                      className="block w-full py-2.5 rounded-xl bg-gradient-to-r from-azure-600 to-sky-600 hover:from-azure-700 hover:to-sky-700 text-white font-black text-center text-xs shadow-md shadow-azure-600/20 active:scale-95 transition-all"
-                    >
-                      View Station Details →
-                    </Link>
-                  </div>
+                  <Link
+                    href={stationDetailsHref(st.id)}
+                    className="mt-2 inline-flex min-h-[32px] items-center text-xs font-semibold text-azure-700 hover:underline"
+                  >
+                    View station details
+                  </Link>
                 </div>
               </Popup>
             </Marker>

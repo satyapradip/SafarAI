@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
 // Page title (the root layout adds " · SafarAI"). The page itself is a Client Component.
-export const metadata: Metadata = { title: 'Trip' };
+export const metadata: Metadata = { title: 'Trip plan' };
 
 export default function Layout({ children }: { children: ReactNode }) {
   return children;

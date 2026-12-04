@@ -1,4 +1,4 @@
-import type { LastPlannedTrip } from './dashboard';
+import type { LastPlannedTrip, StoredSessionStatus } from './dashboard';
 import { isValidLatLng } from './place-coordinates';
 
 /**
@@ -89,6 +89,14 @@ export function plannerLiveHref(
 /** Shown in place of a planner link when no trip session exists. */
 export const PLANNER_SESSION_REQUIRED =
   'Not available for this plan: an itinerary and live navigation need a trip started in the trip setup wizard.';
+
+/**
+ * The live view, only for a stored trip whose plan session the backend confirmed still exists (DEC-064). An
+ * expired (404), unchecked or uncheckable session gets no live link: the live view would have no plan.
+ */
+export function eligibleLiveTripHref(trip: LastPlannedTrip | null, session: StoredSessionStatus): string | null {
+  return session === 'AVAILABLE' ? liveTripHref(trip) : null;
+}
 
 /** The summary page of the stored trip; null unless it has a real id. No figures travel in the URL. */
 export function tripSummaryHref(trip: LastPlannedTrip | null): string | null {
