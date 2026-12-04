@@ -149,7 +149,7 @@ export const createStationSchema = z.object({
   connectorTypes: boundedRequestList(z.array(connectorTypeSchema).min(1)),
   maxPowerKw: z.number().positive(),
   tariffPerKwh: z.number().positive(),
-  totalSlots: z.number().int().positive(),
+  totalSlots: z.number().int().positive().max(2_147_483_647),
   status: stationStatusSchema.default('ACTIVE'),
 });
 

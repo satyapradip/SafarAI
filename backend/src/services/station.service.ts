@@ -18,6 +18,7 @@ import {
   ConnectorType,
   StationStatus,
   DEFAULT_STATION_SEARCH_RADIUS_KM,
+  updateStationSchema,
 } from '@safarai/types';
 import {
   NotFoundError,
@@ -42,6 +43,24 @@ export const SPATIAL_CANDIDATE_CAP = 2000;
 const MAY_BE_REPORTED_AVAILABLE: Prisma.ChargingStationWhereInput = {
   availabilities: { some: { connectorId: null, state: 'AVAILABLE' } },
 };
+
+/** Count simultaneous holds. At a shared timestamp [start, end) releases the bay before reuse. */
+function peakHeldSlots(sessions: readonly { slotStartTime: Date; slotEndTime: Date }[]): number {
+  const events = sessions.flatMap(({ slotStartTime, slotEndTime }) => {
+    const start = slotStartTime.getTime();
+    const end = slotEndTime.getTime();
+    return start < end ? [{ at: start, change: 1 }, { at: end, change: -1 }] : [];
+  });
+  events.sort((a, b) => a.at - b.at || a.change - b.change);
+
+  let held = 0;
+  let peak = 0;
+  for (const { change } of events) {
+    held += change;
+    peak = Math.max(peak, held);
+  }
+  return peak;
+}
 
 /** The attribute filters of a station query (everything but location), as a database condition. */
 function attributeWhere(query: StationFilterQuery): Prisma.ChargingStationWhereInput {
@@ -288,8 +307,13 @@ export class StationService {
 
     // Execute within atomic database transaction
     const session = await prisma.$transaction(async (tx) => {
-      // 1. Check Station
-      const stationRow = await stationRepository.findById(stationId);
+      // 1. Lock parent station row FOR UPDATE to serialize concurrent bookings and status/capacity changes.
+      const locked = await stationRepository.lockForUpdate(stationId, tx);
+      if (!locked) {
+        throw new NotFoundError('Charging station', stationId);
+      }
+
+      const stationRow = await stationRepository.findById(stationId, tx);
 
       if (!stationRow) {
         throw new NotFoundError('Charging station', stationId);
@@ -385,31 +409,37 @@ export class StationService {
    * Cancel an active booking and free up the charging bay.
    */
   public async cancelBooking(userId: string, bookingId: string): Promise<{ success: boolean; message: string }> {
-    const session = await prisma.chargingSession.findUnique({
-      where: { id: bookingId },
-      include: { station: true },
-    });
-
-    // Another user's booking answers 404 exactly like a missing one (R1-E), so booking ids cannot be probed.
-    if (!session || session.userId !== userId) {
-      throw new NotFoundError('Booking');
-    }
-
-    if (session.status !== 'BOOKED') {
-      throw new BadRequestError(`Cannot cancel booking in ${session.status} state.`);
-    }
-
-    await prisma.chargingSession.update({
-      where: { id: bookingId },
+    const transition = await prisma.chargingSession.updateMany({
+      where: {
+        id: bookingId,
+        userId,
+        status: 'BOOKED',
+      },
       data: { status: 'CANCELLED' },
     });
 
+    if (transition.count === 0) {
+      const existing = await prisma.chargingSession.findUnique({
+        where: { id: bookingId },
+        select: { userId: true, status: true },
+      });
+
+      // Another user's booking answers 404 exactly like a missing one (R1-E), so booking ids cannot be probed.
+      if (!existing || existing.userId !== userId) {
+        throw new NotFoundError('Booking');
+      }
+
+      throw new BadRequestError(`Cannot cancel booking in ${existing.status} state.`);
+    }
+
     // Local booking cancelled; charger availability is only changed by availability observations.
-    const station = await prisma.chargingStation.findUnique({
-      where: { id: session.stationId },
-      select: { status: true },
+    const session = await prisma.chargingSession.findUnique({
+      where: { id: bookingId },
+      select: { stationId: true, station: { select: { status: true } } },
     });
-    socketService.emitStationOccupancyChanged(session.stationId, null, station?.status ?? session.station.status);
+    if (session) {
+      socketService.emitStationOccupancyChanged(session.stationId, null, session.station.status);
+    }
 
     return { success: true, message: 'Slot hold cancelled in SafarAI. No charging operator was contacted.' };
   }
@@ -505,58 +535,97 @@ export class StationService {
     stationId: string,
     data: UpdateStationRequest
   ): Promise<ChargingStationDto> {
-    const existing = await stationRepository.findById(stationId);
-
-    if (!existing) {
-      throw new NotFoundError('Charging station', stationId);
+    const capacity = updateStationSchema.shape.totalSlots.safeParse(data.totalSlots);
+    if (!capacity.success) {
+      throw new BadRequestError('Station capacity must be a positive whole number within the supported range.');
     }
+    const totalSlots = capacity.data;
 
-    if (existing.adminUserId && existing.adminUserId !== adminUserId) {
-      throw new ForbiddenError('Unauthorized to modify this charging station.');
-    }
+    const updated = await prisma.$transaction(async (tx) => {
+      const locked = await stationRepository.lockForUpdate(stationId, tx);
+      if (!locked) {
+        throw new NotFoundError('Charging station', stationId);
+      }
 
-    const current = toStationDto(existing);
+      const existing = await stationRepository.findById(stationId, tx);
 
-    await stationRepository.update(stationId, {
-      name: data.name,
-      networkName: data.networkName,
-      address: data.address,
-      latitude: data.latitude,
-      longitude: data.longitude,
-      maxPowerKw: data.maxPowerKw,
-      status: data.status as StationStatus | undefined,
-    });
+      if (!existing) {
+        throw new NotFoundError('Charging station', stationId);
+      }
 
-    if (
-      data.connectorTypes !== undefined ||
-      data.tariffPerKwh !== undefined ||
-      data.maxPowerKw !== undefined
-    ) {
-      await stationRepository.replaceConnectors(
+      if (existing.adminUserId !== adminUserId) {
+        throw new ForbiddenError('Unauthorized to modify this charging station.');
+      }
+
+      const current = toStationDto(existing);
+
+      // A newly known capacity can also conflict with existing holds. Check before any writes.
+      if (totalSlots !== undefined && (current.totalSlots === null || totalSlots < current.totalSlots)) {
+        const holds = await tx.chargingSession.findMany({
+          where: {
+            stationId,
+            status: { in: ['BOOKED', 'ACTIVE'] },
+            slotEndTime: { gt: new Date() },
+          },
+          select: { slotStartTime: true, slotEndTime: true },
+        });
+        const peak = peakHeldSlots(holds);
+        if (peak > totalSlots) {
+          throw new ConflictError(
+            `Station capacity cannot be set to ${totalSlots}: existing SafarAI holds require ${peak} bays at the same time.`
+          );
+        }
+      }
+
+      await stationRepository.update(
         stationId,
-        StationService.buildConnectors(
-          (data.connectorTypes as ConnectorType[] | undefined) ?? current.connectorTypes,
-          data.maxPowerKw ?? current.maxPowerKw,
-          data.tariffPerKwh ?? current.tariffPerKwh
-        ),
-        StationService.ADMIN_SOURCE
+        {
+          name: data.name,
+          networkName: data.networkName,
+          address: data.address,
+          latitude: data.latitude,
+          longitude: data.longitude,
+          maxPowerKw: data.maxPowerKw,
+          status: data.status as StationStatus | undefined,
+        },
+        tx
       );
-    }
 
-    if (data.totalSlots !== undefined) {
-      const now = new Date();
-      await stationRepository.appendAvailability({
-        stationId,
-        state: 'UNKNOWN',
-        totalCount: data.totalSlots,
-        ...StationService.ADMIN_SOURCE,
-        fetchedAt: now,
-        observedAt: now,
-      });
-    }
+      if (
+        data.connectorTypes !== undefined ||
+        data.tariffPerKwh !== undefined ||
+        data.maxPowerKw !== undefined
+      ) {
+        await stationRepository.replaceConnectors(
+          stationId,
+          StationService.buildConnectors(
+            (data.connectorTypes as ConnectorType[] | undefined) ?? current.connectorTypes,
+            data.maxPowerKw ?? current.maxPowerKw,
+            data.tariffPerKwh ?? current.tariffPerKwh
+          ),
+          StationService.ADMIN_SOURCE,
+          tx
+        );
+      }
 
-    const updatedRow = await stationRepository.findById(stationId);
-    const updated = toStationDto(updatedRow!);
+      if (totalSlots !== undefined) {
+        const now = new Date();
+        await stationRepository.appendAvailability(
+          {
+            stationId,
+            state: 'UNKNOWN',
+            totalCount: totalSlots,
+            ...StationService.ADMIN_SOURCE,
+            fetchedAt: now,
+            observedAt: now,
+          },
+          tx
+        );
+      }
+
+      const updatedRow = await stationRepository.findById(stationId, tx);
+      return toStationDto(updatedRow!);
+    });
 
     // Emit live update (availableSlots stays null/UNKNOWN unless an observation says otherwise)
     socketService.emitStationOccupancyChanged(stationId, updated.availableSlots, updated.status);
@@ -569,17 +638,24 @@ export class StationService {
     stationId: string,
     status: StationStatus
   ): Promise<ChargingStationDto> {
-    const existing = await stationRepository.findById(stationId);
+    const updated = await prisma.$transaction(async (tx) => {
+      const locked = await stationRepository.lockForUpdate(stationId, tx);
+      if (!locked) {
+        throw new NotFoundError('Charging station', stationId);
+      }
 
-    if (!existing) {
-      throw new NotFoundError('Charging station', stationId);
-    }
+      const existing = await stationRepository.findById(stationId, tx);
 
-    if (existing.adminUserId && existing.adminUserId !== adminUserId) {
-      throw new ForbiddenError('Unauthorized to modify this charging station.');
-    }
+      if (!existing) {
+        throw new NotFoundError('Charging station', stationId);
+      }
 
-    const updated = toStationDto(await stationRepository.update(stationId, { status }));
+      if (existing.adminUserId !== adminUserId) {
+        throw new ForbiddenError('Unauthorized to modify this charging station.');
+      }
+
+      return toStationDto(await stationRepository.update(stationId, { status }, tx));
+    });
 
     socketService.emitStationOccupancyChanged(stationId, updated.availableSlots, updated.status);
 

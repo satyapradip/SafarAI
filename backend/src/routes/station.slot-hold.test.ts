@@ -82,6 +82,7 @@ function stationRow(status = 'ACTIVE'): StationRow {
 }
 
 function holdTransaction() {
+  vi.spyOn(stationRepository, 'lockForUpdate').mockResolvedValue(true);
   const create = vi.fn(async (args: { data: Record<string, unknown> }) => ({
     ...args.data,
     id: BOOKING,
@@ -182,14 +183,19 @@ describe('GET /stations/bookings/my: stored records of unknown origin stay UNKNO
 
 describe('DELETE /stations/bookings/:id cancels a hold in SafarAI only', () => {
   it('the owner cancels; the message says no operator was contacted and never calls it a reservation', async () => {
-    vi.spyOn(prisma.chargingSession, 'findUnique').mockResolvedValue({ id: BOOKING, userId: USER_A, status: 'BOOKED', stationId: STATION, station: { status: 'ACTIVE' } } as never);
-    const update = vi.spyOn(prisma.chargingSession, 'update').mockResolvedValue({} as never);
-    vi.spyOn(prisma.chargingStation, 'findUnique').mockResolvedValue({ status: 'ACTIVE' } as never);
+    const updateMany = vi.spyOn(prisma.chargingSession, 'updateMany').mockResolvedValue({ count: 1 } as never);
+    vi.spyOn(prisma.chargingSession, 'findUnique').mockResolvedValue({
+      stationId: STATION,
+      station: { status: 'ACTIVE' },
+    } as never);
 
     const res = await request(app).delete(`/api/v1/stations/bookings/${BOOKING}`).set('Authorization', asA);
 
     expect(res.status).toBe(200);
-    expect(update).toHaveBeenCalledWith({ where: { id: BOOKING }, data: { status: 'CANCELLED' } });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: BOOKING, userId: USER_A, status: 'BOOKED' },
+      data: { status: 'CANCELLED' },
+    });
     expect(res.body.data.message).toBe('Slot hold cancelled in SafarAI. No charging operator was contacted.');
     expect(res.body.data.message).not.toMatch(/reservation/i);
   });

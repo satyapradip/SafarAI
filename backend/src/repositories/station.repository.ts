@@ -32,8 +32,21 @@ export interface SpatialHit {
   distanceMeters: number;
 }
 
+export type StationDbClient = PrismaClient | Prisma.TransactionClient;
+
 export class StationRepository {
   constructor(private readonly db: PrismaClient = defaultPrisma) {}
+
+  /** Acquires a row-level `FOR UPDATE` lock on `charging_stations` inside an active transaction. */
+  async lockForUpdate(id: string, db: StationDbClient = this.db): Promise<boolean> {
+    const rows = await db.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT id::text AS id
+      FROM charging_stations
+      WHERE id = ${id}::uuid
+      FOR UPDATE
+    `);
+    return rows.length > 0;
+  }
 
   findMany(where: Prisma.ChargingStationWhereInput, options: { take?: number } = {}): Promise<StationRow[]> {
     return this.db.chargingStation.findMany({
@@ -50,8 +63,8 @@ export class StationRepository {
     return rows.map((r) => r.id);
   }
 
-  findById(id: string): Promise<StationRow | null> {
-    return this.db.chargingStation.findUnique({ where: { id }, include: stationInclude });
+  findById(id: string, db: StationDbClient = this.db): Promise<StationRow | null> {
+    return db.chargingStation.findUnique({ where: { id }, include: stationInclude });
   }
 
   findByAdmin(adminUserId: string): Promise<StationRow[]> {
@@ -112,8 +125,8 @@ export class StationRepository {
     });
   }
 
-  update(id: string, data: Prisma.ChargingStationUpdateInput): Promise<StationRow> {
-    return this.db.chargingStation.update({ where: { id }, data, include: stationInclude });
+  update(id: string, data: Prisma.ChargingStationUpdateInput, db: StationDbClient = this.db): Promise<StationRow> {
+    return db.chargingStation.update({ where: { id }, data, include: stationInclude });
   }
 
   /** Replace the connector set for a station (identity-level edit by an operator). */
@@ -121,11 +134,12 @@ export class StationRepository {
     stationId: string,
     connectors: NewConnectorInput[],
     source: { sourceType: SourceType; sourceName: string },
+    db?: Prisma.TransactionClient,
   ): Promise<void> {
-    const now = new Date();
-    await this.db.$transaction([
-      this.db.stationConnector.deleteMany({ where: { stationId } }),
-      this.db.stationConnector.createMany({
+    const run = async (client: StationDbClient) => {
+      const now = new Date();
+      await client.stationConnector.deleteMany({ where: { stationId } });
+      await client.stationConnector.createMany({
         data: connectors.map((c) => ({
           stationId,
           connectorType: c.connectorType,
@@ -136,13 +150,18 @@ export class StationRepository {
           sourceName: source.sourceName,
           fetchedAt: now,
         })),
-      }),
-    ]);
+      });
+    };
+    if (db) {
+      await run(db);
+    } else {
+      await this.db.$transaction((tx) => run(tx));
+    }
   }
 
   /** Append an availability observation (never overwrites earlier observations). */
-  appendAvailability(data: Prisma.StationAvailabilityUncheckedCreateInput) {
-    return this.db.stationAvailability.create({ data });
+  appendAvailability(data: Prisma.StationAvailabilityUncheckedCreateInput, db: StationDbClient = this.db) {
+    return db.stationAvailability.create({ data });
   }
 
   /** Stations within `radiusMeters` of a point, nearest first. Parameterised PostGIS (GiST-backed). */
