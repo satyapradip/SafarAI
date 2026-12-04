@@ -229,6 +229,8 @@ A Redis lock is not a real-world charging reservation.
 
 A reservation can be called confirmed only when the authoritative external provider confirms it.
 
+A SafarAI local hold consumes local capacity for its half-open interval `[start, end)`. Station capacity reductions use the same station transaction lock as hold creation. Reject a reduction when the peak simultaneous outstanding `BOOKED` and `ACTIVE` holds exceeds the proposed capacity. Cancelled and already-ended holds do not consume future capacity. Rejection preserves station capacity and existing holds.
+
 Otherwise use:
 
 - `reservation unavailable`
