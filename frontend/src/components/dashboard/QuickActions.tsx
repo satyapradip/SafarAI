@@ -26,33 +26,21 @@ export function QuickActions() {
       <h2 id="quick-actions-heading" className="font-display text-lg font-semibold text-slate-900">
         Quick actions
       </h2>
-      <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <ul className="mt-4 flex flex-wrap gap-x-3 border-y border-slate-200 py-1 sm:gap-x-5">
         {DASHBOARD_QUICK_ACTIONS.map(({ href, label, hint, icon: Icon, tone }) => (
-          <li key={href} className={cn(tone === 'critical' && 'col-span-2 sm:col-span-1')}>
+          <li key={href}>
             <Link
               href={href}
               className={cn(
-                'group flex h-full min-h-[48px] items-center gap-3 rounded-card border border-slate-200 bg-surface p-4',
-                'transition-[border-color,box-shadow,transform] duration-micro ease-standard',
-                'hover:border-azure-500/40 hover:shadow-raised motion-safe:hover:-translate-y-px',
+                'group flex min-h-12 items-center gap-2 rounded-control px-2 py-2',
+                'transition-colors duration-micro ease-standard hover:bg-surface',
                 'focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2',
-                'sm:flex-col sm:items-start sm:gap-4',
-                tone === 'critical' && 'hover:border-crimson-600/40'
+                tone === 'critical' ? 'text-crimson-700' : 'text-azure-700'
               )}
             >
-              <span
-                className={cn(
-                  'flex h-10 w-10 shrink-0 items-center justify-center rounded-control',
-                  tone === 'critical' ? 'bg-crimson-50 text-crimson-700' : 'bg-azure-50 text-azure-700'
-                )}
-                aria-hidden="true"
-              >
-                <Icon className="h-5 w-5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold text-slate-900">{label}</span>
-                <span className="mt-0.5 hidden text-xs text-slate-500 sm:block">{hint}</span>
-              </span>
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="journey-nav text-sm font-semibold">{label}</span>
+              <span className="sr-only"> — {hint}</span>
             </Link>
           </li>
         ))}

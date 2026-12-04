@@ -34,7 +34,7 @@ export function VehicleCard({ state, vehicles, battery, onRetry }: VehicleCardPr
     <section
       aria-labelledby="vehicle-heading"
       aria-busy={state === 'loading'}
-      className="flex flex-col rounded-card border border-slate-200 bg-surface p-6"
+      className="flex flex-col border-t border-slate-200 px-1 py-5 lg:border-l lg:border-t-0 lg:px-6"
       data-testid="dashboard-vehicle"
     >
       <div className="flex items-center justify-between gap-3">
@@ -85,7 +85,7 @@ export function VehicleCard({ state, vehicles, battery, onRetry }: VehicleCardPr
             </div>
           </dl>
 
-          <div className="mt-5 rounded-control bg-surface-subtle p-4" data-testid="dashboard-battery">
+          <div className="mt-5 border-t border-slate-200 pt-4" data-testid="dashboard-battery">
             <p className="text-xs font-medium text-slate-500">Battery health</p>
             <BatteryLine battery={battery} />
           </div>

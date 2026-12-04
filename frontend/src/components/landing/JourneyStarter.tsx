@@ -32,53 +32,51 @@ export function JourneyStarter() {
       aria-labelledby="trip-starter-title"
       // The floating Copilot button hides while it would cover the trip starter (phones).
       data-avoid-floating=""
-      className="rounded-panel border border-slate-200 bg-surface p-4 shadow-raised sm:p-5"
+      className="journey-glass rounded-panel border border-slate-200/80 p-4 shadow-overlay sm:p-5"
     >
       <h2 id="trip-starter-title" className="font-display text-base font-semibold text-slate-900">
         Where are you driving?
       </h2>
-      <p className="mt-0.5 text-sm text-slate-500">You will confirm each place from search results in the planner.</p>
-
-      <div className="relative mt-4 grid gap-2">
-        <div>
-          <label htmlFor="trip-starter-from" className="sr-only">
+      <div className="relative mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-end">
+        <div className="min-w-0">
+          <label htmlFor="trip-starter-from" className="mb-1 block text-xs font-semibold text-slate-700">
             From
           </label>
           <Input
             id="trip-starter-from"
             value={origin}
             onChange={(e) => setOrigin(e.target.value)}
-            placeholder="From — city or place"
+            placeholder="Starting point"
             autoComplete="off"
-            className="h-12 pr-14"
-          />
-        </div>
-        <div>
-          <label htmlFor="trip-starter-to" className="sr-only">
-            To
-          </label>
-          <Input
-            id="trip-starter-to"
-            value={destination}
-            onChange={(e) => setDestination(e.target.value)}
-            placeholder="To — city or place"
-            autoComplete="off"
-            className="h-12 pr-14"
+            className="h-12 bg-surface/65 pr-12 sm:pr-3"
           />
         </div>
         <button
           type="button"
           onClick={handleSwap}
           aria-label="Swap starting point and destination"
-          className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-control border border-slate-200 bg-surface text-slate-500 hover:text-azure-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500"
+          className="absolute right-1 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full bg-surface text-azure-700 shadow-raised transition-colors duration-micro ease-standard hover:bg-surface-subtle sm:static sm:translate-y-0 sm:shadow-none"
         >
-          <ArrowUpDown className="h-4 w-4" aria-hidden="true" />
+          <ArrowUpDown className="h-4 w-4 sm:rotate-90" aria-hidden="true" />
         </button>
+        <div className="min-w-0">
+          <label htmlFor="trip-starter-to" className="mb-1 block text-xs font-semibold text-slate-700">
+            To
+          </label>
+          <Input
+            id="trip-starter-to"
+            value={destination}
+            onChange={(e) => setDestination(e.target.value)}
+            placeholder="Destination"
+            autoComplete="off"
+            className="h-12 bg-surface/65 pr-12 sm:pr-3"
+          />
+        </div>
       </div>
 
       <button
         type="submit"
-        className="mt-3 inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-action px-6 text-base font-semibold text-white transition-colors duration-micro ease-standard hover:bg-action-pressed focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
+        className="journey-nav mt-3 inline-flex h-12 w-full items-center justify-between gap-2 rounded-control bg-action px-4 text-base font-semibold text-white transition duration-micro ease-standard hover:bg-action-pressed focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 motion-safe:active:scale-[0.98]"
       >
         Plan this trip
         <ArrowRight className="h-4 w-4" aria-hidden="true" />

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { Brand } from '@/components/shared/Brand';
+import { ThemeToggle } from '@/components/shared/ThemeToggle';
 
 /**
  * Layout for sign-in and registration (DESIGN.md PAGE 02): the form on the warm canvas and, from lg, a calm
@@ -17,7 +18,10 @@ export function AuthShell({ title, description, children, footer }: { title: str
     // The page is the main landmark (auth pages render without the app shell).
     <main id="main-content" className="grid min-h-screen bg-canvas lg:grid-cols-[1fr_minmax(0,0.9fr)]">
       <div className="flex flex-col px-4 py-6 sm:px-8 lg:px-12">
-        <Brand />
+        <div className="flex items-center justify-between">
+          <Brand />
+          <ThemeToggle />
+        </div>
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
           <h1 className="font-display text-display-2 font-semibold text-slate-900">{title}</h1>
           <p className="mt-2 text-base text-slate-700">{description}</p>

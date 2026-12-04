@@ -735,6 +735,7 @@ function RoutePlannerContent() {
               {originQuery && (
                 <button
                   type="button"
+                  aria-label="Clear origin"
                   onClick={() => {
                     setOriginQuery('');
                     setActiveDropdown('origin');
@@ -817,6 +818,7 @@ function RoutePlannerContent() {
               {destQuery && (
                 <button
                   type="button"
+                  aria-label="Clear destination"
                   onClick={() => {
                     setDestQuery('');
                     setActiveDropdown('destination');
@@ -1057,6 +1059,9 @@ function RoutePlannerContent() {
                 </span>
                 <button
                   type="button"
+                  role="switch"
+                  aria-label="Active climate control"
+                  aria-checked={hvacActive}
                   onClick={() => setHvacActive(!hvacActive)}
                   className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
                     hvacActive ? 'bg-emerald-500' : 'bg-obsidian-panel'

@@ -64,7 +64,7 @@ export function SidebarNav({ variant = 'sheet', onNavigate }: { variant?: 'rail'
   const classes = variant === 'rail' ? RAIL : SHEET;
 
   return (
-    <nav aria-label="Main" className="space-y-6">
+    <nav aria-label="Main" className="journey-nav space-y-6">
       {sections.map((section) => (
         <div key={section.title}>
           <p className={cn('mb-2 px-3 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500', classes.heading)}>

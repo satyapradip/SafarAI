@@ -8,6 +8,7 @@
  * Font families are set by next/font in app/layout.tsx (--font-display, --font-sans, --font-mono).
  */
 :root {
+  color-scheme: light;
   /* Brand */
   --azure-50: 239 246 255;   /* #eff6ff */
   --azure-100: 219 234 254;  /* #dbeafe */
@@ -72,15 +73,17 @@
   --blue-accent: 37 77 122;
   --brand-fill: 22 51 87;
   --brand-pressed: 13 35 63;
+  --journey-blue: 18 42 73;
+  --journey-on-blue: 247 235 214;
+  --journey-glass-surface: rgb(255 247 231 / 0.72);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+:root[data-theme='dark'] {
     color-scheme: dark;
-    --canvas: 12 14 17;
-    --surface: 22 27 34;
-    --surface-subtle: 30 37 45;
-    --surface-overlay: rgba(22, 27, 34, 0.88);
+    --canvas: 0 0 0;
+    --surface: 17 17 17;
+    --surface-subtle: 25 26 28;
+    --surface-overlay: rgba(12, 12, 12, 0.88);
     --slate-50: 16 21 38;
     --slate-100: 27 34 56;
     --slate-200: 56 67 96;
@@ -107,6 +110,7 @@
     --blue-accent: 165 198 234;
     --brand-fill: 35 73 124;
     --brand-pressed: 29 59 102;
+    --journey-blue: 8 12 18;
+    --journey-glass-surface: rgb(25 25 25 / 0.76);
     --shadow-lg: 0 20px 40px -15px rgba(0, 0, 0, 0.4), 0 4px 12px -4px rgba(0, 0, 0, 0.28);
-  }
 }

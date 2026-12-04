@@ -39,7 +39,7 @@ const LEGACY_V4 = {
 };
 
 const config: Config = {
-  darkMode: 'media',
+  darkMode: ['selector', '[data-theme="dark"]'],
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',

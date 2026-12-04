@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, PhoneCall } from 'lucide-react';
-import { BrandMark } from '@/components/shared/Brand';
+import { Brand } from '@/components/shared/Brand';
 import { ButtonLink } from '@/components/ui/button';
 
 /** Closing call to action and site footer. Only working destinations; 112 is India's national emergency number. */
@@ -48,10 +48,7 @@ export function LandingFooter() {
 
         <div className="grid gap-8 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(4,minmax(0,1fr))]">
           <div>
-            <Link href="/" aria-label="SafarAI home" className="inline-flex items-center gap-2.5 rounded-control focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500">
-              <BrandMark />
-              <span className="font-display text-lg font-semibold">SafarAI</span>
-            </Link>
+            <Brand tone="light" />
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-slate-400">
               Electric road trips planned honestly: route, energy and charging candidates in one plan.
             </p>

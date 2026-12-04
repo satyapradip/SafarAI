@@ -184,7 +184,7 @@ describe('Phase 1: app shell completion', () => {
   it('D3: the floating button never covers a map, and page ends scroll clear of it', () => {
     const fab = code('components/copilot/FloatingCoPilotButton.tsx');
     expect(fab).toContain("AVOID_FLOATING_ATTRIBUTE = 'data-avoid-floating'");
-    expect(fab).toContain("hidden && 'invisible'");
+    expect(fab).toMatch(/hidden && '[^']*\binvisible\b[^']*\bopacity-0\b/);
     expect(fab).toContain('tabIndex={hidden ? -1 : undefined}');
     for (const map of ['components/map/StationLocatorMap.tsx', 'components/map/LeafletRouteMap.tsx', 'components/map/MapSkeleton.tsx']) {
       expect(code(map), map).toContain('data-avoid-floating=""');
@@ -283,8 +283,8 @@ describe('Phase 1 QA fixes', () => {
 
   it('long account names and emails truncate instead of pushing header controls out', () => {
     const navbar = code('components/shared/Navbar.tsx');
-    expect(navbar).toContain('<div className="flex min-w-0 items-center gap-3">');
-    expect(navbar).toContain('<div className="flex min-w-0 items-center gap-3 border-l border-slate-200 pl-3">');
+    expect(navbar.match(/<div className="flex min-w-0 items-center [^"]*">/g)).toHaveLength(2);
+    expect(navbar).toContain('<ThemeToggle />');
     expect(navbar).toMatch(/<div className="truncate text-sm[^"]*">\{user\.name\}<\/div>/);
     expect(navbar).toMatch(/<div className="truncate text-xs[^"]*">\{user\.email\}<\/div>/);
     expect(navbar).toMatch(/aria-label="Sign out"[\s\S]*?className="flex h-10 w-10 shrink-0 /);

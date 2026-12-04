@@ -43,7 +43,7 @@ export function JourneyCard({
     <section
       aria-labelledby="journey-heading"
       className={cn(
-        'relative isolate overflow-hidden rounded-panel border border-slate-200 bg-surface p-6 shadow-raised sm:p-8',
+        'journey-glass relative isolate overflow-hidden rounded-panel border border-slate-200/80 p-6 shadow-overlay sm:p-8',
         className
       )}
       data-testid="dashboard-journey"

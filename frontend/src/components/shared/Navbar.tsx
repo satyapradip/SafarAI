@@ -11,6 +11,7 @@ import { eligibleLiveTripHref } from '@/lib/trip-navigation';
 import { useLastPlannedTrip } from '@/lib/use-last-planned-trip';
 import { useStoredPlanSession } from '@/lib/use-stored-plan-session';
 import { Brand } from './Brand';
+import { ThemeToggle } from './ThemeToggle';
 import { SidebarNav } from './Sidebar';
 
 /**
@@ -44,7 +45,7 @@ export function Navbar() {
   const liveHudHref = eligibleLiveTripHref(activeTrip, planSession);
 
   return (
-    <header className="journey-overlay sticky top-0 z-40 flex h-16 items-center justify-between gap-3 border-b border-slate-200 px-4 sm:px-6">
+    <header className="journey-overlay journey-nav sticky top-0 z-40 flex h-16 items-center justify-between gap-2 border-b border-slate-200 px-3 sm:gap-3 sm:px-6">
       <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"
@@ -60,7 +61,8 @@ export function Navbar() {
       </div>
 
       {/* min-w-0: only the account name/email may shrink (truncated); every control keeps its size. */}
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-center gap-1 sm:gap-3">
+        <ThemeToggle />
         {/* Copilot entry from md up; below md the floating button and the menu sheet item open it. */}
         <button
           type="button"
@@ -81,7 +83,7 @@ export function Navbar() {
         )}
 
         {user ? (
-          <div className="flex min-w-0 items-center gap-3 border-l border-slate-200 pl-3">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-3 sm:border-l sm:border-slate-200 sm:pl-3">
             {/* The identity opens the profile. Long names and emails truncate; the full text stays in the DOM. */}
             <Link
               href="/profile"

@@ -13,13 +13,10 @@ import { wizardPrefillHref } from '@/lib/place-selection';
  * page. Battery health is not promoted: the app has no way yet to record the battery logs it is estimated from.
  */
 
-function SectionIntro({ id, eyebrow, title, children, tone = 'light' }: { id: string; eyebrow: string; title: string; children?: React.ReactNode; tone?: 'light' | 'dark' }) {
+function SectionIntro({ id, title, children, tone = 'light' }: { id: string; title: string; children?: React.ReactNode; tone?: 'light' | 'dark' }) {
   return (
     <div className="max-w-2xl">
-      <p className={tone === 'dark' ? 'text-xs font-semibold uppercase tracking-[0.08em] text-cyan-500' : 'text-xs font-semibold uppercase tracking-[0.08em] text-azure-700'}>
-        {eyebrow}
-      </p>
-      <h2 id={id} className={`mt-3 font-display text-display-1 font-semibold text-balance ${tone === 'dark' ? 'text-white' : 'text-slate-900'}`}>
+      <h2 id={id} className={`font-display text-display-1 font-semibold text-balance ${tone === 'dark' ? '' : 'text-slate-900'}`}>
         {title}
       </h2>
       {children && <p className={`mt-4 text-lg leading-relaxed ${tone === 'dark' ? 'text-white/80' : 'text-slate-700'}`}>{children}</p>}
@@ -30,7 +27,6 @@ function SectionIntro({ id, eyebrow, title, children, tone = 'light' }: { id: st
 const CAPABILITIES = [
   {
     icon: Route,
-    accent: 'bg-azure-50 text-azure-700',
     title: 'Route and energy',
     text: 'Distance and time come from a mapping provider; the energy your vehicle needs is calculated by code, not guessed by an assistant.',
     href: '/trips/plan',
@@ -38,7 +34,6 @@ const CAPABILITIES = [
   },
   {
     icon: Zap,
-    accent: 'bg-emerald-50 text-emerald-700',
     title: 'Charging candidates',
     text: 'Stations near your route or a place you choose. Power, connectors and availability appear only when a source reports them.',
     href: '/stations',
@@ -46,7 +41,6 @@ const CAPABILITIES = [
   },
   {
     icon: Navigation,
-    accent: 'bg-amber-50 text-amber-700',
     title: 'Your trip in progress',
     text: 'Start a planned trip, pause and resume it, and share your location while you drive. Needs a free account.',
     href: '/register',
@@ -54,7 +48,6 @@ const CAPABILITIES = [
   },
   {
     icon: LifeBuoy,
-    accent: 'bg-crimson-50 text-crimson-700',
     title: 'Emergency help',
     text: 'India’s national emergency numbers one tap away, and your device location ready to read out.',
     href: '/sos',
@@ -64,30 +57,28 @@ const CAPABILITIES = [
 
 export function CapabilitiesSection() {
   return (
-    <section id="capabilities" aria-labelledby="capabilities-title" className="scroll-mt-20 border-t border-slate-200 bg-surface">
-      <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
-        <SectionIntro id="capabilities-title" eyebrow="What SafarAI does" title="One plan for the whole drive.">
-          Check the route, battery estimate and charging options before you leave.
-        </SectionIntro>
+    <section id="capabilities" aria-labelledby="capabilities-title" className="scroll-mt-20 border-t border-slate-200">
+      <div className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-8 lg:grid-cols-[0.85fr_1.15fr] lg:gap-20 lg:py-24">
+        <SectionIntro id="capabilities-title" title="One plan for the whole drive." />
 
-        <div className="section-reveal mt-14 grid gap-4 sm:grid-cols-2">
-          {CAPABILITIES.map(({ icon: Icon, accent, title, text, href, cta }) => (
+        <div className="section-reveal divide-y divide-slate-200 border-y border-slate-200">
+          {CAPABILITIES.map(({ icon: Icon, title, text, href, cta }) => (
             <article
               key={title}
-              className="group flex flex-col rounded-panel border border-slate-200 border-l-4 border-l-action bg-surface p-6 transition-shadow duration-card ease-standard hover:shadow-raised sm:p-8"
+              className="group grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 py-5 sm:gap-x-5"
             >
-              <span className={`flex h-11 w-11 items-center justify-center rounded-control ${accent}`} aria-hidden="true">
-                <Icon className="h-5 w-5" />
-              </span>
-              <h3 className="mt-5 font-display text-display-3 font-semibold text-slate-900">{title}</h3>
-              <p className="mt-2 flex-1 text-base leading-relaxed text-slate-700">{text}</p>
-              <Link
-                href={href}
-                className="mt-5 inline-flex min-h-[44px] items-center gap-1.5 self-start rounded-control text-sm font-semibold text-azure-700 hover:text-azure-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500"
-              >
-                {cta}
-                <ArrowRight className="h-4 w-4 transition-transform duration-micro ease-standard motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
-              </Link>
+              <Icon className="mt-1 h-5 w-5 text-azure-700" aria-hidden="true" />
+              <div>
+                <h3 className="font-display text-display-3 font-semibold text-slate-900">{title}</h3>
+                <p className="mt-1 text-base leading-relaxed text-slate-700">{text}</p>
+                <Link
+                  href={href}
+                  className="journey-nav mt-1 inline-flex min-h-12 items-center gap-1.5 rounded-control text-sm font-semibold text-azure-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500"
+                >
+                  {cta}
+                  <ArrowRight className="h-4 w-4 transition-transform duration-micro ease-standard motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
+                </Link>
+              </div>
             </article>
           ))}
         </div>
@@ -104,23 +95,19 @@ const STEPS = [
 
 export function HowItWorksSection() {
   return (
-    <section id="how" aria-labelledby="how-title" className="scroll-mt-20">
-      <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
-        <SectionIntro id="how-title" eyebrow="How it works" title="Three steps to a plan you can check." />
-        <ol className="section-reveal mt-14 grid gap-10 md:grid-cols-3 md:gap-8">
-          {STEPS.map((step, i) => (
-            <li key={step.title} className="relative border-t border-slate-300 pt-6">
-              <span className="absolute -top-px left-0 h-0.5 w-12 bg-gradient-to-r from-azure-600 to-cyan-500" aria-hidden="true" />
-              <span className="font-mono text-sm text-slate-500" aria-hidden="true">
-                0{i + 1}
-              </span>
-              <h3 className="mt-3 font-display text-display-3 font-semibold text-slate-900">{step.title}</h3>
-              <p className="mt-2 text-base leading-relaxed text-slate-700">{step.text}</p>
+    <section id="how" aria-labelledby="how-title" className="journey-blue-band scroll-mt-20">
+      <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:py-24">
+        <SectionIntro id="how-title" title="Three steps to a plan you can check." tone="dark" />
+        <ol className="section-reveal mt-10 grid gap-8 md:grid-cols-3">
+          {STEPS.map((step) => (
+            <li key={step.title} className="border-t border-white/25 pt-5">
+              <h3 className="font-display text-display-3 font-semibold">{step.title}</h3>
+              <p className="mt-2 text-base leading-relaxed text-white/80">{step.text}</p>
             </li>
           ))}
         </ol>
         <div className="mt-12">
-          <ButtonLink href="/trips/plan" size="lg">
+          <ButtonLink href="/trips/plan" size="lg" variant="secondary">
             Start planning
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </ButtonLink>
@@ -139,15 +126,14 @@ const PRINCIPLES = [
 
 export function PrinciplesSection() {
   return (
-    <section aria-labelledby="principles-title" className="relative overflow-hidden bg-obsidian">
-      <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-cyan-500/10 blur-3xl" />
-      <div className="relative mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
-        <SectionIntro id="principles-title" eyebrow="Truthful by design" title="A journey planner that never pretends." tone="dark" />
-        <dl className="mt-14 grid gap-x-10 gap-y-10 sm:grid-cols-2">
+    <section aria-labelledby="principles-title">
+      <div className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-8 lg:grid-cols-[0.85fr_1.15fr] lg:gap-20 lg:py-24">
+        <SectionIntro id="principles-title" title="Know what’s measured." />
+        <dl className="section-reveal grid gap-x-10 gap-y-8 sm:grid-cols-2">
           {PRINCIPLES.map((p) => (
-            <div key={p.title} className="border-l-2 border-cyan-500 pl-5">
-              <dt className="font-display text-display-3 font-semibold text-white">{p.title}</dt>
-              <dd className="mt-2 text-base leading-relaxed text-slate-200">{p.text}</dd>
+            <div key={p.title} className="border-t border-slate-200 pt-4">
+              <dt className="font-display text-lg font-semibold">{p.title}</dt>
+              <dd className="mt-2 text-base leading-relaxed text-slate-700">{p.text}</dd>
             </div>
           ))}
         </dl>
@@ -159,11 +145,11 @@ export function PrinciplesSection() {
 export function CopilotSection() {
   const { open } = useCopilot();
   return (
-    <section aria-labelledby="copilot-title">
-      <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-24">
-        <div className="grid items-center gap-8 rounded-panel border border-slate-200 bg-surface p-6 sm:p-10 lg:grid-cols-[1fr_auto]">
+    <section aria-labelledby="copilot-title" className="border-y border-slate-200">
+      <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8 lg:py-16">
+        <div className="grid items-center gap-6 lg:grid-cols-[1fr_auto]">
           <div className="flex gap-5">
-            <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-control bg-azure-600 text-white sm:flex" aria-hidden="true">
+            <span className="hidden h-12 w-12 shrink-0 items-center justify-center text-azure-700 sm:flex" aria-hidden="true">
               <MessageSquareText className="h-6 w-6" />
             </span>
             <div>
@@ -196,13 +182,12 @@ const EXAMPLE_ROUTES = [
 
 export function ExampleRoutesSection() {
   return (
-    <section id="routes" aria-labelledby="routes-title" className="scroll-mt-20 border-t border-slate-200 bg-surface">
-      <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-24">
-        <SectionIntro id="routes-title" eyebrow="Example routes" title="Try a familiar drive.">
-          Each example opens the trip planner with both places filled in as search text. You confirm each place and add
-          your vehicle before anything is calculated.
+    <section id="routes" aria-labelledby="routes-title" className="scroll-mt-20">
+      <div className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-8 lg:grid-cols-[0.85fr_1.15fr] lg:gap-20 lg:py-24">
+        <SectionIntro id="routes-title" title="Try a familiar drive.">
+          Pick an example to start. You’ll confirm both places and add your vehicle in the planner.
         </SectionIntro>
-        <ul className="mt-12 divide-y divide-slate-200 border-y border-slate-200">
+        <ul className="section-reveal divide-y divide-slate-200 border-y border-slate-200">
           {EXAMPLE_ROUTES.map((r) => (
             <li key={`${r.from}-${r.to}`}>
               <Link

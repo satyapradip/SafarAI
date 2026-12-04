@@ -7,6 +7,7 @@ import { Providers } from '@/providers/index';
 import { FloatingCoPilotButton } from '@/components/copilot/FloatingCoPilotButton';
 import { ConnectionNotice } from '@/components/shared/ConnectionNotice';
 import { RAIL_PREPAINT_SCRIPT } from '@/lib/navigation';
+import { THEME_PREPAINT_SCRIPT } from '@/lib/theme';
 
 // DESIGN.md §4: self-hosted through next/font (no render-blocking stylesheet, no request to Google from the
 // browser). Each family is exposed as a CSS variable and mapped to font-display / font-sans / font-mono.
@@ -25,6 +26,7 @@ export const metadata: Metadata = {
   description: 'Energy-aware EV route planning, charging station discovery, and battery health analytics.',
   keywords: ['EV', 'Electric Vehicle', 'Route Planner', 'Charging Station', 'Battery Health', 'SOH', 'PostGIS'],
   openGraph: { siteName: 'SafarAI', type: 'website', title: 'SafarAI', description: 'Plan EV trips with route, energy and charging information.' },
+  icons: { icon: [{ url: '/favicon.svg', type: 'image/svg+xml', sizes: 'any' }] },
 };
 
 export default function RootLayout({
@@ -37,12 +39,11 @@ export default function RootLayout({
       lang="en"
       data-scroll-behavior="smooth"
       className={`${display.variable} ${inter.variable} ${editorial.variable}`}
-      // The pre-paint script below may add data-rail before hydration.
+      // The pre-paint scripts set the rail and theme before hydration.
       suppressHydrationWarning
     >
       <head>
-        <link rel="icon" href="/favicon.ico" sizes="any" />
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_PREPAINT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: RAIL_PREPAINT_SCRIPT }} />
       </head>
       <body>

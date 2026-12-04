@@ -1,10 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <defs>
-    <linearGradient id="safarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#10b981" />
-      <stop offset="100%" stop-color="#06b6d4" />
-    </linearGradient>
-  </defs>
-  <rect width="32" height="32" rx="8" fill="#030712" />
-  <path d="M18 4L7 17h8l-2 11 12-14h-8l3-10z" fill="url(#safarGrad)" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect width="48" height="48" rx="13" fill="#122a49"/>
+  <path d="M12 34h12.5c3.7 0 6.5-2.2 6.5-5.5S28.2 23 24.5 23h-2c-3.8 0-6-2.2-6-5.4S19 12 22.5 12H35" fill="none" stroke="#f2e8d5" stroke-linecap="round" stroke-width="3.5"/>
+  <path d="m30.5 7.5 4.5 4.5-4.5 4.5" fill="none" stroke="#f2e8d5" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5"/>
+  <circle cx="12" cy="34" r="3.25" fill="#f2e8d5"/>
 </svg>

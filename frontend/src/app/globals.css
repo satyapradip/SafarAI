@@ -14,6 +14,12 @@
   body {
     @apply bg-canvas font-sans text-slate-900 antialiased selection:bg-azure-500/20 selection:text-azure-700;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    font-optical-sizing: auto;
+  }
+
+  :where(h1, h2, h3, h4) {
+    font-family: var(--font-display), sans-serif;
+    letter-spacing: -0.035em;
   }
 
   /* Default visible focus for every interactive element (§5.5). Components may replace it with a ring, never remove it. */
@@ -30,13 +36,6 @@
 }
 
 @layer utilities {
-  .journey-accent {
-    color: rgb(var(--ink-accent));
-    background: linear-gradient(108deg, rgb(var(--ink-accent)), rgb(var(--blue-accent)));
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
-
   .journey-surface {
     background-image: radial-gradient(ellipse at 88% 2%, rgb(var(--blue-accent) / 0.07), transparent 56%);
   }
@@ -44,6 +43,56 @@
   .journey-overlay {
     background-color: var(--surface-overlay);
     backdrop-filter: blur(16px);
+  }
+
+  .journey-nav {
+    font-family: var(--font-display), sans-serif;
+    letter-spacing: -0.018em;
+  }
+
+  .journey-hero-heading {
+    font-size: clamp(3rem, 6.7vw, 6rem);
+    line-height: 0.95;
+    letter-spacing: -0.075em;
+  }
+
+  .journey-hero-heading em {
+    letter-spacing: -0.035em;
+  }
+
+  .journey-hero-photo {
+    aspect-ratio: 16 / 10;
+  }
+
+  .journey-hero-photo::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+    background: linear-gradient(0deg, rgb(var(--obsidian) / 0.58), transparent 27%);
+    pointer-events: none;
+  }
+
+  @media (min-width: 1024px) {
+    .journey-hero-photo {
+      position: absolute;
+      inset: 0 0 0 26%;
+      aspect-ratio: auto;
+    }
+
+    .journey-hero-photo::after {
+      background: linear-gradient(90deg, rgb(var(--canvas)) 1%, rgb(var(--canvas) / 0.92) 18%, rgb(var(--canvas) / 0.2) 48%, transparent 65%),
+        linear-gradient(0deg, rgb(var(--canvas)) 0%, transparent 24%);
+    }
+  }
+
+  .journey-glass {
+    background-color: var(--journey-glass-surface);
+    backdrop-filter: blur(16px);
+  }
+
+  .journey-blue-band {
+    background: rgb(var(--journey-blue));
+    color: rgb(var(--journey-on-blue));
   }
 
   @supports (animation-timeline: view()) {
@@ -61,15 +110,9 @@
     to { opacity: 1; transform: translateY(0); }
   }
 
-  @media (prefers-color-scheme: dark) {
-    :is(.bg-obsidian, .bg-obsidian-panel, .bg-slate-950) :is(.text-slate-200, .text-slate-300),
-    :is(.bg-obsidian, .bg-obsidian-panel, .bg-slate-950):is(.text-slate-200, .text-slate-300) {
-      color: rgb(203 213 225);
-    }
-  }
-
-  @media (forced-colors: active) {
-    .journey-accent { -webkit-text-fill-color: currentColor; }
+  [data-theme='dark'] :is(.bg-obsidian, .bg-obsidian-panel, .bg-slate-950) :is(.text-slate-200, .text-slate-300),
+  [data-theme='dark'] :is(.bg-obsidian, .bg-obsidian-panel, .bg-slate-950):is(.text-slate-200, .text-slate-300) {
+    color: rgb(203 213 225);
   }
 
   /* Hides the scrollbar of a horizontally scrolling row while keeping it scrollable. */

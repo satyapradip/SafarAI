@@ -152,9 +152,9 @@ Never use color as the only signal. Pair it with text, iconography or shape.
 
 # 4. Typography
 
-Inter, Space Grotesk and Instrument Serif load through `next/font/local`. The bundled Latin WOFF2 assets come from Fontsource 5.3.0 and retain their SIL Open Font Licenses. Builds and browser rendering work without a font service. Instrument Serif is limited to the italic editorial accent. The day and night palettes follow the device color scheme.
+Inter, Space Grotesk and Instrument Serif load through `next/font/local`. The bundled Latin WOFF2 assets come from Fontsource 5.3.0 and retain their SIL Open Font Licenses. Use Space Grotesk for headings, navigation and the wordmark, Inter for body text and forms, and Instrument Serif italic for the landing accent.
 
-SafarAI uses warm beige for most daytime surfaces, near-black for night and dark sections, and deep blue for primary controls. Use frosted glass for navigation and small overlays, with solid backgrounds for forms and tables. Prefer related photography or clearly identified illustrative imagery. Smooth scrolling and small motion enhancements respect the system reduced-motion setting.
+Warm beige is the primary daytime canvas, with deep-blue section backgrounds and black footer and driving surfaces. The navbar theme toggle switches the shared canvas to black and remembers the selection on the device. The initial setting follows the device preference. Use glass for navigation, overlays and the landing trip starter. Group related content using whitespace and dividers. The road illustration bleeds to the hero edge on wide screens and occupies a dedicated band on phones. The S-shaped route mark appears in the wordmark and favicon. Smooth scrolling and small motion enhancements respect the system reduced-motion setting.
 
 ### Display
 `Space Grotesk`
@@ -394,62 +394,28 @@ existing, working routes (`frontend/src/lib/navigation.ts`, `DOCS/PAGES.md` §3.
 
 ## PAGE 01 — Landing Page `/`
 
-**Implemented (DEC-061, 2026-11-01).** Header (sections, sign-in/dashboard, Plan a trip, mobile menu sheet) →
-hero (editorial headline, journey starter From/To → `/trips/plan?from=&to=`, route illustration labelled as such,
-no numbers) → What SafarAI checks (route & energy, charging, battery health, safety) → How it works (3 steps) →
-Truthful by design (obsidian band) → Ask SafarAI (opens the real Copilot) → Example routes (existing planner
-presets only, `#routes`) → closing CTA and footer. Removed: paid-tier pricing, stock-photo corridor cards with
-emoji tags, the neo-brutalist hero, the app bottom bar on the landing page. Testimonials and statistics stay out
-until real ones exist.
+The sticky glass navigation includes the SafarAI mark, section links, theme toggle, account entry, planner link and a compact menu. The landing uses its own navigation while signed-in pages retain the app shell.
 
 ### Goal
 Explain SafarAI in <10 seconds and move the user to trip planning.
 
 ### Hero
 
-Left:
-
-- eyebrow: `INTELLIGENT JOURNEY PLANNING`
-- headline:
-  `Plan the road. Understand the journey.`
-- supporting copy:
-  `Routes, EV charging, weather, places and live trip guidance — connected in one intelligent journey.`
-
-CTAs:
-
-- `Plan a trip`
-- `Explore how it works`
-
-Right:
-
-Map/route composition (illustrative and labelled as such; never presented as a live trip):
-
-- route line
-- EV vehicle
-- charger markers
-- scenic POIs
-- weather layer
-- a white trip summary card (`surface-raised`)
+“Plan the drive. Know the charge.” sits on the beige canvas and uses Space Grotesk with an Instrument Serif accent. The road illustration fills the right side of the hero on desktop and sits between the heading and planner on phones. The figure label identifies the image as illustrative. One glass panel holds the From and To fields and sends their values as search text to `/trips/plan`, where the traveler confirms the actual places.
 
 ### Sections
 
-1. Hero
-2. Product promise
-3. `EV Journey Intelligence`
-4. `Scenic Explorer`
-5. Interactive route visualization
-6. How it works
-7. Trust/data freshness explanation
-8. AI Copilot
-9. Live Trip preview
-10. India corridor showcase
-11. Testimonials / real user stories when available
-12. Final CTA
-13. Footer
+1. Hero and trip starter
+2. Route and energy, charging, Live Trip and emergency features in open rows
+3. How it works on a deep-blue background
+4. Data sources and uncertainty
+5. CoPilot entry
+6. Example routes at `#routes`
+7. Planner action and black footer
 
 ### Animation
 
-Hero route draws once; content fades in once. Nothing floats or loops. Do not continuously animate any part of the page.
+The headline enters once. Section reveals and smooth scrolling honor the reduced-motion setting.
 
 ---
 

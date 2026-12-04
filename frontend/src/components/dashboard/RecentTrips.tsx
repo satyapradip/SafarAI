@@ -26,7 +26,7 @@ export function RecentTrips({ state, rows, total, onRetry }: { state: SectionSta
     <section
       aria-labelledby="recent-trips-heading"
       aria-busy={state === 'loading'}
-      className="rounded-card border border-slate-200 bg-surface"
+      className="border-y border-slate-200"
       data-testid="dashboard-recent-trips"
     >
       <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-200 px-6 py-5">

@@ -187,7 +187,7 @@ export function FloatingCoPilotButton() {
       className={cn(
         'fixed right-4 z-40 select-none sm:right-7 bottom-[calc(5rem+env(safe-area-inset-bottom))]',
         shellMounted ? 'md:hidden' : 'md:bottom-7',
-        hidden && 'invisible'
+        hidden && 'pointer-events-none invisible opacity-0'
       )}
       aria-hidden={hidden || undefined}
     >

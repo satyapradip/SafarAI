@@ -40,7 +40,7 @@ function designCssBlock(heading: string): Map<string, string> {
 const hexToChannels = (hex: string) =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
 
-const tokens = declarations(TOKENS.slice(0, TOKENS.indexOf('@media (prefers-color-scheme: dark)')));
+const tokens = declarations(TOKENS.slice(0, TOKENS.indexOf(":root[data-theme='dark']")));
 const theme = tailwindConfig.theme!.extend! as Record<string, Record<string, unknown>>;
 
 describe('tokens.css matches DESIGN.md v5', () => {
@@ -63,8 +63,9 @@ describe('tokens.css matches DESIGN.md v5', () => {
     }
   });
 
-  it('defines no neo, glow or glass token', () => {
-    expect(TOKENS).not.toMatch(/neo|glow|frost|glass/i);
+  it('defines no legacy decoration token and shares the translucent surface', () => {
+    expect(TOKENS).not.toMatch(/--(?:shadow-)?(?:neo|glow|frost|glass)(?:-|:)/i);
+    expect(tokens.get('--journey-glass-surface')).toBe('rgb(255 247 231 / 0.72)');
   });
 });
 
@@ -125,7 +126,7 @@ describe('fonts and global CSS', () => {
     expect(layout).toContain("variable: '--font-sans'");
     expect(layout).toContain("variable: '--font-editorial'");
     expect(layout).toContain('className={`${display.variable} ${inter.variable} ${editorial.variable}`}');
-    expect(TOKENS).toMatch(/@media \(prefers-color-scheme: dark\)[\s\S]*--canvas: 12 14 17/);
+    expect(TOKENS).toMatch(/:root\[data-theme='dark'\][\s\S]*--canvas: 0 0 0/);
   });
 
   it('has no render-blocking font import, CDN stylesheet or duplicate font load', () => {

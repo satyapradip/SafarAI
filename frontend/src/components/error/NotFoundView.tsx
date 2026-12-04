@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Compass,
-  Zap,
   Home,
   ArrowLeft,
   Search,
@@ -17,6 +16,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { LostHorizonScene } from './LostHorizonScene';
+import { Brand } from '@/components/shared/Brand';
 import { wizardPrefillHref } from '@/lib/place-selection';
 
 /**
@@ -123,19 +123,7 @@ export function NotFoundView() {
 
       {/* Top Header Navigation Strip */}
       <header className="relative z-20 w-full max-w-7xl mx-auto px-4 sm:px-8 py-3.5 sm:py-4 flex items-center justify-between">
-        <Link href="/" className="flex items-center space-x-2.5 group">
-          <div className="flex h-9 w-9 items-center justify-center rounded-control border border-white/20 bg-white/10 text-white shadow-raised backdrop-blur-md transition-transform duration-300 ease-standard group-hover:scale-105">
-            <Zap className="h-4 w-4 fill-amber-300 text-amber-300" />
-          </div>
-          <div>
-            <span className="text-lg font-black tracking-tight text-white font-display">
-              Safar<span className="text-cyan-400">AI</span>
-            </span>
-            <span className="hidden sm:inline-block ml-2 text-[10px] font-bold tracking-widest text-slate-400 uppercase">
-              JOURNEY INTELLIGENCE
-            </span>
-          </div>
-        </Link>
+        <Brand tone="light" />
 
         {/* Status Badge & Sound Toggle */}
         <div className="flex items-center gap-2.5 sm:gap-3">
