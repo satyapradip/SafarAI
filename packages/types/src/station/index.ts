@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { latitudeQuerySchema, longitudeQuerySchema } from '../geo.js';
 import {
   ConnectorType,
   StationStatus,
@@ -93,8 +94,8 @@ export const MAX_STATION_SEARCH_LENGTH = 100;
  */
 export const stationFilterQuerySchema = z
   .object({
-    latitude: z.coerce.number().min(-90).max(90).optional(),
-    longitude: z.coerce.number().min(-180).max(180).optional(),
+    latitude: latitudeQuerySchema.optional(),
+    longitude: longitudeQuerySchema.optional(),
     radiusKm: z.coerce.number().positive().max(500).optional(),
     connectorTypes: z
       .union([connectorTypeSchema, boundedRequestList(z.array(connectorTypeSchema))])

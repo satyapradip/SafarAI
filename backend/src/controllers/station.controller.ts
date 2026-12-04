@@ -6,6 +6,7 @@ import {
   createStationSchema,
   updateStationSchema,
   stationStatusSchema,
+  isoCalendarDateSchema,
 } from '@safarai/types';
 import { z } from 'zod';
 import { BadRequestError, NotFoundError, UnauthorizedError } from '../middleware/error.middleware.js';
@@ -25,11 +26,7 @@ function routeId(value: string | undefined, resource: string): string {
 }
 
 /** `?date=` for the slot grid: an ISO date or date-time; absent = today. Invalid is 400, never "today". */
-const slotDateSchema = z
-  .string()
-  .max(40)
-  .refine((v) => /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v)), 'Expected an ISO date (YYYY-MM-DD)')
-  .optional();
+const slotDateSchema = z.union([isoCalendarDateSchema, z.string().datetime({ offset: true })]).optional();
 
 export class StationController {
   public async getStations(req: Request, res: Response, next: NextFunction): Promise<void> {

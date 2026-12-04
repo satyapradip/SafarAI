@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { latitudeQuerySchema, longitudeQuerySchema } from '../geo.js';
 
 /** @deprecated Use `placeTypeSchema` (ARCHITECTURE §13). Replaced by the canonical TripPlan contracts in `plan/`; removed once all consumers migrate. */
 export const PlaceCategorySchema = z.enum([
@@ -97,10 +98,10 @@ export const CorridorPlaceDtoSchema = HighwayPlaceSchema.omit({
 export type CorridorPlaceDto = z.infer<typeof CorridorPlaceDtoSchema>;
 
 export const CorridorPlacesQuerySchema = z.object({
-  originLat: z.coerce.number(),
-  originLng: z.coerce.number(),
-  destLat: z.coerce.number(),
-  destLng: z.coerce.number(),
+  originLat: latitudeQuerySchema,
+  originLng: longitudeQuerySchema,
+  destLat: latitudeQuerySchema,
+  destLng: longitudeQuerySchema,
   category: PlaceCategorySchema.optional(),
   dietary: DietaryOptionSchema.optional(),
   minRating: z.coerce.number().min(0).max(5).optional().default(3.8),

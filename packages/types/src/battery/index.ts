@@ -7,6 +7,8 @@ export const batteryLogIngestSchema = z.object({
   totalChargeCycles: z.number().int().min(0).max(1_000_000),
   avgTemperatureC: z.number().min(-30).max(70),
   highTempExposureHrs: z.number().min(0).max(99_999).default(0),
+}).refine((log) => log.fastChargeCount <= log.totalChargeCycles, {
+  path: ['fastChargeCount'], message: 'Fast-charge count cannot exceed total charge cycles',
 });
 
 export type BatteryLogIngestRequest = z.infer<typeof batteryLogIngestSchema>;

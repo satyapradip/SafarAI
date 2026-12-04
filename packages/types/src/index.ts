@@ -1,5 +1,6 @@
 export * from './enums.js';
 export * from './api.js';
+export * from './geo.js';
 export * from './provenance/index.js';
 export * from './auth/index.js';
 export * from './user/index.js';

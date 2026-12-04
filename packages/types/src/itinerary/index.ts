@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { latitudeSchema, longitudeSchema } from '../geo.js';
 import { boundedRequestList } from '../enums.js';
 import { departureTimeSchema, isoCalendarDateSchema, tripModeSchema } from '../trip/index.js';
 import { energyAssessmentSchema, plannedVehicleInputsSchema } from '../route/index.js';
@@ -233,13 +234,13 @@ export const PlanItineraryRequestSchema = z.object({
   intentSessionId: z.string().optional(),
   origin: z.object({
     name: z.string(),
-    latitude: z.number(),
-    longitude: z.number(),
+    latitude: latitudeSchema,
+    longitude: longitudeSchema,
   }),
   destination: z.object({
     name: z.string(),
-    latitude: z.number(),
-    longitude: z.number(),
+    latitude: latitudeSchema,
+    longitude: longitudeSchema,
   }),
   mode: tripModeSchema.default('EV'),
   startDate: isoCalendarDateSchema.default(todayInIndia),

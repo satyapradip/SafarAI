@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { boundedRequestList } from '../enums.js';
+import { boundedQueryNumber } from '../geo.js';
 
 /** Most scenic stops a completed trip can report (unchanged bound). */
 const MAX_SCENIC_STOPS = 50;
@@ -18,7 +19,7 @@ export const carbonTierBadgeSchema = z.nativeEnum(CarbonTierBadgeEnum);
 export const CompleteTripSchema = z.object({
   tripId: z.string().min(1).max(100),
   distanceKm: z.number().min(0).max(20_000),
-  durationMinutes: z.number().min(1).max(100_000),
+  durationMinutes: z.number().int().min(1).max(100_000),
   energyUsedKwh: z.number().min(0).max(100_000).optional(),
   avgSpeedKmh: z.number().min(0).max(300).optional(),
   regenEnergyKwh: z.number().min(0).max(100_000).optional(),
@@ -37,9 +38,9 @@ export const CompleteTripSchema = z.object({
  * (never silently NaN).
  */
 export const PostTripSummaryQuerySchema = z.object({
-  distanceKm: z.coerce.number().min(0).max(20_000).optional(),
-  durationMinutes: z.coerce.number().min(1).max(100_000).optional(),
-  energyUsedKwh: z.coerce.number().min(0).max(100_000).optional(),
+  distanceKm: boundedQueryNumber(0, 20_000).optional(),
+  durationMinutes: boundedQueryNumber(1, 100_000).refine(Number.isInteger).optional(),
+  energyUsedKwh: boundedQueryNumber(0, 100_000).optional(),
   vehicleMode: z.enum(['EV', 'PETROL']).optional(),
   originName: z.string().max(200).optional(),
   destName: z.string().max(200).optional(),

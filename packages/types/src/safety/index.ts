@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { latitudeQuerySchema, longitudeQuerySchema } from '../geo.js';
 
 export const SafeHavenTypeSchema = z.enum([
   'POLICE_CHECKPOST',
@@ -116,10 +117,10 @@ export const CorridorSafetyReportSchema = z
 export type CorridorSafetyReportDto = z.infer<typeof CorridorSafetyReportSchema>;
 
 export const CorridorSafetyQuerySchema = z.object({
-  originLat: z.coerce.number(),
-  originLng: z.coerce.number(),
-  destLat: z.coerce.number(),
-  destLng: z.coerce.number(),
+  originLat: latitudeQuerySchema,
+  originLng: longitudeQuerySchema,
+  destLat: latitudeQuerySchema,
+  destLng: longitudeQuerySchema,
   maxDetourKm: z.coerce.number().min(1).max(50).optional().default(20),
 });
 export type CorridorSafetyQuery = z.infer<typeof CorridorSafetyQuerySchema>;
