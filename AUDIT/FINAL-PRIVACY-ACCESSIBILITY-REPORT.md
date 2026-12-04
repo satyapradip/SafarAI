@@ -28,4 +28,6 @@ Operators can locate pending requests on the approved database using `SELECT id,
 
 Semantic landmarks, route titles, focus indicators, field labels and error announcements use existing primitives. The redesign preserves keyboard behavior, includes a reduced-motion fallback and uses system light or dark mode. Main planner and profile actions have larger mobile targets. Demo place thumbnails use Next.js Image and decorative empty alt text because the place name already appears next to the image.
 
+Primary actions use dedicated deep-blue fill and hover tokens in both themes. Against white text, the four fill and hover combinations exceed 9:1 contrast. Chrome confirmed the landing planner button's hover colors in both themes.
+
 Chrome fixture coverage and remaining issues are recorded in [test evidence](FINAL-TEST-EVIDENCE.md). Full WCAG 2.2 AA conformance requires manual assistive-technology and contrast review on the deployed product.

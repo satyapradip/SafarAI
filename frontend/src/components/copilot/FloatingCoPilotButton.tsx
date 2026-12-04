@@ -198,7 +198,7 @@ export function FloatingCoPilotButton() {
         tabIndex={hidden ? -1 : undefined}
         title={tripLabel ? `Ask SafarAI about ${tripLabel}` : 'Ask SafarAI'}
         aria-label="Ask SafarAI CoPilot"
-        className="flex h-14 min-w-14 items-center justify-center gap-2 rounded-pill bg-azure-600 px-4 text-white shadow-overlay transition-colors duration-micro ease-standard hover:bg-azure-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
+        className="flex h-14 min-w-14 items-center justify-center gap-2 rounded-pill bg-action px-4 text-white shadow-overlay transition-colors duration-micro ease-standard hover:bg-action-pressed focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
       >
         <MessageSquareText className="h-6 w-6" aria-hidden="true" />
         <span className="hidden text-sm font-semibold md:inline">Ask SafarAI</span>

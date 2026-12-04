@@ -606,7 +606,7 @@ function RoutePlannerContent() {
           <button
             onClick={() => triggerCalculation()}
             disabled={planMutation.isPending}
-            className="flex min-h-12 items-center gap-2 rounded-control bg-azure-600 px-5 py-3 text-sm font-semibold text-white shadow-raised transition duration-300 ease-standard hover:bg-azure-700 active:scale-[0.98] disabled:opacity-50"
+            className="flex min-h-12 items-center gap-2 rounded-control bg-action px-5 py-3 text-sm font-semibold text-white shadow-raised transition duration-300 ease-standard hover:bg-action-pressed active:scale-[0.98] disabled:opacity-50"
           >
             <RotateCcw className={`w-4 h-4 ${planMutation.isPending ? 'animate-spin' : ''}`} />
             {planMutation.isPending ? 'Simulating Physics...' : 'Recalculate Journey'}
@@ -676,7 +676,7 @@ function RoutePlannerContent() {
             </Link>
             <button
               onClick={handleClearIntent}
-              className="flex min-h-12 items-center gap-1.5 rounded-control bg-azure-600 px-4 py-2.5 text-sm font-semibold text-white transition duration-300 ease-standard hover:bg-azure-700 active:scale-[0.98]"
+              className="flex min-h-12 items-center gap-1.5 rounded-control bg-action px-4 py-2.5 text-sm font-semibold text-white transition duration-300 ease-standard hover:bg-action-pressed active:scale-[0.98]"
               title="Switch to default preset routes"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -1308,7 +1308,7 @@ function RoutePlannerContent() {
             <button
               onClick={triggerCalculation}
               disabled={planMutation.isPending}
-              className="px-4 py-2 rounded-xl bg-azure-600 hover:bg-azure-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50"
+              className="px-4 py-2 rounded-xl bg-action hover:bg-action-pressed text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50"
             >
               <Navigation className="w-3.5 h-3.5" />
               <span>{planMutation.isPending ? 'Simulating...' : 'Recalculate Route'}</span>

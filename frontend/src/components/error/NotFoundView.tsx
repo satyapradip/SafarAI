@@ -258,7 +258,7 @@ export function NotFoundView() {
 
             <Link
               href="/trips/plan"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-azure-600 hover:bg-azure-500 text-white text-xs sm:text-sm font-bold shadow-lg transition active:scale-[0.98] min-h-[42px]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-action hover:bg-action-pressed text-white text-xs sm:text-sm font-bold shadow-lg transition active:scale-[0.98] min-h-[42px]"
             >
               <Compass className="w-4 h-4" />
               <span>Plan a trip</span>

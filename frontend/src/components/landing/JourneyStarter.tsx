@@ -78,7 +78,7 @@ export function JourneyStarter() {
 
       <button
         type="submit"
-        className="mt-3 inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-azure-600 px-6 text-base font-semibold text-white transition-colors duration-micro ease-standard hover:bg-azure-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
+        className="mt-3 inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-action px-6 text-base font-semibold text-white transition-colors duration-micro ease-standard hover:bg-action-pressed focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
       >
         Plan this trip
         <ArrowRight className="h-4 w-4" aria-hidden="true" />

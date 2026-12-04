@@ -459,7 +459,7 @@ export function AIAssistantDrawer({
           onClick={toggleListening}
           className={`p-2.5 rounded-xl border transition-colors ${
             isListening
-              ? 'bg-azure-500 border-azure-100 text-white animate-pulse'
+              ? 'bg-action border-azure-100 text-white animate-pulse'
               : 'bg-[#221e1a] border-stone-800 text-stone-300 hover:text-azure-500 hover:border-azure-500/40'
           }`}
           title={isListening ? 'Listening... click to stop' : 'Tap to speak query'}
@@ -482,7 +482,7 @@ export function AIAssistantDrawer({
         <button
           type="submit"
           disabled={!query.trim() || isLoading}
-          className="p-2.5 rounded-xl bg-azure-500 hover:bg-azure-600 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors shadow-sm"
+          className="p-2.5 rounded-xl bg-action hover:bg-action-pressed disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors shadow-sm"
         >
           <Send className="h-4 w-4" />
         </button>

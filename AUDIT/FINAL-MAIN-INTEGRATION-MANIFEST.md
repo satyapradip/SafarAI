@@ -11,12 +11,13 @@ The original worktree held 266 paths. The candidate reconciles 182 through commi
 | `2b01c3abd3b8afc808f370ce0eecda7c09908a9a` | fix(backend): finish owned release workflows and patch runtime dependencies |
 | `36964d5061ba73c67b0c2205e0eb23ac21be2ea5` | feat(frontend): finish the beige and deep-blue release design |
 | `eb4b2f3617c047d2263f1de38c429e410a4f5a5a` | docs(release): record offline validation and main integration |
-| Commit containing this revision | test(frontend): verify the committed landing artwork |
+| `7bfb6f474df3a5469d5f7b9c681d5fe181449e1e` | test(frontend): verify the committed landing artwork |
+| Commit containing this revision | fix(frontend): preserve contrast on primary actions |
 
 This file is part of the release documentation commit, so its hash is resolved from Git. Compare the local and remote SHA after integration.
 
 ```powershell
-git log --all --format="%H %s" --fixed-strings --grep="test(frontend): verify the committed landing artwork"
+git log --all --format="%H %s" --fixed-strings --grep="fix(frontend): preserve contrast on primary actions"
 git rev-parse refs/heads/main refs/heads/feat/ui-foundation
 git ls-remote --symref origin HEAD refs/heads/main
 ```
@@ -338,6 +339,20 @@ The cumulative path list for the existing commits is reproducible with `git diff
 | M | `AUDIT/FINAL-TEST-EVIDENCE.md` |
 | M | `frontend/src/phase10-public.test.ts` |
 | M | `frontend/src/r0-containment.test.ts` |
+
+## Button contrast follow-up paths
+
+| Change | Path |
+| --- | --- |
+| M | `AUDIT/FINAL-MAIN-INTEGRATION-MANIFEST.md` |
+| M | `AUDIT/FINAL-PRIVACY-ACCESSIBILITY-REPORT.md` |
+| M | `frontend/src/app-shell.test.ts` |
+| M | `frontend/src/app/(dashboard)/routes/planner/page.tsx` |
+| M | `frontend/src/app/(dashboard)/stations/page.tsx` |
+| M | `frontend/src/components/copilot/AIAssistantDrawer.tsx` |
+| M | `frontend/src/components/copilot/FloatingCoPilotButton.tsx` |
+| M | `frontend/src/components/error/NotFoundView.tsx` |
+| M | `frontend/src/components/landing/JourneyStarter.tsx` |
 
 ## Original paths matching the baseline after normalization
 

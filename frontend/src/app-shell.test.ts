@@ -143,7 +143,8 @@ describe('header, rail, menu and bottom bar', () => {
     const offenders = files.filter((f) => /D97757|C25E3E|E8957A|217,\s*119,\s*87|ClaudeInspired/.test(readFileSync(f, 'utf8')));
     expect(offenders.map((f) => relative(SRC, f))).toEqual([]);
     const fab = code('components/copilot/FloatingCoPilotButton.tsx');
-    expect(fab).toContain('bg-azure-600');
+    expect(fab).toContain('bg-action');
+    expect(fab).toContain('hover:bg-action-pressed');
     expect(fab).toContain('aria-label="Ask SafarAI CoPilot"');
     expect(fab).not.toMatch(/animate-|hover:scale|blur-/);
   });
