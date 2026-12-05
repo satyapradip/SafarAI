@@ -12,7 +12,7 @@ SafarAI is an **existing project**. It is migrated **incrementally** toward the 
 | UI/UX and design system | `DOCS/DESIGN.md` |
 | Engineering invariants | `DOCS/RULES.md` |
 | Data providers and provenance | `DOCS/DATA-SOURCES.md` (partial: the R1-E audit of seeded/unsourced data and release blockers; do not assume provider capabilities it does not record) |
-| Page inventory | `DOCS/PAGES.md` (not yet written; see `DOCS/PAGES-MIGRATION-REPORT.md`) |
+| Page inventory | `DOCS/PAGES.md` |
 | Decision history | `DOCS/MEMORY.md` (historical; entries marked SUPERSEDED are not current) |
 | Migration audit | `DOCS/MIGRATION-AUDIT.md` (audit/reference snapshot of the repo against the master architecture, 2026-10-07; **not an authority**, it never overrides `DOCS/ARCHITECTURE.md`, `PRD.md`, `RULES.md`, `PHASES.md`, `DESIGN.md` or `PAGES.md`) |
 
@@ -38,7 +38,7 @@ SafarAI is an **existing project**. It is migrated **incrementally** toward the 
 
 ## Known blocker
 
-A hardcoded Ola Maps fallback credential was committed in `frontend/src/lib/olamaps.ts` (`128372b`, 2026-10-04). On `refactor/trip-plan-contract` the file reads only `NEXT_PUBLIC_OLA_MAPS_API_KEY` (fixed in `3bbbcea`; re-verified 2026-10-29), but the literal is **still in the current source of `main`** (`8d50c71`, the default branch) until PR #1 is merged, and it stays in history reachable from every remote branch. The repository is private, but any frontend built from `main` without the variable set would ship the key in public JavaScript. Treat it as exposed: revoke/rotate it at the provider (Krutrim Cloud credentials). History is not rewritten. A `NEXT_PUBLIC_*` key is visible to every browser, so it must be a separate, domain-whitelisted browser credential, never the backend's `OLA_MAPS_API_KEY`. Do not copy or print any key.
+A hardcoded Ola Maps fallback credential was committed in `frontend/src/lib/olamaps.ts` at `128372b`. The checked-in source on `main` at `994e3d2` reads only `NEXT_PUBLIC_OLA_MAPS_API_KEY`. The old credential remains in Git history. Keep provider-side revocation or rotation as a release gate until the owner records it. Use a distinct, domain-restricted browser credential for `NEXT_PUBLIC_OLA_MAPS_API_KEY` and keep `OLA_MAPS_API_KEY` server-side. [Release handoff](AUDIT/OTHER-DEVICE-INFRASTRUCTURE-VALIDATION.md)
 
 ## Monorepo
 

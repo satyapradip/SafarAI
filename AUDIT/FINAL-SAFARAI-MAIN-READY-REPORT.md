@@ -1,6 +1,6 @@
 # Final SafarAI main readiness report
 
-**CONDITIONAL — SPECIFIC IMPLEMENTATION GAPS REMAIN.** Offline validation supports integrating this candidate. Public release still requires disposable infrastructure and live provider acceptance, privacy and legal approval, and a complete assistive-technology review.
+**CONDITIONAL — SPECIFIC IMPLEMENTATION GAPS REMAIN.** The integrated `main` checkpoint at `994e3d2` passed CI. Public release still requires disposable infrastructure and live provider acceptance, privacy and legal approval, and a complete assistive-technology review. [CI evidence](FINAL-TEST-EVIDENCE.md)
 
 | Repository baseline | Reference |
 | --- | --- |
@@ -10,19 +10,20 @@
 | Original feature range | 27 ahead, zero behind GitHub main |
 | Original worktree | 266 paths, zero staged |
 
-Of the 266 original paths, 182 are in the candidate commits, one tracked file matched the baseline after line-ending normalization, and 83 original untracked paths stay in the feature checkout. The manifest records the exact path and commit membership and identifies the latest integrated target. [Change reconciliation](FINAL-CHANGE-RECONCILIATION.md), [main integration manifest](FINAL-MAIN-INTEGRATION-MANIFEST.md)
+Of the 266 original paths, 182 are in the candidate commits, one tracked file matched the baseline after line-ending normalization, and 83 remained untracked at integration. The manifest records the path and commit membership for that checkpoint. [Change reconciliation](FINAL-CHANGE-RECONCILIATION.md), [main integration manifest](FINAL-MAIN-INTEGRATION-MANIFEST.md)
 
 ## Backend and frontend
 
 - The backend review inventories 58 mounted endpoints and 18 Prisma models. Offline evidence covers session rotation, request origin checks, account and trip ownership, vehicle setup, deterministic planning, local booking capacity, server-authoritative Live Trip and privacy-aware SOS. Saved trip journals and personal expenses have owner-scoped durable storage. The bounded Open Charge Map job and external data must be exercised against approved systems. [Backend verification](FINAL-BACKEND-VERIFICATION.md)
-- Beige dominates the day palette, with near-black, deep-blue controls, restrained glass surfaces and motion that honors reduced-motion preferences. The landing uses a bundled illustrative EV image. Planning, dashboard, saved trips, account, stations, Live Trip, fleet, battery, SOS and recovery surfaces use the shared shell and primitives. [Frontend redesign](FINAL-FRONTEND-REDESIGN-REPORT.md)
+- The web app uses a beige daytime canvas, deep-blue backgrounds and controls, and a black dark theme with a persistent toggle. The landing uses a responsive EV hero, and the favicon matches the shared route mark. Glass surfaces, open rows, and reduced-motion support carry through the redesign. [Frontend redesign](FINAL-FRONTEND-REDESIGN-REPORT.md)
 - The public privacy and terms pages reflect current practices. Registration includes an unchecked terms acknowledgement. Profile records a private, idempotent deletion request. Operator identity, approved contact information, retention decisions and the process for fulfilling requests remain open. [Privacy and accessibility review](FINAL-PRIVACY-ACCESSIBILITY-REPORT.md)
 
 ## Validation and release gates
 
 | Evidence | Result |
 | --- | --- |
-| Offline tests | 2,996 passed, zero failed in the final suites and 15 guarded database cases deferred |
+| Original offline candidate | 2,996 passed. 15 guarded database cases were deferred. |
+| Final design checkpoint | GitHub CI passed on `994e3d2`. The local frontend follow-up passed 852 tests. |
 | Production builds | Shared types, backend and frontend passed |
 | TypeScript and lint | Passed across the workspace. Lint reported zero warnings. |
 | Production dependencies | Zero advisories in the final audit |

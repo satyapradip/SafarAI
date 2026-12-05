@@ -2,7 +2,7 @@
 
 The source branch is `feat/ui-foundation`. Its original tip is preserved as `backup/final-master-baseline-2026-12-04`. The planned main update uses an isolated checkout and a fast-forward. The two baseline main refs and the original working-tree inventory are in the [change reconciliation](FINAL-CHANGE-RECONCILIATION.md).
 
-The original worktree held 266 paths. The candidate reconciles 182 through commits. One tracked file matches the original Git contents after line-ending normalization. The remaining 83 paths are retained untracked in the original feature workspace. The expected final staged count is zero.
+The original worktree held 266 paths. The candidate reconciled 182 through commits. One tracked file matched the original Git contents after line-ending normalization. At integration, 83 paths were untracked and the index was empty. The retention list below records that checkpoint. Later archive commits may include some of those reports.
 
 ## New commits
 

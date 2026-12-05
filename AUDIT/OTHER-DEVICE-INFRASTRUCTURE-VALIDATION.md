@@ -1,14 +1,16 @@
 # Other-device infrastructure validation
 
-**DEFERRED TO OTHER DEVICE.** Perform these checks on the exact integrated SHA. Use disposable fixtures and credentials approved for the check. Store sanitized results by SHA, environment, versions, scenario and outcome. Record timestamps and preserve the distinction between fixture and real provider data.
+**Phase 12 acceptance on the designated QA device.** Run these checks on a clean checkout of the candidate SHA. Use disposable fixtures and credentials approved for the check. Record the SHA, timestamps, service versions, expected and observed outcomes, and the first failed step. Identify each provider result as a fixture or live evidence. [Phase 12 handoff](../DOCS/PHASES.md#current-handoff)
 
 ## 1. Disposable PostgreSQL and Redis
 
-Run from a clean QA checkout on the other device. Set a disposable password in the shell and URL-encode it if required. Keep the shell environment separate from any account with access to Neon or production.
+Use a shell separate from any account with access to Neon or production. Export a fresh URL-safe disposable value as `POSTGRES_PASSWORD` before running the block.
 
 ```sh
 git fetch origin main
 git rev-parse HEAD origin/main
+test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" || exit 1
+: "${POSTGRES_PASSWORD:?Set the disposable PostgreSQL password in this shell}"
 docker run -d --rm --name safarai-final-qa-pg \
   -p 127.0.0.1:5433:5432 -e POSTGRES_USER=qa \
   -e POSTGRES_DB=safarai_final_disposable -e POSTGRES_PASSWORD \
@@ -37,7 +39,7 @@ pnpm --filter @safarai/backend exec vitest run src/api-integration.test.ts \
   src/services/station.capacity.integration.test.ts --minWorkers=1 --maxWorkers=1
 ```
 
-Check applied migrations `0001` through `0006`, the PostGIS index and the new expense foreign key. Try writes and reads for older trips without an expense or journal. Confirm an existing account reads an empty deletion status.
+Record all six applied migrations, the PostGIS index, the expense foreign key, the clean second deploy, and the guarded test results. On the upgrade fixture, try reads and writes for older trips without an expense or journal. Confirm an existing account reads an empty deletion status.
 
 Rehearse the `0004` and `0003` down scripts in reverse order against a separate scratch database with only migrations `0001`–`0004` applied. Preserve one incompatible fixture in each refusal test. After testing the refusal, use a compatible copy for rollback. Deploy the full candidate again and confirm all six migrations apply. Rehearse an upgrade from `0005` with existing trip and SOS fixtures. Use a separate backup and restore exercise for `0005` and `0006`, which have no committed down migration. [Existing migration rehearsal](PHASE-2-DEFERRED-VALIDATION-PLAN.md)
 
@@ -47,17 +49,15 @@ Start the production-mode API and a production frontend build on the other devic
 
 ```sh
 pnpm --filter @safarai/backend build
-pnpm --filter @safarai/backend start
+NODE_ENV=production pnpm --filter @safarai/backend start
 # In another shell with the disposable web build configuration
 pnpm --filter @safarai/frontend build
 pnpm --filter @safarai/frontend start
 curl --fail http://localhost:5000/api/v1/health/live
 curl --fail http://localhost:5000/api/v1/health/ready
-docker restart safarai-final-qa-redis
-curl --fail http://localhost:5000/api/v1/health/ready
 ```
 
-Verify a sustained Redis interruption as well as a clean restart. Liveness stays 200 during the outage. Readiness and authenticated operations that depend on revocation state fail closed with 503. Check recovery, refresh-cookie rotation, concurrent refresh claims, socket reconnect, and REST reconciliation from the server-confirmed state.
+On the disposable device, pause Redis to create a sustained interruption. Record liveness staying 200 and readiness and authenticated operations failing closed with 503. Resume Redis and capture recovery. Separately restart Redis and confirm refresh-cookie rotation, concurrent refresh claims, socket reconnect, and REST reconciliation from server-confirmed state.
 
 | Fixture scenario | Expected outcome |
 | --- | --- |
