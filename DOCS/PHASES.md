@@ -749,6 +749,17 @@ reviews
 
 This phase is mandatory.
 
+## Current handoff
+
+The `994e3d2` checkpoint passed frozen installation, build, typecheck, lint, and automated tests. The next milestone is to collect evidence against the actual candidate on an isolated QA device. [GitHub CI #22](https://github.com/satyapradip/SafarAI/actions/runs/47433744600), [release status](../AUDIT/FINAL-SAFARAI-MAIN-READY-REPORT.md)
+
+1. Record the candidate SHA. Apply migrations `0001` through `0006` on a clean PostgreSQL and PostGIS database and rehearse an upgrade from `0005` with existing trip records.
+2. Run the guarded database tests and verify Redis recovery, concurrent holds, mileage idempotency, socket ownership, and private records through a restart.
+3. Use approved provider credentials to verify one representative EV corridor and a bounded charging-directory sync. Capture provenance and behavior when a provider is unavailable.
+4. Verify staged HTTPS cookies and CORS, manual accessibility, backup and restore, and the operator’s privacy and deletion workflow before approving the Phase 13 pilot.
+
+The [other-device runbook](../AUDIT/OTHER-DEVICE-INFRASTRUCTURE-VALIDATION.md) contains commands and expected results.
+
 ## 12.1 Security
 
 - [ ] OWASP review

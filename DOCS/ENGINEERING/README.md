@@ -1,6 +1,6 @@
 # SafarAI engineering documentation
 
-Deployment acceptance remains conditional. The current candidate adds the bounded charging directory job, owner-scoped garage and saved journeys, PostgreSQL-backed private SOS records, trip journal and expenses, and owner-scoped deletion requests.
+GitHub CI passed on `main` at `994e3d2`. The next milestone is Phase 12 infrastructure and release hardening. The candidate includes owner-scoped trip records and deletion requests, a bounded charging directory job, and the responsive beige, deep-blue, and black interface. [CI evidence](../../AUDIT/FINAL-TEST-EVIDENCE.md), [Phase 12 handoff](../PHASES.md#current-handoff)
 
 | Current reference | What it verifies |
 | --- | --- |

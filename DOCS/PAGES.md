@@ -180,24 +180,14 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 - **Primary user:** Prospective traveler (EV or scenic roadtripper), not signed in.
 - **MVP status:** MVP
 - **Entry points:** Direct visit, shared links, search.
-- **Primary actions:** `Plan a trip` (leads into authentication and then `/trips/new`), `Explore how it works` (scrolls to the explanation).
-- **Key information displayed:**
-  - Headline: **"Plan the road. Understand the journey."**
-  - Supporting copy: "Routes, EV charging, weather, places and live trip guidance — connected in one intelligent journey."
-  - The core loop explained as trip → vehicle → route → energy → charging → journey.
-  - Sections from `DOCS/DESIGN.md` §10: product promise, EV Journey Intelligence, Scenic Explorer, how it works, a plain explanation of data freshness and trust, AI Copilot, Live Trip preview, final call to action, footer.
+- **Primary actions.** `Plan a trip` opens `/trips/plan` for guests and signed-in travelers. `See how it works` scrolls to the explanation. The header theme toggle remembers the light or dark preference on the device.
+- **Key information displayed.** “Plan the drive. Know the charge.” introduces route planning, energy estimates, and charging options. The labelled EV hero sits beside the From and To controls on desktop and above them on phones. The landing also explains data limits and links to example drives and CoPilot. [Design specification](DESIGN.md#page-01--landing-page-)
 - **Important states:** Loading is not applicable (static content). Any illustrative route or vehicle composition must be visibly illustrative.
 - **Trust/provenance requirements:** Marketing copy makes no claim of real-time accuracy, guaranteed charging, guaranteed reservations, absolute safety or provider coverage. Example numbers (SOC, range, chargers) are labelled as illustrative if shown. Testimonials appear only when real (`DOCS/DESIGN.md` §10).
 - **Navigation relationship:** Public navigation with sign-in. Entry to `/login`, `/register`.
 - **Business/rules constraints:** No fake social-login buttons; support only authentication providers that are implemented. No demo-account button in production (§8).
 - **Dependencies:** None on backend data.
-- **Current implementation (DEC-070, 2026-11-02):** headline "Every kilometre, accounted for." with the trip starter as
-  the primary action (guest planning, no account needed; places confirmed in `/trips/plan`), a labelled route
-  illustration (charging *candidates*, no numbers), four capabilities that exist today (route and energy, charging
-  candidates, trip in progress with an account, emergency help), how it works, principles, the assistant, example
-  drives (open `/trips/plan?from=&to=`, no longer the legacy planner presets) and a footer with public links and
-  sign-in/registration only. Not promoted: weather (no provider in QA), battery health (no way to record logs),
-  Scenic Explorer, testimonials, statistics or partners.
+- **Planner handoff.** The trip starter and example drives open `/trips/plan?from=&to=` with search text. The traveler confirms each place in the planner. The footer links to sign-in, registration, emergency help, privacy, and terms.
 
 ---
 

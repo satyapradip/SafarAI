@@ -1,10 +1,10 @@
 # Final frontend redesign
 
-SafarAI’s shared tokens use beige as the main daytime surface, near-black at night, and deep blue for actions and focus. The shell, auth, account, trip, station and administrative surfaces share the palette and existing primitives. Translucent navigation and restrained scroll motion leave forms and data tables visually quiet. Inter and Space Grotesk provide the main hierarchy. Instrument Serif italic appears in the landing headline. All three are bundled and licensed.
+SafarAI’s shared tokens use beige for the light canvas, black for the dark canvas, and deep blue for section backgrounds and actions. The sun and moon toggle follows the device setting initially and remembers an explicit choice. Open rows and dividers replace many landing and dashboard boxes. Frosted surfaces mark the navigation, trip starter, and featured dashboard journey. The logo and favicon share an S-shaped route mark. Space Grotesk sets headings and navigation, Inter sets body text, and Instrument Serif italic accents the landing headline.
 
 | Surface | Candidate behavior and design |
 | --- | --- |
-| Landing and account entry | Updated responsive EV heading and journey starter, lightweight editorial image, accessible form fields, real privacy and terms links. |
+| Landing and account entry | The illustrative EV photograph fills the desktop hero and spans the phone layout. The glass journey starter hands both places to the planner. Account and legal screens also expose the theme toggle. |
 | Dashboard and profile | Shared navigation and cards, recorded-trip values including zero, garage writes, profile update and a confirmed privacy-request panel. |
 | Journey planner and results | Existing route and deterministic energy flows, verified input handling and truth states. The legacy estimator labels conditions and requires explicit confirmation. |
 | My trips and saved details | Filtered/paged history, recorded measurements with decimals, server-confirmed edits, an owned journal and saved expenses on the existing detail route. |
