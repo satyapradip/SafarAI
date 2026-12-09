@@ -33,6 +33,8 @@ async (page) => {
   const deletesByHold = new Map();
   let observeHistory;
   let createCalls = 0;
+  let loseCreateResponse = false;
+  let failGrid = false;
   const heldDeletes = new Map();
   let heldHistory;
   let heldRefresh;
@@ -135,14 +137,17 @@ async (page) => {
     if (path === '/vehicles') return ok([{ id: vehicleId, make: 'Fixture', model: 'EV', year: 2026 }]);
     if (path === '/stations/' + stationId) return ok({ id: stationId, name: fixture.stationName, maxPowerKw: 50, tariffPerKwh: 10, address: 'Fixture address' });
     if (path === '/stations/' + stationId + '/slots') {
-      return ok({ slots: [{ startTime: fixture.slotStartTime, endTime: fixture.slotEndTime, bookedCount: 0, availableCount: 1, isAvailable: true }] });
+      if (failGrid) return error(503);
+      return ok({ slots: [{ startTime: loseCreateResponse ? '2026-12-10T11:00:00.000Z' : fixture.slotStartTime, endTime: loseCreateResponse ? '2026-12-10T11:30:00.000Z' : fixture.slotEndTime, bookedCount: 0, availableCount: 1, isAvailable: true }] });
     }
     if (path === '/stations/' + stationId + '/book' && req.method() === 'POST') {
       createCalls++;
       assert(req.postDataJSON().vehicleId === vehicleId, 'create must use selected vehicle');
-      const created = { ...fixture, id: '12121212-0000-4000-8000-000000000003', holdKind: 'LOCAL_HOLD', operatorConfirmed: false };
+      const start = req.postDataJSON().slotStartTime;
+      const created = { ...fixture, slotStartTime: start, slotEndTime: new Date(Date.parse(start) + 1_800_000).toISOString(),
+        id: loseCreateResponse ? '12121212-0000-4000-8000-000000000099' : '12121212-0000-4000-8000-000000000003', holdKind: 'LOCAL_HOLD', operatorConfirmed: false };
       rows = [{ ...created, holdKind: 'UNKNOWN', operatorConfirmed: null }, ...rows];
-      return ok(created, 201);
+      return loseCreateResponse ? route.abort() : ok(created, 201);
     }
     return error(404);
   });
@@ -232,6 +237,18 @@ async (page) => {
 
   account = ownerId;
   await page.goto(base + '/stations/' + stationId + '/book');
+  const record = page.getByRole('button', {name: 'Record Slot Hold'});
+  await visible(record);
+  await visible(page.getByText('Cost unknown', {exact:true}));
+  failGrid = true;
+  await page.getByLabel('Slot date').fill('2026-12-11');
+  await visible(page.getByRole('button', {name: 'Retry slots'}));
+  assert(await record.isDisabled(), 'failed grid must discard the previous date selection');
+  failGrid = false;
+  await page.getByLabel('Slot date').fill('2026-12-10');
+  await page.getByRole('button', {name: /60 Minutes/}).click();
+  assert(await record.isDisabled(), 'a single half-hour cannot supply an hour-long hold');
+  await page.getByRole('button', {name: /30 Minutes/}).click();
   await page.getByRole('button', { name: 'Record Slot Hold' }).click();
   const recorded = await visible(page.getByRole('dialog', { name: 'Slot Hold Recorded' }));
   await visible(recorded.getByText('Fixture Charge Point', { exact: true }));
@@ -240,12 +257,26 @@ async (page) => {
   const createdCard = page.getByRole('listitem').filter({ hasText: '12121212-0000-4000-8000-000000000003' });
   await visible(createdCard.getByText('Hold recorded', { exact: true }));
   assert(createCalls === 1, 'exactly one creation request');
+  // Lose both the committed creation response and the first history read. Retrying must be read-only.
+  loseCreateResponse = true;
+  await page.goto(base + '/stations/' + stationId + '/book');
+  listFailure = true;
+  await page.getByRole('button', {name: 'Record Slot Hold'}).click();
+  const check = await visible(page.getByRole('button', {name: 'Check hold history'}));
+  listFailure = false;
+  await check.click();
+  await visible(page.getByRole('dialog', {name: 'Charging Session Record'}));
+  assert(createCalls === 2, 'an uncertain creation can be reconciled without another POST');
+  loseCreateResponse = false;
+  await page.getByRole('dialog').getByRole('link', {name:'My charging holds'}).click();
+  await page.waitForURL('**/stations/bookings');
+
 
   await page.setViewportSize({ width: 1280, height: 800 });
   loseCancellationResponse = true;
   const lostReplyHistory = deferredResponse();
   heldHistory = lostReplyHistory;
-  await page.getByRole('button', { name: 'Cancel hold at ' + fixture.stationName }).click();
+  await createdCard.getByRole('button', { name: 'Cancel hold at ' + fixture.stationName }).click();
   await dialog.getByRole('button', { name: 'Cancel hold', exact: true }).click();
   await visible(dialog.getByRole('button', { name: /Cancelling/ }));
   await page.keyboard.press('Escape');

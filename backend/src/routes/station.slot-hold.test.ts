@@ -83,7 +83,7 @@ function stationRow(status = 'ACTIVE'): StationRow {
   } as unknown as StationRow;
 }
 
-function holdTransaction() {
+function holdTransaction(existing: { vehicleId: string; slotStartTime: Date; slotEndTime: Date }[] = []) {
   vi.spyOn(stationRepository, 'lockForUpdate').mockResolvedValue(true);
   const create = vi.fn(async (args: { data: Record<string, unknown> }) => ({
     ...args.data,
@@ -95,7 +95,7 @@ function holdTransaction() {
   }));
   const tx = {
     vehicle: { findFirst: vi.fn(async () => ({ id: VEH_A, userId: USER_A })) },
-    chargingSession: { findMany: vi.fn(async () => []), create },
+    chargingSession: { findMany: vi.fn(async () => existing), create },
   };
   vi.spyOn(prisma, '$transaction').mockImplementation((async (fn: (t: typeof tx) => unknown) => fn(tx)) as never);
   return create;
@@ -103,7 +103,30 @@ function holdTransaction() {
 
 const slotStartTime = () => new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
+describe('station calendar in India', () => {
+  it.each(['2027-01-09', '2027-01-08T20:00:00Z'])('returns the same 36 half-hours for %s regardless of server timezone', async date => {
+    vi.spyOn(stationRepository, 'findById').mockResolvedValue(stationRow());
+    vi.spyOn(prisma.chargingSession, 'findMany').mockResolvedValue([]);
+    const response = await request(app).get(`/api/v1/stations/${STATION}/slots`).query({date});
+    expect(response.status).toBe(200);
+    expect(response.body.data.date).toBe('2027-01-09');
+    expect(response.body.data.slots).toHaveLength(36);
+    expect(response.body.data.slots[0].startTime).toBe('2027-01-09T00:30:00.000Z');
+    expect(response.body.data.slots.at(-1).endTime).toBe('2027-01-09T18:30:00.000Z');
+  });
+});
+
 describe('POST /stations/:id/book records a LOCAL_HOLD, never a reservation', () => {
+  it('rejects a repeated vehicle and interval under the station lock even when another bay is available', async () => {
+    const start = new Date(slotStartTime());
+    vi.spyOn(stationRepository, 'findById').mockResolvedValue(stationRow());
+    const create = holdTransaction([{ vehicleId: VEH_A, slotStartTime: start, slotEndTime: new Date(+start + 1800000) }]);
+    const response = await request(app).post(`/api/v1/stations/${STATION}/book`).set('Authorization', asA)
+      .send({ vehicleId: VEH_A, slotStartTime: start.toISOString(), durationMinutes: '30' });
+    expect(response.status).toBe(409);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('the response is a local hold that no operator confirmed; BOOKED is kept for compatibility', async () => {
     vi.spyOn(stationRepository, 'findById').mockResolvedValue(stationRow());
     holdTransaction();

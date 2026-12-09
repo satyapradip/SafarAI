@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import {
   CalendarCheck,
   ArrowLeft,
@@ -11,10 +12,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { ChargingStationDto, ChargingSessionDto, VehicleDto } from '@safarai/types';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, ApiError, getSessionEpoch } from '@/lib/api-client';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { CHARGING_HOLDS_PATH, formatHoldDateTime } from '@/lib/charging-holds';
+import { CHARGING_HOLDS_PATH, formatHoldDateTime, listChargingHolds, HOLD_REQUEST_TIMEOUT_MS } from '@/lib/charging-holds';
 import { StationBookingSkeleton } from '@/components/ui/skeletons/StationBookingSkeleton';
 import { useAuth } from '@/providers/AuthProvider';
 import {
@@ -23,142 +24,123 @@ import {
   SLOT_GRID_NOTE,
   type SlotCell,
   describeSlotHold,
-  isSlotSelectable,
+  availableStarts,
+  commonHoldTariff,
+  matchesOpenHold,
+  type HoldSelection,
   slotCellLabel,
 } from '@/lib/slot-hold';
 
 export default function BookSlotPage() {
-  const params = useParams();
+  const { id: stationId } = useParams<{ id: string }>();
+  const { user, isLoading } = useAuth();
+  if (isLoading) return <StationBookingSkeleton />;
+  return <BookingForm key={`${stationId}:${user?.id}:${getSessionEpoch()}`} stationId={stationId} userId={user?.id} />;
+}
+
+function BookingForm({ stationId, userId }: { stationId: string; userId?: string }) {
   const router = useRouter();
-  const stationId = params.id as string;
-  const { user } = useAuth();
-
-  const [station, setStation] = useState<ChargingStationDto | null>(null);
-  const [vehicles, setVehicles] = useState<VehicleDto[]>([]);
-  const [selectedVehicleId, setSelectedVehicleId] = useState<string>('');
-  const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
-  );
-  const [slotGrid, setSlotGrid] = useState<SlotCell[]>([]);
-
-  const [selectedSlotStart, setSelectedSlotStart] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()));
+  const [vehicleChoice, setVehicleChoice] = useState('');
+  const [slotChoice, setSlotChoice] = useState('');
   const [durationMinutes, setDurationMinutes] = useState<'30' | '60'>('30');
-  const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Success Confirmation State
+  const [uncertain, setUncertain] = useState<HoldSelection | null>(null);
   const [bookingSuccess, setBookingSuccess] = useState<ChargingSessionDto | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
 
-  // Fetch Station & Vehicles
-  useEffect(() => {
-    async function loadData() {
-      try {
-        setIsLoading(true);
-        const [stationRes, vehiclesRes] = await Promise.all([
-          apiClient<ChargingStationDto>(`/stations/${stationId}`),
-          apiClient<VehicleDto[]>('/vehicles').catch(() => []),
-        ]);
+  const stationQuery = useQuery({
+    queryKey: ['hold-station', stationId],
+    queryFn: ({ signal }) => apiClient<ChargingStationDto>(`/stations/${stationId}`, { signal }),
+    retry: false,
+  });
+  const vehicleQuery = useQuery({
+    queryKey: ['hold-vehicles', userId, getSessionEpoch()],
+    queryFn: ({ signal }) => apiClient<VehicleDto[]>('/vehicles', { signal }),
+    enabled: Boolean(userId),
+    retry: false,
+  });
+  const grid = useQuery({
+    queryKey: ['hold-slots', stationId, selectedDate],
+    queryFn: ({ signal }) => apiClient<{ slots: SlotCell[] }>(`/stations/${stationId}/slots?date=${selectedDate}`, { signal }),
+    enabled: Boolean(selectedDate),
+    retry: false,
+  });
+  const station = stationQuery.data;
+  const vehicles = vehicleQuery.isSuccess ? vehicleQuery.data : [];
+  const selectedVehicleId = vehicles.find(v => v.id === vehicleChoice)?.id ?? vehicles.at(0)?.id;
+  const slotGrid = grid.isSuccess && !grid.isFetching ? grid.data.slots : [];
+  const starts = availableStarts(slotGrid, durationMinutes, Date.now());
+  const preferredStart = slotChoice || slotGrid.find(slot => starts.has(slot.startTime))?.startTime;
+  const selectedSlotStart = preferredStart && starts.has(preferredStart) ? preferredStart : undefined;
+  const tariff = commonHoldTariff(station?.connectors ?? []);
+  const estimatedKwh = station?.maxPowerKw == null ? null : station.maxPowerKw * Number(durationMinutes) / 60 * 0.85;
+  const estimatedCost = estimatedKwh === null || tariff === null ? null : Math.round(estimatedKwh * tariff);
 
-        const stationData = (stationRes as typeof stationRes & { data?: typeof stationRes })?.data || stationRes;
-        setStation(stationData);
-        const vehList = Array.isArray(vehiclesRes)
-          ? vehiclesRes
-          : (vehiclesRes as { data?: VehicleDto[] })?.data || [];
-        if (vehList.length > 0) {
-          setVehicles(vehList);
-          setSelectedVehicleId(vehList[0].id);
-        }
-      } catch (err) {
-        setError((err instanceof Error && err.message) || 'Failed to load booking details');
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    if (stationId) {
-      loadData();
-    }
-  }, [stationId]);
-
-  // Fetch Slot Availability Grid for Selected Date
-  useEffect(() => {
-    async function loadSlots() {
-      try {
-        const res = await apiClient<{ slots: SlotCell[] }>(`/stations/${stationId}/slots?date=${selectedDate}`);
-
-        const slotData = (res as typeof res & { data?: typeof res })?.data || res;
-        const slots = slotData?.slots || [];
-        setSlotGrid(slots);
-        // Auto-select first available slot if not selected
-        const firstAvail = slots.find(isSlotSelectable);
-        if (firstAvail) {
-          setSelectedSlotStart(firstAvail.startTime);
-        }
-      } catch (err) {
-        console.error('Failed to load slots:', err);
-      }
-    }
-
-    if (stationId && selectedDate) {
-      loadSlots();
-    }
-  }, [stationId, selectedDate]);
-
-  // Dynamic Cost Calculation
-  // UNKNOWN power/tariff => UNKNOWN estimate (null), never 0
-  const estimatedKwh = station && station.maxPowerKw !== null
-    ? Number(
-        (
-          Number(station.maxPowerKw) *
-          (Number(durationMinutes) / 60) *
-          0.85
-        ).toFixed(1)
-      )
-    : null;
-
-  const estimatedCost =
-    station && estimatedKwh !== null && station.tariffPerKwh !== null
-      ? Math.round(estimatedKwh * station.tariffPerKwh)
-      : null;
-
-  const handleConfirmBooking = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (!selectedSlotStart) {
-      setError('Please select an available charging time slot.');
-      return;
-    }
-    if (!selectedVehicleId) {
-      setError(user ? NO_VEHICLE_FOR_HOLD : SIGN_IN_FOR_HOLD);
-      return;
-    }
-
+  async function reconcile(selection: HoldSelection, signal: AbortSignal) {
+    setUncertain(selection);
+    setError('Checking your hold history for the requested interval…');
     try {
-      setIsSubmitting(true);
-      setError(null);
-
-      const res = await apiClient<ChargingSessionDto>(
-        `/stations/${stationId}/book`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            vehicleId: selectedVehicleId,
-            slotStartTime: selectedSlotStart,
-            durationMinutes,
-          }),
-        }
-      );
-
-      const bookingData = (res as typeof res & { data?: typeof res })?.data || res;
-      setBookingSuccess(bookingData);
-    } catch (err) {
-      setError((err instanceof Error && err.message) || 'The slot hold could not be recorded. Please try again.');
-    } finally {
-      setIsSubmitting(false);
+      const history = await listChargingHolds(selection.userId, signal);
+      if (signal.aborted) return;
+      const match = history.find(hold => matchesOpenHold(hold, selection));
+      if (match) {
+        setBookingSuccess(match);
+        setError(null);
+      } else {
+        setError('Your latest history contains no matching active hold. Check the refreshed slot grid before trying again.');
+        void grid.refetch();
+      }
+      setUncertain(null);
+    } catch {
+      if (!signal.aborted) setError('The hold could not be confirmed. Check your history before recording another hold.');
     }
-  };
+  }
 
-  if (isLoading) {
+  async function submit() {
+    if (pending.current || bookingSuccess || !userId) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      if (uncertain) {
+        await reconcile(uncertain, controller.signal);
+        return;
+      }
+      if (!selectedVehicleId || !selectedSlotStart || Date.parse(selectedSlotStart) <= Date.now()) {
+        setError('Choose a vehicle and a future interval with available capacity.');
+        return;
+      }
+      const selection: HoldSelection = { stationId, userId, vehicleId: selectedVehicleId, slotStartTime: selectedSlotStart, durationMinutes };
+      try {
+        const result = await apiClient<ChargingSessionDto>(`/stations/${stationId}/book`, {
+          method: 'POST',
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(HOLD_REQUEST_TIMEOUT_MS)]),
+          body: JSON.stringify({ vehicleId: selectedVehicleId, slotStartTime: selectedSlotStart, durationMinutes }),
+        });
+        if (controller.signal.aborted) return;
+        if (matchesOpenHold(result, selection) && result.holdKind === 'LOCAL_HOLD' && result.operatorConfirmed === false) {
+          setBookingSuccess(result);
+          return;
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (err instanceof ApiError && [400, 401, 403, 404, 429].includes(err.statusCode)) {
+          setError(err.message);
+          return;
+        }
+      }
+      await reconcile(selection, controller.signal);
+    } finally {
+      if (!controller.signal.aborted) setIsSubmitting(false);
+      pending.current = null;
+    }
+  }
+
+  if (stationQuery.isPending || (userId && vehicleQuery.isPending)) {
     return <StationBookingSkeleton />;
   }
 
@@ -166,7 +148,8 @@ export default function BookSlotPage() {
     return (
       <div className="max-w-md mx-auto my-16 p-8 bg-surface rounded-3xl border border-slate-100 text-center space-y-4 shadow-sm">
         <AlertCircle className="w-12 h-12 text-rose-500 mx-auto" />
-        <h2 className="text-lg font-extrabold text-slate-900">Station Not Found</h2>
+        <h2 className="text-lg font-extrabold text-slate-900">Station details unavailable</h2>
+        <Button onClick={() => void stationQuery.refetch()}>Try again</Button>
         <ButtonLink href="/stations" variant="secondary" className="mt-2">
           Return to Locator
         </ButtonLink>
@@ -200,13 +183,12 @@ export default function BookSlotPage() {
             Hold a Charging Slot in SafarAI
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Recorded in SafarAI only, at <span className="font-bold text-slate-800">{station.name}</span> (
-            {station.networkName})
+            This station-wide hold does not select a connector or reserve a physical bay. Recorded in SafarAI only, at <span className="font-bold text-slate-800">{station.name}</span>{station.networkName ? ` (${station.networkName})` : ''}
           </p>
         </div>
 
         {error && (
-          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center space-x-2">
+          <div role="alert" className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center space-x-2">
             <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
             <span>{error}</span>
           </div>
@@ -216,18 +198,20 @@ export default function BookSlotPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-6 border-b border-slate-100">
           {/* Vehicle Select */}
           <div className="space-y-1.5">
-            <label className="text-[11px] font-extrabold uppercase text-slate-400 block tracking-wider">
+            <label className="text-[11px] font-extrabold uppercase text-slate-600 block tracking-wider">
               1. Select Vehicle
             </label>
-            {vehicles.length > 0 ? (
-              <select
+            {vehicleQuery.isError ? (
+              <div role="alert">Vehicles could not be loaded. <button onClick={() => void vehicleQuery.refetch()} className="underline">Try again</button></div>
+            ) : vehicles.length > 0 ? (
+              <select aria-label="Vehicle" disabled={isSubmitting || Boolean(uncertain)}
                 value={selectedVehicleId}
-                onChange={(e) => setSelectedVehicleId(e.target.value)}
+                onChange={(e) => setVehicleChoice(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 font-bold text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-azure-500 cursor-pointer"
               >
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.make} {v.model} ({v.batteryCapacityKwh} kWh)
+                    {v.make} {v.model}{v.batteryCapacityKwh == null ? '' : ` (${v.batteryCapacityKwh} kWh)`}
                   </option>
                 ))}
               </select>
@@ -236,9 +220,9 @@ export default function BookSlotPage() {
                 className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800 space-y-2"
                 data-testid="hold-no-vehicle"
               >
-                <p>{user ? NO_VEHICLE_FOR_HOLD : SIGN_IN_FOR_HOLD}</p>
-                <Link href={user ? `/stations/${stationId}` : '/login'} className="underline">
-                  {user ? 'Back to station details' : 'Sign in'}
+                <p>{userId ? NO_VEHICLE_FOR_HOLD : SIGN_IN_FOR_HOLD}</p>
+                <Link href={userId ? `/stations/${stationId}` : '/login'} className="underline">
+                  {userId ? 'Back to station details' : 'Sign in'}
                 </Link>
               </div>
             )}
@@ -246,12 +230,13 @@ export default function BookSlotPage() {
 
           {/* Duration Select */}
           <div className="space-y-1.5">
-            <label className="text-[11px] font-extrabold uppercase text-slate-400 block tracking-wider">
+            <label className="text-[11px] font-extrabold uppercase text-slate-600 block tracking-wider">
               2. Slot Duration
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                disabled={isSubmitting || Boolean(uncertain)}
                 onClick={() => setDurationMinutes('30')}
                 className={`py-2.5 rounded-2xl text-xs font-extrabold border transition-all ${
                   durationMinutes === '30'
@@ -259,10 +244,11 @@ export default function BookSlotPage() {
                     : 'bg-slate-50 text-slate-700 border-slate-200'
                 }`}
               >
-                ⚡ 30 Minutes
+                30 Minutes
               </button>
               <button
                 type="button"
+                disabled={isSubmitting || Boolean(uncertain)}
                 onClick={() => setDurationMinutes('60')}
                 className={`py-2.5 rounded-2xl text-xs font-extrabold border transition-all ${
                   durationMinutes === '60'
@@ -270,7 +256,7 @@ export default function BookSlotPage() {
                     : 'bg-slate-50 text-slate-700 border-slate-200'
                 }`}
               >
-                ⚡⚡ 60 Minutes (Full)
+                60 Minutes
               </button>
             </div>
           </div>
@@ -279,23 +265,27 @@ export default function BookSlotPage() {
         {/* Step 2: Date Selector & 30-Min Visual Slot Grid */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <label className="text-[11px] font-extrabold uppercase text-slate-400 block tracking-wider">
-              3. Choose Time Slot
+            <label className="text-[11px] font-extrabold uppercase text-slate-600 block tracking-wider">
+              3. Choose Time Slot (India time)
             </label>
             <input
-              type="date"
+              type="date" aria-label="Slot date" disabled={isSubmitting || Boolean(uncertain)}
               value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
+              onChange={(e) => { setSlotChoice(''); setSelectedDate(e.target.value); }}
               className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-none"
             />
           </div>
 
           <p className="text-[11px] text-slate-500" data-testid="hold-grid-note">{SLOT_GRID_NOTE}</p>
 
+          {grid.isError && <p role="alert">Slots could not be loaded. <button className="underline" onClick={() => void grid.refetch()}>Retry slots</button></p>}
+          {grid.isFetching && <p role="status">Loading slots…</p>}
+          {grid.isSuccess && !grid.isFetching && !starts.size && <p role="status">No available future interval for this duration. Choose another date or duration.</p>}
           {/* 30-Minute Interval Buttons Grid */}
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5 pt-2 max-h-64 overflow-y-auto pr-1">
-            {slotGrid.map((slot, idx) => {
+            {slotGrid.map((slot) => {
               const startFormatted = new Date(slot.startTime).toLocaleTimeString([], {
+                timeZone: 'Asia/Kolkata',
                 hour: '2-digit',
                 minute: '2-digit',
               });
@@ -303,12 +293,12 @@ export default function BookSlotPage() {
 
               return (
                 <button
-                  key={idx}
+                  key={slot.startTime}
                   type="button"
-                  disabled={!isSlotSelectable(slot)}
-                  onClick={() => setSelectedSlotStart(slot.startTime)}
+                  disabled={!starts.has(slot.startTime) || isSubmitting || Boolean(uncertain)}
+                  onClick={() => setSlotChoice(slot.startTime)}
                   className={`p-2.5 rounded-2xl text-center border flex flex-col items-center justify-center transition-all ${
-                    !isSlotSelectable(slot)
+                    !starts.has(slot.startTime)
                       ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60'
                       : isSelected
                       ? 'bg-gradient-to-r from-azure-600 to-sky-600 border-azure-600 text-white shadow-md shadow-azure-600/30 scale-105'
@@ -334,24 +324,24 @@ export default function BookSlotPage() {
             <div className="flex items-baseline space-x-2 mt-0.5">
               <span className="text-2xl font-extrabold text-slate-900">{estimatedCost === null ? 'Cost unknown' : `₹${estimatedCost}`}</span>
               <span className="text-xs font-bold text-emerald-600">
-                {estimatedKwh === null ? '(power unknown)' : `(~${estimatedKwh} kWh at ${station.maxPowerKw} kW)`}
+                {estimatedKwh === null ? '(power unknown)' : `(~${estimatedKwh.toFixed(1)} kWh at ${station.maxPowerKw} kW)`}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              Tariff: {station.tariffPerKwh === null ? 'unknown' : `₹${station.tariffPerKwh}/kWh`} • Estimate only: SafarAI does not bill or start charging
+            <p className="text-[11px] text-slate-600 mt-0.5">
+              Tariff: {tariff === null ? 'unknown for this hold' : `₹${tariff}/kWh`} • Assumes 85% of the station’s maximum power throughout. SafarAI does not bill or start charging
             </p>
           </div>
 
           <Button
-            onClick={handleConfirmBooking}
+            onClick={submit}
             variant="primary"
             size="lg"
-            disabled={!selectedSlotStart || !selectedVehicleId}
+            disabled={isSubmitting || (!uncertain && (!selectedSlotStart || !selectedVehicleId))}
             isLoading={isSubmitting}
             className="shrink-0"
           >
             {!isSubmitting && <CalendarCheck className="w-4 h-4" aria-hidden="true" />}
-            <span>{isSubmitting ? 'Recording...' : 'Record Slot Hold'}</span>
+            <span>{isSubmitting ? 'Checking…' : uncertain ? 'Check hold history' : 'Record Slot Hold'}</span>
           </Button>
         </div>
       </div>

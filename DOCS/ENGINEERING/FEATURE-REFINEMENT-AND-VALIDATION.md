@@ -276,3 +276,50 @@ Clean
 ```
 
 </details>
+
+## Checkpoint 4. Charging discovery and local holds — 10 December 2026 IST
+
+**Ready for code review.** Branch `fix/charging-discovery-holds` starts at `f0d84ce8bd5dd486d19eba5e837600f763bae71f`, the fetched GitHub main and merge of PR #7. The local `main` branch was 17 commits behind that remote ref. The independent planner checkpoint remained unstaged in its worktree (13 files). The release-candidate worktree retained its Gmail and planner changes. This checkout contains the charging change only. [PR #7](https://github.com/satyapradip/SafarAI/pull/7) · [Post-merge CI](https://github.com/satyapradip/SafarAI/actions/runs/48392826688)
+
+| Traveler action | Baseline observation and repair | Evidence |
+|---|---|---|
+| Search for a suitable connector | With CCS2 and a 50 kW minimum, the original database predicate could accept a slow CCS2 connector using another connector's higher station maximum. The route test failed on the missing connector power predicate. Type, power and tariff constraints now apply to the same connector in one database filter. Power-only searches can still use a reported station maximum. | PASS in Express route tests and a filtered browser journey with fixture storage. Actual index use and query timing are unmeasured. |
+| Choose a day and duration | A failed grid request after switching dates left the old date bookable in Chrome. The form now uses date/station-scoped reads, clears unavailable choices, and exposes a retry. A 60-minute hold requires two contiguous available half-hours. Past starts and unknown capacity cannot be selected. Failed vehicle reads have their own retry and no longer masquerade as an empty account. | PASS in Chrome and slot interval tests. |
+| Read the station clock | On a UTC server the old calendar returned 06:00 UTC for the first slot. An ISO instant after midnight in India could also return the preceding calendar date. Search dates and returned intervals now use India's calendar. The grid labels its clock. For 9 January 2027 both date and instant tests expect 36 cells from 00:30 UTC through 18:30 UTC, equivalent to 06:00 through midnight IST. | PASS in route tests. |
+| Understand the estimate | The original form displayed a rupee estimate using the lowest station tariff even when the applicable connector tariff was unknown. It now requires a common known price across the listed connectors. Missing and differing rates leave cost unknown, and an explicit zero price remains valid. The power assumption is visible. The hold identifies a station, vehicle and interval. It cannot allocate a physical bay or specific connector. | PASS in unit and browser tests. |
+| Create, lose a reply, retry | The baseline Express route returned a second 201 for an identical vehicle and interval when a second bay was available. The repaired service checks active overlaps inside the existing station transaction lock. An active duplicate returns 409 before insert. The form guards repeated taps, checks the acknowledgement against the requested owner, station, vehicle and exact interval, then consults owner-scoped history after an uncertain outcome. When the history read fails, the retry button performs a read. A matching stored record retains its historical provenance. An empty read permits an explicit retry after a refreshed grid; the server guard also covers a first write arriving late. | PASS. One real Express POST survived a deliberate lost acknowledgement. The browser reopened the one stored hold through history. |
+| Manage and cancel | The existing policy permits only an owned BOOKED hold strictly before its start. At the start, during the interval and after it ends the record stays historical. The database row is locked before the decision clock is sampled. Existing account checks, private history responses, confirmation dialog, timeout reconciliation, account switching, offline, empty and retry states remain covered. | PASS in local route and browser tests. Production storage persistence is untested here. |
+
+**Capacity invariant.** Peak simultaneous BOOKED and ACTIVE intervals at a station cannot exceed its capacity. Half-open intervals allow one hold to start exactly when another ends. The duplicate check reuses the existing station lock and overlapping-row query, adding only the vehicle ID to its projection. The query-order test still observes one overlapping-holds read. A normal creation has one POST. In the lost-response browser scenario, the read retry after an unavailable history issued zero extra POSTs. These are operation counts for the stated fixture workload. History currently loads all records for an owner. Production history volumes, query plans, tail latency and connection-pool pressure remain unmeasured.
+
+### Validation and scope
+
+| Check | Result |
+|---|---|
+| Toolchain and static checks | PASS. Node 24.22.1, pnpm 11.22.0, offline frozen install, shared types build and Prisma client generation. Frontend and backend production builds, typechecks, lint and Git whitespace passed. |
+| Frontend Vitest | PASS. 910 passed, zero failed or skipped. |
+| Backend Vitest | PASS for the executed suite. 1,718 passed, zero failed and 32 database-gated cases skipped. |
+| Production Chrome and actual loopback Express | PASS at 768 px with reduced motion and keyboard activation. Searched by name, CCS2 and 50 kW, opened the matching station and its reported availability source, then used the protected creation URL. Exercised real route handlers, JWT verification, service logic, time grid, write, owned list and reload. Storage, credentials, vehicle list and Redis were synthetic. The database fixture recorded exactly one hold. |
+| Production Chrome with controlled HTTP faults | PASS at 375 and 1280 px. Wrong-date failure, unavailable 60-minute interval, unknown price, lost create acknowledgement and a failed reconciliation read, duplicate cancellation, late responses, account switch, offline, loading/empty/error and navigation. The fixture served API responses locally and blocked external requests. |
+| Disposable PostGIS and remote checks | BLOCKED for this local change pending approved PR CI or an approved disposable target. The base SHA's required verify job passed 54 database-suite cases with zero skips. PR #7's verify and GitGuardian passed. Those results predate the new duplicate, competing-traveler and adjacent-boundary cases. No remote checks ran for this worktree. |
+| Hosted/operator validation | NOT RUN. No live station provider, real customer, database, real email or deployment was used. No claim of confirmed connector availability or operator reservation follows from this checkpoint. |
+
+**Reproduce.** Run the frontend and backend Vitest suites serially with `--minWorkers=1 --maxWorkers=1` and database opt-in disabled. For the controlled browser regression use the production frontend built with loopback API/WS URLs and Playwright CLI `run-code --filename frontend/tests/charging-holds.browser.js`. The checked-in driver defaults to port 3187. This run used a temporary port substitution to 3198 to preserve an existing listener. The separate Express smoke used temporary synthetic repository adapters on 3199.
+
+### Changed-file manifest
+
+- `backend/src/routes/station.search.test.ts`
+- `backend/src/routes/station.slot-hold.test.ts`
+- `backend/src/services/station.booking-concurrency.test.ts`
+- `backend/src/services/station.capacity.integration.test.ts`
+- `backend/src/services/station.service.ts`
+- `frontend/src/app/(dashboard)/stations/[id]/book/page.tsx`
+- `frontend/src/lib/slot-hold.test.ts`
+- `frontend/src/lib/slot-hold.ts`
+- `frontend/tests/charging-holds.browser.js`
+- `DOCS/ENGINEERING/FEATURE-REFINEMENT-AND-VALIDATION.md`
+- [DOCS/ENGINEERING/evidence/charging-holds/before.png](evidence/charging-holds/before.png)
+- [DOCS/ENGINEERING/evidence/charging-holds/after.png](evidence/charging-holds/after.png)
+- [DOCS/ENGINEERING/evidence/charging-holds/unavailable.png](evidence/charging-holds/unavailable.png)
+
+**Release decision.** The page inventory marks the protected hold creation route legacy/deferred. The directory advertises history and links to station details. Decide whether travelers should see a clearly labeled local-hold action in discovery before enabling it there. Connector-specific allocation would require a capacity and ownership contract beyond the current station-level design. Existing past-hold behavior already has an approved rule. Next engineering checkpoint is Live Trip and history. Publication, required checks and review remain separate gates.

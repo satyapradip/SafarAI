@@ -7,6 +7,8 @@ import {
   UNKNOWN_HOLD_BODY,
   describeSlotHold,
   isSlotSelectable,
+  availableStarts,
+  commonHoldTariff,
   slotCellLabel,
   type SlotCell,
 } from './slot-hold';
@@ -40,11 +42,30 @@ describe('describeSlotHold', () => {
   });
 });
 
+it('prices a station-wide hold only when all listed connectors share a known tariff', () => {
+  const rates = (...values: (number | null)[]) => values.map(tariffPerKwh => ({ tariffPerKwh }));
+  expect(commonHoldTariff([])).toBeNull();
+  expect(commonHoldTariff(rates(10, null))).toBeNull();
+  expect(commonHoldTariff(rates(10, 15))).toBeNull();
+  expect(commonHoldTariff(rates(0))).toBe(0);
+  expect(commonHoldTariff(rates(12, 12))).toBe(12);
+});
+
 describe('slot grid labels', () => {
   it('unknown capacity is "Capacity unknown", never "Full", and cannot be chosen', () => {
     const unknown = cell({ availableCount: null, isAvailable: null });
     expect(slotCellLabel(unknown)).toBe('Capacity unknown');
     expect(isSlotSelectable(unknown)).toBe(false);
+  });
+
+  it('allows an hour only when both consecutive cells have room and the start is still in the future', () => {
+    const first = cell();
+    const next = cell({ startTime: first.endTime, endTime: '2026-10-28T11:00:00.000Z' });
+    const now = Date.parse(first.startTime) - 1;
+    expect([...availableStarts([first, next], '60', now)]).toEqual([first.startTime]);
+    expect([...availableStarts([first, { ...next, availableCount: 0 }], '60', now)]).toEqual([]);
+    expect([...availableStarts([first], '60', now)]).toEqual([]);
+    expect([...availableStarts([first, next], '30', now + 1)]).toEqual([next.startTime]);
   });
 
   it('counts are SafarAI holds, never "free" bays', () => {

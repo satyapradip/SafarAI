@@ -48,3 +48,34 @@ export function slotCellLabel(slot: SlotCell): string {
 
 /** Only a slot known to have room can be chosen. */
 export const isSlotSelectable = (slot: SlotCell): boolean => slot.isAvailable === true;
+
+/** Cover the whole requested interval with contiguous half-hour cells. */
+export function availableStarts(slots: readonly SlotCell[], duration: '30' | '60', now: number): Set<string> {
+  const open = new Set(slots.filter(slot => isSlotSelectable(slot) && (slot.availableCount ?? 0) > 0 &&
+    Date.parse(slot.startTime) > now && Date.parse(slot.endTime) - Date.parse(slot.startTime) === 1_800_000)
+    .map(slot => slot.startTime));
+  if (duration === '30') return open;
+  return new Set(slots.filter(slot => open.has(slot.startTime) && open.has(slot.endTime)).map(slot => slot.startTime));
+}
+
+export interface HoldSelection {
+  userId: string;
+  stationId: string;
+  vehicleId: string;
+  slotStartTime: string;
+  durationMinutes: '30' | '60';
+}
+
+export function matchesOpenHold(hold: ChargingSessionDto, selection: HoldSelection): boolean {
+  return typeof hold?.id === 'string' && hold.id.length > 0 && (hold.status === 'BOOKED' || hold.status === 'ACTIVE') &&
+    hold.userId === selection.userId && hold.stationId === selection.stationId && hold.vehicleId === selection.vehicleId &&
+    Date.parse(hold.slotStartTime) === Date.parse(selection.slotStartTime) &&
+    Date.parse(hold.slotEndTime) === Date.parse(selection.slotStartTime) + Number(selection.durationMinutes) * 60_000;
+}
+
+/** A station-wide hold has no selected connector. Its lowest listing tariff may not apply. */
+export function commonHoldTariff(connectors: readonly { tariffPerKwh: number | null }[]): number | null {
+  const rate = connectors[0]?.tariffPerKwh;
+  if (rate == null || !Number.isFinite(rate) || rate < 0) return null;
+  return connectors.every(connector => connector.tariffPerKwh === rate) ? rate : null;
+}

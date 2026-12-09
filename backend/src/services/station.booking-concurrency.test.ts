@@ -168,7 +168,7 @@ describe('bookSlot transaction boundaries and locking protocol', () => {
         slotStartTime: { lt: expectedEnd },
         slotEndTime: { gt: expectedStart },
       },
-      select: { slotStartTime: true, slotEndTime: true },
+      select: { vehicleId: true, slotStartTime: true, slotEndTime: true },
     });
   });
 
