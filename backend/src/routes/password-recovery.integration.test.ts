@@ -1,13 +1,15 @@
 import { randomUUID, createHash } from 'node:crypto';
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
 import { assertIntegrationTarget } from '../db/target-guard.js';
 
 describe.skipIf(process.env.SAFARAI_INTEGRATION_DB !== '1')('password recovery on disposable PostgreSQL', () => {
   const email = `recovery-${randomUUID()}@example.test`;
-  const initialPassword = `Test-${randomUUID()}-1`;
-  const newPassword = `New-${randomUUID()}-2`;
+  // Unique credentials per test account, with the uppercase letter and digit required by registration.
+  const makeCredential = () => [randomUUID(), 'A', 1].join('');
+  const initialPassword = makeCredential();
+  const newPassword = makeCredential();
   const links: URL[] = [];
   let refuseDelivery = false;
   let app: Express;
@@ -46,7 +48,10 @@ describe.skipIf(process.env.SAFARAI_INTEGRATION_DB !== '1')('password recovery o
     const failed = await ask(email);
     expect(failed.status).toBe(202);
     expect(failed.body.data).toEqual(absent.body.data);
-    await expect.poll(async () => (await prisma.user.findUniqueOrThrow({ where: { email } })).recoveryDigest).toBeNull();
+    await vi.waitFor(async () => {
+      const account = await prisma.user.findUniqueOrThrow({ where: { email }, select: { recoveryDigest: true } });
+      expect(account.recoveryDigest === null).toBe(true);
+    }, { timeout: 5000 });
     refuseDelivery = false;
     expect((await ask(email)).status).toBe(202);
     expect(links).toHaveLength(1);

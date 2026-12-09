@@ -51,9 +51,30 @@ verify_rows() {
 verify_rows
 [[ $(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb AND NOT has_schema_privilege(current_user,'public','CREATE') AND NOT has_table_privilege(current_user,'public._prisma_migrations','SELECT') FROM pg_roles WHERE rolname=current_user") == t ]]
 export SAFARAI_INTEGRATION_DB=1
+suite_status=0
 pnpm exec vitest run --minWorkers=1 --maxWorkers=1 --reporter=json --outputFile="$scratch/db-results.json" \
-  src/services/station.capacity.integration.test.ts src/repositories/station.repository.integration.test.ts src/api-integration.test.ts src/routes/password-recovery.integration.test.ts
-node -e 'const r=require(process.argv[1]); if (!r.success || !r.numPassedTests || r.numPendingTests || r.numTodoTests) process.exit(1); console.log(r.numPassedTests, "database-suite tests passed without skips")' "$scratch/db-results.json"
+  src/services/station.capacity.integration.test.ts src/repositories/station.repository.integration.test.ts src/api-integration.test.ts src/routes/password-recovery.integration.test.ts || suite_status=$?
+# Report test names only. Assertion details can contain cookies, addresses or recovery tokens.
+if (( suite_status != 0 )); then
+  if [[ -s "$scratch/db-results.json" ]]; then
+    node -e 'for (const suite of require(process.argv[1]).testResults) {
+      for (const test of suite.assertionResults) {
+        if (test.status === "failed") console.error("Failed:", test.fullName);
+      }
+    }' "$scratch/db-results.json"
+  fi
+  exit "$suite_status"
+fi
+# Vitest 1.6.1 JSON totals include some skipped cases as passes. Read each case status.
+node -e 'const report = require(process.argv[1]);
+  const cases = report.testResults.flatMap(suite => suite.assertionResults);
+  const unpassed = cases.filter(test => test.status !== "passed");
+  if (!report.success || !cases.length || unpassed.length ||
+      report.testResults.some(suite => suite.status !== "passed" || !suite.assertionResults.length)) {
+    console.error("Database suite incomplete:", unpassed.length, "non-passing cases across", cases.length, "reported cases");
+    process.exit(1);
+  }
+  console.log(cases.length, "database-suite tests passed without skips");' "$scratch/db-results.json"
 verify_rows
 # Restore the pre-upgrade fixture in a second database. The candidate database remains available.
 sha256sum -c "$scratch/pre-upgrade.sha256"
