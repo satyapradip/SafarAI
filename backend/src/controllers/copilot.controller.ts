@@ -9,7 +9,7 @@ const queryNumber = (min: number, max: number) => z.string().trim().min(1).trans
 const corridorContextQuerySchema = z.object({
   lat: queryNumber(-90, 90),
   lng: queryNumber(-180, 180),
-  mode: z.enum(['EV', 'PETROL']).default('EV'),
+  mode: z.enum(['EV', 'PETROL']).optional(),
   soc: queryNumber(0, 100).optional(),
 });
 
@@ -20,8 +20,9 @@ export class CopilotController {
    */
   async processQuery(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      res.setHeader('Cache-Control', 'private, no-store');
       const validated = AssistantQueryRequestSchema.parse(req.body);
-      const result = await copilotService.processQuery(validated);
+      const result = await copilotService.processQuery(validated, req.user?.sub);
 
       const response: ApiResponse<typeof result> = {
         success: true,

@@ -48,9 +48,10 @@ export function toAvailabilityDto(row: Pick<StationRow, 'availabilities'>, now: 
     confidence: num(obs.confidence),
     rawPayloadHash: obs.rawPayloadHash,
   };
-  const freshness = evaluateFreshness(provenance, now);
+  // Bay occupancy changes quickly. An observation without a provider expiry must still age out.
+  const freshness = obs.observedAt > now ? 'UNKNOWN' : evaluateFreshness(provenance, now, 5 * 60_000);
   // An expired observation must not be presented as current: degrade to UNKNOWN.
-  if (freshness === 'EXPIRED') {
+  if (freshness === 'EXPIRED' || freshness === 'UNKNOWN') {
     return { state: 'UNKNOWN', availableCount: null, totalCount: obs.totalCount, freshness, provenance };
   }
   return {

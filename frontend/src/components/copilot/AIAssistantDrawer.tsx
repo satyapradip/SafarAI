@@ -1,20 +1,9 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  Mic,
-  Volume2,
-  VolumeX,
-  Send,
-  X,
-  User,
-  MapPin,
-  AlertTriangle,
-  Languages,
-  MessageSquareText,
-} from 'lucide-react';
-import { apiClient } from '@/lib/api-client';
-import { buildCopilotQueryPayload, hasTripContext } from '@/lib/copilot-context';
+import { Mic, Volume2, VolumeX, Send, X, Languages, MessageSquareText } from 'lucide-react';
+import { apiClient, getSessionEpoch } from '@/lib/api-client';
+import { buildCopilotQueryPayload } from '@/lib/copilot-context';
 import { COPILOT_LOCATION_EXPLANATION } from '@/lib/device-location';
 import { Sheet } from '@/components/ui/dialog';
 import { AssistantQueryResponse } from '@safarai/types';
@@ -40,9 +29,6 @@ interface Message {
   id: string;
   sender: 'user' | 'assistant';
   text: string;
-  audioText?: string;
-  actionType?: string;
-  timestamp: string;
 }
 
 export interface AIAssistantDrawerProps {
@@ -55,15 +41,8 @@ export interface AIAssistantDrawerProps {
   isRequestingLocation?: boolean;
   /** Why the last location request failed (denied, unsupported, timed out); null otherwise. */
   locationMessage?: string | null;
-  /** Battery level from an authoritative source; omitted when unknown. */
-  currentSocPercent?: number;
-  vehicleMode?: 'EV' | 'PETROL';
+  stationId?: string;
   tripId?: string;
-  originName?: string;
-  destinationName?: string;
-  routePlanDetails?: string;
-  /** Speed reported by the device; omitted when unknown. */
-  speedKmh?: number;
 }
 
 export function AIAssistantDrawer({
@@ -73,56 +52,54 @@ export function AIAssistantDrawer({
   onRequestLocation,
   isRequestingLocation = false,
   locationMessage = null,
-  currentSocPercent,
-  vehicleMode = 'EV',
   tripId,
-  originName,
-  destinationName,
-  routePlanDetails,
-  speedKmh,
+  stationId,
 }: AIAssistantDrawerProps) {
-  const tripKnown = hasTripContext({ originName, destinationName });
+  const [tripLabel, setTripLabel] = useState<string>();
+  const [error, setError] = useState('');
+  const pending = useRef<AbortController | null>(null);
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
   const [query, setQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [audioEnabled, setAudioEnabled] = useState(true);
+  const [audioEnabled, setAudioEnabled] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'welcome-1',
-      sender: 'assistant',
-      text:
-        language === 'hi'
-          ? `नमस्ते! मैं SafarAI CoPilot हूँ। ${tripKnown ? `आपकी ट्रिप: ${originName} से ${destinationName}।` : 'अभी कोई सक्रिय ट्रिप जानकारी उपलब्ध नहीं है।'} पास के शौचालय, ढाबे या सुरक्षा सलाह के बारे में पूछें।`
-          : `Hello! I'm SafarAI CoPilot. ${tripKnown ? `Trip: ${originName} ➔ ${destinationName}.` : 'No active trip context is available.'} Ask me about nearby restrooms, food stops or safety advisories.`,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    },
-  ]);
-
+  const [messages, setMessages] = useState<Message[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
-  // Quick query pill presets. Traffic and range are not offered: no live traffic source is connected and
-  // the assistant does not calculate range or reachability.
-  const quickPills =
-    language === 'hi'
-      ? [
-          { label: '🚽 शौचालय कहाँ है?', query: 'पास में शौचालय कहाँ है?' },
-          { label: '🍲 शुद्ध शाकाहारी ढाबा', query: '20 किमी में शुद्ध शाकाहारी ढाबा दिखाओ' },
-          { label: '⚠️ हाईवे सावधानी', query: 'इस रास्ते में क्या सुरक्षा सावधानी बरतें?' },
-        ]
-      : [
-          { label: '🚽 Nearby Restroom', query: 'Where is the nearest restroom?' },
-          { label: '🍲 Veg Dhabas in 20km', query: 'Show pure veg dhabas within 20 km' },
-          { label: '⚠️ Safety Advisories', query: 'What safety advisories apply here?' },
-        ];
-
-  // Auto-scroll chat to bottom
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (!tripId) return;
+    const controller = new AbortController();
+    const epoch = getSessionEpoch();
+    apiClient<{ label: string }>('/copilot/trips/' + encodeURIComponent(tripId), {
+      signal: controller.signal,
+    })
+      .then((trip) => {
+        if (!controller.signal.aborted && epoch === getSessionEpoch()) setTripLabel(trip.label);
+      })
+      .catch(() => {
+        /* The drawer keeps general guidance when trip details are unavailable. */
+      });
+    return () => controller.abort();
+  }, [tripId]);
+  useEffect(
+    () => () => {
+      pending.current?.abort();
+      const recognition = speechRecognitionRef.current;
+      if (recognition) {
+        recognition.onresult = null;
+        recognition.onend = null;
+        recognition.onerror = null;
+        recognition.stop();
+      }
+      window.speechSynthesis?.cancel();
+    },
+    []
+  );
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ block: 'nearest' });
   }, [messages]);
-
   // Speech Synthesis (Audio Readback)
   const speakText = (text: string) => {
     if (!audioEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -147,10 +124,11 @@ export function AIAssistantDrawer({
       SpeechRecognition?: SpeechRecognitionConstructor;
       webkitSpeechRecognition?: SpeechRecognitionConstructor;
     };
-    const SpeechRecognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    const SpeechRecognition =
+      speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert('Speech recognition is not supported by your browser.');
+      setError('Speech input is unavailable in this browser. Type your question below.');
       return;
     }
 
@@ -184,13 +162,17 @@ export function AIAssistantDrawer({
 
   const handleSendQuery = async (queryText?: string) => {
     const textToSend = (queryText || query).trim();
-    if (!textToSend || isLoading) return;
+    if (!textToSend || pending.current) return;
+    const controller = new AbortController();
+    const epoch = getSessionEpoch();
+    const current = () => !controller.signal.aborted && epoch === getSessionEpoch();
+    pending.current = controller;
+    setError('');
 
     const userMessage: Message = {
       id: `usr-${Date.now()}`,
       sender: 'user',
       text: textToSend,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
     setMessages((prev) => [...prev, userMessage]);
@@ -198,295 +180,198 @@ export function AIAssistantDrawer({
     setIsLoading(true);
 
     try {
-      const res = await apiClient<AssistantQueryResponse>('/copilot/query', {
+      const responseData = await apiClient<AssistantQueryResponse>('/copilot/query', {
         method: 'POST',
+        signal: controller.signal,
         body: JSON.stringify(
           buildCopilotQueryPayload(textToSend, language, {
             currentLocation,
-            currentSocPercent,
-            vehicleMode,
             tripId,
-            originName,
-            destinationName,
-            routePlanDetails,
-            speedKmh,
+            stationId,
           })
         ),
       });
 
-      // apiClient unwraps the API envelope; also accept a response that arrives wrapped once more.
-      const responseData = (res as AssistantQueryResponse & { data?: AssistantQueryResponse })?.data || res;
-      if (responseData && responseData.answer) {
-        const assistantMsg: Message = {
-          id: `asst-${Date.now()}`,
-          sender: 'assistant',
-          text: responseData.answer,
-          audioText: responseData.audioText,
-          actionType: responseData.actionType,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        };
-        setMessages((prev) => [...prev, assistantMsg]);
-        if (responseData.audioText) {
-          speakText(responseData.audioText);
-        }
-      }
-    } catch {
-      // The assistant could not be reached: say so and invent nothing in its place.
-      const fallbackMsg: Message = {
+      if (!current()) return;
+      if (!responseData?.answer) throw new Error('Missing answer');
+      if (responseData.tripLabel) setTripLabel(responseData.tripLabel);
+      const assistantMsg: Message = {
         id: `asst-${Date.now()}`,
         sender: 'assistant',
-        text:
-          language === 'hi'
-            ? 'सहायक से संपर्क नहीं हो सका। अभी कोई उत्तर उपलब्ध नहीं है।'
-            : 'The assistant could not be reached. No answer is available right now.',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text: responseData.answer,
       };
-      setMessages((prev) => [...prev, fallbackMsg]);
+      setMessages((prev) => [...prev, assistantMsg]);
+      if (responseData.audioText) speakText(responseData.audioText);
+    } catch {
+      if (current()) {
+        setMessages((prev) => prev.filter((message) => message.id !== userMessage.id));
+        setQuery((current) => current || textToSend);
+        setError(
+          language === 'hi'
+            ? 'उत्तर नहीं मिला। फिर प्रयास करें।'
+            : 'Could not load an answer. Your question is ready to retry.'
+        );
+      }
     } finally {
-      setIsLoading(false);
+      if (pending.current === controller) pending.current = null;
+      if (current()) setIsLoading(false);
     }
   };
 
-  // A modal sheet (components/ui/dialog.tsx): focus moves in and is trapped, Escape and the backdrop close it,
-  // and focus returns to the Copilot button. The drawer's own styling is restyled in a later step.
+  const hi = language === 'hi';
   return (
     <Sheet
       open={isOpen}
       onClose={onClose}
       aria-labelledby="copilot-drawer-title"
-      className="sm:max-w-lg md:max-w-xl lg:w-[540px] xl:w-[580px] bg-[#141210] border-l border-stone-800"
+      className="flex h-full w-full flex-col bg-surface text-slate-900 sm:max-w-lg"
     >
-      {/* Header */}
-      <div className="p-4 border-b border-stone-800/90 flex items-center justify-between bg-[#181513]/70">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-[#28211c] border border-azure-500/40 text-azure-500 shadow-[0_4px_16px_rgba(10,132,255,0.15)]">
-            <MessageSquareText className="h-6 w-6" aria-hidden="true" />
-          </div>
-          <div>
-            <h3 id="copilot-drawer-title" className="text-base font-bold text-stone-100 flex items-center gap-2 tracking-tight">
-              SafarAI CoPilot{' '}
-            </h3>
-            <p className="text-[11px] text-stone-400 font-medium">Travel assistant</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Language Toggle */}
+      <header className="flex items-center justify-between gap-3 border-b border-slate-200 p-4">
+        <h2 id="copilot-drawer-title" className="flex items-center gap-2 text-lg font-semibold">
+          <MessageSquareText aria-hidden="true" />
+          SafarAI CoPilot
+        </h2>
+        <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1f1b18] hover:bg-[#2a2420] border border-stone-800 text-xs font-semibold text-stone-300 hover:text-azure-500 transition-all"
-            title="Toggle English / Hindi"
+            aria-label="Toggle English / Hindi"
+            className="p-2"
+            onClick={() => setLanguage(hi ? 'en' : 'hi')}
           >
-            <Languages className="h-3.5 w-3.5 text-azure-500" />
-            <span>{language === 'en' ? 'EN' : 'हिंदी'}</span>
+            <Languages className="inline h-4 w-4" /> {hi ? 'हिं' : 'EN'}
           </button>
-
-          {/* Audio Readback Mute Toggle */}
           <button
             type="button"
+            aria-label="Read answers aloud"
+            aria-pressed={audioEnabled}
+            className="p-2"
             onClick={() => {
-              if (isSpeaking && typeof window !== 'undefined') window.speechSynthesis.cancel();
+              if (isSpeaking) window.speechSynthesis?.cancel();
               setAudioEnabled(!audioEnabled);
             }}
-            className={`p-2 rounded-lg border text-xs transition-colors ${
-              audioEnabled
-                ? 'border-azure-500/40 bg-[#2b1f1a] text-azure-100'
-                : 'border-stone-800 bg-[#1a1715] text-stone-500'
-            }`}
-            title={audioEnabled ? 'Audio speech active' : 'Speech muted'}
           >
-            {audioEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            {audioEnabled ? <Volume2 /> : <VolumeX />}
           </button>
-
-          {/* Close button */}
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-lg text-stone-400 hover:text-stone-100 hover:bg-stone-800/80 transition-colors"
-            aria-label="Close drawer"
-          >
-            <X className="h-5 w-5" />
+          <button type="button" aria-label="Close assistant" className="p-2" onClick={onClose}>
+            <X />
           </button>
         </div>
-      </div>
-
-      {/* Context Chip: only what is actually known */}
-      <div
-        className="px-4 py-2 border-b border-stone-800/70 bg-[#161310]/80 flex items-center justify-between text-[11px] text-stone-400"
-        data-testid="copilot-context-chip"
-      >
-        <div className="flex items-center gap-2 truncate">
-          <span className="font-semibold text-stone-300 truncate">
-            {tripKnown ? `${originName} → ${destinationName}` : 'No active trip context available'}
-          </span>
-          <span className="text-stone-500 hidden sm:inline">
-            • {currentSocPercent !== undefined ? `Battery ${currentSocPercent}%` : 'Battery unavailable'}
-          </span>
-        </div>
-        {currentLocation || !onRequestLocation ? (
-          <span className="text-xs px-2 py-0.5 rounded bg-stone-800/80 text-stone-300 flex-shrink-0">
-            {currentLocation ? 'Device location shared' : 'Location not shared'}
-          </span>
-        ) : (
-          <button
-            type="button"
-            onClick={onRequestLocation}
-            disabled={isRequestingLocation}
-            aria-describedby="copilot-location-explanation"
-            className="text-xs px-2.5 py-1 rounded-md border border-stone-600 text-stone-100 hover:bg-stone-800 disabled:opacity-60 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
-            data-testid="copilot-share-location"
-          >
-            {isRequestingLocation ? 'Locating…' : 'Share my location'}
-          </button>
+      </header>
+      <p className="border-b border-slate-200 px-5 py-3 text-sm" data-testid="copilot-context-chip">
+        {tripLabel ??
+          (tripId
+            ? hi
+              ? 'चुनी यात्रा · उत्तर के साथ विवरण'
+              : 'Selected trip · details appear with your answer'
+            : hi
+              ? 'सामान्य यात्रा प्रश्न'
+              : 'General travel questions')}
+      </p>
+      <div role="log" aria-live="polite" className="min-h-0 flex-1 space-y-5 overflow-auto p-5">
+        {messages.length === 0 && (
+          <section className="space-y-4 py-3">
+            <h3 className="text-xl font-semibold">
+              {hi ? 'यात्रा के लिए क्या जानना है?' : 'What do you need for the road?'}
+            </h3>
+            {(hi
+              ? ['यात्रा की दूरी क्या है?', 'क्या बे खाली है?', 'यात्रा का खर्च कैसे निकालूँ?']
+              : ['How long is my route?', 'Is a bay free now?', 'How do I estimate trip cost?']
+            ).map((question) => (
+              <button
+                type="button"
+                key={question}
+                onClick={() => handleSendQuery(question)}
+                className="block text-left text-sm text-action underline underline-offset-4"
+              >
+                {question}
+              </button>
+            ))}
+          </section>
         )}
-      </div>
-      {!currentLocation && onRequestLocation && (
-        <div className="px-4 py-2 border-b border-stone-800/70 text-xs text-stone-400 space-y-1">
-          <p id="copilot-location-explanation">{COPILOT_LOCATION_EXPLANATION}</p>
-          {locationMessage && (
-            <p role="alert" className="text-amber-300" data-testid="copilot-location-error">
-              {locationMessage}
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* Quick Pills Bar */}
-      <div className="p-3 border-b border-stone-800/80 bg-[#161311]/50 overflow-x-auto scrollbar-none flex gap-2">
-        {quickPills.map((pill, idx) => (
-          <button
-            key={idx}
-            type="button"
-            onClick={() => handleSendQuery(pill.query)}
-            disabled={isLoading}
-            className="flex-shrink-0 px-3.5 py-1.5 rounded-full bg-[#1e1a17] border border-stone-800/90 hover:border-azure-500/50 hover:bg-[#29221c] text-xs font-medium text-stone-300 hover:text-azure-100 transition-all"
-          >
-            {pill.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Chat Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.map((msg) => (
+        {messages.map((message) => (
           <div
-            key={msg.id}
-            className={`flex items-start gap-3 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
+            key={message.id}
+            className={
+              message.sender === 'user' ? 'ml-8 rounded-lg bg-slate-100 p-3 text-slate-900' : 'mr-3'
+            }
           >
-            {msg.sender === 'assistant' && (
-              <div className="flex-shrink-0 w-8 h-8 rounded-xl bg-[#251e19] border border-azure-500/30 flex items-center justify-center text-azure-500 shadow-sm">
-                <MessageSquareText className="h-5 w-5" aria-hidden="true" />
-              </div>
-            )}
-
-            <div
-              className={`max-w-[85%] rounded-2xl p-3.5 text-xs sm:text-sm leading-relaxed ${
-                msg.sender === 'user'
-                  ? 'bg-gradient-to-r from-azure-600 to-azure-500 text-white font-medium rounded-tr-none shadow-md'
-                  : 'bg-[#1c1916] border border-stone-800/80 text-stone-200 rounded-tl-none shadow-sm'
-              }`}
-            >
-              <p className="whitespace-pre-wrap">{msg.text}</p>
-
-              {/* Source label. No charger reroute is offered: rerouting is a planner decision. */}
-              {(msg.actionType === 'SHOW_PLACES' || msg.actionType === 'SAFETY_ALERT') && (
-                <div className="mt-3 pt-2.5 border-t border-stone-800 flex items-center gap-2">
-                  {msg.actionType === 'SHOW_PLACES' && (
-                    <span className="text-[11px] text-azure-100 font-medium flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#251e19] border border-azure-500/30">
-                      <MapPin className="h-3.5 w-3.5 text-azure-500" /> From SafarAI curated place records
-                    </span>
-                  )}
-                  {msg.actionType === 'SAFETY_ALERT' && (
-                    <span className="text-[11px] text-amber-300 font-medium flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-950/50 border border-amber-500/30">
-                      <AlertTriangle className="h-3.5 w-3.5 text-amber-400" /> From SafarAI curated advisories
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <span className={`mt-1.5 block text-[10px] text-right ${msg.sender === 'user' ? 'text-orange-200/80' : 'text-stone-500'}`}>
-                {msg.timestamp}
-              </span>
-            </div>
-
-            {msg.sender === 'user' && (
-              <div className="flex-shrink-0 w-8 h-8 rounded-xl bg-[#2b2520] border border-stone-700 flex items-center justify-center text-stone-300">
-                <User className="h-4 w-4" />
-              </div>
-            )}
+            <span className="text-xs font-semibold">
+              {message.sender === 'user' ? (hi ? 'आप' : 'You') : 'SafarAI'}
+            </span>
+            <p className="mt-1 whitespace-pre-line break-words text-sm leading-relaxed">
+              {message.text}
+            </p>
           </div>
         ))}
-
-        {isLoading && (
-          <div className="flex items-center gap-3 text-xs text-stone-400 py-1.5 px-2">
-            <div className="w-4 h-4 rounded-full border-2 border-azure-500 border-t-transparent animate-spin" />
-            <span className="italic">Waiting for the assistant...</span>
-          </div>
-        )}
+        {isLoading && <p role="status">{hi ? 'जानकारी देख रहे हैं…' : 'Checking trip details…'}</p>}
         <div ref={messagesEndRef} />
       </div>
-
-      {/* Active Voice Listening Wave Visualizer */}
-      {isListening && (
-        <div className="px-4 py-2.5 bg-[#2a1d17] border-t border-azure-500/40 flex items-center justify-between text-xs text-azure-100 animate-fadeIn">
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-azure-500 animate-ping" />
-            <span className="font-semibold">Listening for road query...</span>
-          </div>
-          {/* Animated 5-bar Sound Wave Equalizer */}
-          <div className="flex items-center gap-1 h-4">
-            <span className="w-1 bg-azure-500 rounded-full animate-pulse h-3" />
-            <span className="w-1 bg-azure-100 rounded-full animate-pulse h-4" />
-            <span className="w-1 bg-azure-500 rounded-full animate-pulse h-2.5" />
-            <span className="w-1 bg-azure-100 rounded-full animate-pulse h-4" />
-            <span className="w-1 bg-azure-500 rounded-full animate-pulse h-3" />
-          </div>
-        </div>
-      )}
-
-      {/* Input Bar */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          handleSendQuery();
-        }}
-        className="p-3.5 border-t border-stone-800 bg-[#161311] flex items-center gap-2.5"
-      >
-        {/* Voice Dictation Button */}
-        <button
-          type="button"
-          onClick={toggleListening}
-          className={`p-2.5 rounded-xl border transition-colors ${
-            isListening
-              ? 'bg-action border-azure-100 text-white animate-pulse'
-              : 'bg-[#221e1a] border-stone-800 text-stone-300 hover:text-azure-500 hover:border-azure-500/40'
-          }`}
-          title={isListening ? 'Listening... click to stop' : 'Tap to speak query'}
+      <footer className="space-y-3 border-t border-slate-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {onRequestLocation && (
+          <details className="text-xs">
+            <summary className="cursor-pointer">{hi ? 'डिवाइस स्थान' : 'Device location'}</summary>
+            <p id="copilot-location-explanation" className="my-2">
+              {COPILOT_LOCATION_EXPLANATION}
+            </p>
+            {currentLocation ? (
+              'Device location shared'
+            ) : (
+              <button
+                type="button"
+                data-testid="copilot-share-location"
+                aria-describedby="copilot-location-explanation"
+                onClick={onRequestLocation}
+                disabled={isRequestingLocation}
+                className="text-action underline"
+              >
+                Share my location
+              </button>
+            )}
+            {locationMessage && <p role="alert">{locationMessage}</p>}
+          </details>
+        )}
+        {error && (
+          <p role="alert" className="text-sm">
+            {error}
+          </p>
+        )}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleSendQuery();
+          }}
+          className="flex items-center gap-2"
         >
-          <Mic className="h-4 w-4" />
-        </button>
-
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={
-            language === 'hi'
-              ? 'मार्ग सम्बन्धी प्रश्न पूछें (उदा. ट्रैफिक, ढाबा)...'
-              : 'Ask highway question (e.g. avoid traffic, food)...'
-          }
-          className="flex-1 bg-[#0e0d0c] border border-stone-800 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-azure-500/70 focus:ring-1 focus:ring-azure-500/30 transition-all"
-        />
-
-        <button
-          type="submit"
-          disabled={!query.trim() || isLoading}
-          className="p-2.5 rounded-xl bg-action hover:bg-action-pressed disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors shadow-sm"
-        >
-          <Send className="h-4 w-4" />
-        </button>
-      </form>
+          <label htmlFor="copilot-question" className="sr-only">
+            {hi ? 'यात्रा प्रश्न' : 'Travel question'}
+          </label>
+          <input
+            id="copilot-question"
+            maxLength={2000}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={hi ? 'यात्रा के बारे में पूछें' : 'Ask about your trip'}
+            className="min-w-0 flex-1 rounded-lg border border-slate-400 bg-transparent p-3 text-base"
+          />
+          <button
+            type="button"
+            aria-label="Dictate travel question"
+            aria-pressed={isListening}
+            onClick={toggleListening}
+            className="p-2"
+          >
+            <Mic />
+          </button>
+          <button
+            type="submit"
+            aria-label="Send question"
+            disabled={isLoading || !query.trim()}
+            className="rounded-lg bg-action p-3 text-white disabled:opacity-50"
+          >
+            <Send className="h-4 w-4" />
+          </button>
+        </form>
+      </footer>
     </Sheet>
   );
 }

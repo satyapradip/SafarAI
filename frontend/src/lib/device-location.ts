@@ -58,4 +58,4 @@ export function deviceLocationMessage(reason: DeviceLocationFailure): string {
 
 /** Why the Copilot asks for location; shown next to the explicit "Share my location" control. */
 export const COPILOT_LOCATION_EXPLANATION =
-  'Sharing your location lets the assistant answer questions about places and chargers near you. It is requested only when you tap.';
+  'Share your device location to look for nearby charging stations in the SafarAI directory. It is requested only when you tap.';

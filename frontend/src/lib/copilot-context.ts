@@ -10,6 +10,7 @@ export interface CopilotKnownContext {
   /** Battery level from an authoritative source. Live vehicle telemetry is not connected. */
   currentSocPercent?: number | null;
   vehicleMode?: 'EV' | 'PETROL';
+  stationId?: string;
   tripId?: string | null;
   originName?: string | null;
   destinationName?: string | null;
@@ -32,7 +33,8 @@ export function buildCopilotQueryPayload(
   const payload: AssistantQueryRequest = {
     query,
     language,
-    vehicleMode: ctx.vehicleMode ?? 'EV',
+    ...(ctx.vehicleMode && { vehicleMode: ctx.vehicleMode }),
+    ...(ctx.stationId && { stationId: ctx.stationId }),
   };
 
   if (ctx.currentLocation) payload.currentLocation = ctx.currentLocation;

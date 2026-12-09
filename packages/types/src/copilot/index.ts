@@ -73,7 +73,8 @@ export const AssistantQueryRequestSchema = z.object({
     .optional(),
   /** Battery level from an authoritative source. Omitted when unknown; never assumed. */
   currentSocPercent: z.number().min(0).max(100).optional(),
-  vehicleMode: z.enum(['EV', 'PETROL']).default('EV'),
+  vehicleMode: z.enum(['EV', 'PETROL']).optional(),
+  stationId: z.string().uuid().optional(),
   // Bounds (R1-E): free text reaches the LLM prompt, so its size is capped.
   tripId: z.string().max(100).optional(),
   originName: z.string().max(200).optional(),
@@ -86,6 +87,8 @@ export type AssistantQueryRequest = z.infer<typeof AssistantQueryRequestSchema>;
 export interface AssistantQueryResponse {
   answer: string;
   audioText: string;
+  /** Resolved by the server after confirming ownership. */
+  tripLabel?: string;
   actionType: AssistantActionType;
   suggestedAction?: {
     label: string;

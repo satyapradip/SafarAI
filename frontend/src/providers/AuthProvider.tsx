@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { UserDto, UserRole } from '@safarai/types';
+import { clearLastPlannedTrip } from '@/lib/use-last-planned-trip';
 import { apiClient, setAccessToken, getAccessToken, refreshSession, endSession, getSessionEpoch, signOutState, setSignOutState, observeSignOutState, SIGN_OUT_KEY } from '@/lib/api-client';
 import { DEMO_SEED_PASSWORD, DEMO_SIGN_IN_UNAVAILABLE } from '@/lib/demo-access';
 
@@ -56,6 +57,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const changeSession = useCallback(() => {
     const epoch = endSession();
+    clearLastPlannedTrip();
     authRequest.current?.abort();
     const controller = new AbortController();
     authRequest.current = controller;

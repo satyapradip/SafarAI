@@ -1,3 +1,5 @@
+import { isTestFixtureSource } from '@safarai/types';
+export { isTestFixtureSource } from '@safarai/types';
 import {
   DEFAULT_STATION_SEARCH_LIMIT,
   MAX_STATION_SEARCH_LENGTH,
@@ -30,11 +32,6 @@ export const SOURCE_TYPE_LABELS: Readonly<Record<DataSourceType, string>> = {
   COMMERCIAL_API: 'Commercial data provider',
   OPEN_DATA_API: 'Open data provider',
 };
-
-/** A record created for QA or tests (e.g. source name `QA-FIXTURE`). Never presented as real station data. */
-export function isTestFixtureSource(sourceName: string): boolean {
-  return /\b(qa|test)[-_ ]?fixture\b/i.test(sourceName);
-}
 
 export type StationVerification =
   | { kind: 'TEST_FIXTURE'; label: string }

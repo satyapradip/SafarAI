@@ -339,7 +339,9 @@ function TripResultsContent() {
                 <Fact
                   label="Battery on arrival"
                   value={facts.arrival.kind === 'ESTIMATE' ? `${facts.arrival.percent} %` : 'Runs out'}
-                  note={facts.arrival.kind === 'ESTIMATE' ? 'Estimated, without charging' : 'Charging needed on the way'}
+                  note={facts.arrival.kind === 'ESTIMATE'
+                    ? 'Without charging' + (policy ? ' · reserve ' + policy.minimumArrivalSocPercent.value + '%' : '')
+                    : 'Charging needed on the way'}
                   tone={facts.arrival.kind === 'RUNS_OUT' ? 'critical' : undefined}
                 />
               )}

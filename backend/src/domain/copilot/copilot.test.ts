@@ -1,107 +1,26 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AssistantQueryRequestSchema } from '@safarai/types';
 import { config } from '../../config/index.js';
-import {
-  copilotService,
-  buildCopilotSystemPrompt,
-  sanitizeModelActionType,
-  CorridorContext,
-} from '../../services/copilot.service.js';
+import { copilotService } from '../../services/copilot.service.js';
+import * as access from '../../services/trip-access.service.js';
+import { stationService } from '../../services/station.service.js';
+import { prisma } from '../../db/prisma.js';
 
-describe('CoPilotService & AI Assistant Engine (Phase 5B)', () => {
-  // R1-G4 (D1): these answers come from demo seed records, used only in explicit demo mode.
-  const configuredDemoMode = config.DEMO_MODE;
-  beforeEach(() => {
-    config.DEMO_MODE = true;
-  });
-  afterEach(() => {
-    config.DEMO_MODE = configuredDemoMode;
-  });
+const ask = (query: string, body = {}, user?: string) =>
+  copilotService.processQuery(AssistantQueryRequestSchema.parse({ query, ...body }), user);
+const configured = {
+  COPILOT_PROVIDER: config.COPILOT_PROVIDER,
+  MISTRAL_API_KEY: config.MISTRAL_API_KEY,
+  DEMO_MODE: config.DEMO_MODE,
+};
+const mumbaiPuneLocation = { latitude: 19, longitude: 73 };
+afterEach(() => {
+  Object.assign(config, configured);
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
-  const mumbaiPuneLocation = { latitude: 18.7845, longitude: 73.3752 }; // Khandala Ghat
-
-  it('should return contextual restroom recommendations in English and Hindi', async () => {
-    // English query
-    const resEn = await copilotService.processQuery({
-      query: 'Where is the nearest clean restroom?',
-      language: 'en',
-      currentLocation: mumbaiPuneLocation,
-      vehicleMode: 'EV',
-      currentSocPercent: 65,
-    });
-
-    expect(resEn.answer).toBeDefined();
-    expect(resEn.audioText).toBeDefined();
-    expect(resEn.answer.toLowerCase()).toMatch(/restroom|toilet|plaza|dhaba/);
-
-    // Hindi query
-    const resHi = await copilotService.processQuery({
-      query: 'पास में स्वच्छ शौचालय कहाँ है?',
-      language: 'hi',
-      currentLocation: mumbaiPuneLocation,
-      vehicleMode: 'EV',
-      currentSocPercent: 65,
-    });
-
-    expect(resHi.answer).toBeDefined();
-    expect(resHi.answer).toMatch(/शौचालय|टोल प्लाज़ा/);
-  });
-
-  // R0: this test previously asserted a range computed from a hardcoded 40.5 kWh pack / 0.145 kWh/km and
-  // a REROUTE_CHARGER decided by the assistant at 12% SOC. Range and reachability are deterministic
-  // planner outputs (CLAUDE.md non-negotiable 2), so the assistant must decline to calculate them.
-  it('should not calculate EV range or reachability, and never trigger a charger reroute', async () => {
-    const resSafe = await copilotService.processQuery({
-      query: 'Can I reach Pune without charging?',
-      language: 'en',
-      currentLocation: mumbaiPuneLocation,
-      vehicleMode: 'EV',
-      currentSocPercent: 65,
-    });
-
-    expect(resSafe.answer).toContain('65%');
-    expect(resSafe.answer).toMatch(/does not calculate range/i);
-    expect(resSafe.answer).not.toMatch(/\d+\s*km/);
-    expect(resSafe.actionType).toBe('NONE');
-
-    const resLow = await copilotService.processQuery({
-      query: 'Can I reach destination with my battery?',
-      language: 'en',
-      currentLocation: mumbaiPuneLocation,
-      vehicleMode: 'EV',
-      currentSocPercent: 12,
-    });
-
-    expect(resLow.actionType).toBe('NONE');
-    expect(resLow.answer).toContain('12%');
-    expect(resLow.answer).not.toMatch(/comfortably reach|low range|\d+\s*km/i);
-  });
-
-  it('should return verified food stops on corridor for food/dhaba queries', async () => {
-    const resFood = await copilotService.processQuery({
-      query: 'Show pure veg dhabas within 20 km',
-      language: 'en',
-      currentLocation: mumbaiPuneLocation,
-      vehicleMode: 'EV',
-      currentSocPercent: 50,
-    });
-
-    expect(resFood.actionType).toBe('SHOW_PLACES');
-    expect(resFood.answer).toMatch(/Nearby food stops|dhaba/i);
-  });
-
-  it('should return active highway scam advisories for safety queries', async () => {
-    const resScam = await copilotService.processQuery({
-      query: 'What are the scam warnings in this ghat?',
-      language: 'en',
-      currentLocation: mumbaiPuneLocation,
-      vehicleMode: 'EV',
-      currentSocPercent: 50,
-    });
-
-    expect(resScam.answer).toBeDefined();
-    expect(resScam.actionType === 'SAFETY_ALERT' || resScam.actionType === 'NONE').toBe(true);
-  });
-
+describe('travel assistant evidence and privacy', () => {
   it('should provide corridor context summary for HUD display', async () => {
     const context = await copilotService.getCorridorContext(mumbaiPuneLocation, 'EV', 55);
 
@@ -114,140 +33,161 @@ describe('CoPilotService & AI Assistant Engine (Phase 5B)', () => {
     expect(Array.isArray(context.safeHavens)).toBe(true);
   });
 
-  it('should handle custom user corridors (e.g. Kolkata to Goa) without hardcoding', async () => {
-    const kolkataLocation = { latitude: 22.5892, longitude: 88.3433 };
-    const res = await copilotService.processQuery({
-      query: 'Can I reach my destination without charging?',
-      language: 'en',
-      currentLocation: kolkataLocation,
-      originName: 'Kolkata Howrah',
-      destinationName: 'Goa Panaji',
-      routePlanDetails: 'Kolkata Howrah ➔ Goa Panaji Highway Corridor',
-      vehicleMode: 'EV',
-      currentSocPercent: 80,
+  it('redirects unrelated questions without reading a trip or calling a provider', async () => {
+    const lookup = vi.spyOn(access, 'findAccessibleIntent');
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    expect(
+      (await ask('Write a cake recipe', { tripId: 'intent_private' }, 'user')).answer
+    ).toContain('road trips');
+    expect(lookup).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('guest context cannot assert an EV, route, station price or private trip', async () => {
+    const lookup = vi.spyOn(access, 'findAccessibleIntent');
+    expect(AssistantQueryRequestSchema.parse({ query: 'hello' }).vehicleMode).toBeUndefined();
+    const result = await ask('How long is my route?', {
+      tripId: 'intent_private',
+      originName: 'Fake',
+      destinationName: 'Private',
     });
-
-    expect(res.answer).toBeDefined();
-    expect(res.answer).not.toContain('Pune');
+    expect(result.answer).toContain('Sign in');
+    expect(result.answer).not.toMatch(/Fake|Private|\d+ km/);
+    expect(lookup).not.toHaveBeenCalled();
   });
-});
-
-// R0 containment: the assistant never assumes a trip, route, vehicle, battery capacity, consumption,
-// speed, SOC or position, and never calculates range, reachability, charging stops or energy.
-describe('CoPilotService: no assumed trip, vehicle or telemetry context (R0)', () => {
-  const ASSUMED_ROUTE_MARKERS = [
-    'Mumbai',
-    'Pune',
-    'Hinjewadi',
-    'BKC',
-    'Expressway',
-    'NH 48',
-    'Vashi',
-    'Lonavala',
-    'Khalapur',
-    'Bhor Ghat',
-    'Khandala',
-    'Talegaon',
-    'Tata Power',
-  ];
-  const ASSUMED_VEHICLE_MARKERS = ['40.5', '0.145', '0.92', '88 km/h', 'km driving range'];
-
-  const noContext: CorridorContext = {
-    vehicleMode: 'EV',
-    nearbyPlaces: [],
-    scamAlerts: [],
-    safeHavens: [],
-  };
-
-  it('builds a prompt with no assumed route, landmark, charger, vehicle facts, speed or SOC', () => {
-    const prompt = buildCopilotSystemPrompt(noContext, 'en');
-
-    for (const marker of [...ASSUMED_ROUTE_MARKERS, ...ASSUMED_VEHICLE_MARKERS]) {
-      expect(prompt).not.toContain(marker);
+  it('asks a signed-in traveler to select a trip without guessing from history', async () => {
+    expect((await ask('my route', {}, 'user')).answer).toContain('Open the trip');
+  });
+  it.each([null, { ownerUserId: null }, { ownerUserId: 'foreign' }])(
+    'does not disclose an inaccessible or guest intent',
+    async (stored) => {
+      vi.spyOn(access, 'findAccessibleIntent').mockResolvedValue(stored as never);
+      await expect(ask('my trip', { tripId: 'intent_test' }, 'owner')).rejects.toThrow(
+        /not found/i
+      );
     }
-    expect(prompt).toContain('- Trip: unavailable (no active trip context)');
-    expect(prompt).toContain('- Device position: unavailable');
-    expect(prompt).toContain('- Battery level: unavailable');
-    expect(prompt).toContain('- Speed: unavailable');
-    expect(prompt).toContain('- Vehicle battery capacity, consumption and capability: unavailable');
-    expect(prompt).toMatch(/Never calculate or state a remaining range/);
-    expect(prompt).not.toContain('REROUTE_CHARGER');
-  });
-
-  it('puts only the supplied context into the prompt and computes nothing from it', () => {
-    const prompt = buildCopilotSystemPrompt(
-      {
-        ...noContext,
-        latitude: 22.5892,
-        longitude: 88.3433,
-        originName: 'Kolkata',
-        destinationName: 'Digha',
-        currentSocPercent: 61,
-        speedKmh: 54,
+  );
+  it('reads a saved vehicle under the same owner and labels missing routed data', async () => {
+    const response = {
+      createdAt: '2026-01-02T00:00:00Z',
+      intent: {
+        origin: { name: 'A' },
+        destination: { name: 'B' },
+        evParams: { savedVehicleId: 'ev' },
       },
-      'en'
+    };
+    vi.spyOn(access, 'findAccessibleIntent').mockResolvedValue({
+      ownerUserId: 'owner',
+      response,
+    } as never);
+    vi.spyOn(access, 'findCachedItinerary').mockResolvedValue(null);
+    const vehicle = vi
+      .spyOn(prisma.vehicle, 'findFirst')
+      .mockResolvedValue({ make: 'Test', model: 'EV' } as never);
+    const reply = await ask('my route', { tripId: 'intent_test' }, 'owner');
+    expect(vehicle).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'ev', userId: 'owner' } })
     );
-
-    expect(prompt).toContain('- Trip: Kolkata ➔ Digha');
-    expect(prompt).toContain('- Device position: 22.5892°N, 88.3433°E');
-    expect(prompt).toContain('- Battery level reported by the traveler: 61%');
-    expect(prompt).toContain('- Speed reported by the device: 54 km/h');
-    for (const marker of ASSUMED_VEHICLE_MARKERS) {
-      expect(prompt).not.toContain(marker);
-    }
+    expect(reply.tripLabel).toBe('A → B');
+    expect(reply.answer).toMatch(/unknown.*Generate/s);
+    expect(reply.answer).toContain('Test EV');
   });
-
-  it('gathers no default origin, destination, corridor, speed or SOC', async () => {
-    const context = await copilotService.getCorridorContext({ latitude: 22.5892, longitude: 88.3433 }, 'EV');
-
-    expect(context.originName).toBeUndefined();
-    expect(context.destinationName).toBeUndefined();
-    expect(context.speedKmh).toBeUndefined();
-    expect(context.currentSocPercent).toBeUndefined();
-    expect(context).not.toHaveProperty('corridorName');
+  it('requires evidence beyond battery percentage and suppresses demo records in both languages', async () => {
+    config.DEMO_MODE = true;
+    expect((await ask('Can I reach this charger at 18%?')).answer).toMatch(
+      /cannot confirm.*routed leg/i
+    );
+    expect(
+      (await ask('पास में शौचालय?', { language: 'hi', currentLocation: mumbaiPuneLocation })).answer
+    ).toContain('सत्यापित रिपोर्ट उपलब्ध नहीं');
   });
-
-  it('answers without a position, trip or SOC and states that they are unavailable', async () => {
-    const greeting = await copilotService.processQuery({ query: 'hello', language: 'en', vehicleMode: 'EV' });
-    expect(greeting.answer).toMatch(/No active trip context is available/);
-
-    const generic = await copilotService.processQuery({ query: 'what next?', language: 'en', vehicleMode: 'EV' });
-    expect(generic.answer).toMatch(/No active trip context is available/);
-    expect(generic.answer).toMatch(/Your position is unavailable/);
-
-    const range = await copilotService.processQuery({ query: 'How much range is left?', language: 'en', vehicleMode: 'EV' });
-    expect(range.answer).toMatch(/battery level is unavailable/i);
-    expect(range.actionType).toBe('NONE');
-
-    for (const res of [greeting, generic, range]) {
-      for (const marker of [...ASSUMED_ROUTE_MARKERS, ...ASSUMED_VEHICLE_MARKERS]) {
-        expect(res.answer).not.toContain(marker);
-        expect(res.audioText).not.toContain(marker);
-      }
-    }
-  });
-
-  it('gives no route-specific traffic advice because live traffic is not connected', async () => {
-    for (const language of ['en', 'hi'] as const) {
-      const res = await copilotService.processQuery({
-        query: 'How do I avoid traffic ahead? ट्रैफिक',
-        language,
-        vehicleMode: 'EV',
-        currentLocation: { latitude: 18.7845, longitude: 73.3752 },
+  it.each(['STALE', 'EXPIRED', 'UNKNOWN'])(
+    'never treats %s bay data as available',
+    async (freshness) => {
+      vi.spyOn(stationService, 'getStationById').mockResolvedValue({
+        provenance: { sourceName: 'Operator' },
+        availability: {
+          state: 'AVAILABLE',
+          freshness,
+          availableCount: 3,
+          provenance: { observedAt: new Date().toISOString() },
+        },
+      } as never);
+      const reply = await ask('Is a bay free now?', {
+        stationId: '11111111-1111-4111-8111-111111111111',
       });
-      for (const marker of [...ASSUMED_ROUTE_MARKERS, 'मुंबई', 'पुणे', 'खालापुर', 'भोर घाट']) {
-        expect(res.answer).not.toContain(marker);
-      }
+      expect(reply.answer).toMatch(/availability is unknown/);
+      expect(reply.answer).not.toContain('3 bays');
     }
-    const en = await copilotService.processQuery({ query: 'avoid traffic', language: 'en', vehicleMode: 'EV' });
-    expect(en.answer).toMatch(/Live traffic data is not connected/);
+  );
+  it('attributes a fresh observation and keeps the local hold distinct', async () => {
+    const observedAt = new Date().toISOString();
+    vi.spyOn(stationService, 'getStationById').mockResolvedValue({
+      provenance: { sourceName: 'Operator' },
+      availability: {
+        state: 'AVAILABLE',
+        freshness: 'FRESH',
+        availableCount: 1,
+        provenance: { observedAt, sourceName: 'Operator' },
+      },
+    } as never);
+    const reply = await ask('Is a bay free now?', {
+      stationId: '11111111-1111-4111-8111-111111111111',
+    });
+    expect(reply.answer).toContain(observedAt);
+    expect(reply.answer).toContain('Operator');
+    expect(reply.answer).toContain('does not confirm');
+  });
+  it('renders the listed connector tariff when the provider supplies a plausible different price', async () => {
+    config.COPILOT_PROVIDER = 'mistral';
+    config.MISTRAL_API_KEY = 'fixture-only';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ choices: [{ message: { content: '{"choice":0,"price":"₹199/kWh"}' } }] })
+      )
+    );
+    vi.spyOn(stationService, 'getStationById').mockResolvedValue({
+      provenance: { sourceName: 'Operator', fetchedAt: '2026-12-01T00:00:00Z' },
+      connectors: [{ connectorType: 'CCS2', tariffPerKwh: 18 }],
+    } as never);
+    const result = await ask('charging cost', {
+      stationId: '11111111-1111-4111-8111-111111111111',
+    });
+    expect(result.answer).toContain('CCS2 ₹18/kWh');
+    expect(result.answer).not.toContain('199');
+    expect(result.answer).toContain('cost is unknown');
   });
 
-  it('never lets the model choose a charger reroute', () => {
-    expect(sanitizeModelActionType('REROUTE_CHARGER')).toBe('NONE');
-    expect(sanitizeModelActionType('SOMETHING_ELSE')).toBe('NONE');
-    expect(sanitizeModelActionType(undefined)).toBe('NONE');
-    expect(sanitizeModelActionType('SHOW_PLACES')).toBe('SHOW_PLACES');
-    expect(sanitizeModelActionType('SAFETY_ALERT')).toBe('SAFETY_ALERT');
-  });
+  it.each(['wrong fact', 'malformed', 'rate limited', 'timeout', 'valid'])(
+    'restricts Mistral output and fallback: %s',
+    async (outcome) => {
+      config.COPILOT_PROVIDER = 'mistral';
+      config.MISTRAL_API_KEY = 'fixture-only';
+      const fetch = vi.fn(async () => {
+        if (outcome === 'timeout') throw new DOMException('Timeout', 'TimeoutError');
+        const content =
+          outcome === 'valid'
+            ? '{"choice":1}'
+            : outcome === 'wrong fact'
+              ? '{"choice":1,"price":"₹199","range":"140 km"}'
+              : 'bad';
+        return Response.json(
+          { choices: [{ message: { content } }] },
+          { status: outcome === 'rate limited' ? 429 : 200 }
+        );
+      });
+      vi.stubGlobal('fetch', fetch);
+      const reply = await ask('Travel cost for owner@example.test at 19.08123?', {
+        originName: 'Private address',
+        destinationName: 'Home',
+      });
+      expect(reply.answer).toContain('cost is unknown');
+      expect(reply.answer).not.toMatch(/199|140 km/);
+      const call = vi.mocked(globalThis.fetch).mock.calls[0][1];
+      expect(String(call?.body)).not.toMatch(/owner@|19\.08123|Private address|Home|fixture-only/);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      if (outcome === 'valid') expect(reply.answer).toContain('Enter your own rate');
+    }
+  );
 });

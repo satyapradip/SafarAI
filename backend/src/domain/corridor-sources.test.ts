@@ -97,8 +97,8 @@ describe('production mode (DEMO_MODE=false)', () => {
     expect(context).toMatchObject({ nearbyPlaces: [], scamAlerts: [], safeHavens: [] });
     expect(find).not.toHaveBeenCalled();
     expect(report).not.toHaveBeenCalled();
-    expect(restroom.answer).toBe('SafarAI has no restroom records for this area.');
-    expect(safety.answer).toBe('SafarAI has no advisory records for this area. This does not mean the area is safe.');
+    expect(restroom.answer).toMatch(/no verified.+restroom/i);
+    expect(safety.answer).toMatch(/no verified.+safety/i);
   });
 });
 
