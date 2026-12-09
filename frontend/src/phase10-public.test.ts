@@ -19,7 +19,7 @@ import {
 
 const SRC = fileURLToPath(new URL('.', import.meta.url));
 const code = (rel: string) =>
-  readFileSync(join(SRC, rel), 'utf8')
+  readFileSync(join(SRC, rel), 'utf8').replace(/\r\n/g, '\n')
     .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|[^:])\/\/.*$/gm, '$1');

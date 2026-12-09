@@ -38,6 +38,8 @@ cp prisma/schema.prisma "$scratch/prisma/"
 cp -r prisma/migrations/{migration_lock.toml,0001_phase1_foundation} "$scratch/prisma/migrations/"
 pnpm exec prisma migrate deploy --schema "$scratch/prisma/schema.prisma"
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "INSERT INTO users(id,name,email,password_hash) VALUES ('00000000-0000-4000-8000-000000000001','Upgrade fixture','upgrade@example.test','disabled')"
+docker exec "$db" pg_dump -Fc -U safarai_bootstrap -d safarai_staging > "$scratch/pre-upgrade.dump"
+sha256sum "$scratch/pre-upgrade.dump" > "$scratch/pre-upgrade.sha256"
 pnpm exec prisma migrate deploy
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f ../infra/staging/runtime-grants.sql
 use_role runtime
@@ -47,8 +49,15 @@ verify_rows() {
   [[ $(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT (SELECT count(*) FROM users)=1 AND (SELECT count(*) FROM charging_stations)=0 AND (SELECT count(*) FROM charging_sessions)=0") == t ]]
 }
 verify_rows
+[[ $(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT NOT rolsuper AND NOT rolcreaterole AND NOT rolcreatedb AND NOT has_schema_privilege(current_user,'public','CREATE') AND NOT has_table_privilege(current_user,'public._prisma_migrations','SELECT') FROM pg_roles WHERE rolname=current_user") == t ]]
 export SAFARAI_INTEGRATION_DB=1
 pnpm exec vitest run --minWorkers=1 --maxWorkers=1 --reporter=json --outputFile="$scratch/db-results.json" \
-  src/services/station.capacity.integration.test.ts src/repositories/station.repository.integration.test.ts src/api-integration.test.ts
+  src/services/station.capacity.integration.test.ts src/repositories/station.repository.integration.test.ts src/api-integration.test.ts src/routes/password-recovery.integration.test.ts
 node -e 'const r=require(process.argv[1]); if (!r.success || !r.numPassedTests || r.numPendingTests || r.numTodoTests) process.exit(1); console.log(r.numPassedTests, "database-suite tests passed without skips")' "$scratch/db-results.json"
 verify_rows
+# Restore the pre-upgrade fixture in a second database. The candidate database remains available.
+sha256sum -c "$scratch/pre-upgrade.sha256"
+docker exec "$db" createdb -U safarai_bootstrap -T template0 safarai_restore_test
+docker exec -i "$db" pg_restore --exit-on-error -U safarai_bootstrap -d safarai_restore_test < "$scratch/pre-upgrade.dump"
+[[ $(docker exec "$db" psql -U safarai_bootstrap -d safarai_restore_test -XAt -v ON_ERROR_STOP=1 -c "SELECT (SELECT count(*) FROM users WHERE email='upgrade@example.test')=1 AND (SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL)=1 AND ST_Distance(ST_Point(0,0),ST_Point(0,1))=1") == t ]]
+echo 'Pre-upgrade restore, migration ledger, fixture and spatial operation verified.'
