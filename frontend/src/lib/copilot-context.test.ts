@@ -3,7 +3,7 @@ import { buildCopilotQueryPayload, hasTripContext } from './copilot-context';
 
 describe('copilot request payload (R0: no hardcoded trip, vehicle or telemetry context)', () => {
   it('sends no trip, position, battery level or speed when none is known', () => {
-    expect(buildCopilotQueryPayload('hello', 'en', {})).toEqual({ query: 'hello', language: 'en', vehicleMode: 'EV' });
+    expect(buildCopilotQueryPayload('hello', 'en', {})).toEqual({ query: 'hello', language: 'en' });
   });
 
   it('omits null values instead of substituting defaults', () => {
@@ -38,7 +38,6 @@ describe('copilot request payload (R0: no hardcoded trip, vehicle or telemetry c
     expect(payload).toEqual({
       query: 'q',
       language: 'hi',
-      vehicleMode: 'EV',
       currentLocation: { latitude: 22.58, longitude: 88.34 },
       originName: 'Kolkata',
       destinationName: 'Digha',

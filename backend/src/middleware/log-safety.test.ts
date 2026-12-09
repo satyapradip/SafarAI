@@ -185,25 +185,21 @@ describe('Phase B: provider errors', () => {
     });
   });
 
-  it('Gemini (CoPilot) sends its key in the x-goog-api-key header, never the URL, and logs no raw error', async () => {
-    vi.stubEnv('GEMINI_API_KEY', DUMMY_KEY);
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-      throw new TypeError(`Failed to parse URL from ${String(url)}`);
-    });
-    const mem = captureAppLogger('warn');
-
-    const answer = await copilotService.processQuery({ query: 'Where can I charge?', language: 'en', vehicleMode: 'EV' });
-
-    expect(answer.answer).toBeTruthy();
-    const geminiCalls = fetchSpy.mock.calls.filter(([url]) => String(url).includes('generativelanguage.googleapis.com'));
-    expect(geminiCalls.length).toBeGreaterThan(0);
-    for (const [url, init] of geminiCalls) {
-      expect(String(url)).not.toContain(DUMMY_KEY);
-      expect(String(url)).not.toContain('?');
-      expect((init?.headers as Record<string, string>)['x-goog-api-key']).toBe(DUMMY_KEY);
-    }
-    expectNoDummies(mem.text());
-    expect(mem.records().some((r) => r.provider === 'gemini' && r.errorClass === 'TypeError')).toBe(true);
+  it('Mistral CoPilot keeps its credential in the authorization header and never logs an upstream failure', async () => {
+    const original = { COPILOT_PROVIDER: config.COPILOT_PROVIDER, MISTRAL_API_KEY: config.MISTRAL_API_KEY };
+    config.COPILOT_PROVIDER = 'mistral';
+    config.MISTRAL_API_KEY = DUMMY_KEY;
+    try {
+      const fetchSpy = vi.spyOn(globalThis,'fetch').mockRejectedValue(new TypeError(DUMMY_KEY));
+      const mem = captureAppLogger('warn');
+      const answer = await copilotService.processQuery({query:'travel cost',language:'en'});
+      expect(answer.answer).toContain('cost is unknown');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0];
+      expect(url).toBe('https://api.mistral.ai/v1/chat/completions');
+      expect((init?.headers as Record<string,string>).Authorization).toBe('Bearer ' + DUMMY_KEY);
+      expectNoDummies(mem.text());
+    } finally { Object.assign(config, original); }
   });
 
   it('an Open-Elevation failure logs safe fields only, not the error text', async () => {
@@ -224,7 +220,6 @@ describe('Phase B: provider errors', () => {
     const rawErrorLog = /logger\.\w+\(\s*\{[^}]*\b(err|modelErr|error)\b\s*[,}]|logger\.\w+\([^)]*\b(err|modelErr|e)\.message|errorMessage/;
     for (const file of [
       '../services/weather.service.ts',
-      '../services/copilot.service.ts',
       '../services/ai-planning.service.ts',
       '../domain/routing/elevation-client.ts',
     ]) {
@@ -234,8 +229,14 @@ describe('Phase B: provider errors', () => {
     }
   });
 
+  it('the optional language adapter keeps the key in the header and logs no provider payload', () => {
+    const source = readFileSync(fileURLToPath(new URL('../services/travel-language.ts', import.meta.url)), 'utf8');
+    expect(source).toContain("Authorization: 'Bearer '");
+    expect(source).not.toMatch(/console\.|logger\.|[?&]key=/);
+  });
+
   it('no service builds a provider URL with a Gemini key in the query string', () => {
-    for (const file of ['../services/copilot.service.ts', '../services/ai-planning.service.ts']) {
+    for (const file of ['../services/ai-planning.service.ts']) {
       const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
       expect(source, file).not.toMatch(/[?&]key=\$\{/);
       expect(source, file).toContain("'x-goog-api-key': apiKey");

@@ -93,6 +93,15 @@ describe('toStationDto - UNKNOWN semantics', () => {
     expect(dto.availability.provenance?.sourceType).toBe('OCPI');
   });
 
+  it('ages out observations without an expiry and rejects future readings', () => {
+    const observed = (offset: number) => toStationDto(row({
+      availabilities:[obs({observedAt:new Date(NOW.getTime() + offset), expiresAt:null})] as never,
+    }), NOW).availability;
+    expect(observed(-5 * 60_000).freshness).toBe('FRESH');
+    expect(observed(-5 * 60_000 - 1).freshness).toBe('STALE');
+    expect(observed(1)).toMatchObject({state:'UNKNOWN',freshness:'UNKNOWN',availableCount:null});
+  });
+
   it('degrades an expired observation to UNKNOWN instead of presenting it as current', () => {
     const dto = toStationDto(
       row({ availabilities: [obs({ expiresAt: new Date('2026-01-01T11:00:00.000Z') })] as never }),

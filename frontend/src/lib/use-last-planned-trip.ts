@@ -6,6 +6,15 @@ import { parseLastPlannedTrip, type LastPlannedTrip } from './dashboard';
 const STORAGE_KEY = 'safarai_last_active_trip';
 const UPDATED_EVENT = 'safarai_active_trip_updated';
 
+export function clearLastPlannedTrip() {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage may be unavailable in privacy mode.
+  }
+  window.dispatchEvent(new Event(UPDATED_EVENT));
+}
+
 /**
  * The trip last planned in this browser (R1-G1), kept in sync with planning pages and other tabs. Only the
  * facts that plan stored; null when there is none or storage is unavailable.

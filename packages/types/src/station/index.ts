@@ -208,3 +208,8 @@ export interface ChargingSessionDto {
   createdAt: string;
   updatedAt: string;
 }
+
+/** A record created for QA or tests (e.g. source name `QA-FIXTURE`). Never presented as real station data. */
+export function isTestFixtureSource(sourceName: string): boolean {
+  return /\b(?:(?:qa|test)[-_ ]?fixture|demo[-_ ]?seed)\b/i.test(sourceName);
+}

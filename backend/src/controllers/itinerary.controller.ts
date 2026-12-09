@@ -3,7 +3,7 @@ import { PlanItineraryRequestSchema, ApiResponse } from '@safarai/types';
 import { aiPlanningService } from '../services/ai-planning.service.js';
 import { z } from 'zod';
 import { weatherService } from '../services/weather.service.js';
-import { getAccessibleIntent } from '../services/trip-access.service.js';
+import { cacheItinerary, getAccessibleIntent } from '../services/trip-access.service.js';
 
 /** A query-string number: a non-empty string that parses (an empty string is not 0). */
 const queryNumber = (min: number, max: number) => z.string().trim().min(1).transform(Number).pipe(z.number().min(min).max(max));
@@ -24,12 +24,15 @@ export class ItineraryController {
   async planItinerary(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       let body = req.body;
+      let ownedSession: string | undefined;
 
       // If intentSessionId provided, hydrate parameters from the stored intent session. Only a session the
       // caller may use is read; another user's or an unknown session answers 404 rather than being
       // silently replaced by the request body (R1-B).
       if (typeof body?.intentSessionId === 'string' && body.intentSessionId) {
-        const { intent } = (await getAccessibleIntent(body.intentSessionId, req.user?.sub)).response;
+        const stored = await getAccessibleIntent(body.intentSessionId, req.user?.sub);
+        const { intent } = stored.response;
+        if (req.user && stored.ownerUserId === req.user.sub) ownedSession = body.intentSessionId;
         body = {
           ...body,
           origin: intent.origin,
@@ -53,6 +56,10 @@ export class ItineraryController {
 
       const validated = PlanItineraryRequestSchema.parse(body);
       const itinerary = await aiPlanningService.planItinerary(validated);
+      if (ownedSession && req.user) {
+        itinerary.tripId = ownedSession;
+        await cacheItinerary(ownedSession, req.user.sub, itinerary);
+      }
 
       const response: ApiResponse<typeof itinerary> = {
         success: true,

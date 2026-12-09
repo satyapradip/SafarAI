@@ -4,7 +4,8 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { usePathname } from 'next/navigation';
 import { MessageSquareText } from 'lucide-react';
 import { AIAssistantDrawer } from './AIAssistantDrawer';
-import { hasTripContext } from '@/lib/copilot-context';
+import { useAuth } from '@/providers/AuthProvider';
+import { getSessionEpoch } from '@/lib/api-client';
 import { deviceLocationMessage, requestDeviceLocation } from '@/lib/device-location';
 import { usesAppShell } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
@@ -21,8 +22,6 @@ interface CopilotLauncher {
   /** Whether the app shell (with its header action) is on screen. */
   shellMounted: boolean;
   setShellMounted: (mounted: boolean) => void;
-  /** "Origin → Destination" of the trip planned in this browser, when both names are known. */
-  tripLabel: string | null;
 }
 
 const CopilotContext = createContext<CopilotLauncher | null>(null);
@@ -36,49 +35,32 @@ export function useCopilot(): CopilotLauncher {
 export function CopilotProvider({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [shellMounted, setShellMounted] = useState(false);
-  // Names of a trip planned in this browser. A missing field stays missing; nothing is substituted.
-  const [activeTrip, setActiveTrip] = useState<{
-    originName?: string;
-    destinationName?: string;
-    tripId?: string;
-    mode?: 'EV' | 'PETROL';
-  } | null>(null);
-
-  // A real device fix only; null (unavailable) until the browser provides one.
-  const [currentLocation, setCurrentLocation] = useState<{ latitude: number; longitude: number } | null>(null);
-
-  // Load active trip from localStorage and listen to updates
+  const { user } = useAuth();
+  const path = usePathname();
+  const viewedTrip = user ? path?.match(/^\/trips\/((?:intent_)?[\da-f-]{36})(?:\/|$)/i)?.[1] : undefined;
+  const stationId = path?.match(/^\/stations\/([\da-f-]{36})(?:\/|$)/i)?.[1];
+  const [selection, setSelection] = useState<{ owner: string; epoch: number; id: string }>();
+  const epoch = getSessionEpoch();
   useEffect(() => {
-    const syncActiveTrip = () => {
-      if (typeof window === 'undefined') return;
-      try {
-        const stored = localStorage.getItem('safarai_last_active_trip');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          setActiveTrip({
-            originName: parsed.originName || undefined,
-            destinationName: parsed.destinationName || parsed.destName || undefined,
-            tripId: parsed.tripId || parsed.id || undefined,
-            mode: parsed.mode === 'PETROL' || parsed.mode === 'EV' ? parsed.mode : undefined,
-          });
-        } else {
-          setActiveTrip(null);
-        }
-      } catch {
-        // Storage unavailable (e.g. blocked site data) or a malformed stored trip: no trip context.
-        setActiveTrip(null);
-      }
-    };
+    if (user && viewedTrip) setSelection({owner:user.id, epoch, id:viewedTrip});
+    else if (!path?.startsWith('/stations')) setSelection(undefined);
+  }, [user, viewedTrip, path, epoch]);
+  const tripId = viewedTrip ?? (stationId && selection && selection.owner === user?.id && selection.epoch === epoch ? selection.id : undefined);
+  const launcher = useMemo<CopilotLauncher>(
+    () => ({ open: () => setIsOpen(true), shellMounted, setShellMounted }),
+    [shellMounted]
+  );
+  return (
+    <CopilotContext.Provider value={launcher}>
+      {children}
+      {isOpen && <TravelerDrawer key={[user?.id, getSessionEpoch(), tripId, stationId].join('/')}
+        onClose={() => setIsOpen(false)} tripId={tripId} stationId={stationId} />}
+    </CopilotContext.Provider>
+  );
+}
 
-    syncActiveTrip();
-    window.addEventListener('safarai_active_trip_updated', syncActiveTrip);
-    window.addEventListener('storage', syncActiveTrip);
-    return () => {
-      window.removeEventListener('safarai_active_trip_updated', syncActiveTrip);
-      window.removeEventListener('storage', syncActiveTrip);
-    };
-  }, []);
-
+function TravelerDrawer({ onClose, tripId, stationId }: { onClose: () => void; tripId?: string; stationId?: string }) {
+  const [currentLocation, setCurrentLocation] = useState<{latitude:number; longitude:number} | null>(null);
   // Location is requested only when the traveler taps "Share my location" in the drawer, never on page load.
   const [isLocating, setIsLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState<string | null>(null);
@@ -95,33 +77,13 @@ export function CopilotProvider({ children }: { children: React.ReactNode }) {
     setIsLocating(false);
   };
 
-  const tripKnown = activeTrip ? hasTripContext(activeTrip) : false;
-  const originName = tripKnown ? activeTrip?.originName : undefined;
-  const destinationName = tripKnown ? activeTrip?.destinationName : undefined;
-  const tripLabel = tripKnown ? `${originName} → ${destinationName}` : null;
-
-  const launcher = useMemo<CopilotLauncher>(
-    () => ({ open: () => setIsOpen(true), shellMounted, setShellMounted, tripLabel }),
-    [shellMounted, tripLabel]
-  );
-
   return (
-    <CopilotContext.Provider value={launcher}>
-      {children}
-      {/* Global AI Assistant Drawer. No battery level is passed: no authoritative SOC source is connected. */}
-      <AIAssistantDrawer
-        isOpen={isOpen}
-        onClose={() => setIsOpen(false)}
+      <AIAssistantDrawer isOpen onClose={onClose} tripId={tripId} stationId={stationId}
         currentLocation={currentLocation}
         onRequestLocation={handleRequestLocation}
         isRequestingLocation={isLocating}
         locationMessage={locationMessage}
-        vehicleMode={activeTrip?.mode || 'EV'}
-        tripId={activeTrip?.tripId}
-        originName={originName}
-        destinationName={destinationName}
       />
-    </CopilotContext.Provider>
   );
 }
 
@@ -170,7 +132,7 @@ function useCoversProtectedRegion(ref: React.RefObject<HTMLElement | null>, acti
 
 export function FloatingCoPilotButton() {
   const pathname = usePathname();
-  const { open, shellMounted, tripLabel } = useCopilot();
+  const { open, shellMounted } = useCopilot();
   const wrapperRef = useRef<HTMLDivElement>(null);
   // The live trip has its own driving controls and no floating button. Same rule as the app shell.
   const onLiveTrip = !usesAppShell(pathname);
@@ -196,7 +158,7 @@ export function FloatingCoPilotButton() {
         type="button"
         onClick={open}
         tabIndex={hidden ? -1 : undefined}
-        title={tripLabel ? `Ask SafarAI about ${tripLabel}` : 'Ask SafarAI'}
+        title="Ask SafarAI"
         aria-label="Ask SafarAI CoPilot"
         className="flex h-14 min-w-14 items-center justify-center gap-2 rounded-pill bg-action px-4 text-white shadow-overlay transition-colors duration-micro ease-standard hover:bg-action-pressed focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2"
       >

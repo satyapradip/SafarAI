@@ -377,3 +377,117 @@ Clean
 - [DOCS/ENGINEERING/evidence/charging-holds/unavailable.png](evidence/charging-holds/unavailable.png)
 
 **Release decision.** The page inventory marks the protected hold creation route legacy/deferred. The directory advertises history and links to station details. Decide whether travelers should see a clearly labeled local-hold action in discovery before enabling it there. Connector-specific allocation would require a capacity and ownership contract beyond the current station-level design. Existing past-hold behavior already has an approved rule. Next engineering checkpoint is Live Trip and history. Publication, required checks and review remain separate gates.
+
+## Checkpoint 5 — Saved EV, charging discovery and grounded CoPilot
+
+**10 December 2026 IST. Ready for code review.** The saved-vehicle journey and the assistant ran together through a production Next build and the actual Express routes. The module handling storage, external routing, elevation, weather and station records used local fixtures. The assistant withheld confirmation when the route to a charger’s entrance was unknown.
+
+### Git baseline and publication order
+
+| Item | Verified state |
+| --- | --- |
+| GitHub main | `d0f09ba0e58e67c83fc14f0d3ac7e0c264a221e1`. [PR #8](https://github.com/satyapradip/SafarAI/pull/8) merged and the [post-merge CI run](https://github.com/satyapradip/SafarAI/actions/runs/48404744236) succeeded at that exact SHA. |
+| Local main reference | `c9e3e0e43efad0a01dcbd678965de830c7b6ab07`. The focused worktree uses the fetched remote main. |
+| Planner | `E:\SafarAI-planner-journey`, branch `fix/traveler-planner`, HEAD `f0d84ce8bd5dd486d19eba5e837600f763bae71f`. Five tracked edits and eight new files. The only filename shared with changes subsequently merged into main is this checkpoint log. Both sets of application changes built and ran together. |
+| CoPilot | `E:\SafarAI-copilot-grounding`, branch `feat/grounded-travel-copilot`, based directly on remote main. All checkpoint changes are unstaged. |
+
+The planner is ready for approval to publish as the first focused PR. Preserve both entries in this log when incorporating current main. Publish CoPilot as a second focused PR after approval. The Gmail worktree and the original planner worktree were preserved. Publication, review and candidate CI remain pending.
+
+### Defects and decisions
+
+| Finding | Change and evidence |
+| --- | --- |
+| Missing vehicle context became EV at several layers. The launcher trusted a browser-stored route and the chat opened with an invented conversation. | The client and shared request schema preserve missing mode. Trip labels come from an authenticated, owner-checked API. The drawer opens with questions the traveler can choose. |
+| An owned planner itinerary generated on the results page could be unavailable to the assistant. | The itinerary endpoint stores the server-generated result under the owned intent. CoPilot validates the cached contract before reading road distance, duration or charging facts. The browser reopened the trip and received the saved vehicle and the 100 km route. |
+| Trip names, client text and guest intent IDs could be mistaken for authenticated context. | A supplied ID is checked against the server identity. Guest intents and other users’ trips cannot supply personal facts. Vehicle lookup includes the same owner ID. Signed-in travelers without a selection are asked to open the relevant trip. Private chat and label responses use `private, no-store`. |
+| A late response or a browser-stored trip label could survive sign-out. | The drawer is scoped to the account, session epoch and selection. It aborts in-flight work and stops speech when unmounted. Sign-out clears the browser’s last-trip pointer. The browser held a real Express answer across sign-out and then opened that trip as another traveler. |
+| A station observation without a provider expiry could stay fresh indefinitely. | The shared station mapper marks observations older than five minutes stale and future timestamps unknown. Provider expiry can invalidate an observation sooner. Five minutes is a conservative engineering choice for review. A local hold conveys no operator confirmation. |
+| An unverified candidate can have a modeled arrival charge at its projected point on the main route. | CoPilot identifies the result as a candidate and discloses the missing road approach and connector evidence. A different traveler-entered charge requires replanning. The existing production connector trust and road-access gates remain in force. |
+| Critical facts could previously enter chat through unconstrained model prose or seeded corridor records. | Estimates, station rates and observations come from application records. Demo places, demo advisories and test-directory entries are excluded from traveler responses. The optional Mistral call chooses among application-owned explanations. Its payload contains the topic, language and approved phrases. Its output cannot supply a number, station, action or destination. Gemini itinerary generation retains its own provider path. |
+| The mobile summary separated the reserve from the arrival estimate. | The first summary now pairs arrival charge with its reserve. The assistant uses the product sheet, visible focus, route label, restrained motion and a retryable input. The route facts remain readable independently of map tiles. |
+
+### Traveler acceptance
+
+| Scenario | Result | Observed evidence |
+| --- | --- | --- |
+| Saved EV and successful route | PASS | Selected the account’s 80 kWh fixture EV and entered 95% current charge. A preliminary location estimate preceded the route. Express returned 100 km of road distance, 120 minutes of driving and an estimated 74.3% arrival charge. The calculator’s user-specified consumption of 16 kWh/100 km at ₹10/kWh gave 16 kWh and ₹160 before losses. The independent physics estimate displayed 15.2 kWh. These use different inputs. |
+| Petrol, edits and recovery | PASS | The original planner regression also passed on the combined build. At 120 km, 15 km/L and ₹100/L, the result was 8 L and ₹800. A destination edit superseded a pending intent. A timeout preserved the form. A late replan response preserved the new origin. |
+| Reserve and depletion | PASS | The manual-EV fixture at 30% arrived below a requested 25% reserve. At 5% it ran out. Neither case offered an unresolved live-trip start. |
+| Station discovery and details | PASS | Applied CCS2 and a 50 kW minimum, followed the result, verified the same station and power, and reopened the trip. The station-search regression verifies that type, minimum power and tariff share one Prisma connector predicate. The local browser used a single matching connector. Executing the predicate on PostGIS is a separate CI check. |
+| Charging required | PASS | At 42% with a 25% reserve the engine returned an unconfirmed candidate. The assistant used the same owned plan and disclosed the missing evidence. Asked about 18%, it withheld reachability. Changing the supported connector to CHAdeMO did not yield a confirmed stop. The station detail link and dated bay report worked from the candidate. |
+| Old availability, missing tariff, provider outage | PASS | An hour-old report yielded unknown current availability, a null tariff produced no price, and an injected routing failure displayed the route error and withheld the live-trip action. |
+| Assistant boundaries | PASS | Guest travel questions, Hindi guidance, off-topic redirection, no selected trip, inaccessible trips, sign-out during a pending answer, and a second account were exercised. A fixture returned a plausible ₹199/kWh when the connector listed ₹18/kWh. The traveler received ₹18/kWh with the source and an explicit unknown total. Provider timeout, HTTP 429 and malformed responses used application guidance. |
+
+### Verification and request counts
+
+Pinned Node 24.22.1 and pnpm 11.22.0. The focused backend and frontend production builds, both strict typechecks, both lint scripts, shared types build and Git whitespace check passed. Tests and heavy builds ran serially. The combined build was assembled separately from remote main and the pending source changes. Browser requests exercised the real Express controllers and authentication middleware with synthetic session issuance, in-memory trip storage, a fixture garage and station directory, and stubbed providers.
+
+| Final focused suite | Test files | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Shared types | 20 | 445 | 0 | 0 |
+| Backend | 77 | 1,724 | 0 | 32 |
+| Frontend | 51 | 910 | 0 | 0 |
+| Total | 148 | 3,079 | 0 | 32 |
+
+The database skips comprise 4 API integration cases, 9 station-repository cases, 1 recovery case and 18 station-capacity cases. They require disposable database CI at the eventual PR SHA. Hosted authentication, live routing and charger data, and actual Mistral and Gmail delivery remain untested for this checkpoint.
+
+A clean saved-EV journey through the first grounded answer made **20 browser API requests**. These were 3 session restores across full page loads, 1 vehicle list, 1 intent write, 3 intent reads, 2 route plans, 2 route calculations, 1 itinerary, 4 station searches as filters changed, 1 station detail, 1 private trip-label lookup and 1 assistant query. The routing fixture ran five times. Live provider calls were zero. The extended fault, screenshot and account scenarios made 68 browser API requests in total. Mistral adapter tests use intercepted fetch calls. These counts establish behavior on loopback; hosted latency and load capacity still require measurement.
+
+### Visual evidence
+
+Each pair shows the same synthetic trip. Screens were captured with reduced motion enabled. The mobile viewport was checked for horizontal overflow.
+
+| Viewport | Assistant | Route summary |
+| --- | --- | --- |
+| 375 px | [Before](evidence/traveler-copilot/before-375.png) · [After](evidence/traveler-copilot/after-375.png) | [Before](evidence/traveler-copilot/route-before-375.png) · [After](evidence/traveler-copilot/route-375.png) |
+| 768 px | [Before](evidence/traveler-copilot/before-768.png) · [After](evidence/traveler-copilot/after-768.png) | [Before](evidence/traveler-copilot/route-before-768.png) · [After](evidence/traveler-copilot/route-768.png) |
+| 1280 px | [Before](evidence/traveler-copilot/before-1280.png) · [After](evidence/traveler-copilot/after-1280.png) | [Before](evidence/traveler-copilot/route-before-1280.png) · [After](evidence/traveler-copilot/route-1280.png) |
+
+### Configuration and release gates
+
+The backend defaults to `COPILOT_PROVIDER=local`. Selecting `COPILOT_PROVIDER=mistral` with the existing server-only `MISTRAL_API_KEY` enables the optional language adapter. The fixed HTTPS endpoint uses bearer authentication, a bounded response selection, a three-second timeout and disabled redirects. No credential or traveler data is needed in frontend configuration. The example contains only an empty key setting. The model and JSON response format were checked against the [official Mistral quickstart](https://docs.mistral.ai/getting-started/quickstarts/studio/activate-and-generate-api-key) and [structured output documentation](https://docs.mistral.ai/inference/conversations/structured-output/json-mode).
+
+Before a go-live decision, obtain PR review and disposable PostGIS CI on the final commits. A live Mistral smoke test, operator feed validation and hosted HTTPS session tests require the approved environment. Product approval is still needed to trust a connector feed or certify road access to a station entrance. Discovery retains its existing hold-creation gate. The five-minute freshness limit can be revisited when an operator supplies an update cadence.
+
+### Focused worktree file manifest
+
+- `DOCS/ENGINEERING/FEATURE-REFINEMENT-AND-VALIDATION.md`
+- `DOCS/ENGINEERING/evidence/traveler-copilot/after-1280.png`
+- `DOCS/ENGINEERING/evidence/traveler-copilot/after-375.png`
+- `DOCS/ENGINEERING/evidence/traveler-copilot/after-768.png`
+- `DOCS/ENGINEERING/evidence/traveler-copilot/before-1280.png`
+- `DOCS/ENGINEERING/evidence/traveler-copilot/before-375.png`
+- `DOCS/ENGINEERING/evidence/traveler-copilot/before-768.png`
+- `DOCS/ENGINEERING/evidence/traveler-copilot/route-1280.png`
+- `DOCS/ENGINEERING/evidence/traveler-copilot/route-375.png`
+- `DOCS/ENGINEERING/evidence/traveler-copilot/route-768.png`
+- `DOCS/ENGINEERING/evidence/traveler-copilot/route-before-1280.png`
+- `DOCS/ENGINEERING/evidence/traveler-copilot/route-before-375.png`
+- `DOCS/ENGINEERING/evidence/traveler-copilot/route-before-768.png`
+- `backend/.env.example`
+- `backend/src/config/index.ts`
+- `backend/src/controllers/copilot.controller.ts`
+- `backend/src/controllers/itinerary.controller.ts`
+- `backend/src/domain/copilot/copilot.seeded-data.test.ts`
+- `backend/src/domain/copilot/copilot.test.ts`
+- `backend/src/domain/corridor-sources.test.ts`
+- `backend/src/middleware/log-safety.test.ts`
+- `backend/src/repositories/station.mapper.test.ts`
+- `backend/src/repositories/station.mapper.ts`
+- `backend/src/routes/copilot.routes.ts`
+- `backend/src/services/copilot.service.ts`
+- `backend/src/services/travel-assistant.ts`
+- `backend/src/services/travel-language.ts`
+- `backend/test-support/traveler-journey-api.ts`
+- `frontend/src/app/trips/[id]/page.tsx`
+- `frontend/src/components/copilot/AIAssistantDrawer.tsx`
+- `frontend/src/components/copilot/FloatingCoPilotButton.tsx`
+- `frontend/src/lib/copilot-context.test.ts`
+- `frontend/src/lib/copilot-context.ts`
+- `frontend/src/lib/device-location.ts`
+- `frontend/src/lib/station-display.ts`
+- `frontend/src/lib/use-last-planned-trip.ts`
+- `frontend/src/providers/AuthProvider.tsx`
+- `frontend/tests/traveler-journey.browser.js`
+- `packages/types/src/copilot/index.ts`
+- `packages/types/src/station/index.ts`
