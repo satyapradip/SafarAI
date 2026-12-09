@@ -133,7 +133,7 @@ Live Trip does **not** use the normal planning navigation shell. While a trip is
 - `/`, `/login` and `/register` are public.
 - All other canonical routes require an authenticated traveler.
 - **Current (DEC-062, 2026-11-01; DEC-069, 2026-11-02 adds `/trips` and `/profile`):** the frontend gates `/dashboard`,
-  `/battery`, `/trips` (My Trips only, not `/trips/plan` or `/trips/[id]`), `/profile`, `/stations/[id]/book`, `/fleet/*`
+  `/battery`, `/trips` (My Trips only, not `/trips/plan` or `/trips/[id]`), `/profile`, `/stations/[id]/book`, `/stations/bookings`, `/fleet/*`
   and `/admin/*` (`frontend/src/lib/auth-routes.ts`), redirecting to `/login?next=<path>` and returning there after
   sign-in. `/sos`, guest planning (`/trips/plan`, `/routes/planner`, `/trips/[id]`) and the charger directory stay
   public until a product decision changes that. The backend enforces authentication on every account endpoint.
@@ -704,6 +704,7 @@ No route is changed by this document. Existing routes may continue to work durin
 | `/profile` | none | New | Create. |
 | Route planner | `/routes/planner` | Legacy/Transition | Its function moves into `/trips/new` and `/trips/[id]`. Keep until then. |
 | Slot booking | `/stations/[id]/book` | Legacy / Deferred | Not canonical. Must not claim guaranteed reservations (§7.3). |
+| My charging holds | `/stations/bookings` | Existing / Protected | Owner-scoped hold history and eligible cancellations. A pending or uncertain DELETE stays protected across navigation even when fresh history shows `BOOKED`. Sign-in and sign-out clear the session cache. See the [charging hold feature guide](ENGINEERING/CHARGING-HOLD-MANAGEMENT.md). |
 | SOS | `/sos` | Legacy/Transition | SOS is a Live Trip control and a profile concern (§6.6). Keep until relocated. |
 | Fleet battery | `/fleet/battery` | Deferred | Out of scope for the traveler MVP. |
 | Station admin | `/admin/stations`, `/admin/stations/new` | Deferred | Out of scope for the traveler MVP. |

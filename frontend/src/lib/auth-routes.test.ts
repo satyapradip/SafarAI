@@ -13,6 +13,8 @@ describe('protected routes (DEC-062)', () => {
     ['/dashboard/', true],
     ['/battery', true],
     ['/stations/abc-123/book', true],
+    ['/stations/bookings', true],
+    ['/stations/bookings/', true],
     ['/fleet/battery', true],
     ['/admin/stations/new', true],
     ['/dashboard?x=1', true],

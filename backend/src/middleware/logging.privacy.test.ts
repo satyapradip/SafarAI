@@ -108,6 +108,45 @@ describe('HTTP log serializers', () => {
     error.mockRestore();
   });
 
+  it.each([200, 404, 500])('masks cancellation IDs in HTTP %i and unexpected error logs', async (status) => {
+    const bookingId = '22222222-0000-4000-8000-000000000022';
+    const mem = memoryLogger();
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    try {
+      const { errorHandler } = await import('./error.middleware.js');
+      const app = express();
+      app.use(pinoHttp({ logger: mem.log, serializers: httpLogSerializers, genReqId: () => 'fixture-request' }));
+      app.delete('/api/v1/stations/bookings/:id', (req, res) => {
+        res.locals.requestId = req.id;
+        if (status === 500) throw new Error(`Private record ${req.params.id}`);
+        res.sendStatus(status);
+      });
+      app.use(errorHandler);
+
+      const response = await request(app).delete(`/api/v1/stations/bookings/${bookingId}?fixture=private`)
+        .set('Authorization', `Bearer ${DUMMY_BEARER}`);
+      expect(response.status).toBe(status);
+      expect(mem.records()).toEqual([expect.objectContaining({
+        req: { method: 'DELETE', path: '/api/v1/stations/bookings/:id' },
+        res: { statusCode: status },
+        responseTime: expect.any(Number),
+      })]);
+      expect(mem.text()).not.toContain(bookingId);
+      expect(mem.text()).not.toContain(DUMMY_BEARER);
+      if (status === 500) {
+        expect(error).toHaveBeenCalledWith({
+          operation: 'charging_hold_cancellation', method: 'DELETE',
+          path: '/api/v1/stations/bookings/:id', requestId: 'fixture-request',
+        }, 'Unhandled internal server error');
+        expect(JSON.stringify(error.mock.calls)).not.toContain(bookingId);
+      } else {
+        expect(error).not.toHaveBeenCalled();
+      }
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('the app wires these serializers into its request logger', () => {
     const appSource = readFileSync(fileURLToPath(new URL('../app.ts', import.meta.url)), 'utf8');
     expect(appSource).toContain('serializers: httpLogSerializers');

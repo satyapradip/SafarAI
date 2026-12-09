@@ -13,6 +13,8 @@ import {
 import { ChargingStationDto, ChargingSessionDto, VehicleDto } from '@safarai/types';
 import { apiClient } from '@/lib/api-client';
 import { Button, ButtonLink } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { CHARGING_HOLDS_PATH, formatHoldDateTime } from '@/lib/charging-holds';
 import { StationBookingSkeleton } from '@/components/ui/skeletons/StationBookingSkeleton';
 import { useAuth } from '@/providers/AuthProvider';
 import {
@@ -354,67 +356,64 @@ export default function BookSlotPage() {
         </div>
       </div>
 
-      {/* Confirmation Modal Pass */}
       {bookingSuccess && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md">
-          <div className="bg-surface rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-100 text-center space-y-6">
-            {/* Animated Checkmark */}
-            <div className="w-16 h-16 rounded-3xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto text-emerald-600 shadow-sm">
-              <CheckCircle2 className="w-9 h-9" />
-            </div>
-
-            <div>
-              <h3 className="text-xl font-extrabold text-slate-900 font-display">
-                {describeSlotHold(bookingSuccess).title}
-              </h3>
-              <p className="text-xs text-slate-500 mt-1" data-testid="hold-provenance">
-                {describeSlotHold(bookingSuccess).body}
-              </p>
-            </div>
-
-            {/* Hold details */}
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 text-left space-y-3">
-              <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200">
-                <span className="font-bold text-slate-400">Hold reference</span>
-                <span className="font-mono font-bold text-slate-800">
-                  {bookingSuccess.id.slice(0, 8).toUpperCase()}
-                </span>
-              </div>
-
-              <div className="space-y-1">
-                <div className="text-xs font-extrabold text-slate-900">
-                  {bookingSuccess.stationName}
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  Time: {new Date(bookingSuccess.slotStartTime).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}{' '}
-                  –{' '}
-                  {new Date(bookingSuccess.slotEndTime).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </div>
-                <div className="text-[11px] text-azure-600 font-bold">
-                  Vehicle: {bookingSuccess.vehicleModel}
-                </div>
-              </div>
-
-              {/* R1-E: no operator integration exists, so there is no code to scan and nothing starts the charger. */}
-            </div>
-
-            {/* Modal Actions */}
-            <div className="flex items-center space-x-3 pt-2">
-              <ButtonLink href="/dashboard" variant="secondary" className="flex-1">
-                Go to Dashboard
-              </ButtonLink>
-              <ButtonLink href="/stations" variant="primary" className="flex-1">
-                Done
-              </ButtonLink>
-            </div>
+        <Dialog
+          open
+          onClose={() => router.push('/stations')}
+          aria-labelledby="slot-hold-recorded-title"
+          aria-describedby="slot-hold-recorded-description"
+          className="space-y-6 p-6 text-center sm:p-8"
+        >
+          {/* Animated Checkmark */}
+          <div className="w-16 h-16 rounded-3xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto text-emerald-600 shadow-sm">
+            <CheckCircle2 className="w-9 h-9" aria-hidden="true" />
           </div>
-        </div>
+
+          <div>
+            <h2 id="slot-hold-recorded-title" className="text-xl font-extrabold text-slate-900 font-display">
+              {describeSlotHold(bookingSuccess).title}
+            </h2>
+            <p id="slot-hold-recorded-description" className="mt-1 text-sm text-slate-700" data-testid="hold-provenance">
+              {describeSlotHold(bookingSuccess).body}
+            </p>
+          </div>
+
+          {/* Hold details */}
+          <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 text-left space-y-3">
+            <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200">
+              <span className="font-bold text-slate-400">Hold reference</span>
+              <span className="font-mono font-bold text-slate-800">
+                {bookingSuccess.id.slice(0, 8).toUpperCase()}
+              </span>
+            </div>
+
+            <div className="space-y-1">
+              <div className="text-xs font-extrabold text-slate-900">
+                {bookingSuccess.stationName}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Starts {formatHoldDateTime(bookingSuccess.slotStartTime) ?? 'unavailable'}
+              </div>
+              <div className="text-xs text-slate-700">
+                Ends {formatHoldDateTime(bookingSuccess.slotEndTime) ?? 'unavailable'}
+              </div>
+              <div className="text-[11px] text-azure-600 font-bold">
+                Vehicle: {bookingSuccess.vehicleModel}
+              </div>
+            </div>
+
+            {/* R1-E: no operator integration exists, so there is no code to scan and nothing starts the charger. */}
+          </div>
+
+          <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+            <ButtonLink id="hold-recorded-back-to-stations" href="/stations" variant="secondary" className="flex-1">
+              Browse stations
+            </ButtonLink>
+            <ButtonLink id="hold-recorded-open-history" href={CHARGING_HOLDS_PATH} variant="primary" className="flex-1">
+              My charging holds
+            </ButtonLink>
+          </div>
+        </Dialog>
       )}
     </div>
   );

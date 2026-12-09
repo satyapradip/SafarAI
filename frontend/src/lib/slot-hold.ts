@@ -18,7 +18,7 @@ export const LOCAL_HOLD_BODY =
   'This hold is recorded in SafarAI only. It is not a reservation with the charging operator, and the charger may be in use when you arrive.';
 
 export const UNKNOWN_HOLD_BODY =
-  'The origin of this record is unknown. It has not been confirmed by a charging operator and must not be treated as a reservation.';
+  'The origin of this record is unknown. SafarAI cannot verify whether the charging operator confirmed this hold.';
 
 /** How a session record is described: only a hold this request recorded is called a local hold. */
 export function describeSlotHold(session: Pick<ChargingSessionDto, 'holdKind' | 'operatorConfirmed'>): {

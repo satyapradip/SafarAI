@@ -48,6 +48,15 @@ export class StationRepository {
     return rows.length > 0;
   }
 
+  /** Read the current database clock after the caller has acquired the hold row lock. */
+  async holdDecisionTime(db: Prisma.TransactionClient): Promise<string> {
+    // Keep PostgreSQL's precision across the round trip, including for historical rows.
+    const [row] = await db.$queryRaw<{ decisionNow: string }[]>`
+      SELECT clock_timestamp()::text AS "decisionNow"
+    `;
+    return row.decisionNow;
+  }
+
   findMany(where: Prisma.ChargingStationWhereInput, options: { take?: number } = {}): Promise<StationRow[]> {
     return this.db.chargingStation.findMany({
       where,

@@ -6,7 +6,10 @@ const router = Router();
 
 // Public / Discovery Routes
 router.get('/', optionalAuthenticate, (req, res, next) => stationController.getStations(req, res, next));
-router.get('/bookings/my', authenticate, (req, res, next) => stationController.getUserBookings(req, res, next));
+router.get('/bookings/my', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  next();
+}, authenticate, (req, res, next) => stationController.getUserBookings(req, res, next));
 router.get('/admin/mine', authenticate, requireRole(['STATION_ADMIN']), (req, res, next) => stationController.getAdminStations(req, res, next));
 
 router.get('/:id', optionalAuthenticate, (req, res, next) => stationController.getStationById(req, res, next));
