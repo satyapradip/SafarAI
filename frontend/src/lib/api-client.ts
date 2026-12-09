@@ -36,6 +36,32 @@ export interface RefreshedSession {
   user?: UserDto;
 }
 
+// This marker contains no account data. It also blocks automatic refresh if the logout response is lost.
+export const SIGN_OUT_KEY = 'safarai:sign-out';
+type SignOutState = 'pending' | 'complete' | null;
+let pageSignOut: SignOutState = null;
+
+export function signOutState(): SignOutState {
+  if (typeof window === 'undefined') return pageSignOut;
+  try {
+    const stored = window.localStorage.getItem(SIGN_OUT_KEY);
+    return stored === 'pending' || stored === 'complete' ? stored : null;
+  } catch {
+    return pageSignOut;
+  }
+}
+
+export function setSignOutState(state: SignOutState) {
+  pageSignOut = state;
+  if (typeof window === 'undefined') return;
+  try {
+    if (state) window.localStorage.setItem(SIGN_OUT_KEY, state);
+    else window.localStorage.removeItem(SIGN_OUT_KEY);
+  } catch {
+    // Storage-restricted browsers still retain the barrier in this document.
+  }
+}
+
 let refreshInFlight: Promise<RefreshedSession> | null = null;
 let refreshAbort: AbortController | null = null;
 /**
@@ -58,6 +84,7 @@ export const SESSION_ENDED = 'Session ended during refresh';
  * a result that arrives after `endSession()` is discarded.
  */
 export function refreshSession(): Promise<RefreshedSession> {
+  if (signOutState()) return Promise.reject(new Error(SESSION_ENDED));
   if (!refreshInFlight) {
     const startedIn = sessionEpoch;
     const controller = new AbortController();
@@ -73,7 +100,7 @@ export function refreshSession(): Promise<RefreshedSession> {
       const body: ApiResponse<{ accessToken: string; user?: UserDto }> = await res.json();
       const accessToken = body?.data?.accessToken;
       if (typeof accessToken !== 'string' || accessToken.length === 0) throw new Error('Refresh returned no token');
-      if (sessionEpoch !== startedIn) throw new Error(SESSION_ENDED);
+      if (sessionEpoch !== startedIn || signOutState()) throw new Error(SESSION_ENDED);
       setAccessToken(accessToken);
       return { accessToken, user: body.data.user };
     })()

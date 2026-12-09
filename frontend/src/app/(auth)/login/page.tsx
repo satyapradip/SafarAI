@@ -18,13 +18,14 @@ import { postSignInPath } from '@/lib/auth-routes';
  */
 export default function LoginPage() {
   const router = useRouter();
-  const { login, loginAsDemoTraveler } = useAuth();
+  const { login, loginAsDemoTraveler, logout, logoutUnconfirmed } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [retryingLogout, setRetryingLogout] = useState(false);
   const [isDemoSubmitting, setIsDemoSubmitting] = useState(false);
 
   const handleDemoExplorerLogin = async () => {
@@ -82,6 +83,16 @@ export default function LoginPage() {
         </div>
       )}
 
+      {logoutUnconfirmed && (
+        <Notice tone="warning" title="Server sign-out is unconfirmed" actions={
+          <Button type="button" isLoading={retryingLogout} onClick={async () => {
+            setRetryingLogout(true);
+            try { await logout(); } finally { setRetryingLogout(false); }
+          }}>Retry sign-out</Button>
+        }>
+          This page has cleared your account. Reconnect and retry to finish signing out on the server.
+        </Notice>
+      )}
       <form onSubmit={handleSubmit} className="space-y-5">
         {error && (
           <Notice tone="critical" title="Could not sign in" data-testid="login-error">

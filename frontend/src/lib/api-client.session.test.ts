@@ -174,6 +174,24 @@ describe('refresh is one request for the whole page', () => {
 });
 
 describe('sign-out during a refresh or reconnect', () => {
+  it('refuses silent cookie restore after failed logout, including across a document reload', async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('window', { localStorage: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    } });
+    api.setSignOutState('pending');
+    fetchMock.mockRejectedValueOnce(new TypeError('Offline'));
+    await expect(api.apiClient('/auth/logout', { method: 'POST' })).rejects.toBeTruthy();
+    vi.resetModules();
+    const reopened = await import('./api-client');
+    await expect(reopened.refreshSession()).rejects.toThrow(reopened.SESSION_ENDED);
+    expect(refreshCalls()).toHaveLength(0);
+    reopened.setSignOutState(null);
+    fetchMock.mockResolvedValueOnce(json(200, { success: true, data: { accessToken: 'new-session' } }));
+    await expect(reopened.refreshSession()).resolves.toMatchObject({ accessToken: 'new-session' });
+  });
   it.each([200, 401])('drops an old account response (%s) after a newer login', async (status) => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });

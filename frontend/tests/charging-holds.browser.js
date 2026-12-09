@@ -23,6 +23,7 @@ async (page) => {
     stationName: 'Fixture already started', slotStartTime: new Date(decisionTime.getTime() - 1).toISOString(),
   };
   let account = null;
+  let failLogout = false;
   let rows = [{ ...fixture }, legacy, atStart, afterStart];
   let loseCancellationResponse = false;
   let listFailure = false;
@@ -71,6 +72,7 @@ async (page) => {
       return ok({ accessToken: tokenFor(account), user: userFor(account) });
     }
     if (path === '/auth/logout') {
+      if (failLogout) return route.abort();
       account = null;
       return ok({});
     }
@@ -362,6 +364,9 @@ async (page) => {
   await verifyHistoryBeforeAcknowledgement(375, 812);
   await verifyHistoryBeforeAcknowledgement(1280, 800);
 
+  const otherTab = await context.newPage();
+  await otherTab.goto(base + '/stations/bookings');
+  await visible(otherTab.getByRole('heading', { name: switchingHold.stationName }));
   const switchGate = deferredResponse();
   heldDeletes.set(switchingHold.id, switchGate);
   await page.evaluate(() => { window.holdReviewDocument = true; });
@@ -373,8 +378,20 @@ async (page) => {
   heldHistory = oldHistory;
   await openHistory();
   await oldHistory.started;
+  failLogout = true;
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.waitForURL(/\/login\?next=%2Fstations%2Fbookings/);
+  await visible(page.getByText('Server sign-out is unconfirmed'));
+  await otherTab.waitForURL(/\/login\?next=/);
+  await otherTab.goto(base + '/stations/bookings');
+  await otherTab.waitForURL(/\/login\?next=/);
+  assert(account === ownerId, 'server cookie is still active after failed sign-out');
+  await visible(otherTab.getByText('Server sign-out is unconfirmed'));
+  failLogout = false;
+  await otherTab.getByRole('button', { name: 'Retry sign-out' }).click();
+  await otherTab.getByText('Server sign-out is unconfirmed').waitFor({ state: 'hidden' });
+  assert(account === null, 'retry completed server sign-out');
+  await otherTab.close();
   await page.getByLabel('Email').fill('second@example.test');
   await page.locator('input[name=password], input[type=password]').fill('fixture-only-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
