@@ -3,6 +3,7 @@ import { estimateRouteCost } from './route-cost';
 
 describe('estimated route energy and fuel cost', () => {
   it('converts kWh/100 km and km/L independently', () => {
+    expect(estimateRouteCost('EV', 100, '16', '10')).toEqual({ quantity: 16, costInr: 160 });
     expect(estimateRouteCost('EV', 100, '16', '')).toEqual({ quantity: 16, costInr: null });
     expect(estimateRouteCost('PETROL', 120, '15', '100')).toEqual({ quantity: 8, costInr: 800 });
     expect(estimateRouteCost('EV', 100, '16', '0')).toEqual({ quantity: 16, costInr: 0 });
