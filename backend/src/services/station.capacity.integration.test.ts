@@ -98,10 +98,34 @@ describe.skipIf(process.env.SAFARAI_INTEGRATION_DB !== '1')('station capacity on
 
   const currentCapacity = async (stationId: string) => (await service.getStationById(stationId)).totalSlots;
 
+  it('admits one of two travelers for the last bay and accepts the adjacent interval', async () => {
+    const stationId = await station(1, []);
+    const otherVehicle = await prisma.vehicle.create({ data: {
+      userId: outsiderId, make: 'Fixture', model: 'Second EV', year: 2026, batteryCapacityKwh: 50,
+    } });
+    const write = (owner: string, vehicle: string, from: Date) => service.bookSlot(owner, stationId, {
+      vehicleId: vehicle, slotStartTime: from.toISOString(), durationMinutes: 30,
+    });
+    const results = await Promise.allSettled([write(adminId, vehicleId, start), write(outsiderId, otherVehicle.id, start)]);
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find(result => result.status === 'rejected')).toMatchObject({ reason: { statusCode: 409 } });
+    await write(outsiderId, otherVehicle.id, end);
+    expect(await prisma.chargingSession.count({ where: { stationId, status: 'BOOKED' } })).toBe(2);
+  });
+
+  it('serializes identical submissions even when two bays are free', async () => {
+    const stationId = await station(2, []);
+    const write = () => service.bookSlot(adminId, stationId, { vehicleId, slotStartTime: start.toISOString(), durationMinutes: 30 });
+    const results = await Promise.allSettled([write(), write()]);
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find(result => result.status === 'rejected')).toMatchObject({ reason: { statusCode: 409 } });
+    expect(await prisma.chargingSession.count({ where: { stationId, status: 'BOOKED' } })).toBe(1);
+  });
+
   it('serializes a booking against a reduction without exceeding committed capacity', async () => {
     const stationId = await station(2, ['BOOKED']);
     const outcomes = await Promise.allSettled([
-      service.bookSlot(adminId, stationId, { vehicleId, slotStartTime: start.toISOString(), durationMinutes: 30 }),
+      service.bookSlot(adminId, stationId, { vehicleId, slotStartTime: new Date(+start + 60_000).toISOString(), durationMinutes: 30 }),
       service.updateStation(adminId, stationId, { totalSlots: 1 }),
     ]);
     expect(outcomes.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);

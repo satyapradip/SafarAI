@@ -71,20 +71,17 @@ function attributeWhere(query: StationFilterQuery): Prisma.ChargingStationWhereI
     where.status = status;
   }
 
-  if (minPowerKw) {
-    where.maxPowerKw = { gte: minPowerKw };
-  }
-
-  if (maxTariff || (connectorTypes && connectorTypes.length > 0)) {
-    // One connector must satisfy both, as before.
+  if (maxTariff || connectorTypes?.length) {
+    // A station's faster or cheaper connector of a different type cannot satisfy these filters.
     where.connectors = {
       some: {
+        ...(minPowerKw ? { powerKw: { gte: minPowerKw } } : {}),
         ...(maxTariff ? { tariffPerKwh: { lte: maxTariff } } : {}),
-        ...(connectorTypes && connectorTypes.length > 0
-          ? { connectorType: { in: connectorTypes as ConnectorType[] } }
-          : {}),
+        ...(connectorTypes?.length ? { connectorType: { in: connectorTypes as ConnectorType[] } } : {}),
       },
     };
+  } else if (minPowerKw) {
+    where.maxPowerKw = { gte: minPowerKw };
   }
 
   if (search) {
@@ -217,19 +214,19 @@ export class StationService {
     if (Number.isNaN(targetDate.getTime())) {
       throw new BadRequestError('Invalid date format.');
     }
-    const startOfDay = new Date(targetDate);
-    startOfDay.setHours(0, 0, 0, 0);
-
-    const endOfDay = new Date(targetDate);
-    endOfDay.setHours(23, 59, 59, 999);
+    // A date identifies the station's calendar day in India, independent of the API host timezone.
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(targetDate);
+    const midnight = Date.parse(`${day}T00:00:00+05:30`);
+    const startOfDay = new Date(midnight);
+    const nextDay = new Date(midnight + 86_400_000);
 
     // Fetch active bookings for this station on this day
     const activeSessions = await prisma.chargingSession.findMany({
       where: {
         stationId,
         status: { in: ['BOOKED', 'ACTIVE'] },
-        slotStartTime: { lte: endOfDay },
-        slotEndTime: { gte: startOfDay },
+        slotStartTime: { lt: nextDay },
+        slotEndTime: { gt: startOfDay },
       },
       select: {
         slotStartTime: true,
@@ -245,37 +242,32 @@ export class StationService {
       isAvailable: boolean | null;
     }> = [];
 
-    // Generate 30-minute time intervals between 06:00 and 23:30 (35 slots)
-    for (let hour = 6; hour < 24; hour++) {
-      for (const minute of [0, 30]) {
-        const slotStart = new Date(startOfDay);
-        slotStart.setHours(hour, minute, 0, 0);
+    // Thirty-six half-hours starting at 06:00 through 23:30 India time.
+    for (let minutes = 6 * 60; minutes < 24 * 60; minutes += 30) {
+      const slotStart = new Date(midnight + minutes * 60_000);
+      const slotEnd = new Date(slotStart.getTime() + 1_800_000);
 
-        const slotEnd = new Date(slotStart);
-        slotEnd.setMinutes(slotEnd.getMinutes() + 30);
+      // Count overlapping sessions
+      const bookedCount = peakHeldSlots(activeSessions.filter(
+        (hold) => hold.slotStartTime < slotEnd && hold.slotEndTime > slotStart
+      ));
 
-        // Count overlapping sessions
-        const bookedCount = peakHeldSlots(activeSessions.filter(
-          (hold) => hold.slotStartTime < slotEnd && hold.slotEndTime > slotStart
-        ));
+      const availableCount =
+        station.totalSlots === null ? null : Math.max(0, station.totalSlots - bookedCount);
+      const isAvailable =
+        availableCount === null ? null : availableCount > 0 && station.status === 'ACTIVE';
 
-        const availableCount =
-          station.totalSlots === null ? null : Math.max(0, station.totalSlots - bookedCount);
-        const isAvailable =
-          availableCount === null ? null : availableCount > 0 && station.status === 'ACTIVE';
-
-        slots.push({
-          startTime: slotStart.toISOString(),
-          endTime: slotEnd.toISOString(),
-          bookedCount,
-          availableCount,
-          isAvailable,
-        });
-      }
+      slots.push({
+        startTime: slotStart.toISOString(),
+        endTime: slotEnd.toISOString(),
+        bookedCount,
+        availableCount,
+        isAvailable,
+      });
     }
 
     return {
-      date: startOfDay.toISOString().split('T')[0],
+      date: day,
       stationId,
       totalSlots: station.totalSlots,
       slots,
@@ -348,8 +340,14 @@ export class StationService {
           slotStartTime: { lt: endDateTime },
           slotEndTime: { gt: startDateTime },
         },
-        select: { slotStartTime: true, slotEndTime: true },
+        select: { vehicleId: true, slotStartTime: true, slotEndTime: true },
       });
+
+      // A repeated submission for the same vehicle and interval must not consume another bay.
+      if (overlappingBookings.some(hold => hold.vehicleId === vehicleId &&
+        hold.slotStartTime.getTime() === startDateTime.getTime() && hold.slotEndTime.getTime() === endDateTime.getTime())) {
+        throw new ConflictError('A hold already exists for this vehicle and interval. Check your charging holds.');
+      }
 
       if (peakHeldSlots(overlappingBookings) >= station.totalSlots) {
         throw new ConflictError(

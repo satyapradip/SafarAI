@@ -121,8 +121,14 @@ describe('GET /stations: name search without a location', () => {
 
     const where = findMany.mock.calls[0][0] as Record<string, unknown>;
     expect(where.status).toBe('ACTIVE');
-    expect(where.maxPowerKw).toEqual({ gte: 50 });
-    expect(where.connectors).toEqual({ some: { tariffPerKwh: { lte: 20 }, connectorType: { in: ['CCS2'] } } });
+    // A 120 kW CHAdeMO connector cannot qualify a station's 7 kW CCS2 connector for this search.
+    expect(where.connectors).toEqual({ some: { powerKw: { gte: 50 }, tariffPerKwh: { lte: 20 }, connectorType: { in: ['CCS2'] } } });
+  });
+
+  it('keeps a power-only search available to stations with a reported station maximum', async () => {
+    const findMany = vi.spyOn(stationRepository, 'findMany').mockResolvedValue([]);
+    await get({ search: 'Fixture', minPowerKw: '50' });
+    expect(findMany.mock.calls[0][0]).toMatchObject({ maxPowerKw: { gte: 50 } });
   });
 });
 
