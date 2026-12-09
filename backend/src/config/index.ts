@@ -44,6 +44,16 @@ const envSchema = z.object({
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  RECOVERY_SMTP_HOST: z.string().min(1).optional(),
+  RECOVERY_SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+  RECOVERY_SMTP_USER: z.string().min(1).optional(),
+  RECOVERY_SMTP_PASSWORD: z.string().min(1).optional(),
+  RECOVERY_EMAIL_FROM: z.string().email().optional(),
+  RECOVERY_PUBLIC_ORIGIN: z.string().refine((s) => {
+    if (!URL.canParse(s)) return false;
+    const u = new URL(s);
+    return u.protocol === 'https:' && !u.username && !u.password && !u.search && !u.hash && u.pathname === '/';
+  }).optional(),
   // Number of reverse proxies in front of the API whose X-Forwarded-For entry is trusted for the client IP
   // (rate limiting, R1-D). 0 (default) trusts no forwarded header: req.ip is the socket address, so a client
   // cannot choose its own rate-limit key. Set it to the exact hop count of the deployment's proxies.
@@ -119,6 +129,13 @@ export function loadConfig(env: NodeJS.ProcessEnv): LoadConfigResult {
   }
   if (parsed.data.NODE_ENV === 'production' && parsed.data.DEMO_MODE) {
     return { success: false, message: 'Refusing to start in production with DEMO_MODE enabled' };
+  }
+  const recovery = parsed.data;
+  if ((recovery.RECOVERY_SMTP_HOST || recovery.RECOVERY_EMAIL_FROM || recovery.RECOVERY_PUBLIC_ORIGIN ||
+       recovery.RECOVERY_SMTP_USER || recovery.RECOVERY_SMTP_PASSWORD) &&
+      (!recovery.RECOVERY_SMTP_HOST || !recovery.RECOVERY_EMAIL_FROM || !recovery.RECOVERY_PUBLIC_ORIGIN ||
+       Boolean(recovery.RECOVERY_SMTP_USER) !== Boolean(recovery.RECOVERY_SMTP_PASSWORD))) {
+    return { success: false, message: 'Incomplete password recovery mail configuration.' };
   }
   const insecure = findInsecureProductionSettings(parsed.data);
   // Production keeps security state in Redis with no fallback, so its location must be stated, not defaulted.

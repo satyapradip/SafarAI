@@ -52,7 +52,7 @@ This document defines SafarAI's user-facing pages (product surfaces): what each 
 /profile
 ```
 
-The authentication surface also includes `/register` as the sibling of `/login`.
+The authentication surface includes `/register`, `/forgot-password` and `/reset-password`. Recovery links expire after 15 minutes. Email delivery requires a configured transactional relay.
 
 ### 2.2 Non-route surfaces
 
@@ -146,7 +146,7 @@ MVP priority surfaces, taken from `DOCS/PRD.md` §7 and `DOCS/PHASES.md`:
 | Surface | Route | Status |
 |---|---|---|
 | Landing | `/` | MVP |
-| Authentication | `/login`, `/register` | MVP |
+| Authentication | `/login`, `/register`, `/forgot-password`, `/reset-password` | MVP |
 | Onboarding | `/onboarding` | MVP |
 | Dashboard | `/dashboard` | MVP |
 | Vehicle | Onboarding, Plan step, `/profile` | MVP |

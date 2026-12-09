@@ -122,6 +122,7 @@ export default function LoginPage() {
           )}
         </Field>
 
+        <Link href="/forgot-password" className="block text-sm font-semibold underline">Forgot password?</Link>
         <Button type="submit" size="lg" className="w-full" isLoading={isSubmitting} disabled={isDemoSubmitting}>
           {isSubmitting ? 'Signing in…' : 'Sign in'}
           {!isSubmitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
