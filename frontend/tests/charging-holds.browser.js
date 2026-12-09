@@ -241,6 +241,8 @@ async (page) => {
 
   await page.setViewportSize({ width: 1280, height: 800 });
   loseCancellationResponse = true;
+  const lostReplyHistory = deferredResponse();
+  heldHistory = lostReplyHistory;
   await page.getByRole('button', { name: 'Cancel hold at ' + fixture.stationName }).click();
   await dialog.getByRole('button', { name: 'Cancel hold', exact: true }).click();
   await visible(dialog.getByRole('button', { name: /Cancelling/ }));
@@ -248,8 +250,13 @@ async (page) => {
   await dialog.waitFor({ state: 'hidden' });
   await visible(page.getByText('Waiting for the cancellation result.', { exact: false }));
   await visible(page.getByRole('alert').filter({ hasText: 'Cancellation could not be confirmed' }));
+  await lostReplyHistory.started;
+  lostReplyHistory.release();
+  await lostReplyHistory.finished;
   const refreshed = page.getByRole('listitem').filter({ hasText: '12121212-0000-4000-8000-000000000003' });
   await visible(refreshed.getByText('Cancelled', { exact: true }));
+  assert(await page.getByText('Cancellation could not be confirmed', { exact: true }).count() === 0,
+    'terminal history must clear uncertainty even when the acknowledgement never arrives');
   assert(deleteCalls === 3, 'uncertain request must not replay automatically');
   assert(await page.getByText('Hold cancelled', { exact: true }).count() === 0, 'lost response does not produce a success banner');
 
