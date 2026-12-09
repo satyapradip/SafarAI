@@ -8,8 +8,11 @@ import { logger, errorHandler, NotFoundError, httpLogSerializers } from './middl
 import { envelopeMiddleware } from './middleware/envelope.middleware.js';
 import { apiRoutes } from './routes/index.js';
 
-export function createApp(): Express {
+import { configuredRecoveryMailer, type RecoveryMailer } from './services/recovery-mail.js';
+
+export function createApp(options: { recoveryMailer?: RecoveryMailer } = {}): Express {
   const app = express();
+  app.locals.recoveryMailer = options.recoveryMailer ?? configuredRecoveryMailer();
 
   // Client IP for rate limiting: forwarded headers are trusted only through the configured proxy hops.
   if (config.TRUST_PROXY_HOPS > 0) {

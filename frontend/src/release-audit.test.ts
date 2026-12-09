@@ -51,7 +51,7 @@ describe('demo sign-in is a development convenience only (DOCS/PAGES.md §8)', (
   it('the login page renders the demo card only behind the flag, and login has no default password', () => {
     const login = code('app/(auth)/login/page.tsx');
     expect(login).toMatch(/\{DEMO_SIGN_IN_ENABLED && \(/);
-    expectAbsent('app/(auth)/login/page.tsx', ['Preloaded with', 'Demo Explorer', 'Forgot password?']);
+    expectAbsent('app/(auth)/login/page.tsx', ['Preloaded with', 'Demo Explorer']);
     expectAbsent('providers/AuthProvider.tsx', ['Password123!', /password = '/]);
     expect(code('providers/AuthProvider.tsx')).toMatch(/login: \(email: string, password: string\)/);
   });

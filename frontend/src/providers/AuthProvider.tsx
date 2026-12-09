@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { UserDto, UserRole } from '@safarai/types';
-import { apiClient, setAccessToken, getAccessToken, refreshSession, endSession, getSessionEpoch } from '@/lib/api-client';
+import { apiClient, setAccessToken, getAccessToken, refreshSession, endSession, getSessionEpoch, signOutState, setSignOutState, SIGN_OUT_KEY } from '@/lib/api-client';
 import { DEMO_SEED_PASSWORD, DEMO_SIGN_IN_UNAVAILABLE } from '@/lib/demo-access';
 
 interface AuthContextType {
@@ -11,6 +11,7 @@ interface AuthContextType {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  logoutUnconfirmed: boolean;
   switchDemoRole: (role: UserRole) => Promise<void>;
   loginAsDemoTraveler: () => Promise<void>;
 }
@@ -49,6 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserDto | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const queryClient = useQueryClient();
+  const [logoutUnconfirmed, setLogoutUnconfirmed] = useState(false);
   const authRequest = useRef<AbortController | null>(null);
 
   const changeSession = () => {
@@ -93,20 +95,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    fetchCurrentUser();
+    setLogoutUnconfirmed(signOutState() === 'pending');
+    void fetchCurrentUser();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== SIGN_OUT_KEY) return;
+      if (event.newValue === 'pending' || event.newValue === 'complete') {
+        changeSession();
+        setIsLoading(false);
+        setLogoutUnconfirmed(signOutState() === 'pending');
+      } else {
+        // A new explicit sign-in in another tab must never expose the prior cached account.
+        changeSession();
+        setLogoutUnconfirmed(false);
+        setIsLoading(false);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   // No default password: a missing password is never replaced by the demo seed password.
   const login = async (email: string, password: string) => {
     const { epoch, controller } = changeSession();
+    if (!signOutState()) setSignOutState('complete');
     setIsLoading(true);
     try {
       const data = await apiClient<{ user: UserDto; accessToken: string }>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: email.trim(), password }),
         signal: controller.signal,
       });
       if (epoch === getSessionEpoch()) {
+        if (!data?.user?.id || typeof data.accessToken !== 'string' || !data.accessToken.trim()) {
+          throw new Error('Sign-in could not be confirmed. Please try again.');
+        }
+        setSignOutState(null);
+        setLogoutUnconfirmed(false);
         setAccessToken(data.accessToken);
         setUser(data.user);
       }
@@ -122,11 +146,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // End the session on this page first: an in-flight refresh can no longer sign the page back in, and the
     // socket reconnects anonymously at once. The sign-out request itself needs only the refresh cookie.
     const { epoch, controller } = changeSession();
+    setSignOutState('pending');
+    setLogoutUnconfirmed(true);
     setIsLoading(false);
     try {
       await apiClient('/auth/logout', { method: 'POST', signal: controller.signal });
+      if (epoch === getSessionEpoch()) {
+        setSignOutState('complete');
+        setLogoutUnconfirmed(false);
+      }
     } catch {
-      // Ignore network errors on logout: the page session already ended above.
+      // The login page offers an explicit retry, including after a reload.
     } finally {
       if (epoch === getSessionEpoch()) authRequest.current = null;
     }
@@ -145,7 +175,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, switchDemoRole, loginAsDemoTraveler }}>
+    <AuthContext.Provider value={{ user, isLoading, login, logout, logoutUnconfirmed, switchDemoRole, loginAsDemoTraveler }}>
       {children}
     </AuthContext.Provider>
   );

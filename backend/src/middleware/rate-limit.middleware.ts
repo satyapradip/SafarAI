@@ -28,6 +28,8 @@ export const RATE_LIMIT_POLICIES = {
   login: { name: 'login', windowMs: 15 * MINUTE, limit: 10 },
   /** Account creation (each costs an argon2 hash): per IP. */
   register: { name: 'register', windowMs: 60 * MINUTE, limit: 5 },
+  recoveryRequest: { name: 'recoveryRequest', windowMs: 15 * MINUTE, limit: 5 },
+  recoveryReset: { name: 'recoveryReset', windowMs: 15 * MINUTE, limit: 10 },
   /** Token refresh: per IP (the refresh cookie is not a verified identity until it is checked). */
   refresh: { name: 'refresh', windowMs: 15 * MINUTE, limit: 30 },
   /** SOS incident recording: per user. Generous, so a real emergency retry is never blocked. */
@@ -96,6 +98,8 @@ export function createRateLimiter(policy: RateLimitPolicy): RateLimitRequestHand
 
 export const rateLimiters: Record<keyof typeof RATE_LIMIT_POLICIES, RateLimitRequestHandler> = {
   login: createRateLimiter(RATE_LIMIT_POLICIES.login),
+  recoveryRequest: createRateLimiter(RATE_LIMIT_POLICIES.recoveryRequest),
+  recoveryReset: createRateLimiter(RATE_LIMIT_POLICIES.recoveryReset),
   register: createRateLimiter(RATE_LIMIT_POLICIES.register),
   refresh: createRateLimiter(RATE_LIMIT_POLICIES.refresh),
   sos: createRateLimiter(RATE_LIMIT_POLICIES.sos),

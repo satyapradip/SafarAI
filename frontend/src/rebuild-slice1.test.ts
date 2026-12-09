@@ -136,10 +136,13 @@ describe('auth pages', () => {
     expect(reg).not.toMatch(/setAccessToken|travelMode|setTravelMode/);
   });
 
-  it('has no placeholder legal links or unsupported recovery flow', () => {
+  it('connects sign-in to the implemented recovery forms and keeps legal links honest', () => {
+    expect(code('app/(auth)/login/page.tsx')).toContain('href="/forgot-password"');
+    expect(code('app/(auth)/forgot-password/page.tsx')).toContain('<RecoveryForm');
+    expect(code('app/(auth)/reset-password/page.tsx')).toContain('<RecoveryForm reset');
     for (const page of ['app/(auth)/login/page.tsx', 'app/(auth)/register/page.tsx', 'components/auth/AuthShell.tsx']) {
       const src = code(page);
-      expect(src, page).not.toMatch(/Terms of Service|Privacy Policy|Forgot password/);
+      expect(src, page).not.toMatch(/Terms of Service|Privacy Policy/);
       expect(src, page).not.toMatch(/shadow-neo|btn-neo|font-black|border-2 border-slate-900|unsplash|<img\b/);
     }
   });

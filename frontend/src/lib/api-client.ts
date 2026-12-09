@@ -36,6 +36,32 @@ export interface RefreshedSession {
   user?: UserDto;
 }
 
+// This marker contains no account data. It also blocks automatic refresh if the logout response is lost.
+export const SIGN_OUT_KEY = 'safarai:sign-out';
+type SignOutState = 'pending' | 'complete' | null;
+let pageSignOut: SignOutState = null;
+
+export function signOutState(): SignOutState {
+  if (typeof window === 'undefined') return pageSignOut;
+  try {
+    const stored = window.localStorage.getItem(SIGN_OUT_KEY);
+    return stored === 'pending' || stored === 'complete' ? stored : null;
+  } catch {
+    return pageSignOut;
+  }
+}
+
+export function setSignOutState(state: SignOutState) {
+  pageSignOut = state;
+  if (typeof window === 'undefined') return;
+  try {
+    if (state) window.localStorage.setItem(SIGN_OUT_KEY, state);
+    else window.localStorage.removeItem(SIGN_OUT_KEY);
+  } catch {
+    // Storage-restricted browsers still retain the barrier in this document.
+  }
+}
+
 let refreshInFlight: Promise<RefreshedSession> | null = null;
 let refreshAbort: AbortController | null = null;
 /**
@@ -58,6 +84,7 @@ export const SESSION_ENDED = 'Session ended during refresh';
  * a result that arrives after `endSession()` is discarded.
  */
 export function refreshSession(): Promise<RefreshedSession> {
+  if (signOutState()) return Promise.reject(new Error(SESSION_ENDED));
   if (!refreshInFlight) {
     const startedIn = sessionEpoch;
     const controller = new AbortController();
@@ -73,7 +100,7 @@ export function refreshSession(): Promise<RefreshedSession> {
       const body: ApiResponse<{ accessToken: string; user?: UserDto }> = await res.json();
       const accessToken = body?.data?.accessToken;
       if (typeof accessToken !== 'string' || accessToken.length === 0) throw new Error('Refresh returned no token');
-      if (sessionEpoch !== startedIn) throw new Error(SESSION_ENDED);
+      if (sessionEpoch !== startedIn || signOutState()) throw new Error(SESSION_ENDED);
       setAccessToken(accessToken);
       return { accessToken, user: body.data.user };
     })()
@@ -121,9 +148,26 @@ export class ApiError extends Error {
   }
 }
 
+/** Stop a single request from waiting without aborting the shared session refresh. */
+async function waitForRefresh(signal?: AbortSignal | null): Promise<RefreshedSession> {
+  if (!signal) return refreshSession();
+
+  signal.throwIfAborted();
+  let stopWaiting: () => void = () => undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    stopWaiting = () => reject(signal.reason);
+    signal.addEventListener('abort', stopWaiting, { once: true });
+  });
+  try {
+    return await Promise.race([refreshSession(), aborted]);
+  } finally {
+    signal.removeEventListener('abort', stopWaiting);
+  }
+}
+
 export async function apiClient<T>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit & { authorizationRetrySignal?: AbortSignal } = {}
 ): Promise<T> {
   const startedIn = sessionEpoch;
   const requireCurrentSession = () => {
@@ -140,8 +184,9 @@ export async function apiClient<T>(
     headers.set('Authorization', `Bearer ${sentToken}`);
   }
 
+  const { authorizationRetrySignal, ...requestOptions } = options;
   const config: RequestInit = {
-    ...options,
+    ...requestOptions,
     headers,
     credentials: 'include', // Includes httpOnly cookies for refresh token rotation
   };
@@ -160,26 +205,36 @@ export async function apiClient<T>(
   // 401: retry once with a newer token. If another caller already rotated the token while this request was in
   // flight, use that token (a second rotation is not needed); otherwise share one refresh (refreshSession).
   // Sign-in, refresh and sign-out never trigger a refresh.
-  if (response.status === 401 && !/\/auth\/(login|refresh|logout)(\?|$)/.test(endpoint)) {
-    let newAccessToken: string;
+  if (response.status === 401 && !authorizationRetrySignal?.aborted && !/\/auth\/(login|refresh|logout)(\?|$)/.test(endpoint)) {
+    let newAccessToken: string | undefined;
     const current = currentAccessToken;
     if (current && current !== sentToken) {
       newAccessToken = current;
     } else {
       try {
-        ({ accessToken: newAccessToken } = await refreshSession());
+        const refreshSignal = config.signal && authorizationRetrySignal
+          ? AbortSignal.any([config.signal, authorizationRetrySignal])
+          : config.signal ?? authorizationRetrySignal;
+        ({ accessToken: newAccessToken } = await waitForRefresh(refreshSignal));
       } catch {
         requireCurrentSession();
-        throw new ApiError('SESSION_EXPIRED', 401, 'Session expired. Please sign in again.');
+        if (config.signal?.aborted) throw new ApiError('NETWORK_ERROR', 0, NETWORK_ERROR_MESSAGE);
+        if (!authorizationRetrySignal?.aborted) {
+          throw new ApiError('SESSION_EXPIRED', 401, 'Session expired. Please sign in again.');
+        }
       }
     }
     requireCurrentSession();
-    headers.set('Authorization', `Bearer ${newAccessToken}`);
-    try {
-      response = await fetch(url, { ...config, headers });
-    } catch {
-      requireCurrentSession();
-      throw new ApiError('NETWORK_ERROR', 0, NETWORK_ERROR_MESSAGE);
+    // A caller may close the retry window while keeping already dispatched responses observable.
+    if (newAccessToken && !authorizationRetrySignal?.aborted) {
+      headers.set('Authorization', `Bearer ${newAccessToken}`);
+      try {
+        config.signal?.throwIfAborted();
+        response = await fetch(url, { ...config, headers });
+      } catch {
+        requireCurrentSession();
+        throw new ApiError('NETWORK_ERROR', 0, NETWORK_ERROR_MESSAGE);
+      }
     }
   }
 

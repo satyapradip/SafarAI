@@ -18,6 +18,8 @@ vi.mock('../db/redis.js', () => ({
 // records is LOCAL_HOLD / operatorConfirmed false; a stored record of unknown origin is UNKNOWN / null.
 
 const USER_A = 'aaaaaaaa-0000-4000-8000-00000000000a';
+const USER_B = 'bbbbbbbb-0000-4000-8000-00000000000b';
+const asB = `Bearer ${jwt.sign({ sub: USER_B, role: 'TRAVELER' }, config.JWT_SECRET, { expiresIn: '5m' })}`;
 const STATION = '5a5a5a5a-0000-4000-8000-000000000005';
 const VEH_A = 'a0a0a0a0-0000-4000-8000-0000000000a1';
 const BOOKING = 'c0c0c0c0-0000-4000-8000-0000000000c1';
@@ -154,6 +156,34 @@ describe('GET /stations/bookings/my: stored records of unknown origin stay UNKNO
     vehicle: { make: 'Tata', model: 'Nexon EV' },
   });
 
+  it('requires authentication and scopes history to the authenticated user', async () => {
+    const ownRecord = stored('BOOKED', null, null);
+    const findMany = vi.spyOn(prisma.chargingSession, 'findMany').mockResolvedValueOnce([ownRecord] as never)
+      .mockResolvedValueOnce([]);
+
+    const guest = await request(app).get('/api/v1/stations/bookings/my');
+    expect(guest.status).toBe(401);
+    expect(guest.headers['cache-control']).toBe('private, no-store');
+    expect(findMany).not.toHaveBeenCalled();
+
+    const owner = await request(app).get('/api/v1/stations/bookings/my').set('Authorization', asA);
+    const otherUser = await request(app).get('/api/v1/stations/bookings/my').set('Authorization', asB).query({ userId: USER_A });
+    expect(owner.status).toBe(200);
+    expect(owner.headers['cache-control']).toBe('private, no-store');
+    expect(owner.body.data).toMatchObject([{ id: ownRecord.id, userId: USER_A }]);
+    expect(otherUser.status).toBe(200);
+    expect(otherUser.body.data).toEqual([]);
+    expect(findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { userId: USER_A } }));
+    expect(findMany).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { userId: USER_B } }));
+  });
+
+  it('disables caching on a history lookup error', async () => {
+    vi.spyOn(prisma.chargingSession, 'findMany').mockRejectedValue(new Error('fixture read failure'));
+    const res = await request(app).get('/api/v1/stations/bookings/my').set('Authorization', asA);
+    expect(res.status).toBe(500);
+    expect(res.headers['cache-control']).toBe('private, no-store');
+  });
+
   it('no stored record is asserted to be a local hold or a reservation', async () => {
     vi.spyOn(prisma.chargingSession, 'findMany').mockResolvedValue([
       stored('BOOKED', 21.25, 382.5), // a historical row: earlier code stored an estimate as "delivered"
@@ -182,9 +212,32 @@ describe('GET /stations/bookings/my: stored records of unknown origin stay UNKNO
 });
 
 describe('DELETE /stations/bookings/:id cancels a hold in SafarAI only', () => {
+  it('rejects guest, malformed, and other-account cancellations', async () => {
+    const lock = vi.fn().mockResolvedValue([]);
+    const executeUpdate = vi.fn();
+    const tx = { $queryRaw: lock, $executeRaw: executeUpdate };
+    const transact = vi.spyOn(prisma, '$transaction').mockImplementation((async (op: (t: typeof tx) => unknown) => op(tx)) as never);
+    const endpoint = `/api/v1/stations/bookings/${BOOKING}`;
+
+    expect((await request(app).delete(endpoint)).status).toBe(401);
+    expect((await request(app).delete('/api/v1/stations/bookings/invalid').set('Authorization', asA)).status).toBe(404);
+    expect(transact).not.toHaveBeenCalled();
+
+    expect((await request(app).delete(endpoint).set('Authorization', asB)).status).toBe(404);
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(lock).toHaveBeenCalledWith(expect.arrayContaining([expect.stringContaining('user_id')]), BOOKING, USER_B);
+    expect(executeUpdate).not.toHaveBeenCalled();
+  });
+
   it('the owner cancels; the message says no operator was contacted and never calls it a reservation', async () => {
-    const updateMany = vi.spyOn(prisma.chargingSession, 'updateMany').mockResolvedValue({ count: 1 } as never);
-    vi.spyOn(prisma.chargingSession, 'findUnique').mockResolvedValue({
+    const decisionNow = '2026-12-06T10:00:00.000001Z';
+    const executeUpdate = vi.fn().mockResolvedValue(1);
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValueOnce([{ id: BOOKING }]).mockResolvedValueOnce([{ decisionNow }]),
+      $executeRaw: executeUpdate,
+    };
+    vi.spyOn(prisma, '$transaction').mockImplementation((async (op: (t: typeof tx) => unknown) => op(tx)) as never);
+    vi.spyOn(prisma.chargingSession, 'findFirst').mockResolvedValue({
       stationId: STATION,
       station: { status: 'ACTIVE' },
     } as never);
@@ -192,10 +245,10 @@ describe('DELETE /stations/bookings/:id cancels a hold in SafarAI only', () => {
     const res = await request(app).delete(`/api/v1/stations/bookings/${BOOKING}`).set('Authorization', asA);
 
     expect(res.status).toBe(200);
-    expect(updateMany).toHaveBeenCalledWith({
-      where: { id: BOOKING, userId: USER_A, status: 'BOOKED' },
-      data: { status: 'CANCELLED' },
-    });
+    expect(executeUpdate).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringContaining('AND slot_start_time > ')]),
+      decisionNow, BOOKING, USER_A, decisionNow,
+    );
     expect(res.body.data.message).toBe('Slot hold cancelled in SafarAI. No charging operator was contacted.');
     expect(res.body.data.message).not.toMatch(/reservation/i);
   });

@@ -1,0 +1,161 @@
+name: safarai-staging
+
+x-app-security: &app-security
+  init: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+  stop_grace_period: 20s
+
+x-backend-build: &backend-build
+  context: .
+  dockerfile: backend/Dockerfile
+
+services:
+  gateway:
+    <<: *app-security
+    image: nginx:1.30.1-alpine
+    user: nginx
+    read_only: true
+    tmpfs: [/tmp]
+    entrypoint: [nginx, -g, "daemon off;"]
+    volumes:
+      - ./infra/staging/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "127.0.0.1:3000:8080"
+    networks: [edge, app]
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    mem_limit: 128m
+
+  web:
+    <<: *app-security
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: "${STAGING_ORIGIN:-http://localhost:3000}/api/v1"
+        NEXT_PUBLIC_WS_URL: "${STAGING_ORIGIN:-http://localhost:3000}"
+    networks: [app]
+    mem_limit: 768m
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/', {signal: AbortSignal.timeout(3000)}).then(r => {if (!r.ok) process.exit(1)}).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+  api:
+    <<: *app-security
+    build:
+      <<: *backend-build
+      target: runtime
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      DEMO_MODE: "false"
+      CORS_ORIGIN: "${STAGING_ORIGIN:-http://localhost:3000}"
+      TRUST_PROXY_HOPS: "1"
+    secrets: [postgres_runtime, redis_password, jwt_access, jwt_refresh]
+    networks: [app, data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    mem_limit: 768m
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:5000/api/v1/health/ready', {signal: AbortSignal.timeout(3000)}).then(r => {if (!r.ok) process.exit(1)}).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+  migrate:
+    <<: *app-security
+    build:
+      <<: *backend-build
+      target: migrate
+    restart: "no"
+    tmpfs: [/tmp]
+    secrets: [postgres_migrator]
+    networks: [data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 768m
+
+  postgres:
+    image: postgis/postgis:16-3.7
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      POSTGRES_USER: safarai_bootstrap
+      POSTGRES_DB: safarai_staging
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_bootstrap
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    secrets: [postgres_bootstrap, postgres_migrator, postgres_runtime]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/staging/postgres-init.sh:/docker-entrypoint-initdb.d/20-safarai.sh:ro
+      - ./infra/staging/read-secret.sh:/opt/safarai/read-secret.sh:ro
+    networks: [data]
+    mem_limit: 1g
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, safarai_bootstrap, -d, safarai_staging]
+      interval: 5s
+      timeout: 3s
+      start_period: 25s
+      retries: 12
+
+  redis:
+    <<: *app-security
+    image: redis:7.4.12-bookworm
+    user: redis
+    entrypoint: [sh, /opt/safarai/redis.sh]
+    read_only: true
+    tmpfs: [/tmp]
+    secrets: [redis_password]
+    volumes:
+      - redis_data:/data
+      - ./infra/staging/redis.sh:/opt/safarai/redis.sh:ro
+      - ./infra/staging/read-secret.sh:/opt/safarai/read-secret.sh:ro
+    networks: [data]
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+networks:
+  edge:
+  app:
+    internal: true
+  data:
+    internal: true
+
+volumes:
+  postgres_data:
+  redis_data:
+
+secrets:
+  postgres_bootstrap:
+    file: "${STAGING_SECRETS_DIR:?Set STAGING_SECRETS_DIR to an external directory}/postgres-bootstrap"
+  postgres_migrator:
+    file: "${STAGING_SECRETS_DIR:?Set STAGING_SECRETS_DIR to an external directory}/postgres-migrator"
+  postgres_runtime:
+    file: "${STAGING_SECRETS_DIR:?Set STAGING_SECRETS_DIR to an external directory}/postgres-runtime"
+  redis_password:
+    file: "${STAGING_SECRETS_DIR:?Set STAGING_SECRETS_DIR to an external directory}/redis-password"
+  jwt_access:
+    file: "${STAGING_SECRETS_DIR:?Set STAGING_SECRETS_DIR to an external directory}/jwt-access"
+  jwt_refresh:
+    file: "${STAGING_SECRETS_DIR:?Set STAGING_SECRETS_DIR to an external directory}/jwt-refresh"

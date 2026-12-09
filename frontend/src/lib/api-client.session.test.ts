@@ -65,6 +65,91 @@ describe('refresh is one request for the whole page', () => {
     expect(refreshCalls()).toHaveLength(1);
   });
 
+  it('bounds hold history and reconciliation independently of a stalled shared refresh', async () => {
+    const { listChargingHolds } = await import('./charging-holds');
+    const slow = deferredRefresh('new');
+    let startRefresh!: () => void;
+    const refreshing = new Promise<void>((resolve) => { startRefresh = resolve; });
+    let historyReads = 0;
+    api.setAccessToken('old');
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/auth/refresh')) {
+        startRefresh();
+        return slow.respond();
+      }
+      if (url.endsWith('/bookings/my')) historyReads++;
+      const auth = new Headers(init.headers).get('Authorization');
+      if (auth !== 'Bearer new') return json(401, { success: false });
+      return json(200, { success: true, data: url.endsWith('/bookings/my') ? [{ userId: 'owner' }] : { ok: true } });
+    });
+
+    const deadline = vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
+      expect(milliseconds).toBe(10_000);
+      return deadlineSignal.signal;
+    });
+    const deadlineSignal = new AbortController();
+    try {
+      const history = listChargingHolds('owner', new AbortController().signal);
+      const failure = expect(history).rejects.toMatchObject({ code: 'NETWORK_ERROR', statusCode: 0 });
+      await refreshing;
+      const anotherConsumer = api.apiClient('/trips/current');
+      const reconciliationSignal = new AbortController();
+      const reconciliation = listChargingHolds('owner', reconciliationSignal.signal);
+      const reconciledFailure = expect(reconciliation).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+      await vi.waitFor(() => expect(historyReads).toBe(2));
+      reconciliationSignal.abort();
+      await reconciledFailure;
+      deadlineSignal.abort();
+      await failure;
+
+      deadline.mockRestore();
+      const retry = listChargingHolds('owner', new AbortController().signal);
+      slow.release();
+      await expect(anotherConsumer).resolves.toEqual({ ok: true });
+      await expect(retry).resolves.toEqual([{ userId: 'owner' }]);
+      expect(refreshCalls()).toHaveLength(1);
+      expect(historyReads).toBe(4); // Two aborted reads and one fresh GET plus its authenticated retry.
+    } finally {
+      slow.release();
+      deadline.mockRestore();
+    }
+  });
+
+  it('closes a timed-out DELETE auth retry while an unrelated caller can still use the refresh', async () => {
+    const slow = deferredRefresh('new');
+    const retryWindow = new AbortController();
+    let started!: () => void;
+    const refreshing = new Promise<void>((resolve) => { started = resolve; });
+    api.setAccessToken('old');
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/auth/refresh')) {
+        started();
+        return slow.respond();
+      }
+      const auth = new Headers(init.headers).get('Authorization');
+      return auth === 'Bearer new'
+        ? json(200, { success: true, data: { ok: true } })
+        : json(401, { success: false, error: { code: 'UNAUTHORIZED' } });
+    });
+
+    try {
+      const deletion = api.apiClient('/stations/bookings/hold', {
+        method: 'DELETE', authorizationRetrySignal: retryWindow.signal,
+      });
+      const denied = expect(deletion).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+      await refreshing;
+      const other = api.apiClient('/trips/current');
+      retryWindow.abort();
+      await denied;
+      slow.release();
+      await expect(other).resolves.toEqual({ ok: true });
+      expect(calls().filter(({ url }) => url.endsWith('/bookings/hold'))).toHaveLength(1);
+      expect(refreshCalls()).toHaveLength(1);
+    } finally {
+      slow.release();
+    }
+  });
+
   it('a 401 for a token that was already rotated retries with the current token without another rotation', async () => {
     api.setAccessToken('old');
     let release!: () => void;
@@ -89,6 +174,24 @@ describe('refresh is one request for the whole page', () => {
 });
 
 describe('sign-out during a refresh or reconnect', () => {
+  it('refuses silent cookie restore after failed logout, including across a document reload', async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('window', { localStorage: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    } });
+    api.setSignOutState('pending');
+    fetchMock.mockRejectedValueOnce(new TypeError('Offline'));
+    await expect(api.apiClient('/auth/logout', { method: 'POST' })).rejects.toBeTruthy();
+    vi.resetModules();
+    const reopened = await import('./api-client');
+    await expect(reopened.refreshSession()).rejects.toThrow(reopened.SESSION_ENDED);
+    expect(refreshCalls()).toHaveLength(0);
+    reopened.setSignOutState(null);
+    fetchMock.mockResolvedValueOnce(json(200, { success: true, data: { accessToken: 'new-session' } }));
+    await expect(reopened.refreshSession()).resolves.toMatchObject({ accessToken: 'new-session' });
+  });
   it.each([200, 401])('drops an old account response (%s) after a newer login', async (status) => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });

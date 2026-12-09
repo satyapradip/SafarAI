@@ -174,6 +174,18 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
   describe('Dual-Mode Trip Intent Sessions', () => {
     let savedSessionId: string;
 
+    it.each(['EV', 'PETROL'])('estimates a short %s journey without a ten-kilometre floor or mandatory stop', async (mode) => {
+      const origin = { name: 'Place A', latitude: 20, longitude: 75 };
+      const intent = { mode, origin, destination: { ...origin, name: 'Place B', latitude: 20.01 }, startDate: '2026-12-20' };
+      const response = await request(app).post('/api/v1/trips/intent').send(intent);
+      expect(response.status).toBe(200);
+      // 0.01 degree latitude is about 1.112 km, or 1.39 km under the preliminary road multiplier.
+      expect(response.body.data.distanceKmEstimated).toBeCloseTo(1.39, 2);
+      expect(response.body.data.recommendedStopsCount).toBe(0);
+      const same = await request(app).post('/api/v1/trips/intent').send({ ...intent, destination: origin });
+      expect(same.status).toBe(400);
+    });
+
     it('should create and cache a valid EV trip intent session', async () => {
       const intentPayload = {
         mode: 'EV',

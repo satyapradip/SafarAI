@@ -33,7 +33,7 @@ function declarations(css: string): Map<string, string> {
 function designCssBlock(heading: string): Map<string, string> {
   const start = DESIGN.indexOf(heading);
   expect(start, heading).toBeGreaterThan(-1);
-  const block = DESIGN.slice(start).match(/```css\n([\s\S]*?)```/);
+  const block = DESIGN.slice(start).match(/```css\r?\n([\s\S]*?)```/);
   return declarations(block![1]);
 }
 

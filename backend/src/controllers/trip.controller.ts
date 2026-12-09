@@ -13,6 +13,7 @@ import {
 import { tripService } from '../services/trip.service.js';
 import { vehicleService } from '../services/vehicle.service.js';
 import { aiPlanningService } from '../services/ai-planning.service.js';
+import { geodesicDistanceMeters } from '../providers/routing/geo.js';
 import { config } from '../config/index.js';
 import {
   cacheItinerary,
@@ -26,19 +27,9 @@ import {
 import { UnauthorizedError, BadRequestError, NotFoundError } from '../middleware/error.middleware.js';
 
 function calculateEstimatedRoadDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371; // Earth's mean radius in km
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  const crowKm = R * c;
-  // Account for typical road winding / highway geometry in India (~1.25x crow distance)
-  return Math.max(10, Math.round(crowKm * 1.25));
+  if (lat1 === lat2 && lon1 === lon2) throw new BadRequestError('Choose a different destination.');
+  // Preliminary approximation only. The routing provider supplies the actual road distance.
+  return Number((geodesicDistanceMeters([lon1, lat1], [lon2, lat2]) * 1.25 / 1000).toFixed(3));
 }
 
 export class TripController {
@@ -86,8 +77,8 @@ export class TripController {
 
       // Stops estimate: EV needs charging every ~180-220 km; Petrol needs fuel/stretch every ~250 km
       const recommendedStopsCount = Math.max(
-        1,
-        Math.round(distanceKm / (intent.mode === 'EV' ? 180 : 250))
+        0,
+        Math.ceil(distanceKm / (intent.mode === 'EV' ? 180 : 250)) - 1
       );
 
       const modeHeadline =

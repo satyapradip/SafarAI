@@ -162,19 +162,19 @@ describe('R1-E: station identifiers and queries are validated before any query',
   });
 
   it('cancelling another user\'s booking is 404 (not 403), and nothing is changed', async () => {
-    const updateMany = vi.spyOn(prisma.chargingSession, 'updateMany').mockResolvedValue({ count: 0 } as never);
-    vi.spyOn(prisma.chargingSession, 'findUnique').mockResolvedValue({ userId: USER_B, status: 'BOOKED' } as never);
+    const lock = vi.fn().mockResolvedValue([]);
+    const executeUpdate = vi.fn();
+    const tx = { $queryRaw: lock, $executeRaw: executeUpdate };
+    vi.spyOn(prisma, '$transaction').mockImplementation((async (op: (t: typeof tx) => unknown) => op(tx)) as never);
 
     const other = await request(app).delete(`/api/v1/stations/bookings/${BOOKING}`).set('Authorization', asA);
     const malformed = await request(app).delete('/api/v1/stations/bookings/not-a-uuid').set('Authorization', asA);
 
     expect(other.status).toBe(404);
     expect(malformed.status).toBe(404);
-    expect(updateMany).toHaveBeenCalledTimes(1);
-    expect(updateMany).toHaveBeenCalledWith({
-      where: { id: BOOKING, userId: USER_A, status: 'BOOKED' },
-      data: { status: 'CANCELLED' },
-    });
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(lock).toHaveBeenCalledWith(expect.arrayContaining([expect.stringContaining('user_id')]), BOOKING, USER_A);
+    expect(executeUpdate).not.toHaveBeenCalled();
   });
 
   it('a slot hold cannot attach another user\'s vehicle; only the caller\'s own vehicle is used', async () => {

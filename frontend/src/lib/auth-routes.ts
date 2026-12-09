@@ -15,6 +15,7 @@ export const PROTECTED_ROUTE_PATTERNS: readonly RegExp[] = [
   /^\/trips\/?$/,
   /^\/trips\/[^/]+\/summary(\/|$)/,
   /^\/profile(\/|$)/,
+  /^\/stations\/bookings\/?$/,
   /^\/stations\/[^/]+\/book(\/|$)/,
   /^\/fleet(\/|$)/,
   /^\/admin(\/|$)/,

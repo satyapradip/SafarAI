@@ -409,40 +409,48 @@ export class StationService {
     };
   }
 
-  /**
-   * Cancel an active booking and free up the charging bay.
-   */
+  /** Cancel an owned local hold before its slot begins. */
   public async cancelBooking(userId: string, bookingId: string): Promise<{ success: boolean; message: string }> {
-    const transition = await prisma.chargingSession.updateMany({
-      where: {
-        id: bookingId,
-        userId,
-        status: 'BOOKED',
-      },
-      data: { status: 'CANCELLED' },
-    });
+    await prisma.$transaction(async (tx) => {
+      // Take the row lock before sampling the clock, so a request waiting behind another writer
+      // cannot use a decision time from before the wait.
+      const owned = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM charging_sessions
+        WHERE id = ${bookingId}::uuid AND user_id = ${userId}::uuid
+        FOR UPDATE
+      `;
+      if (owned.length === 0) throw new NotFoundError('Booking');
 
-    if (transition.count === 0) {
-      const existing = await prisma.chargingSession.findUnique({
-        where: { id: bookingId },
-        select: { userId: true, status: true },
+      const decisionNow = await stationRepository.holdDecisionTime(tx);
+      const cancelled = await tx.$executeRaw`
+        UPDATE charging_sessions
+        SET status = 'CANCELLED', updated_at = ${decisionNow}::timestamptz
+        WHERE id = ${bookingId}::uuid
+          AND user_id = ${userId}::uuid
+          AND status = 'BOOKED'
+          AND slot_start_time > ${decisionNow}::timestamptz
+      `;
+      if (cancelled === 1) return;
+
+      const existing = await tx.chargingSession.findFirst({
+        where: { id: bookingId, userId },
+        select: { status: true },
       });
-
-      // Another user's booking answers 404 exactly like a missing one (R1-E), so booking ids cannot be probed.
-      if (!existing || existing.userId !== userId) {
-        throw new NotFoundError('Booking');
+      if (!existing) throw new NotFoundError('Booking');
+      if (existing.status !== 'BOOKED') {
+        throw new BadRequestError(`Cannot cancel booking in ${existing.status} state.`);
       }
-
-      throw new BadRequestError(`Cannot cancel booking in ${existing.status} state.`);
-    }
-
-    // Local booking cancelled; charger availability is only changed by availability observations.
-    const session = await prisma.chargingSession.findUnique({
-      where: { id: bookingId },
-      select: { stationId: true, station: { select: { status: true } } },
+      throw new BadRequestError('This hold can only be cancelled before its slot starts.');
     });
-    if (session) {
-      socketService.emitStationOccupancyChanged(session.stationId, null, session.station.status);
+
+    try {
+      const session = await prisma.chargingSession.findFirst({
+        where: { id: bookingId, userId },
+        select: { stationId: true, station: { select: { status: true } } },
+      });
+      if (session) socketService.emitStationOccupancyChanged(session.stationId, null, session.station.status);
+    } catch {
+      logger.warn('Station update could not be broadcast after hold cancellation');
     }
 
     return { success: true, message: 'Slot hold cancelled in SafarAI. No charging operator was contacted.' };

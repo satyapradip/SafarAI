@@ -50,7 +50,7 @@ export function verifyAccessToken(token: string): { payload: TokenPayload; issue
  */
 const userRevocationKey = (userId: string) => `denylist:user_family:${userId}`;
 
-export async function revokeAllSessionsOfUser(userId: string, nowSec = Math.floor(Date.now() / 1000)): Promise<void> {
+export async function revokeAllSessionsOfUser(userId: string, nowSec = Date.now() / 1000): Promise<void> {
   // Kept for the refresh-token lifetime: no token issued before this moment can outlive it.
   await redis.set(userRevocationKey(userId), String(nowSec), 'EX', 86400 * 7);
 }

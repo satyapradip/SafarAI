@@ -66,13 +66,16 @@ export const logger = createLogger();
  * because it carries coordinates (station search, itinerary and live-trip endpoints) and other request
  * data; headers are never logged.
  */
+const HOLD_CANCEL_PATH = /^(\/(?:api\/v1\/)?stations\/bookings\/)[^/]+\/?$/i;
+
 export function requestLogSerializer(req: { method?: string; url?: string }): { method?: string; path: string } {
   const url = req.url ?? '';
   const queryStart = url.indexOf('?');
   const path = queryStart === -1 ? url : url.slice(0, queryStart);
   // A trip-intent session id (`intent_` + 122 random bits) grants read access to a guest's trip, like a
   // bearer token (services/trip-access.service.ts), so it is masked in logged paths.
-  return { method: req.method, path: path.replace(/(^|\/)intent_[^/]+/g, '$1intent_[REDACTED]') };
+  const maskedPath = path.replace(/(^|\/)intent_[^/]+/g, '$1intent_[REDACTED]');
+  return { method: req.method, path: req.method === 'DELETE' ? maskedPath.replace(HOLD_CANCEL_PATH, '$1:id') : maskedPath };
 }
 
 /**
@@ -258,11 +261,14 @@ export function errorHandler(
   // The same masking as the HTTP log: no query string, no trip-intent session id. The error itself is
   // reduced by the logger (log-safety.ts): no Redis command arguments, no Prisma query values, no URL
   // query strings or bearer tokens in its message and stack. The request id correlates with the response.
+  const loggedRequest = requestLogSerializer({ method: req.method, url: req.originalUrl });
+  const isHoldCancellation = loggedRequest.method === 'DELETE' && HOLD_CANCEL_PATH.test(loggedRequest.path);
   logger.error(
     {
-      err,
+      // An unhandled cancellation error can contain the private row ID in its payload or stack.
+      ...(isHoldCancellation ? { operation: 'charging_hold_cancellation' } : { err }),
       requestId: typeof res.locals?.requestId === 'string' ? res.locals.requestId : undefined,
-      ...requestLogSerializer({ method: req.method, url: req.originalUrl }),
+      ...loggedRequest,
     },
     'Unhandled internal server error'
   );

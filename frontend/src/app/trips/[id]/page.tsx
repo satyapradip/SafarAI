@@ -455,7 +455,7 @@ function TripResultsContent() {
         </div>
 
         {/* Keyed so a plan made before the conditions were entered is not shown after they change. */}
-        <ItinerarySection key={JSON.stringify(conditions)} sessionId={tripId} intent={intent} conditions={conditions} />
+        <ItinerarySection key={`${tripId}:${JSON.stringify(conditions)}`} sessionId={tripId} intent={intent} conditions={conditions} />
       </div>
 
       {/* Safety gating modal dialog for non-viable or unresolved itineraries */}

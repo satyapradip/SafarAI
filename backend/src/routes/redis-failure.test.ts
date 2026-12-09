@@ -20,6 +20,13 @@ vi.mock('../db/redis.js', async () => {
   return { ...actual, redis: new actual.ResilientRedisClient(connection, 'none', { commandTimeoutMs: 100 }), connection };
 });
 
+vi.mock('../repositories/credentials.js', () => ({
+  credentials: {
+    byEmail: (email: string) => users.find(user => user.email === email),
+    byId: (id: string) => users.find(user => user.id === id),
+  },
+}));
+
 const connection = (redisModule as unknown as { connection: FakeRedisConnection }).connection;
 
 type UserRow = {

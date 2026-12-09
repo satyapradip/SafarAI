@@ -1,3 +1,4 @@
+import { credentials } from '../repositories/credentials.js';
 import argon2 from 'argon2';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
@@ -28,6 +29,7 @@ import { isIssuedBeforeRevocation, revokeAllSessionsOfUser } from '../middleware
 const refreshTokenClaimsSchema = z.object({
   sub: z.string().uuid(),
   jti: z.string().min(1),
+  credentialVersion: z.number().int().nonnegative().default(0),
   iat: z.number(),
   exp: z.number(),
 });
@@ -57,7 +59,7 @@ export class AuthService {
     };
   }
 
-  private generateAccessToken(user: { id: string; email: string; role: string; fleetId?: string | null }): string {
+  private generateAccessToken(user: { id: string; email: string; role: string; fleetId?: string | null }, issuedAt: number): string {
     const clientRole = (user.role === 'DRIVER' ? 'TRAVELER' : user.role) as UserRole;
     const payload: TokenPayload = {
       sub: user.id,
@@ -68,10 +70,10 @@ export class AuthService {
     const options: SignOptions = {
       expiresIn: config.JWT_ACCESS_EXPIRES_IN as unknown as number,
     };
-    return jwt.sign(payload, config.JWT_SECRET, options);
+    return jwt.sign({ ...payload, iat: issuedAt }, config.JWT_SECRET, options);
   }
 
-  private generateRefreshToken(user: { id: string; email: string; role: string; fleetId?: string | null }): {
+  private generateRefreshToken(user: { id: string; email: string; role: string; fleetId?: string | null; credentialVersion: number }, issuedAt: number): {
     token: string;
     jti: string;
   } {
@@ -86,11 +88,12 @@ export class AuthService {
     const options: SignOptions = {
       expiresIn: config.JWT_REFRESH_EXPIRES_IN as unknown as number,
     };
-    const token = jwt.sign(payload, config.JWT_REFRESH_SECRET, options);
+    const token = jwt.sign({ ...payload, iat: issuedAt, credentialVersion: user.credentialVersion }, config.JWT_REFRESH_SECRET, options);
     return { token, jti };
   }
 
   async register(data: RegisterRequest): Promise<{ auth: AuthResponse; refreshToken: string }> {
+    const issuedAt = Date.now() / 1000;
     const existing = await prisma.user.findUnique({
       where: { email: data.email.toLowerCase() },
     });
@@ -119,8 +122,8 @@ export class AuthService {
       },
     });
 
-    const accessToken = this.generateAccessToken(user);
-    const { token: refreshToken } = this.generateRefreshToken(user);
+    const accessToken = this.generateAccessToken(user, issuedAt);
+    const { token: refreshToken } = this.generateRefreshToken(user, issuedAt);
 
     return {
       auth: {
@@ -132,9 +135,8 @@ export class AuthService {
   }
 
   async login(data: LoginRequest): Promise<{ auth: AuthResponse; refreshToken: string }> {
-    const user = await prisma.user.findUnique({
-      where: { email: data.email.toLowerCase() },
-    });
+    const issuedAt = Date.now() / 1000;
+    const user = await credentials.byEmail(data.email.toLowerCase());
 
     if (!user) {
       throw new UnauthorizedError('Invalid email or password');
@@ -145,8 +147,8 @@ export class AuthService {
       throw new UnauthorizedError('Invalid email or password');
     }
 
-    const accessToken = this.generateAccessToken(user);
-    const { token: refreshToken } = this.generateRefreshToken(user);
+    const accessToken = this.generateAccessToken(user, issuedAt);
+    const { token: refreshToken } = this.generateRefreshToken(user, issuedAt);
 
     return {
       auth: {
@@ -162,6 +164,7 @@ export class AuthService {
       throw new UnauthorizedError('Refresh token required');
     }
 
+    const issuedAt = Date.now() / 1000;
     let decoded: unknown;
     try {
       decoded = jwt.verify(refreshToken, config.JWT_REFRESH_SECRET, { algorithms: ['HS256'] });
@@ -188,11 +191,9 @@ export class AuthService {
       throw new UnauthorizedError('Session has been revoked');
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: payload.sub },
-    });
+    const user = await credentials.byId(payload.sub);
 
-    if (!user) {
+    if (!user || (user.credentialVersion ?? 0) !== payload.credentialVersion) {
       // The account no longer exists: the session is invalid (401), not a missing resource.
       throw new UnauthorizedError('Invalid or expired refresh token');
     }
@@ -204,8 +205,8 @@ export class AuthService {
       throw new UnauthorizedError('Refresh token reuse detected. Session terminated for security.');
     }
 
-    const newAccessToken = this.generateAccessToken(user);
-    const { token: newRefreshToken } = this.generateRefreshToken(user);
+    const newAccessToken = this.generateAccessToken(user, issuedAt);
+    const { token: newRefreshToken } = this.generateRefreshToken(user, issuedAt);
 
     return {
       auth: {

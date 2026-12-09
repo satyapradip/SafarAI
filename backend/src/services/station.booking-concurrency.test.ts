@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import type { StationRow } from '../repositories/index.js';
 
 vi.mock('../db/redis.js', () => ({
@@ -11,7 +11,7 @@ const { emitStationOccupancyChanged, mockPrisma } = vi.hoisted(() => ({
     $transaction: vi.fn(),
     chargingSession: {
       updateMany: vi.fn(),
-      findUnique: vi.fn(),
+      findFirst: vi.fn(),
     },
   },
 }));
@@ -28,7 +28,7 @@ vi.mock('../db/prisma.js', () => ({
 
 import { stationRepository } from '../repositories/index.js';
 import { stationService } from './station.service.js';
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../middleware/error.middleware.js';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, logger } from '../middleware/error.middleware.js';
 
 const USER_A = 'aaaaaaaa-0000-4000-8000-00000000000a';
 const ADMIN_A = 'aaaaaaaa-0000-4000-8000-0000000000aa';
@@ -378,44 +378,79 @@ describe('updateStation capacity protection', () => {
 // ---------------------------------------------------------------------------
 
 describe('cancelBooking atomic conditional transition', () => {
-  it('transitions BOOKED -> CANCELLED for owner when updateMany affects 1 row', async () => {
-    mockPrisma.chargingSession.updateMany.mockResolvedValue({ count: 1 });
-    mockPrisma.chargingSession.findUnique.mockResolvedValue({
-      stationId: STATION_ID,
-      station: { status: 'ACTIVE' },
-    });
+  const decisionNow = '2026-12-06T10:00:00.000001Z';
+  const tx = { $queryRaw: vi.fn(), $executeRaw: vi.fn(), chargingSession: { findFirst: vi.fn() } };
 
-    const res = await stationService.cancelBooking(USER_A, BOOKING_ID);
+  beforeEach(() => {
+    tx.$queryRaw.mockReset().mockResolvedValueOnce([{ id: BOOKING_ID }]).mockResolvedValueOnce([{ decisionNow }]);
+    tx.$executeRaw.mockReset();
+    tx.chargingSession.findFirst.mockReset();
+    mockPrisma.chargingSession.findFirst.mockReset();
+    mockPrisma.$transaction.mockImplementation((operation) => operation(tx));
+  });
 
-    expect(mockPrisma.chargingSession.updateMany).toHaveBeenCalledWith({
-      where: { id: BOOKING_ID, userId: USER_A, status: 'BOOKED' },
-      data: { status: 'CANCELLED' },
-    });
-    expect(res.success).toBe(true);
+  it('locks the owner row, samples the database clock once and makes one strict conditional write', async () => {
+    tx.$executeRaw.mockResolvedValue(1);
+    mockPrisma.chargingSession.findFirst.mockResolvedValue({ stationId: STATION_ID, station: { status: 'ACTIVE' } });
+
+    await expect(stationService.cancelBooking(USER_A, BOOKING_ID)).resolves.toMatchObject({ success: true });
+
+    expect(tx.$queryRaw).toHaveBeenNthCalledWith(1, expect.arrayContaining([expect.stringContaining('FOR UPDATE')]), BOOKING_ID, USER_A);
+    expect(tx.$queryRaw).toHaveBeenNthCalledWith(2, expect.arrayContaining([expect.stringContaining('clock_timestamp()')]));
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(tx.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(tx.$executeRaw.mock.invocationCallOrder[0]);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$executeRaw).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.stringContaining("SET status = 'CANCELLED', updated_at = "),
+        expect.stringContaining("AND status = 'BOOKED'"),
+        expect.stringContaining('AND slot_start_time > '),
+      ]),
+      decisionNow, BOOKING_ID, USER_A, decisionNow,
+    );
+    expect(mockPrisma.chargingSession.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: BOOKING_ID, userId: USER_A },
+    }));
     expect(emitStationOccupancyChanged).toHaveBeenCalledWith(STATION_ID, null, 'ACTIVE');
   });
 
-  it('returns NotFoundError when 0 rows affected and booking belongs to another user or is missing', async () => {
-    mockPrisma.chargingSession.updateMany.mockResolvedValue({ count: 0 });
-    mockPrisma.chargingSession.findUnique.mockResolvedValueOnce({ userId: ADMIN_B, status: 'BOOKED' });
-
+  it('returns private 404 when the lock query finds no owned row', async () => {
+    tx.$queryRaw.mockReset().mockResolvedValueOnce([]);
     await expect(stationService.cancelBooking(USER_A, BOOKING_ID)).rejects.toThrow(NotFoundError);
-
-    mockPrisma.chargingSession.findUnique.mockResolvedValueOnce(null);
-    await expect(stationService.cancelBooking(USER_A, BOOKING_ID)).rejects.toThrow(NotFoundError);
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(mockPrisma.chargingSession.findFirst).not.toHaveBeenCalled();
     expect(emitStationOccupancyChanged).not.toHaveBeenCalled();
   });
 
-  it.each(['CANCELLED', 'ACTIVE', 'COMPLETED'] as const)(
-    'returns BadRequestError when 0 rows affected because booking is already %s',
+  it.each(['CANCELLED', 'ACTIVE', 'COMPLETED', 'BOOKED'] as const)(
+    'does not notify if the ordered conditional write rejected the owned %s record',
     async (status) => {
-      mockPrisma.chargingSession.updateMany.mockResolvedValue({ count: 0 });
-      mockPrisma.chargingSession.findUnique.mockResolvedValue({ userId: USER_A, status });
+      tx.$executeRaw.mockResolvedValue(0);
+      tx.chargingSession.findFirst.mockResolvedValue({ status });
+      const message = status === 'BOOKED'
+        ? 'This hold can only be cancelled before its slot starts.'
+        : `Cannot cancel booking in ${status} state.`;
 
-      await expect(stationService.cancelBooking(USER_A, BOOKING_ID)).rejects.toThrow(
-        new BadRequestError(`Cannot cancel booking in ${status} state.`),
-      );
+      await expect(stationService.cancelBooking(USER_A, BOOKING_ID)).rejects.toThrow(new BadRequestError(message));
+
+      expect(tx.chargingSession.findFirst).toHaveBeenCalledWith({
+        where: { id: BOOKING_ID, userId: USER_A }, select: { status: true },
+      });
+      expect(mockPrisma.chargingSession.findFirst).not.toHaveBeenCalled();
       expect(emitStationOccupancyChanged).not.toHaveBeenCalled();
     },
   );
+
+  it.each(['lookup', 'broadcast'])('acknowledges committed cancellation when %s fails', async (failure) => {
+    tx.$executeRaw.mockResolvedValue(1);
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    if (failure === 'lookup') {
+      mockPrisma.chargingSession.findFirst.mockRejectedValueOnce(new Error('fixture lookup failure'));
+    } else {
+      mockPrisma.chargingSession.findFirst.mockResolvedValueOnce({ stationId: STATION_ID, station: { status: 'ACTIVE' } });
+      emitStationOccupancyChanged.mockImplementationOnce(() => { throw new Error('fixture broadcast failure'); });
+    }
+    await expect(stationService.cancelBooking(USER_A, BOOKING_ID)).resolves.toMatchObject({ success: true });
+    expect(warn).toHaveBeenCalledWith('Station update could not be broadcast after hold cancellation');
+  });
 });

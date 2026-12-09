@@ -3,13 +3,15 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { ChargingStationDto, ConnectorType, MIN_STATION_SEARCH_LENGTH } from '@safarai/types';
-import { MapPin, Navigation, Zap } from 'lucide-react';
+import { CalendarClock, MapPin, Navigation, Zap } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { StationCard } from '@/components/station/StationCard';
 import { StationCardSkeleton } from '@/components/ui/skeletons/StationCardSkeleton';
 import { StationFilterBar } from '@/components/station/StationFilterBar';
 import { DynamicStationMap } from '@/components/map/DynamicStationMap';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { CHARGING_HOLDS_PATH } from '@/lib/charging-holds';
+import { useAuth } from '@/providers/AuthProvider';
 import { PageHeader } from '@/components/ui/page-header';
 import { Notice } from '@/components/ui/notice';
 import { EmptyState, ErrorState } from '@/components/ui/empty-state';
@@ -51,6 +53,7 @@ function centreLabel(centre: SearchCentre): string {
  * the canonical `availability` section; the listed status is not live status.
  */
 export default function StationsPage() {
+  const { user } = useAuth();
   const [stations, setStations] = useState<ChargingStationDto[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -232,14 +235,24 @@ export default function StationsPage() {
       <PageHeader
         title="Charging stations"
         description={`Search SafarAI's station records by name, or near a location you choose (within ${STATION_SEARCH_RADIUS_KM} km, straight-line). Availability is shown only when a source reports it.`}
-        actions={hasSearched && !isLoading && (
-          <div className="flex items-center gap-2.5 rounded-control border border-slate-200 bg-surface px-4 py-2.5" data-testid="stations-result-count">
-            <MapPin className="h-4 w-4 text-azure-600" aria-hidden="true" />
-            <div className="text-left">
-              <div className="text-sm font-semibold text-slate-900">{stations.length} stations</div>
-              <div className="text-xs text-slate-600">Returned by SafarAI</div>
-            </div>
-          </div>
+        actions={(
+          <>
+            {user && (
+              <ButtonLink id="open-charging-holds" href={CHARGING_HOLDS_PATH} variant="secondary">
+                <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                My charging holds
+              </ButtonLink>
+            )}
+            {hasSearched && !isLoading && (
+              <div className="flex items-center gap-2.5 rounded-control border border-slate-200 bg-surface px-4 py-2.5" data-testid="stations-result-count">
+                <MapPin className="h-4 w-4 text-azure-600" aria-hidden="true" />
+                <div className="text-left">
+                  <div className="text-sm font-semibold text-slate-900">{stations.length} stations</div>
+                  <div className="text-xs text-slate-600">Returned by SafarAI</div>
+                </div>
+              </div>
+            )}
+          </>
         )}
       />
 

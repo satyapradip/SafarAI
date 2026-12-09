@@ -10,6 +10,7 @@ import type { TripConditions } from '@/lib/trip-plan';
 import { ITINERARY_DEMO_NOTICE } from '@/lib/corridor-sources';
 import { Button } from '@/components/ui/button';
 import { Notice } from '@/components/ui/notice';
+import { RouteCostEstimate } from './RouteCostEstimate';
 import { Badge } from '@/components/ui/badge';
 
 /**
@@ -60,6 +61,7 @@ export function ItinerarySection({ sessionId, intent, conditions }: { sessionId:
 
       {itinerary && (
         <div className="mt-5 space-y-6">
+          <RouteCostEstimate key={itinerary.mode} mode={itinerary.mode} km={itinerary.totalDistanceKm} />
           {itinerary.corridorDataOrigin === 'DEMO_SEED' && <Notice tone="warning">{ITINERARY_DEMO_NOTICE}</Notice>}
           {itineraryNotices(itinerary).map((notice) => (
             <Notice key={notice.text} tone={notice.tone}>

@@ -55,6 +55,13 @@ let idCounter = 0;
 let userCreate: ReturnType<typeof vi.fn>;
 let userFindUnique: ReturnType<typeof vi.fn>;
 
+vi.mock('../repositories/credentials.js', () => ({
+  credentials: {
+    byEmail: (email: string) => userFindUnique({ where: { email } }),
+    byId: (id: string) => userFindUnique({ where: { id } }),
+  },
+}));
+
 const newId = () => `0000000${++idCounter}`.slice(-8) + '-0000-4000-8000-000000000000';
 
 let app: Express;
