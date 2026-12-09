@@ -1,5 +1,33 @@
 # SafarAI feature refinement and validation
 
+## Checkpoint 2. Traveler authentication and recovery, 10 December 2026 IST
+
+**Base:** GitHub main `0ee1e52b919a7b4509039c2338463cecb160b966` after PR #6. Its post-merge CI passed, including 54 disposable database cases without skips and the pre-upgrade restore check. The guarded recovery case exercises failed delivery/retry, expiry, replacement, concurrent reset submissions and rejection of previous credentials. That evidence belongs to the merged backend SHA. The current local branch `fix/traveler-auth-session` changes the frontend. [Post-merge CI](https://github.com/satyapradip/SafarAI/actions/runs/48386846358)
+
+| Traveler action | Reproduction and decision | Verification |
+|---|---|---|
+| Create an account | The Express registration controller sets the refresh cookie and returns the authenticated user and access token with HTTP 201. The old page discarded that response and posted the password to login again. In Chrome a successful registration followed by a rejected login sent the traveler back to sign-in. Registration now adopts the validated session through AuthProvider in one request. A superseded request cannot navigate as a successful sign-in. | PASS in Chrome with synthetic HTTP responses. A rejected login shows an error, registration sends one POST without another login, and reload refreshes and displays the registered traveler. |
+| Restore two tabs | By holding the first refresh open and loading a second dashboard, Chrome reproduced overlapping POSTs. The real backend rotates its HttpOnly refresh cookie and treats reuse as a replay. Same-origin tabs now serialize refresh via the Web Locks API when available. A queued refresh checks sign-out before sending. Tokens stay in page memory. | PASS in two Chrome tabs. The second tab queued before sending, both completed, and the unit suite covered sign-out during the wait. Browsers without Web Locks retain per-document coordination; cross-tab serialization in those environments remains unverified. |
+| Sign out, retry and switch accounts | A failed localStorage write can leave reads working and returning an obsolete value. The current document now retains the intended marker, and a later storage event reconciles it. The auth provider uses a stable session-change callback, resolving the merged build's effect dependency warning. | PASS in frontend tests and the existing two-tab browser fixture. When persistent storage is denied, durability across a full reload is not guaranteed. |
+| Recover a password | The actual UI was exercised from forgot-password through reset. The browser fixture supplied a generic acknowledgement, verified the fragment disappeared before submission, rejected a reset and accepted a manual retry. | PASS for the browser flow. Hosted HTTPS/cookie behavior and Gmail delivery are BLOCKED pending an approved environment, recipient and egress. No real email was sent. |
+
+**Validation on the local changes.** Pinned Node 24.22.1 and pnpm 11.22.0. The offline frozen install, shared types build, frontend production build, typecheck, lint and whitespace check passed. Frontend Vitest passed **908 cases across 51 files**, with zero failures or skips. Executed the registration/recovery and charging-hold/account-switch fixtures against the production Next frontend on loopback. They used synthetic API responses at 375?812 and 1280?800. These browser results cover client behavior; the historical backend CI result is listed separately above.
+
+Commands included `pnpm install --offline --frozen-lockfile`, `pnpm --filter @safarai/types build`, frontend `next build`, `vitest run --minWorkers=1 --maxWorkers=1`, `pnpm lint`, `pnpm typecheck`, and Playwright CLI `run-code --filename` for both fixtures. The existing holds fixture used a temporary loopback-port substitution for this isolated server.
+
+**Files in this checkpoint**
+
+- `frontend/src/app/(auth)/register/page.tsx`
+- `frontend/src/providers/AuthProvider.tsx`
+- `frontend/src/lib/api-client.ts`
+- `frontend/src/lib/api-client.session.test.ts`
+- `frontend/src/rebuild-slice1.test.ts`
+- `frontend/src/root-route-collision.test.ts`
+- `frontend/tests/traveler-auth.browser.js`
+- `DOCS/ENGINEERING/FEATURE-REFINEMENT-AND-VALIDATION.md`
+
+**Ready to review:** yes. **Integrated on main:** pending approval to commit and open a PR. **Ready to deploy:** pending hosted evidence. The next feature after this checkpoint is the EV/petrol calculator and planner journey.
+
 ## Checkpoint 1. Main CI repair, 10 December 2026 IST
 
 GitHub main and the fetched origin/main point to `f73cf2effce126e4f7aca8d9a6f60544e5c8c52e`. PR #5 merged `bd98414b3546f4682af65f5b25ad55a82ff124f1` into `c9e3e0e43efad0a01dcbd678965de830c7b6ab07`. The merge tree equals the candidate tree. Local main still pointed to the first parent at inspection. The isolated repair branch is `fix/main-ci-recovery`, based on the fetched merge commit. All earlier worktrees were preserved. [PR #5](https://github.com/satyapradip/SafarAI/pull/5)

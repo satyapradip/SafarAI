@@ -1,15 +1,16 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { UserDto, UserRole } from '@safarai/types';
-import { apiClient, setAccessToken, getAccessToken, refreshSession, endSession, getSessionEpoch, signOutState, setSignOutState, SIGN_OUT_KEY } from '@/lib/api-client';
+import { apiClient, setAccessToken, getAccessToken, refreshSession, endSession, getSessionEpoch, signOutState, setSignOutState, observeSignOutState, SIGN_OUT_KEY } from '@/lib/api-client';
 import { DEMO_SEED_PASSWORD, DEMO_SIGN_IN_UNAVAILABLE } from '@/lib/demo-access';
 
 interface AuthContextType {
   user: UserDto | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   logoutUnconfirmed: boolean;
   switchDemoRole: (role: UserRole) => Promise<void>;
@@ -53,7 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [logoutUnconfirmed, setLogoutUnconfirmed] = useState(false);
   const authRequest = useRef<AbortController | null>(null);
 
-  const changeSession = () => {
+  const changeSession = useCallback(() => {
     const epoch = endSession();
     authRequest.current?.abort();
     const controller = new AbortController();
@@ -61,7 +62,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     queryClient.clear();
     setUser(null);
     return { epoch, controller };
-  };
+  }, [queryClient]);
 
   const fetchCurrentUser = async () => {
     const epoch = getSessionEpoch();
@@ -99,41 +100,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void fetchCurrentUser();
     const onStorage = (event: StorageEvent) => {
       if (event.key !== SIGN_OUT_KEY) return;
-      if (event.newValue === 'pending' || event.newValue === 'complete') {
-        changeSession();
-        setIsLoading(false);
-        setLogoutUnconfirmed(signOutState() === 'pending');
-      } else {
-        // A new explicit sign-in in another tab must never expose the prior cached account.
-        changeSession();
-        setLogoutUnconfirmed(false);
-        setIsLoading(false);
-      }
+      // Drop the previous account's requests and caches on either sign-out or a new sign-in.
+      const state = observeSignOutState(event.newValue);
+      changeSession();
+      setIsLoading(false);
+      setLogoutUnconfirmed(state === 'pending');
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  }, [changeSession]);
 
-  // No default password: a missing password is never replaced by the demo seed password.
-  const login = async (email: string, password: string) => {
+  const startSession = async (endpoint: '/auth/login' | '/auth/register', body: { email: string; password: string; name?: string; role?: 'TRAVELER' }) => {
     const { epoch, controller } = changeSession();
     if (!signOutState()) setSignOutState('complete');
     setIsLoading(true);
     try {
-      const data = await apiClient<{ user: UserDto; accessToken: string }>('/auth/login', {
+      const data = await apiClient<{ user: UserDto; accessToken: string }>(endpoint, {
         method: 'POST',
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify(body),
         signal: controller.signal,
       });
-      if (epoch === getSessionEpoch()) {
-        if (!data?.user?.id || typeof data.accessToken !== 'string' || !data.accessToken.trim()) {
-          throw new Error('Sign-in could not be confirmed. Please try again.');
-        }
-        setSignOutState(null);
-        setLogoutUnconfirmed(false);
-        setAccessToken(data.accessToken);
-        setUser(data.user);
+      if (epoch !== getSessionEpoch()) throw new Error('Your sign-in session changed. Please try again.');
+      if (!data?.user?.id || typeof data.accessToken !== 'string' || !data.accessToken.trim()) {
+        throw new Error(endpoint === '/auth/register'
+          ? 'Your sign-in could not be confirmed. Try signing in with the details you just entered.'
+          : 'Sign-in could not be confirmed. Please try again.');
       }
+      setSignOutState(null);
+      setLogoutUnconfirmed(false);
+      setAccessToken(data.accessToken);
+      setUser(data.user);
     } finally {
       if (epoch === getSessionEpoch()) {
         authRequest.current = null;
@@ -141,6 +137,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
   };
+
+  const login = (email: string, password: string) =>
+    startSession('/auth/login', { email: email.trim(), password });
+
+  const register = (name: string, email: string, password: string) =>
+    startSession('/auth/register', { name: name.trim(), email: email.trim().toLowerCase(), password, role: 'TRAVELER' });
 
   const logout = async () => {
     // End the session on this page first: an in-flight refresh can no longer sign the page back in, and the
@@ -175,7 +177,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, logoutUnconfirmed, switchDemoRole, loginAsDemoTraveler }}>
+    <AuthContext.Provider value={{ user, isLoading, login, register, logout, logoutUnconfirmed, switchDemoRole, loginAsDemoTraveler }}>
       {children}
     </AuthContext.Provider>
   );

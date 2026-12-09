@@ -40,9 +40,10 @@ export interface RefreshedSession {
 export const SIGN_OUT_KEY = 'safarai:sign-out';
 type SignOutState = 'pending' | 'complete' | null;
 let pageSignOut: SignOutState = null;
+let localMarkerWriteFailed = false;
 
 export function signOutState(): SignOutState {
-  if (typeof window === 'undefined') return pageSignOut;
+  if (typeof window === 'undefined' || localMarkerWriteFailed) return pageSignOut;
   try {
     const stored = window.localStorage.getItem(SIGN_OUT_KEY);
     return stored === 'pending' || stored === 'complete' ? stored : null;
@@ -51,14 +52,23 @@ export function signOutState(): SignOutState {
   }
 }
 
+// An actual localStorage change from another tab supersedes a page-only fallback.
+export function observeSignOutState(value: string | null): SignOutState {
+  pageSignOut = value === 'pending' || value === 'complete' ? value : null;
+  localMarkerWriteFailed = false;
+  return signOutState();
+}
+
 export function setSignOutState(state: SignOutState) {
   pageSignOut = state;
   if (typeof window === 'undefined') return;
   try {
     if (state) window.localStorage.setItem(SIGN_OUT_KEY, state);
     else window.localStorage.removeItem(SIGN_OUT_KEY);
+    localMarkerWriteFailed = false;
   } catch {
-    // Storage-restricted browsers still retain the barrier in this document.
+    // Reads can succeed after a quota-denied write and return a stale marker.
+    localMarkerWriteFailed = true;
   }
 }
 
@@ -89,7 +99,9 @@ export function refreshSession(): Promise<RefreshedSession> {
     const startedIn = sessionEpoch;
     const controller = new AbortController();
     refreshAbort = controller;
-    const refresh = (async () => {
+    const rotate = async () => {
+      // A sign-out can happen while another tab holds the rotation lock.
+      if (controller.signal.aborted || sessionEpoch !== startedIn || signOutState()) throw new Error(SESSION_ENDED);
       const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
         credentials: 'include',
@@ -103,7 +115,12 @@ export function refreshSession(): Promise<RefreshedSession> {
       if (sessionEpoch !== startedIn || signOutState()) throw new Error(SESSION_ENDED);
       setAccessToken(accessToken);
       return { accessToken, user: body.data.user };
-    })()
+    };
+    // Same-origin tabs share the HttpOnly cookie. Wait until the previous response
+    // has installed its replacement before sending the next refresh. Tokens stay in memory.
+    const locks = typeof window !== 'undefined' ? window.navigator?.locks : undefined;
+    const rotation = locks ? locks.request('safarai:refresh', { signal: controller.signal }, rotate) : rotate();
+    const refresh = Promise.resolve(rotation)
       .catch((err: unknown) => {
         // Only the session this refresh belonged to is cleared; a newer sign-in is never touched.
         if (sessionEpoch === startedIn) setAccessToken(null);
@@ -196,7 +213,7 @@ export async function apiClient<T>(
     response = await fetch(url, config);
   } catch {
     requireCurrentSession();
-    // The browser's own text ("Failed to fetch", "Load failed", …) differs per browser and means nothing to a
+    // The browser's own text ("Failed to fetch", "Load failed", ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦) differs per browser and means nothing to a
     // traveler; the code stays NETWORK_ERROR for callers that branch on it.
     throw new ApiError('NETWORK_ERROR', 0, NETWORK_ERROR_MESSAGE);
   }
@@ -204,8 +221,8 @@ export async function apiClient<T>(
 
   // 401: retry once with a newer token. If another caller already rotated the token while this request was in
   // flight, use that token (a second rotation is not needed); otherwise share one refresh (refreshSession).
-  // Sign-in, refresh and sign-out never trigger a refresh.
-  if (response.status === 401 && !authorizationRetrySignal?.aborted && !/\/auth\/(login|refresh|logout)(\?|$)/.test(endpoint)) {
+  // Sign-in, registration, refresh and sign-out never trigger a refresh.
+  if (response.status === 401 && !authorizationRetrySignal?.aborted && !/\/auth\/(login|register|refresh|logout)(\?|$)/.test(endpoint)) {
     let newAccessToken: string | undefined;
     const current = currentAccessToken;
     if (current && current !== sentToken) {

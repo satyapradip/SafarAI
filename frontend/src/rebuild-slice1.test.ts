@@ -131,8 +131,8 @@ describe('auth pages', () => {
 
   it('registration signs the user in through AuthProvider (no token-only session) and sends only real fields', () => {
     const reg = code('app/(auth)/register/page.tsx');
-    expect(reg).toContain("apiClient<{ user: UserDto; accessToken: string }>('/auth/register'");
-    expect(reg).toContain('await login(normalizedEmail, password);');
+    expect(reg).toContain('await register(name, email, password);');
+    expect(code('providers/AuthProvider.tsx')).toContain("startSession('/auth/register'");
     expect(reg).not.toMatch(/setAccessToken|travelMode|setTravelMode/);
   });
 
