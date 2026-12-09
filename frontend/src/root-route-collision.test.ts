@@ -93,7 +93,7 @@ describe('Authentication, logout, and redirect boundaries for `/` and `/dashboar
     expect(safeNextPath('/register')).toBeNull();
     expect(code('app/(auth)/login/page.tsx')).toContain('postSignInPath(window.location.search)');
     expect(code('app/(auth)/register/page.tsx')).toContain("router.push('/dashboard')");
-    expect(code('app/(auth)/register/page.tsx')).toContain("router.push('/login')");
+    expect(code('app/(auth)/register/page.tsx')).toContain('href="/login"');
   });
 
   it('logout clears session and user synchronously so stale dashboard content cannot remain visible', () => {

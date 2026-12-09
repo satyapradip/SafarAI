@@ -4,10 +4,8 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
-import { apiClient } from '@/lib/api-client';
 import { validateRegistration, type RegistrationErrors } from '@/lib/auth-validation';
 import { useAuth } from '@/providers/AuthProvider';
-import { UserDto } from '@safarai/types';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
@@ -18,14 +16,13 @@ import { AuthShell, PasswordToggle } from '@/components/auth/AuthShell';
  * password ≥ 8 characters with an uppercase letter and a number) so mistakes are caught before submitting;
  * the server stays authoritative and its message is shown as returned. Accounts are created as TRAVELER.
  *
- * After the account is created the session is established through AuthProvider.login, so the app knows who is
- * signed in immediately (previously the token was stored but the signed-in user was not, until a reload).
+ * AuthProvider uses the session issued by registration immediately.
  */
 type Errors = RegistrationErrors;
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { register } = useAuth();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -43,24 +40,11 @@ export default function RegisterPage() {
     if (Object.keys(errors).length > 0) return;
 
     setIsSubmitting(true);
-    const normalizedEmail = email.trim().toLowerCase();
     try {
-      await apiClient<{ user: UserDto; accessToken: string }>('/auth/register', {
-        method: 'POST',
-        body: JSON.stringify({ name: name.trim(), email: normalizedEmail, password, role: 'TRAVELER' }),
-      });
+      await register(name, email, password);
+      router.push('/dashboard');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not create your account. Please check your details.');
-      setIsSubmitting(false);
-      return;
-    }
-
-    try {
-      await login(normalizedEmail, password);
-      router.push('/dashboard');
-    } catch {
-      // The account exists; only the automatic sign-in failed.
-      router.push('/login');
     } finally {
       setIsSubmitting(false);
     }
@@ -81,7 +65,7 @@ export default function RegisterPage() {
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         {error && (
-          <Notice tone="critical" title="Could not create your account" data-testid="register-error">
+          <Notice tone="critical" title="Registration needs attention" data-testid="register-error">
             {error}
           </Notice>
         )}

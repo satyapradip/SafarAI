@@ -174,6 +174,45 @@ describe('refresh is one request for the whole page', () => {
 });
 
 describe('sign-out during a refresh or reconnect', () => {
+  it('keeps the sign-out barrier in this document when storage reads succeed but writes fail', async () => {
+    vi.stubGlobal('window', { localStorage: {
+      getItem: () => null,
+      setItem: () => { throw new Error('Storage quota exceeded'); },
+      removeItem: () => undefined,
+    } });
+    api.setSignOutState('pending');
+    await expect(api.refreshSession()).rejects.toThrow(api.SESSION_ENDED);
+    expect(fetchMock).not.toHaveBeenCalled();
+    api.setSignOutState(null);
+    expect(api.signOutState()).toBeNull();
+  });
+
+  it('honors a later sign-out in another tab after a local storage removal failed', async () => {
+    vi.stubGlobal('window', { localStorage: {
+      getItem: () => 'pending',
+      removeItem: () => { throw new Error('Storage unavailable'); },
+    } });
+    api.setSignOutState(null);
+    expect(api.observeSignOutState('pending')).toBe('pending');
+    await expect(api.refreshSession()).rejects.toThrow(api.SESSION_ENDED);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('does not send a queued cross-tab refresh after sign-out', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    vi.stubGlobal('window', { navigator: { locks: {
+      request: (_name: string, _options: unknown, callback: () => Promise<unknown>) => {
+        return gate.then(callback);
+      },
+    } } });
+    const pending = api.refreshSession();
+    api.endSession();
+    release();
+    await expect(pending).rejects.toThrow(api.SESSION_ENDED);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('refuses silent cookie restore after failed logout, including across a document reload', async () => {
     const values = new Map<string, string>();
     vi.stubGlobal('window', { localStorage: {
@@ -256,6 +295,11 @@ describe('sign-out during a refresh or reconnect', () => {
     expect(api.getAccessToken()).toBe('signed-in-again');
   });
 
+  it('never refreshes or repeats an unsuccessful registration request', async () => {
+    fetchMock.mockResolvedValueOnce(json(401, { success: false, error: { message: 'Request declined' } }));
+    await expect(api.apiClient('/auth/register', { method: 'POST' })).rejects.toMatchObject({ statusCode: 401 });
+    expect(calls().map(call => call.url)).toEqual([expect.stringMatching(/\/auth\/register$/)]);
+  });
   it('the sign-out request never triggers a refresh, even when it answers 401', async () => {
     fetchMock.mockResolvedValue(json(401, { success: false, error: { code: 'UNAUTHORIZED', message: 'x' } }));
     await expect(api.apiClient('/auth/logout', { method: 'POST' })).rejects.toBeTruthy();
