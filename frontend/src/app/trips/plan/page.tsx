@@ -59,7 +59,9 @@ export default function TripPlanPage() {
   const [showErrors, setShowErrors] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const submittingRef = useRef(false);
+  const submittingRef = useRef<AbortController | null>(null);
+  const locationRevision = useRef(0);
+  const replanApplied = useRef(false);
   const [locating, setLocating] = useState(false);
   const [locationMessage, setLocationMessage] = useState<string | null>(null);
   const [replanSessionId, setReplanSessionId] = useState<string | null>(null);
@@ -67,8 +69,37 @@ export default function TripPlanPage() {
   const [restored, setRestored] = useState(false);
   const errorSummaryRef = useRef<HTMLDivElement>(null);
 
-  const update = (patch: Partial<PlannerForm>) => setForm((f) => ({ ...f, ...patch }));
-  const updateConditions = (patch: Partial<PlannerForm['conditions']>) => setForm((f) => ({ ...f, conditions: { ...f.conditions, ...patch } }));
+  useEffect(() => () => {
+    submittingRef.current?.abort();
+    locationRevision.current++;
+  }, []);
+
+  function cancelLocation() {
+    locationRevision.current++;
+    setLocating(false);
+    setLocationMessage(null);
+  }
+
+  function markEdited() {
+    replanApplied.current = true;
+    if (submittingRef.current) {
+      submittingRef.current.abort();
+      submittingRef.current = null;
+      setIsSubmitting(false);
+    }
+    setSubmitError(null);
+  }
+
+  function update(patch: Partial<PlannerForm>) {
+    markEdited();
+    if (patch.origin !== undefined) cancelLocation();
+    setForm((f) => ({ ...f, ...patch }));
+  }
+
+  function updateConditions(patch: Partial<PlannerForm['conditions']>) {
+    markEdited();
+    setForm((f) => ({ ...f, conditions: { ...f.conditions, ...patch } }));
+  }
 
   // Saved vehicles: signed-in travellers only. A failure offers no list (never an invented vehicle).
   const vehiclesQuery = useQuery({
@@ -114,7 +145,6 @@ export default function TripPlanPage() {
   }, []);
 
   // Apply the replanned intent once it (and the saved vehicles, when signed in) are loaded.
-  const replanApplied = useRef(false);
   useEffect(() => {
     if (replanApplied.current || !replanQuery.data || (user && vehiclesQuery.isPending)) return;
     replanApplied.current = true;
@@ -127,16 +157,20 @@ export default function TripPlanPage() {
       // Storage unavailable: conditions are entered again.
     }
     setForm(next);
-    setReplanNotice('Your earlier plan is loaded. Enter your battery level now, check the details and plan again.');
+    setReplanNotice(next.mode === 'EV'
+      ? 'Your earlier plan is loaded. Enter your battery level now, check the details and plan again.'
+      : 'Your earlier plan is loaded. Check the details and plan again.');
   }, [replanQuery.data, savedVehicles, user, vehiclesQuery.isPending]);
 
   useEffect(() => {
-    if (replanQuery.error) setReplanNotice(replanQuery.error instanceof Error ? replanQuery.error.message : TRIP_SESSION_UNAVAILABLE);
+    if (!replanApplied.current && replanQuery.error) setReplanNotice(replanQuery.error instanceof Error ? replanQuery.error.message : TRIP_SESSION_UNAVAILABLE);
   }, [replanQuery.error]);
 
   // Guests have no saved vehicles: their only option is entering the vehicle details.
   useEffect(() => {
-    if (!authLoading && !user && form.mode === 'EV' && form.vehicle === null) update({ vehicle: { kind: 'manual' } });
+    if (!authLoading && !user && form.mode === 'EV' && form.vehicle === null) {
+      setForm((f) => ({ ...f, vehicle: { kind: 'manual' } }));
+    }
   }, [authLoading, user, form.mode, form.vehicle]);
 
   // Save the draft (places, dates, mode, preferences only) after the first load.
@@ -162,9 +196,12 @@ export default function TripPlanPage() {
   const err = (field: PlannerField) => (showErrors ? errors[field] ?? null : null);
 
   const handleUseLocation = async () => {
+    markEdited();
+    const revision = ++locationRevision.current;
     setLocationMessage(null);
     setLocating(true);
     const result = await requestDeviceLocation(typeof navigator !== 'undefined' ? navigator.geolocation : undefined);
+    if (revision !== locationRevision.current) return;
     setLocating(false);
     if (!result.ok) {
       setLocationMessage(deviceLocationMessage(result.reason));
@@ -174,9 +211,15 @@ export default function TripPlanPage() {
     if (place) update({ origin: place });
   };
 
-  const handleSwap = () => setForm((f) => ({ ...f, origin: f.destination, destination: f.origin }));
+  const handleSwap = () => {
+    markEdited();
+    cancelLocation();
+    setForm((f) => ({ ...f, origin: f.destination, destination: f.origin }));
+  };
 
   const handleReset = () => {
+    markEdited();
+    cancelLocation();
     try {
       localStorage.removeItem(DRAFT_STORAGE_KEY);
       LEGACY_DRAFT_KEYS.forEach((k) => localStorage.removeItem(k));
@@ -201,10 +244,14 @@ export default function TripPlanPage() {
       requestAnimationFrame(() => errorSummaryRef.current?.focus());
       return;
     }
-    submittingRef.current = true;
+    replanApplied.current = true;
+    cancelLocation();
+    const controller = new AbortController();
+    submittingRef.current = controller;
     setIsSubmitting(true);
     try {
-      const created = await apiClient<TripIntentResponse>('/trips/intent', { method: 'POST', body: JSON.stringify(result.intent) });
+      const created = await apiClient<TripIntentResponse>('/trips/intent', { method: 'POST', body: JSON.stringify(result.intent), signal: controller.signal });
+      if (controller.signal.aborted) return;
       try {
         if (result.conditions) saveTripConditions(localStorage, created.sessionId, result.conditions);
         localStorage.setItem(
@@ -225,7 +272,8 @@ export default function TripPlanPage() {
       // Stays "submitting" until the results page replaces this one.
       router.push(tripResultsHref(created.sessionId, result.conditions));
     } catch (e) {
-      submittingRef.current = false;
+      if (controller.signal.aborted) return;
+      submittingRef.current = null;
       setIsSubmitting(false);
       setSubmitError(e instanceof Error ? e.message : 'The trip could not be planned. Try again.');
     }
@@ -393,18 +441,18 @@ export default function TripPlanPage() {
               step={2}
               id="vehicle"
               title="Your vehicle"
-              description={isEv ? 'Battery facts drive the energy and charging check.' : 'The route and suggestions are planned; fuel use is not calculated.'}
+              description={isEv ? 'Battery facts drive the energy and charging check.' : 'Open your day-by-day itinerary to estimate fuel use and cost with your own fuel economy and price.'}
             >
               <FieldGroup legend="What are you driving?">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <OptionCard type="radio" name="mode" checked={isEv} onChange={() => update({ mode: 'EV' })} title="Electric" description="Route, energy and charging" icon={<BatteryCharging className="h-5 w-5" />} />
-                  <OptionCard type="radio" name="mode" checked={!isEv} onChange={() => update({ mode: 'PETROL' })} title="Petrol or diesel" description="Route and suggestions only" icon={<Fuel className="h-5 w-5" />} />
+                  <OptionCard type="radio" name="mode" checked={!isEv} onChange={() => update({ mode: 'PETROL' })} title="Petrol or diesel" description="Route and optional fuel estimate" icon={<Fuel className="h-5 w-5" />} />
                 </div>
               </FieldGroup>
 
               {isEv && (
                 <>
-                  <div data-field="vehicle">
+                  <div data-field="vehicle" className="motion-safe:animate-fadeIn">
                     <FieldGroup
                       legend="Vehicle"
                       error={err('vehicle')}

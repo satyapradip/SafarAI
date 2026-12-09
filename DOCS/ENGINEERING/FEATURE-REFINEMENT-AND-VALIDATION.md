@@ -1,5 +1,59 @@
 # SafarAI feature refinement and validation
 
+## Checkpoint 3. EV and petrol planner, 10 December 2026 IST
+
+**Ready for code review.** Worktree `E:/SafarAI-planner-journey`, branch `fix/traveler-planner`. GitHub main and the local base both point to `f0d84ce8bd5dd486d19eba5e837600f763bae71f`. PR #7 merged at that SHA and its main CI succeeded. This checkpoint is local and unstaged. The original Gmail overlay and both unpublished planner fixtures remain in the release-candidate worktree. [PR #7](https://github.com/satyapradip/SafarAI/pull/7) · [Base CI](https://github.com/satyapradip/SafarAI/actions/runs/48392826688)
+
+| Finding | Decision and evidence | Result |
+|---|---|---|
+| Out-of-date plan creation | Held a successful Express save, then swapped the endpoints. The baseline kept submit disabled and allowed the obsolete result handler to update the active trip. The repaired form invalidates the pending request on edit, swap, reset or unmount. A completed older server write may survive until intent expiry. Only the current response can write browser state or navigate. An injected transport timeout preserves the draft and allows a retry. | PASS, production browser regression |
+| Reopen and location races | A held intent load and a held device-location callback now respect a subsequent manual edit or swap. Guest manual-vehicle initialization still permits a legitimate replan to load. Reopening an EV requests a fresh charge reading. Petrol reopens without a battery instruction. | PASS, production browser regression |
+| Distance and price | Form preview uses great-circle distance × 1.25, rounds to whole km and suppresses rough estimates under 1 km. The intent preview is preliminary. Results use canonical routing distance and provider drive time. The itinerary routing adapter converts meters to km to two decimals. Its returned distance feeds the optional cost calculator. The route service can reuse a validated cached route. The browser fixture exercised a provider-shaped result and session reload, while cache behavior was covered by backend tests. | PASS in the tested paths |
+| EV | For the 100 km / 2 h route, 16 kWh/100 km and ₹10/kWh rendered **16 kWh and ₹160**. With 80 kWh capacity and 95% departure charge the result showed charging unnecessary. Replanning at 30% produced a positive arrival below the requested 25% reserve. At 5% the traveler saw “Runs out.” Both insufficient-charge cases exposed the edit action and gated direct start. | PASS, production browser |
+| Petrol | The reverse journey used a distinct 120 km / 2 h road route. At 15 km/L and ₹100/L the result displayed **8 L and ₹800**. The browser completed the journey without a battery or charging panel. Corrected form copy now points travelers to the itinerary calculator. | PASS, production browser |
+| Cost boundaries | The formula already handled the golden quantities correctly. Kept monetary math separate from EV feasibility. Blank price yields unknown cost, zero price is free, and negative price or zero efficiency identifies the field to correct. Small positive amounts below the display precision stay distinguishable from zero. The card names rate provenance, rounding, excluded tolls and fees, and excluded charging losses for EVs. | PASS, unit and browser |
+| Validation and recommendations | Form, route-estimate and backend suites cover invalid/identical coordinates, short and reversed routes, missing vehicle inputs, reserve, unreachable stations, incompatible or unverified connectors, stale availability, multiple-candidate ordering and geometric distance versus unknown road detour. Narrative-boundary tests keep calculated facts separate from optional AI notes. The browser used an empty station corridor. | PASS, automated tests |
+| Privacy and ownership | Existing real Express route authorization tests with synthetic identities cover another traveler's intent, private resource and missing resource. The browser reopened guest intents. Loading a private trip from a real hosted account and durable storage requires a separate environment. | PASS in route tests. Hosted verification BLOCKED |
+| Interaction | Checked widths 375, 768 and 1280, long place labels, keyboard activation and focus on the native cost disclosure, reduced motion, per-field accessible errors and horizontal overflow. Light-theme calculator text contrast measured 5.86:1 for the hint and 16.70:1 for the other sampled labels, copy and output. | PASS for the sampled controls. Full accessibility and dark-theme audits NOT RUN |
+
+### Execution evidence
+
+Used the pinned Node 24.22.1 and pnpm 11.22.0, offline frozen dependencies, shared types build and Prisma client generation. The production Next build used a loopback API origin. Express ran its real guest intent create/read, routes calculate/plan and itinerary handlers using the test-only in-memory state fallback. The fixture supplies route geometry, elevation, empty station results and unavailable weather. It restricts API paths, blocks unexpected fetch and Prisma use, and exposes a counter. The browser forwards local requests to Express, refuses redirects and blocks external hosts. A preliminary run detected and blocked an attempted Photon lookup. The final test uses the local location catalogue and reported zero unexpected calls.
+
+| Check | Result |
+|---|---|
+| Frontend Vitest | PASS — 908 passed, zero failed or skipped |
+| Backend Vitest | PASS for 1,714 executed, zero failed. SKIPPED 30 database-gated cases: station API/login 4, station repository 9, capacity 16 and password recovery 1 |
+| Builds and static checks | PASS — shared types, frontend and backend production builds, frontend/backend typecheck and lint, separate fixture typecheck and ESLint, browser script syntax and Git whitespace |
+| Full planner browser driver | PASS — two modes, two additional EV reserve/range cases, stale save, stale replan, late geolocation, retry, actual save/reopen, keyboard, mobile/tablet/desktop |
+| Request workload | One instrumented pass observed 6 intent POST attempts: 5 accepted (including one superseded after acceptance) and 1 simulated timeout before forwarding. Also 16 intent GETs, 5 route calculations, 3 EV plan requests, 2 itinerary requests and 8 session refreshes across explicit reloads and replans. This measures one synthetic traveler. Concurrent load, tail latency, database query plans and paid-provider throughput remain NOT RUN. |
+| Remote checks for these changes | NOT RUN — no commit or pull request. The green base CI applies to main. |
+
+**Reproduce the browser check.** From a clean checkout with installed dependencies and generated Prisma client, build the frontend with `NEXT_PUBLIC_API_URL=http://127.0.0.1:3196/api/v1` and `NEXT_PUBLIC_WS_URL=http://127.0.0.1:3196`. Start the production frontend with `next start --hostname 127.0.0.1 --port 3196` from the frontend package. From the backend package run `pnpm exec tsx test-support/planner-browser-api.ts`. In a fresh Playwright CLI browser session run `run-code --filename frontend/tests/release-planner.browser.js` from the repository root. The browser driver expects the two loopback listeners. No provider key, database, Redis server or hosted credentials are needed.
+
+### Changed files
+
+- `frontend/src/app/trips/plan/page.tsx`
+- `frontend/src/components/trip/RouteCostEstimate.tsx`
+- `frontend/src/lib/route-cost.test.ts`
+- `frontend/src/ui-slice1.test.ts`
+- `frontend/tests/release-planner.browser.js`
+- `backend/test-support/planner-browser-api.ts`
+- `DOCS/ENGINEERING/FEATURE-REFINEMENT-AND-VALIDATION.md`
+
+Six PNG files live under `DOCS/ENGINEERING/evidence/traveler-planner/`.
+
+| Screen | Before | After |
+|---|---|---|
+| Mobile vehicle choice | [before-vehicle.png](evidence/traveler-planner/before-vehicle.png) | [after-vehicle.png](evidence/traveler-planner/after-vehicle.png) |
+| Calculator | [before-768.png](evidence/traveler-planner/before-768.png) | [after-375.png](evidence/traveler-planner/after-375.png), [after-768.png](evidence/traveler-planner/after-768.png), [after-1280.png](evidence/traveler-planner/after-1280.png) |
+
+### Next release work
+
+1. Review the planner diff and fixtures. Branch publication needs approval. Merge requires reviewer approval and passing required checks on the proposed SHA.
+2. Next checkpoint is charging discovery and holds, including station detail, compatibility, ownership, duplicate actions, expired holds, cancellation ambiguity and concurrent capacity. Then verify Live Trip/history, SOS/CoPilot and supporting screens.
+3. Release owner supplies the approved HTTPS origin, SMTP test recipient and egress approval, a disposable PostGIS/Redis target and live-provider budget before hosted validation. Engineering verifies cookie/CORS/WSS behavior, database concurrency, provider evidence and Gmail separately. Operations verifies monitoring, backup restore and rollback before deployment.
+
 ## Checkpoint 2. Traveler authentication and recovery, 10 December 2026 IST
 
 **Base:** GitHub main `0ee1e52b919a7b4509039c2338463cecb160b966` after PR #6. Its post-merge CI passed, including 54 disposable database cases without skips and the pre-upgrade restore check. The guarded recovery case exercises failed delivery/retry, expiry, replacement, concurrent reset submissions and rejection of previous credentials. That evidence belongs to the merged backend SHA. The current local branch `fix/traveler-auth-session` changes the frontend. [Post-merge CI](https://github.com/satyapradip/SafarAI/actions/runs/48386846358)

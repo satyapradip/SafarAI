@@ -46,12 +46,12 @@ describe('A. planner place selection', () => {
     expect(form).toMatch(/if \(Object\.keys\(errors\)\.length > 0 \|\| !selection\.origin \|\| !selection\.destination\) return \{ ok: false, errors \}/);
     // Submission goes through the validator; nothing is posted before it passes.
     expect(page).toMatch(/const result = validatePlannerForm\(form, savedVehicles, today\);\s*if \(!result\.ok\)/);
-    expect(page).toContain("apiClient<TripIntentResponse>('/trips/intent', { method: 'POST', body: JSON.stringify(result.intent) })");
+    expect(page).toContain("apiClient<TripIntentResponse>('/trips/intent', { method: 'POST', body: JSON.stringify(result.intent), signal: controller.signal })");
   });
 
   it('a double click sends one plan request', () => {
     expect(page).toMatch(/if \(submittingRef\.current\) return;/);
-    expect(page).toMatch(/submittingRef\.current = true;/);
+    expect(page).toMatch(/submittingRef\.current = controller;/);
   });
 
   it('places stored by the old wizard (v2, v3) are still read; v2 only as text', () => {
