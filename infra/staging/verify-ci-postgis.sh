@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Disposable PostgreSQL acceptance on a GitHub-hosted runner. Test credentials exist only for this job.
+set -euo pipefail
+: "${RUNNER_TEMP:?requires a disposable CI runner}"
+[[ "${GITHUB_ACTIONS:-}" == true ]]
+scratch=$(mktemp -d "$RUNNER_TEMP/safarai-db.XXXXXX")
+mkdir "$scratch/secrets"
+for role in bootstrap migrator runtime; do
+  openssl rand -hex 32 > "$scratch/secrets/postgres_$role"
+  chmod 444 "$scratch/secrets/postgres_$role"
+  echo "::add-mask::$(cat "$scratch/secrets/postgres_$role")"
+done
+# The image runs initialization as postgres and needs to traverse the mounted directory.
+chmod 755 "$scratch/secrets"
+db=$(docker run -d --publish 127.0.0.1::5432 \
+  -e POSTGRES_USER=safarai_bootstrap -e POSTGRES_DB=safarai_staging \
+  -e POSTGRES_PASSWORD_FILE=/run/secrets/postgres_bootstrap \
+  -v "$scratch/secrets:/run/secrets:ro" \
+  -v "$PWD/infra/staging/read-secret.sh:/opt/safarai/read-secret.sh:ro" \
+  -v "$PWD/infra/staging/postgres-init.sh:/docker-entrypoint-initdb.d/99-safarai.sh:ro" \
+  postgis/postgis:16-3.7)
+trap 'docker rm -fv "$db" >/dev/null' EXIT
+port=$(docker port "$db" 5432/tcp | cut -d: -f2)
+for attempt in {1..60}; do
+  if docker exec "$db" pg_isready -h 127.0.0.1 -U safarai_bootstrap -d safarai_staging >/dev/null; then break; fi
+  sleep 1
+done
+use_role() {
+  local pw
+  pw=$(cat "$scratch/secrets/postgres_$1")
+  export DATABASE_URL="postgresql://safarai_$1:$pw@127.0.0.1:$port/safarai_staging"
+  export DIRECT_URL="$DATABASE_URL"
+}
+use_role migrator
+cd backend
+mkdir -p "$scratch/prisma/migrations"
+cp prisma/schema.prisma "$scratch/prisma/"
+cp -r prisma/migrations/{migration_lock.toml,0001_phase1_foundation} "$scratch/prisma/migrations/"
+pnpm exec prisma migrate deploy --schema "$scratch/prisma/schema.prisma"
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "INSERT INTO users(id,name,email,password_hash) VALUES ('00000000-0000-4000-8000-000000000001','Upgrade fixture','upgrade@example.test','disabled')"
+pnpm exec prisma migrate deploy
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f ../infra/staging/runtime-grants.sql
+use_role runtime
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "SELECT version(), postgis_version(), current_user, current_setting('transaction_isolation')"
+verify_rows() {
+  [[ $(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM users WHERE email='upgrade@example.test'") == 1 ]]
+  [[ $(psql "$DATABASE_URL" -XAt -v ON_ERROR_STOP=1 -c "SELECT (SELECT count(*) FROM users)=1 AND (SELECT count(*) FROM charging_stations)=0 AND (SELECT count(*) FROM charging_sessions)=0") == t ]]
+}
+verify_rows
+export SAFARAI_INTEGRATION_DB=1
+pnpm exec vitest run --minWorkers=1 --maxWorkers=1 --reporter=json --outputFile="$scratch/db-results.json" \
+  src/services/station.capacity.integration.test.ts src/repositories/station.repository.integration.test.ts src/api-integration.test.ts
+node -e 'const r=require(process.argv[1]); if (!r.success || !r.numPassedTests || r.numPendingTests || r.numTodoTests) process.exit(1); console.log(r.numPassedTests, "database-suite tests passed without skips")' "$scratch/db-results.json"
+verify_rows
