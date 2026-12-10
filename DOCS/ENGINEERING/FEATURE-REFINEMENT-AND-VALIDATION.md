@@ -568,3 +568,58 @@ The reviewed changes are on the traveler entry feature branch. Provider configur
 The road scene extends past the content gutter and fades into the beige or black canvas. Its reserved height keeps the trip form usable during image loading. The submit arrow shifts on hover and keyboard focus, and the swap icon turns on press. Both movements respect reduced motion. The visible artwork label was removed in both themes. The accessible description remains.
 
 The final frontend production build, typecheck, lint and all 911 frontend tests passed. A fresh production-browser run covered four widths in both themes, hover and press states, reduced motion, and the synthetic guest and authentication journeys. The landing screenshots and measurement rows above are from that final run.
+
+## Checkpoint 7. Traveler journey from landing to route and charger discovery
+
+**Local review checkpoint.** PR #11 was merged into `main` at `451dffbf13838f649fb2a584175afe0d63bd80f6`. The isolated worktree is `E:/SafarAI-planner-validation`, branch `fix/planner-journey-validation`. [Merge PR](https://github.com/satyapradip/SafarAI/pull/11) · [Successful main CI](https://github.com/satyapradip/SafarAI/actions/runs/48495724167)
+
+### Findings and fixes
+
+| Finding | Change | Browser evidence |
+| --- | --- | --- |
+| A traveler could confirm the wrong city with Enter. On unchanged main, highlighting the first Maharashtra match, typing Karnataka and pressing Enter during the debounce confirmed Mumbai BKC and its coordinates. The list was already hidden. | Associate matches with the query that produced them, reset the active option when the input changes, and allow selection only from an available list. Enter while a search is loading keeps focus in the field. | The same sequence retains “Karnataka”. An ambiguous Maharashtra search still needs an explicit selection. Both guest and signed-in journeys reach the intended endpoints. |
+| The results page had an Edit action, but browser Back returned to the general device draft, which deliberately omits the vehicle and conditions. | The successful submit records the created session on the planner’s current history entry. Back uses the existing replan reader, including its ownership and validation rules. It asks for a fresh EV battery reading while restoring the vehicle, capacity, and previously submitted trip. | Traversed Back and Forward for both modes, checked restored origin and EV vehicle/capacity, and reopened the result. A delayed replan response also respected newer field edits. |
+| On a phone, reaching the action required scrolling through the full planner. The floating assistant covered part of Retry when the summary was in view. | Added a mobile toolbar link to the summary and applied the shared floating-control exclusion to the submit area. The sticky comparison summary remains alongside the form on desktop. The introductory copy now acknowledges planning assumptions. | At 375 px the toolbar reached the summary and a hit test on the right edge of the button reached the button itself. The retry preserved the chosen places. |
+
+### Independent fixture calculations
+
+The production web app used real Express handlers on loopback. Fixture boundaries supplied road distance and duration, flat elevation and controlled station observations. Place matches came from the built-in place list. Routing distance in this test is an input fixture; it does not verify a real road distance between the named cities.
+
+| Quantity | Independent expectation | Observed |
+| --- | --- | --- |
+| EV routed distance and drive time | 100,000 m ÷ 1,000 = 100 km. 7,200 s ÷ 3,600 = 2 h excluding stops. | 100 km, 2 h |
+| EV modeled energy | At 50 km/h, 25 °C and flat terrain, the default traction estimate contributes 100 × 0.145 = 14.5 kWh. HVAC off still draws 0.35 kW for electronics over 2 h. | **15.2 kWh**, labeled estimated |
+| EV arrival | 80 kWh rated × 0.92 = 73.6 kWh usable. Starting from 95%, arrival = 95 − 100 × 15.2 ÷ 73.6. | **74.3%**, above the 15% reserve |
+| EV traveler cost calculator | User enters 16 kWh/100 km and ₹10/kWh for 100 km. This calculator uses the entered rate independently of the physics estimate. | **16 kWh, ₹160** |
+| Petrol routed distance and drive time | 120,000 m ÷ 1,000 = 120 km. 7,200 s = 2 h. | **120 km, 2 h**, no EV battery or charging advice |
+| Petrol traveler cost calculator | 120 km ÷ 15 km/L = 8 L. At ₹100/L the estimated cost is ₹800. | **8 L, ₹800** |
+
+### Acceptance evidence
+
+- **PASS — Place and vehicle inputs.** Landing queries reached the planner. Both ambiguous selections were confirmed explicitly. Swapping endpoints invalidated a pending location callback. An incomplete EV showed its capacity error and did not submit an intent.
+- **PASS — Recovery and ordering.** A held successful submit was superseded by an edit, a timeout preserved inputs for retry, and a delayed replan response could not overwrite newer text. A 5% starting charge on the EV fixture displayed “Runs out” and withheld Start live trip.
+- **PASS — Road failure.** A separate provider fixture returned `NO_ROUTE_FOUND` for disconnected endpoints. The route showed an error and withheld the live-trip action. A provider outage was exercised separately.
+- **PASS — Discovery and availability.** A signed-in traveler selected a saved EV and followed desktop navigation to search for a CCS2 station with at least 50 kW. The station detail matched the fixture. A plan needing charging presented an unconfirmed candidate when access was uncertain. An empty observation set rendered “Availability not reported”. An old observation could not establish current availability, and a missing tariff could not produce a price.
+- **PASS — Hold semantics.** The synthetic local-hold confirmation explicitly stated that SafarAI recorded it locally, the operator had not reserved a charger, and the charger could be in use. The browser also checked timeout reconciliation and account switching.
+
+### Captured journeys
+
+| Journey | Entry | Summary and action | Calculated route | Cost estimate | Charging |
+| --- | --- | --- | --- | --- | --- |
+| Desktop EV · 1280 px | [Landing](evidence/planner-validation/desktop-ev-start.jpg) | [Review](evidence/planner-validation/desktop-ev-review.jpg) | [EV results](evidence/planner-validation/desktop-ev-route.jpg) | [Electricity](evidence/planner-validation/desktop-ev-estimate.jpg) | [Station with missing availability, signed-in fixture](evidence/planner-validation/desktop-ev-station.jpg) |
+| Mobile petrol · 375 px | [Landing](evidence/planner-validation/mobile-petrol-start.jpg) | [Retry after transport failure](evidence/planner-validation/mobile-petrol-review.jpg) | [Petrol results](evidence/planner-validation/mobile-petrol-route.jpg) | [Fuel](evidence/planner-validation/mobile-petrol-estimate.jpg) | EV advice omitted |
+
+### Verification and remaining limits
+
+Node 24.22.1 and pnpm 11.22.0. Dependencies were installed from the local cache with the frozen lockfile. Workspace production build, typecheck and lint passed with Turbo concurrency set to one. The final frontend production build, typecheck, lint and suite were also rerun after the copy adjustment. Vitest used one worker at a time.
+
+| Suite | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Frontend | 911 | 0 | 0 |
+| Shared types | 445 | 0 | 0 |
+| Backend | 1,724 | 0 | 32 |
+| **Total** | **3,080** | **0** | **32** |
+
+Three additional production-browser regressions passed serially. The guest planner used the existing Express fixture on loopback port 3197. The saved-vehicle and station journey used the fixture on port 3198 and reported zero live provider calls. The hold suite used synthetic account responses. All targeted the isolated frontend on port 3196; the hold driver's default preview port was mapped to that preview for this run. [Guest planner driver](../../frontend/tests/release-planner.browser.js) · [Saved EV and discovery driver](../../frontend/tests/traveler-journey.browser.js) · [Hold driver](../../frontend/tests/charging-holds.browser.js)
+
+**Remaining verification.** Database integration was disabled. Live routes, physical device keyboards, charger telemetry, operator reservations and hosted authentication were outside this local run. A real route and a station with independently checkable availability would be the next staging acceptance case once live testing is approved. Back restores a successfully submitted plan while its session is available. An expired session still takes the existing unavailable path. No application backend contract, dependency or provider setting changed. The subsequent [release audit](FINAL-MAP-AUTH-AI-DATABASE-AUDIT.md) covers the combined planner and AI candidate.

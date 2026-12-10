@@ -61,6 +61,13 @@ async function main() {
   const { weatherService } = await import('../src/services/weather.service.js');
   routingService.calculate = async ({ origin, destination }) => {
     routeCalls++;
+    if (scenario.getStore() === 'no-road') {
+      return {
+        route: { status: 'FAILED', error: { code: 'NO_ROUTE_FOUND', message: 'No road between the fixture endpoints', retryable: false } },
+        source: 'PROVIDERS',
+        attempts: [],
+      };
+    }
     if (scenario.getStore() === 'outage') throw new Error('Synthetic routing outage');
     const distanceMeters = origin.longitude < destination.longitude ? 120_000 : 100_000;
     const start: [number, number] = [origin.longitude, origin.latitude];
@@ -126,7 +133,7 @@ async function main() {
           updatedAt: now,
         },
       ],
-      availabilities: [
+      availabilities: scenario.getStore() === 'unreported' ? [] : [
         {
           id: 'obs1',
           stationId: STATION,

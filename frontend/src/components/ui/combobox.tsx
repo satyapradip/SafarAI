@@ -65,16 +65,22 @@ export function Combobox<T>({
     setActiveIndex(-1);
   };
 
+  const hasResults = status === 'results' && options.length > 0;
+  const listVisible = open && hasResults;
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown' && options.length > 0) {
+    if (e.key === 'Enter' && open && status === 'loading') {
+      e.preventDefault();
+      return;
+    }
+    if (e.key === 'ArrowDown' && hasResults) {
       e.preventDefault();
       setOpen(true);
       setActiveIndex((i) => (i + 1) % options.length);
-    } else if (e.key === 'ArrowUp' && options.length > 0) {
+    } else if (e.key === 'ArrowUp' && hasResults) {
       e.preventDefault();
       setOpen(true);
       setActiveIndex((i) => (i <= 0 ? options.length - 1 : i - 1));
-    } else if (e.key === 'Enter' && open && activeIndex >= 0 && options[activeIndex] !== undefined) {
+    } else if (e.key === 'Enter' && listVisible && activeIndex >= 0 && options[activeIndex] !== undefined) {
       e.preventDefault();
       choose(options[activeIndex]);
     } else if (e.key === 'Escape') {
@@ -83,7 +89,6 @@ export function Combobox<T>({
     }
   };
 
-  const listVisible = open && status === 'results' && options.length > 0;
   const invalid = showError && !!error;
   const describedBy = [statusId, invalid ? errorId : null].filter(Boolean).join(' ');
 
@@ -112,6 +117,7 @@ export function Combobox<T>({
           value={inputValue}
           placeholder={placeholder}
           onChange={(e) => {
+            setActiveIndex(-1);
             onInputChange(e.target.value);
             setOpen(true);
           }}

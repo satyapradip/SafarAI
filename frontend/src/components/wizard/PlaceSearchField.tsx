@@ -15,6 +15,7 @@ import {
 } from '@/lib/place-selection';
 
 const SEARCH_DEBOUNCE_MS = 250;
+const NO_OPTIONS: LocationHub[] = [];
 
 interface PlaceSearchFieldProps {
   label: string;
@@ -33,7 +34,7 @@ interface PlaceSearchFieldProps {
  */
 export function PlaceSearchField({ label, placeholder, draft, onChange, error, showError }: PlaceSearchFieldProps) {
   const [status, setStatus] = useState<ComboboxStatus>('idle');
-  const [results, setResults] = useState<LocationHub[]>([]);
+  const [matches, setMatches] = useState<{ query: string; options: LocationHub[] } | null>(null);
   const [retryToken, setRetryToken] = useState(0);
 
   const resolved = resolvePlace(draft);
@@ -42,7 +43,7 @@ export function PlaceSearchField({ label, placeholder, draft, onChange, error, s
   useEffect(() => {
     if (!searchable) {
       setStatus('idle');
-      setResults([]);
+      setMatches(null);
       return;
     }
     const controller = new AbortController();
@@ -53,11 +54,11 @@ export function PlaceSearchField({ label, placeholder, draft, onChange, error, s
         if (controller.signal.aborted) return;
         // Only results with usable coordinates can be offered.
         const usable = outcome.results.filter((hub) => selectPlace(hub) !== null);
-        setResults(usable);
+        setMatches({ query: draft.query, options: usable });
         setStatus(settledSearchStatus({ results: usable, providerFailed: outcome.providerFailed }));
       } catch {
         if (!controller.signal.aborted) {
-          setResults([]);
+          setMatches(null);
           setStatus('error');
         }
       }
@@ -99,7 +100,7 @@ export function PlaceSearchField({ label, placeholder, draft, onChange, error, s
       placeholder={placeholder}
       inputValue={draft.query}
       onInputChange={(value) => onChange(typePlace(value))}
-      options={results}
+      options={searchable && matches?.query === draft.query ? matches.options : NO_OPTIONS}
       getOptionKey={(hub) => `${hub.name}-${hub.latitude}-${hub.longitude}`}
       renderOption={(hub) => (
         <>

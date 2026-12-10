@@ -159,6 +159,49 @@ describe('travel assistant evidence and privacy', () => {
     expect(result.answer).toContain('cost is unknown');
   });
 
+  it('honors an explicit local-only CoPilot even when both keys are available', async () => {
+    const previous = config.GEMINI_API_KEY;
+    config.COPILOT_PROVIDER = 'local';
+    config.MISTRAL_API_KEY = 'fixture-primary';
+    config.GEMINI_API_KEY = 'fixture-secondary';
+    try {
+      const fetch = vi.fn();
+      vi.stubGlobal('fetch', fetch);
+      const reply = await ask('How much will charging cost?');
+      expect(reply.answer).toContain('cost is unknown');
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      config.GEMINI_API_KEY = previous;
+    }
+  });
+
+  it.each(['malformed', 'timeout', 'both unavailable', 'primary missing'])('uses Gemini as the bounded guidance fallback: %s', async (scenario) => {
+    const originalGemini = config.GEMINI_API_KEY;
+    config.COPILOT_PROVIDER = 'mistral';
+    config.MISTRAL_API_KEY = scenario === 'primary missing' ? undefined : 'fixture-primary';
+    config.GEMINI_API_KEY = 'fixture-secondary';
+    try {
+      const fetch = vi.fn(async (url: string, init: RequestInit) => {
+        expect(String(init.body)).not.toMatch(/private@example|Private address/);
+        expect(init.redirect).toBe('error');
+        if (url.startsWith('https://api.mistral.ai/')) {
+          if (scenario === 'timeout') throw new DOMException('Timeout', 'TimeoutError');
+          return Response.json({ choices: [{ message: { content: '{}' } }] });
+        }
+        expect(new URL(url).hostname).toBe('generativelanguage.googleapis.com');
+        expect(init.headers).not.toHaveProperty('Authorization');
+        if (scenario === 'both unavailable') return new Response(null, { status: 503 });
+        return Response.json({ candidates: [{ content: { parts: [{ text: '{"choice":1}' }] } }] });
+      });
+      vi.stubGlobal('fetch', fetch);
+      const answer = await ask('Travel cost for private@example.test?', { originName: 'Private address' });
+      expect(answer.answer).toContain(scenario === 'both unavailable' ? 'Use the tariff' : 'Enter your own rate');
+      expect(fetch).toHaveBeenCalledTimes(scenario === 'primary missing' ? 1 : 2);
+    } finally {
+      config.GEMINI_API_KEY = originalGemini;
+    }
+  });
+
   it.each(['wrong fact', 'malformed', 'rate limited', 'timeout', 'valid'])(
     'restricts Mistral output and fallback: %s',
     async (outcome) => {

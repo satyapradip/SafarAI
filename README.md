@@ -4,7 +4,7 @@
 
 SafarAI helps travelers plan electric road trips in India. Start with two places, add vehicle and battery details, then review the route, estimated energy use, and compatible charging candidates.
 
-[Latest CI for `main`](https://github.com/satyapradip/SafarAI/actions/workflows/ci.yml?query=branch%3Amain) · [Engineering docs](DOCS/ENGINEERING/README.md) · [Release status](AUDIT/FINAL-SAFARAI-MAIN-READY-REPORT.md)
+[Latest CI for `main`](https://github.com/satyapradip/SafarAI/actions/workflows/ci.yml?query=branch%3Amain) · [Engineering docs](DOCS/ENGINEERING/README.md) · [Release status](DOCS/ENGINEERING/FINAL-MAP-AUTH-AI-DATABASE-AUDIT.md)
 
 ## What you can do
 
@@ -68,4 +68,8 @@ GitHub Actions also checks the frozen lockfile. Database integration tests are o
 
 ## Next phase
 
-The `main` checkpoint at `994e3d2` passed CI. The next milestone is **Phase 12 production hardening**. Start on the designated QA device with a fresh migration through `0006`, an upgrade from `0005` with existing fixtures, and real database and Redis workflow checks. Capture live provider, HTTPS, accessibility, and privacy operations evidence before the Phase 13 pilot. [Phase 12](DOCS/PHASES.md#15-phase-12--production-hardening) · [Passing CI run](https://github.com/satyapradip/SafarAI/actions/runs/47433744600)
+Phase 12 production hardening covers hosted HTTPS sessions, recovery email delivery, live routing and charger data. CI exercises database upgrades through migration 0007 and hold concurrency on disposable PostGIS. The release audit includes a Docker-free local test guide and the outstanding garage cache-header and map tile-failure findings. [Release audit](DOCS/ENGINEERING/FINAL-MAP-AUTH-AI-DATABASE-AUDIT.md) · [Main CI](https://github.com/satyapradip/SafarAI/actions/workflows/ci.yml?query=branch%3Amain)
+
+### AI configuration
+
+The backend uses Mistral first and Gemini as fallback for optional itinerary notes and CoPilot wording. Configure `MISTRAL_API_KEY` and `GEMINI_API_KEY` on the API server. `MISTRAL_MODEL` and `GEMINI_MODEL` select their models. An explicit `COPILOT_PROVIDER=local` keeps CoPilot wording local. The planner calculates route and energy facts independently of both models. [Backend configuration example](backend/.env.example)

@@ -1269,6 +1269,25 @@ describe('charging notice and generator provenance (DEC-055)', () => {
     /** An honest AI itinerary built on the deterministic one, with an AI title to tell them apart. */
     const aiOutput = async () => ({ ...(await aiPlanningService.planItinerary(evRequest)), title: 'AI-generated title' });
 
+    it.each(['primary', 'invalid primary'] as const)('selects and attributes the first validated narrative: %s', async (path) => {
+      const output = await aiOutput();
+      const previousKey = config.MISTRAL_API_KEY;
+      config.MISTRAL_API_KEY = 'fixture-primary';
+      config.GEMINI_API_KEY = 'fixture-secondary';
+      try {
+        const fetchSpy = vi.spyOn(globalThis, 'fetch')
+          .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: JSON.stringify(path === 'primary' ? output : []) } }] }))
+          .mockResolvedValueOnce(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(output) }] } }] }));
+        const plan = await aiPlanningService.planItinerary(evRequest);
+        expect(plan.title).toBe(output.title);
+        expect(plan.generatedBy).toMatchObject({ source: 'AI', provider: path === 'primary' ? 'mistral' : 'gemini' });
+        expect(String(fetchSpy.mock.calls[0][0])).toBe('https://api.mistral.ai/v1/chat/completions');
+        expect(fetchSpy).toHaveBeenCalledTimes(path === 'primary' ? 1 : 2);
+      } finally {
+        config.MISTRAL_API_KEY = previousKey;
+      }
+    });
+
     for (const configured of ['configured-model-a', 'configured-model-b']) {
       it(`records the configured model actually requested (${configured})`, async () => {
         vi.stubEnv('GEMINI_MODEL', '');

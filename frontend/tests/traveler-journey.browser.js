@@ -12,10 +12,19 @@ async (page) => {
   const baseline = await (await context.request.get(api + '/fixture-status')).json();
   let delayReply;
   const external = [];
+  let allowTiles = false;
+  let blockedTiles = 0;
+  let servedTiles = 0;
   const intercept = async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== web) {
-      if (!url.hostname.endsWith('.tile.openstreetmap.org')) external.push(url.hostname);
+      if (url.hostname.endsWith('.tile.openstreetmap.org')) {
+        if (allowTiles) {
+          servedTiles++;
+          return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#d5d5d5"/></svg>'});
+        }
+        blockedTiles++;
+      } else external.push(url.hostname);
       return route.abort();
     }
     if (url.pathname.startsWith('/socket.io/')) return route.abort();
@@ -46,13 +55,19 @@ async (page) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1280, height: 820 });
     const restored = page.waitForResponse((r) => r.url().endsWith('/auth/refresh'));
-    await page.goto(web + '/trips/plan');
+    await page.goto(web);
     await restored;
+    await page.locator('#trip-starter-from').fill('Maharashtra');
+    await page.locator('#trip-starter-to').fill('Mumbai');
+    await page.getByRole('button', {name: 'Plan this trip'}).click();
+    await page.waitForURL(url => url.pathname === '/trips/plan');
     for (const [label, query, match] of [
       ['Starting point', 'Maharashtra', 'Pune Hinjewadi'],
       ['Destination', 'Mumbai', 'Mumbai BKC'],
     ]) {
-      await page.getByRole('combobox', { name: label }).fill(query);
+      const field = page.getByRole('combobox', {name: label});
+      await field.focus();
+      assert(await field.inputValue() === query, 'landing text must reach the signed-in planner');
       await page
         .getByRole('option', { name: new RegExp(match) })
         .first()
@@ -83,11 +98,24 @@ async (page) => {
     const planned = await (await itinerary).json();
     assert(planned.data.totalDistanceKm === 100, 'routed distance');
     await page.getByTestId('trip-facts').getByText('Not needed', { exact: true }).waitFor();
+    const map=page.locator('.leaflet-container').first();
+    await map.scrollIntoViewIfNeeded();
+    await map.locator('.leaflet-overlay-pane path').first().waitFor();
+    const shape=await map.evaluate(el=>{
+      const svg=el.querySelector('.leaflet-overlay-pane path');
+      const points=[svg.getPointAtLength(0),svg.getPointAtLength(svg.getTotalLength())].map(p=>new DOMPoint(p.x,p.y).matrixTransform(svg.getScreenCTM()));
+      const bounds=el.getBoundingClientRect();
+      return {direction:points[0].x>points[1].x && points[0].y>points[1].y,visible:points.every(p=>p.x>=bounds.left && p.x<=bounds.right && p.y>=bounds.top && p.y<=bounds.bottom),markers:el.querySelectorAll('.leaflet-marker-icon').length};
+    });
+    assert(blockedTiles>0 && shape.direction && shape.visible && shape.markers>=2,'fixture route orientation, bounds, pins or blocked tiles');
+    await page.screenshot({path: 'DOCS/ENGINEERING/evidence/final-release-audit/map-without-basemap.jpg'});
+    allowTiles=true;
     await page.getByText('Estimate charging cost', { exact: true }).click();
     await page.getByLabel(/Consumption \(kWh/).fill('16');
     await page.getByLabel(/Electricity price/).fill('10');
     await page.getByText('Estimated 16 kWh · ₹160', { exact: true }).waitFor();
-    await page.goto(web + '/stations');
+    await page.getByRole('link', {name: 'Charging stations', exact: true}).filter({visible: true}).click();
+    await page.waitForURL(url => url.pathname === '/stations');
     await page.getByPlaceholder('e.g. a station or network name').fill('Fixture');
     await page.getByText('CCS2', { exact: true }).first().click();
     await page.getByLabel('Minimum power').selectOption('50');
@@ -235,6 +263,12 @@ async (page) => {
         );
       }
     }
+    scenario = 'unreported';
+    await page.goto(web + '/stations/33333333-3333-4333-8333-333333333333');
+    await page.getByTestId('station-availability').getByText('Availability not reported').waitFor();
+    await page.getByText(/SafarAI cannot reserve a charger or start a charging session/).waitFor();
+    await page.getByTestId('station-availability').scrollIntoViewIfNeeded();
+    await page.screenshot({path: 'DOCS/ENGINEERING/evidence/planner-validation/desktop-ev-station.jpg'});
     scenario = 'old-observation';
     await page.goto(web + '/stations/33333333-3333-4333-8333-333333333333');
     await page.getByRole('heading', { name: 'Fixture Station' }).waitFor();
@@ -248,6 +282,17 @@ async (page) => {
     await dialog.getByText(/Trip cost is unknown/).waitFor();
     assert(!(await dialog.innerText()).includes('₹18'), 'missing tariff must stay unknown');
     await page.keyboard.press('Escape');
+    scenario = 'no-road';
+    const noRoad = page.waitForResponse(r => r.url().endsWith('/routes/plan'));
+    await page.goto(tripUrl);
+    const rejected = await noRoad;
+    assert(!rejected.ok(), 'disconnected road endpoints must not yield a route');
+    await page.getByTestId('trip-route-error').waitFor();
+    assert(await page.getByTestId('start-live-trip-button').count() === 0, 'unroutable trip must not start');
+    assert(servedTiles>0,'independent synthetic basemap was available');
+    assert(await page.locator('.leaflet-overlay-pane path').count()===0,'failed route must not draw a road');
+    await page.getByTestId('trip-route-error').scrollIntoViewIfNeeded();
+    await page.screenshot({path:'DOCS/ENGINEERING/evidence/final-release-audit/no-road.jpg'});
     scenario = 'outage';
     const degraded = page.waitForResponse((r) => r.url().endsWith('/routes/plan'));
     await page.goto(tripUrl);
