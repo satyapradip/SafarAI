@@ -1,5 +1,7 @@
 # SafarAI final map, authentication, AI and database audit
 
+See the [garage privacy and basemap remediation checkpoint](RELEASE-BLOCKER-REMEDIATION.md) for follow-up evidence on PR #12.
+
 10 December 2026. Pre-publication audit snapshot of branch `fix/planner-journey-validation` in `E:\SafarAI-planner-validation`.
 
 | Decision | Verdict | Evidence needed to advance |
@@ -91,7 +93,7 @@ $repo=(Get-Location).Path
 $cli=Get-ChildItem "$env:LOCALAPPDATA\npm-cache\_npx\*\node_modules\.bin\playwright-cli.cmd" | Select-Object -First 1 -ExpandProperty FullName
 function Test-Traveler([string]$driver) {
   $dir=Join-Path $env:TEMP ('safarai-review-'+[guid]::NewGuid())
-  foreach($name in 'final-release-audit','planner-validation','traveler-copilot') {
+  foreach($name in 'final-release-audit','planner-validation','traveler-copilot','release-remediation') {
     New-Item -ItemType Directory -Force (Join-Path $dir "DOCS/ENGINEERING/evidence/$name") | Out-Null
   }
   $source=[IO.File]::ReadAllText((Join-Path $repo $driver))

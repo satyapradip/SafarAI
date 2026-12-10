@@ -438,7 +438,7 @@ function TripResultsContent() {
               </h2>
               <p className="text-xs text-slate-500">Tiles: {MAP_TILE_SOURCE}</p>
             </div>
-            <div className="relative h-[360px] sm:h-[440px]">
+            <div className="relative">
               {routeCoordinates && routeCoordinates.length > 1 ? (
                 <DynamicRouteMap
                   origin={intent.origin}
@@ -448,7 +448,7 @@ function TripResultsContent() {
                   chargingCandidates={chargingUiState?.kind === 'COMPATIBILITY_UNKNOWN' ? chargingUiState.candidates : undefined}
                 />
               ) : (
-                <div className="flex h-full items-center justify-center p-6 text-center text-sm text-slate-500" role="status">
+                <div className="flex h-[360px] items-center justify-center p-6 text-center sm:h-[440px] text-sm text-slate-500" role="status">
                   {routeError ? 'No route to show.' : 'The map appears once the route is planned.'}
                 </div>
               )}

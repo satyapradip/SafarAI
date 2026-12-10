@@ -4,6 +4,11 @@ import { authenticate, optionalAuthenticate } from '../middleware/auth.middlewar
 
 const router = Router();
 
+router.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  next();
+});
+
 // A guest gets an empty list; a signed-in user gets only the vehicles they may access (R1).
 router.get('/', optionalAuthenticate, (req, res, next) => vehicleController.getVehicles(req, res, next));
 // Another user's vehicle answers 404 like a missing one (R1).

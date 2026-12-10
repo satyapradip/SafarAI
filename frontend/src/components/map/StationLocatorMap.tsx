@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import { MapContainer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import { RouteBasemap, StreetMapFrame, useStreetMap } from './RouteBasemap';
 import 'leaflet/dist/leaflet.css';
 import { ChargingStationDto } from '@safarai/types';
 import Link from 'next/link';
@@ -104,6 +105,7 @@ export function StationLocatorMap({
   center,
   zoom = 11,
 }: StationLocatorMapProps) {
+  const basemap = useStreetMap();
   // Stable unique container ID per mount to guarantee clean Leaflet initialization
   const [mapContainerId] = useState(
     () => `safarai-station-map-${Math.random().toString(36).substring(2, 9)}`
@@ -124,22 +126,19 @@ export function StationLocatorMap({
     [stations, selectedStationId]
   );
 
-  return (
-    <div data-avoid-floating="" className="w-full h-full min-h-[460px] rounded-3xl overflow-hidden shadow-soft-float border border-slate-200/90 relative bg-slate-100">
+  const canvas = (
+    <div data-avoid-floating="" className="w-full h-[460px] lg:h-[650px] rounded-3xl overflow-hidden shadow-soft-float border border-slate-200/90 relative bg-slate-100">
       <MapContainer
         id={mapContainerId}
         key={mapContainerId}
         center={center}
         zoom={zoom}
+        fadeAnimation={false}
         scrollWheelZoom={true}
         className="w-full h-full z-10"
         style={{ minHeight: '460px', width: '100%', height: '100%' }}
       >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          maxZoom={19}
-        />
+        <RouteBasemap key={basemap.attempt} onState={basemap.setState} />
 
         <MapRecenter center={center} zoom={zoom} selectedStation={selectedStation} />
 
@@ -190,5 +189,11 @@ export function StationLocatorMap({
         })}
       </MapContainer>
     </div>
+  );
+
+  return (
+    <StreetMapFrame state={basemap.state} retry={basemap.retry} details="You can still use the station list.">
+      {canvas}
+    </StreetMapFrame>
   );
 }

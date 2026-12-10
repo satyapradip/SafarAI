@@ -412,7 +412,7 @@ export default function StationsPage() {
           </div>
 
           {mapCentre && sortedStations.length > 0 && (
-            <div className="h-[460px] lg:sticky lg:top-24 lg:col-span-6 lg:h-[650px]">
+            <div className="self-start lg:sticky lg:top-24 lg:col-span-6">
               <DynamicStationMap
                 stations={sortedStations}
                 selectedStationId={selectedStationId}

@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
+import { RouteBasemap, StreetMapFrame, useStreetMap } from './RouteBasemap';
 import {
   CHARGING_UI_COPY,
   CONNECTOR_EVIDENCE_LABELS,
@@ -209,6 +210,7 @@ export default function LeafletRouteMap({
   activeItineraryItem,
   followVehicle = true,
 }: LeafletRouteMapProps) {
+  const basemap = useStreetMap();
   // Pin placement interaction mode: 'origin' | 'destination' | null
   const [pinMode, setPinMode] = useState<'origin' | 'destination' | null>(null);
 
@@ -274,9 +276,7 @@ export default function LeafletRouteMap({
     : INDIA_OVERVIEW_CENTER;
   const defaultZoom = origin ? 11 : INDIA_OVERVIEW_ZOOM;
 
-  return (
-    // `isolate`: the z-[1000] toolbar and legend stack only inside the map, never above the app header,
-    // bottom bar or modal layers.
+  const canvas = (
     <div data-avoid-floating="" className={`isolate w-full h-full min-h-[460px] relative rounded-3xl overflow-hidden border border-slate-700/80 shadow-2xl bg-slate-950 ${pinMode ? 'cursor-crosshair' : ''}`}>
       {/* Floating Interactive Pin Placement Toolbar */}
       {onSelectPoint && (
@@ -321,18 +321,14 @@ export default function LeafletRouteMap({
         key={mapContainerId}
         center={defaultCenter}
         zoom={defaultZoom}
+        fadeAnimation={false}
         scrollWheelZoom={true}
         className="w-full h-full"
         style={{ minHeight: '460px', width: '100%', height: '100%' }}
       >
         <MapClickHandler onMapClick={handleMapClick} />
 
-        {/* OpenStreetMap Basemap — 100% Reliable & Watermark Free */}
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          maxZoom={19}
-        />
+        <RouteBasemap key={basemap.attempt} onState={basemap.setState} />
 
         <MapBoundsAdjuster
           coordinates={routeCoordinates}
@@ -566,5 +562,12 @@ export default function LeafletRouteMap({
         )}
       </div>
     </div>
+  );
+
+  return (
+    <StreetMapFrame state={basemap.state} retry={basemap.retry}
+      details={polylinePositions.length > 1 ? 'Your calculated route and trip details are still available.' : undefined}>
+      {canvas}
+    </StreetMapFrame>
   );
 }

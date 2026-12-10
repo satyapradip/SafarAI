@@ -1,0 +1,113 @@
+# Garage privacy and route-map recovery
+
+## Release decision
+
+Base and PR #12 merge: `14211f89e2e2375e0d8b51e23ce238076b03144d`. Review branch: `fix/garage-basemap-readiness`. The candidate is an unstaged working tree. The [baseline workflow](https://github.com/satyapradip/SafarAI/actions/runs/48509686069/job/149024469232) passed, including the disposable PostGIS step. The reported 56 database tests belong to the base SHA. Candidate CI, GitGuardian and disposable PostGIS require a reviewed commit and PR.
+
+| Decision | Verdict | Evidence or gate |
+|---|---|---|
+| Submit the two fixes for PR review | Ready after local review | Isolated changes, HTTP and production-browser evidence below. CI and GitGuardian will apply to the published head. |
+| Hosted staging acceptance | Blocked | Approve origins, fix the validator and gateway configuration, provision API-only secrets and approved outbound connectivity. Run candidate PostGIS CI. |
+| Production | Blocked | Hosted session, delivery, road/station reference and provider checks are outstanding. Resolve the intermittent planner interaction and establish fleet capacity before broad rollout. |
+
+## Garage privacy
+
+Two real HTTP requests to the fixture-backed Express application demonstrated the defect. Only status and cache directives were recorded. Browser session tests use synthetic accounts. The service's owner and stored fleet predicates, DTOs and database behavior are unchanged.
+
+| Request | Base | Candidate |
+|---|---|---|
+| Guest GET /api/v1/vehicles | 200, Cache-Control absent | 200, private, no-store |
+| Owner GET /api/v1/vehicles | 200, Cache-Control absent | 200, private, no-store |
+
+The router now sends `Cache-Control: private, no-store` before optional and mandatory authentication, authorization and controller validation. Supertest opens a real HTTP listener against the app, with Prisma replaced at the repository boundary. The regression matrix covers guest and owner lists (200), owned detail (200), foreign and unknown IDs (404), guest detail (401), managed-fleet and other-fleet detail (200/404), and a repository failure (503). Public station discovery and raster caching use separate routes.
+
+### Garage size and compatibility
+
+`vehicle.service.ts` applies owner or verified fleet scope, orders by creation time, and fetches the complete set. Prisma indexes both owner and fleet ID. Dashboard picks the first vehicle and displays summaries. Profile and battery derive views from the list, the trip planner offers saved vehicles, the legacy route planner renders its options, and the booking form selects an owned vehicle. The fleet battery screen reads a separate fleet-matrix endpoint and exports the full matrix. A cap could hide a selectable vehicle or truncate an export. The dashboard, profile, booking and traveler planner scope queries by session or account. The legacy planner uses a shared key; the auth provider clears the QueryClient on session changes.
+
+Keep the full array contract for the initial controlled traveler staging cohort. Fleet-scale production sizing remains unverified. Measure list cardinality, response size and p95 latency for representative fleets before rollout. If pagination is needed, add an opt-in cursor contract with a stable (createdAt, id) order, the same ownership predicate, and a page envelope with nextCursor. Preserve the existing array for legacy callers. Migrate selectors to search or load subsequent pages, retrieve the selected ID directly after reload, and verify selection of the final vehicle across multiple pages. Keep fleet totals and exports complete. No list cap, query, transaction, index or migration change in this candidate.
+
+## Map behavior
+
+**Street-map verification.** The route and station maps use Leaflet with the standard OpenStreetMap raster layer. Both now request the canonical HTTPS tile hostname, keep visible attribution and let the browser cache tiles normally. The station page loaded real PNGs and displayed NH48, local roads, waterways and the names Khandroli and Dolavli. The station marker in the screenshot is synthetic and its availability is unknown. [Production browser screenshot with real street tiles](evidence/release-remediation/live-street-map.jpg) · [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
+
+**Driving directions.** The backend routing service registers the Ola Maps provider. Its adapter uses returned geometry or decodes the overview polyline, and rejects missing geometry. The results page passes that geometry to the map. Public tiles supply geographic context independently of Ola. The EV and petrol acceptance fixtures use synthetic route coordinates. At the user's request all directions tests were provider-free. Current Ola credentials, live road selection, current traffic, ETA and real charger status remain unverified.
+
+**Loss and recovery.** The baseline showed a polyline over a blank map when tiles failed. The route and station views now keep the Leaflet canvas invisible and inaccessible while no current visible tile has loaded. Pending tiles show a loading message. A fully failed viewport shows a compact notice and **Retry street map**. Trip facts and station lists remain usable. Retry replaces only the tile layer at the existing camera position. Partial coverage allows interaction and old-zoom responses cannot reveal a failed current view. A routing failure separately withholds the road and start action. The map does not download an offline tile cache or retry in a loop.
+
+| Evidence | Desktop | Mobile |
+|---|---|---|
+| Total visible tile loss, canvas hidden | [1280 × 820](evidence/release-remediation/desktop-outage.jpg) | [375 × 944](evidence/release-remediation/mobile-outage.jpg) |
+| Fully recovered synthetic tiles | [1280 × 820](evidence/release-remediation/desktop-recovered.jpg) | [375 × 944](evidence/release-remediation/mobile-recovered.jpg) |
+
+These are map-card captures from production Chromium at the stated viewport sizes. The pale grid is a local tile fixture. The active map restored its overlay as usable tiles arrived after retry. Healthy captures used a separate tab reopening the same saved trip at each size, after all visible current-level tiles loaded. The browser checked start/end direction, both pin anchors and fitted bounds against the asymmetric route, pending and partly failed tiles, old replies arriving after a zoom, recovery without remounting, and panning. Separate screenshots show [the base without an outage notice](evidence/release-remediation/before-outage.jpg) and [routing failure with no road](evidence/release-remediation/no-road.jpg). The result screen omits the map altogether on a routing error.
+
+**Street-map follow-up results.** Frontend typecheck, lint and production build passed. All 912 frontend tests passed. All 67 provider-free tests in the Ola adapter, polyline/maneuver, route cache and routing service suites passed. Both the real station basemap check and the simulated traveler map failure/retry journey passed. The unchanged planner interaction (with the test tile hostname updated) timed out twice at the Pune Hinjewadi suggestion, before route calculation. The separate diagnostic that refocused the field completed both real Express fixture journeys and verified EV and petrol estimates. Keep the place-picker issue open. No production traveler coordinates or paid directions requests were used.
+
+## Staging gates in execution order
+
+1. Approve the HTTPS origin and the intended same-site frontend/API topology. Configure the gateway host and WebSocket origin allowlist for that exact origin. The base gateway currently admits localhost. Keep the API, databases and model credentials private. The checked-in static staging validator expects migrations 0001–0006 while the tree also has 0007_password_recovery. Review the separate staging/Gmail worktree for applicable fixes, add positive and negative configuration tests and validate the reviewed Compose configuration before staging.
+2. On that origin, verify signup, login, refresh after reload, two-tab refresh, logout and failure recovery. The API refresh cookie is host-only, HttpOnly, Secure in production, SameSite=Strict, and scoped to /api/v1/auth. Express CORS uses the configured origin with credentials. Prefer the existing same-origin /api/v1 gateway. An unrelated cross-site frontend/API pair cannot rely on Strict refresh cookies.
+3. Verify **one** recovery email after approval of sender, recipient and origin. Current base Compose mounts postgres_runtime, redis_password, jwt_access and jwt_refresh on the API. Its entrypoint exports database, Redis and JWT settings only. No Gmail overlay is present on this base. Proposed optional API-only file mounts from the external staging secrets directory: GMAIL_USER → RECOVERY_SMTP_USER, GMAIL_APP_PASSWORD → RECOVERY_SMTP_PASSWORD, EMAIL_FROM → RECOVERY_EMAIL_FROM. Set RECOVERY_SMTP_HOST and RECOVERY_SMTP_PORT for the approved transport and derive RECOVERY_PUBLIC_ORIGIN from the explicitly approved HTTPS origin. Never mount the backend environment file. Preserve TLS certificate verification.
+4. Verify one reference road route and one known station against an approved source. Record direction, distance, time, timestamp and the difference between an observation and current availability. Keep a SafarAI hold distinct from an operator reservation.
+5. Mount optional Mistral and Gemini secret files on the API alone, exporting MISTRAL_API_KEY and GEMINI_API_KEY at process startup. Keep MISTRAL_MODEL, GEMINI_MODEL and COPILOT_PROVIDER server-side. Add a separate strict single-line reader for provider and recovery values, rejecting missing, empty, multiline or malformed configured files without logging values. Preserve the existing 64-hex infrastructure validation. Both API networks are internal, so mounts alone cannot supply outbound access. Review an allowlisted egress path for approved SMTP and model hosts before enabling integrations. Preserve internal data networking and TLS verification. Confirm data minimization, model access and test budget, then run one synthetic Mistral success and controlled Gemini fallback. Check the deterministic behavior when both are unavailable. No approved live domain, recipient or budget was assumed.
+
+## Validation
+
+Local toolchain: Node 24.22.1, pnpm 11.22.0, frozen lockfile, no local database. All suites and journeys ran serially. The backend loaded synthetic fixtures with database integration disabled.
+
+| Local check | Passed | Failed | Skipped |
+|---|---:|---:|---:|
+| Backend Vitest | 1740 | 0 | 32 |
+| Frontend Vitest | 912 | 0 | 0 |
+| Shared types Vitest | 445 | 0 | 0 |
+| **Unit and provider-free integration total** | **3097** | **0** | **32** |
+
+Counts use individual JSON assertion statuses. The skipped cases belong to the database API, station repository, capacity and password recovery integration suites. Typecheck, ESLint and production build each exited 0. The final frontend layout was typechecked, linted, built and tested again. No dependency, runtime environment or deployment change was needed.
+
+**Commands.** From the review worktree, the core commands were `pnpm.cmd install --offline --frozen-lockfile`, `pnpm.cmd exec turbo run typecheck --concurrency=1`, `pnpm.cmd exec turbo run lint --concurrency=1`, and `pnpm.cmd exec turbo run build --concurrency=1`. In backend, frontend and packages/types separately: `pnpm.cmd exec vitest run --maxWorkers=1 --minWorkers=1 --reporter=json --outputFile=<temporary-report>`. For the final frontend-only checks the Turbo runs added `--filter=@safarai/frontend`. Prisma client generation was local. Browser fixtures used `pnpm.cmd --dir frontend exec next start -H 127.0.0.1 -p 3196`, `pnpm.cmd --dir backend exec tsx test-support/planner-browser-api.ts` and `pnpm.cmd --dir backend exec tsx test-support/traveler-journey-api.ts`. Use the [browser helper](FINAL-MAP-AUTH-AI-DATABASE-AUDIT.md) from the current worktree with each driver below. It runs `playwright-cli run-code --filename <driver>` and allows temporary screenshot output. The deterministic browser suites intercepted all tile requests. A separate station-page check allowed a single real OSM viewport with synthetic station data. The final capture used 12 successful PNG responses. A one-tile central Pune diagnostic also returned HTTP 200 and showed Shivaji Road and Shaniwar Peth.
+
+**Production Chromium, previous garage/map checkpoint.** Results: 7 passed, 0 failed, 0 skipped. Seven distinct regression drivers cover the release journeys. The final driver results are listed below. The additional planner refocus diagnostic is excluded from the pass count.
+
+| Driver | Result | Local evidence |
+|---|---|---|
+| traveler-journey.browser.js | PASS | Fitted asymmetric route, outage, delayed and partial tiles, recovery, station data and CoPilot isolation |
+| garage-session.browser.js | PASS | Two owners, delayed second garage, sign-out, Back and reload |
+| release-planner.browser.js | PASS on final run, intermittent earlier | EV and petrol independently calculated, input preservation and stale responses |
+| traveler-auth.browser.js | PASS | Rejected sign-in, signup, recovery retry, invalid reset, reload and two-tab session restore |
+| traveler-entry.browser.js | PASS | Starter handoff, safe and invalid return paths, signup, duplicate registration and retry |
+| charging-holds.browser.js | PASS on final run | Synthetic local cancellation, ambiguous outcomes, retry and account switching |
+| account-sos.browser.js | PASS | Dashboard, history retry, protected route after logout and SOS permission denial |
+
+Two earlier guest planner runs timed out waiting for the Pune choice on mobile. On diagnostic reproduction, the destination still contained Maharashtra but had lost focus, aria-expanded was false and the option list was empty. Refocusing allowed the full journey to complete. The unmodified driver subsequently passed on the final build. Track the rapid edit + Enter interaction with a controlled delayed suggestion before broad rollout. One earlier hold run timed out at offline confirmation and passed on two subsequent runs. A repeated traveler journey also timed out waiting for the synthetic station after successful map assertions. No root cause is established for either timeout. Initial new-driver failures from a duplicate local name, a missing synthetic owner ID and measuring geometry before fit settled were corrected before final validation.
+
+**Functional checks.** The two-owner garage run used the real profile, sign-out and login UI with synthetic responses. It verified the first garage disappeared on sign-out, Back and protected reload, while the second owner's response was held, and after the second owner reloaded. The route and authorization test suite separately exercised the real Express routes. The EV fixture returned 100 km in 2 h, 15.2 kWh (100 × 0.145 + 2 × 0.35) and 74.3% arrival charge (95 − 100 × 15.2 / 73.6). The independent calculator at 16 kWh/100 km and ₹10/kWh showed ₹160. The petrol fixture returned 120 km in 2 h and 8 L at 15 km/L, costing ₹800 at ₹100/L. Missing and stale station observations remained unknown. Hold UI described local records and reconciled ambiguous cancellation. The backend CoPilot and itinerary stub cases covered valid Mistral, malformed output, timeout, Gemini fallback, deterministic degradation and the explicit local CoPilot opt-out. The traveler browser discarded a pending answer after sign-out, checked account ownership, and exercised off-topic, unknown availability and missing-cost responses. These checks establish the behavior of fixtures and output guards. Live provider accuracy and charger telemetry require separate evidence.
+
+**Candidate external checks.** Three pending PR checks or check groups: required CI, its disposable PostGIS step, and GitGuardian. Five hosted verification groups are listed above in execution order. No hosted pass or failure is claimed.
+
+## Changed files
+
+20 unstaged files. Other worktrees were preserved.
+
+- `DOCS/ENGINEERING/FINAL-MAP-AUTH-AI-DATABASE-AUDIT.md`
+- `DOCS/ENGINEERING/RELEASE-BLOCKER-REMEDIATION.md`
+- `DOCS/ENGINEERING/evidence/release-remediation/before-outage.jpg`
+- `DOCS/ENGINEERING/evidence/release-remediation/desktop-outage.jpg`
+- `DOCS/ENGINEERING/evidence/release-remediation/desktop-recovered.jpg`
+- `DOCS/ENGINEERING/evidence/release-remediation/live-street-map.jpg`
+- `DOCS/ENGINEERING/evidence/release-remediation/mobile-outage.jpg`
+- `DOCS/ENGINEERING/evidence/release-remediation/mobile-recovered.jpg`
+- `DOCS/ENGINEERING/evidence/release-remediation/no-road.jpg`
+- `backend/src/routes/vehicle-battery.ownership.test.ts`
+- `backend/src/routes/vehicle.routes.ts`
+- `frontend/src/app/(dashboard)/routes/planner/page.tsx`
+- `frontend/src/app/(dashboard)/stations/page.tsx`
+- `frontend/src/app/trips/[id]/page.tsx`
+- `frontend/src/components/map/LeafletRouteMap.tsx`
+- `frontend/src/components/map/RouteBasemap.tsx`
+- `frontend/src/components/map/StationLocatorMap.tsx`
+- `frontend/tests/garage-session.browser.js`
+- `frontend/tests/release-planner.browser.js`
+- `frontend/tests/traveler-journey.browser.js`
+
+Proposed commit: `fix: protect garage responses and require visible street tiles for map overlays`.

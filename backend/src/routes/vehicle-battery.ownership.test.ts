@@ -115,6 +115,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('garage response cache policy', () => {
+  it.each([
+    ['guest list', '', '', 200],
+    ['owner list', '', asA, 200],
+    ['owner detail', VEH_A, asA, 200],
+    ['another traveler', VEH_B, asA, 404],
+    ['missing vehicle', '99999999-0000-4000-8000-000000000099', asA, 404],
+    ['unauthenticated detail', VEH_A, '', 401],
+    ['fleet member vehicle', VEH_B, asManager1, 200],
+    ['outside managed fleet', VEH_B, asManager2, 404],
+  ] as const)('%s', async (_case, id, authorization, status) => {
+    const req = request(app).get(`/api/v1/vehicles/${id}`);
+    if (authorization) req.set('Authorization', authorization);
+    await req.expect(status).expect('Cache-Control', 'private, no-store');
+  });
+
+  it('protects failed garage reads', async () => {
+    store.vehicleFindMany.mockRejectedValue(new Error('fixture failure'));
+    await request(app).get('/api/v1/vehicles').set('Authorization', asA)
+      .expect(503).expect('Cache-Control', 'private, no-store');
+  });
+});
+
 const expectNotFound = (res: request.Response) => {
   expect(res.status).toBe(404);
   expect(res.body.success).toBe(false);
