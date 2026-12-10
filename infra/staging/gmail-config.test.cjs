@@ -88,18 +88,21 @@ it('executes the staging entrypoint with fixture mounts, with Gmail disabled, en
     fs.writeFileSync(path.join(dir, file), content);
   }
   fs.copyFileSync(path.join(__dirname, 'provider-secret.cjs'), path.join(dir, 'provider-secret.cjs'));
-  for (const name of ['postgres_runtime', 'redis_password', 'jwt_access', 'jwt_refresh']) {
+  const infrastructureMounts = yaml.load(repoFile('compose.staging.yaml')).services.api.secrets;
+  for (const name of infrastructureMounts) {
     fs.writeFileSync(stagingKey(name), randomBytes(32).toString('hex'));
   }
   const probe = path.join(dir, 'probe.cjs');
   fs.writeFileSync(probe, [
     "const fs = require('node:fs');",
-    "const refs = { RECOVERY_SMTP_USER:'gmail_user', RECOVERY_SMTP_PASSWORD:'gmail_app_password', RECOVERY_EMAIL_FROM:'recovery_email_from' };",
+    "const mailKeys = ['RECOVERY_SMTP_USER', 'RECOVERY_SMTP_PASSWORD', 'RECOVERY_EMAIL_FROM'];",
+    "const mountNames = process.argv.slice(2);",
     "for (const key of ['MISTRAL_API_KEY', 'GEMINI_API_KEY']) {",
     " const expected = process.env.STAGING_AI_ENABLED === '1' ? fs.readFileSync('./mounts/' + key.toLowerCase(), 'utf8') : undefined;",
     " if (process.env[key] !== expected) process.exit(5);",
     "}",
-    "for (const [key, name] of Object.entries(refs)) {",
+    "for (const [index, key] of mailKeys.entries()) {",
+    " const name = mountNames[index];",
     " const expected = process.env.RECOVERY_SMTP_HOST ? fs.readFileSync('./mounts/' + name, 'utf8') : undefined;",
     " if (process.env[key] !== expected) process.exit(4);",
     "}",
@@ -116,7 +119,7 @@ it('executes the staging entrypoint with fixture mounts, with Gmail disabled, en
       env.RECOVERY_SMTP_HOST = 'smtp.gmail.com';
       env.RECOVERY_PUBLIC_ORIGIN = env.CORS_ORIGIN;
     }
-    const result = spawnSync(sh, ['api.sh', 'node', 'probe.cjs'], { cwd: dir, env, encoding: 'utf8' });
+    const result = spawnSync(sh, ['api.sh', 'node', 'probe.cjs', ...names], { cwd: dir, env, encoding: 'utf8' });
     if (result.error) throw result.error;
     assert.equal(result.stdout, '');
     return result;

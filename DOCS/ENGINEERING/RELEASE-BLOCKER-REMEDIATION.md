@@ -133,3 +133,15 @@ Local checks use pinned Node 24.22.1 and pnpm 11.22.0. Run `node infra/staging/v
 The final CI step seeds isolated owner/fleet garages of 5, 100 and 1,000 vehicles. It reads the full API response, checks the last vehicle and every fleet export source ID, then times 20 warmed authenticated loopback reads per size. Bytes describe uncompressed JSON. Median and p95 include Express, database access, JSON serialization and client parsing on a shared runner. The browser-side CSV test checks all 1,000 output rows. No list limit or export contract changed.
 
 Hosted acceptance remains blocked on the approved origin and ingress, authorized synthetic accounts and recipient, secret mounts, approved egress and provider budget. After origin and WebSocket verification, exercise session refresh/logout, one recovery delivery and reset, one reference route/station, then model fallback. Live directions need separate approval.
+
+**Measured on disposable CI.** [Candidate c15a7db](https://github.com/satyapradip/SafarAI/commit/c15a7db51904f5ec563d474600af363541cd1eb9), [staging PR #14](https://github.com/satyapradip/SafarAI/pull/14), [CI job](https://github.com/satyapradip/SafarAI/actions/runs/48528562515/job/149089664309). All four rendered Compose configurations, all 56 database-suite tests, the pre-upgrade restore and the independent scale test passed.
+
+| Authorized vehicles | Uncompressed bytes | p50 ms | p95 ms |
+|---:|---:|---:|---:|
+| 5 | 2,049 | 2.99 | 4.36 |
+| 100 | 42,114 | 5.93 | 7.46 |
+| 1,000 | 421,014 | 29.82 | 35.01 |
+
+**Scale decision.** A full 1,000-vehicle response costs about 411 KiB before compression. Preserve the existing complete list and fleet CSV. For larger fleets, add optional cursor pagination to the interactive picker with a stable (createdAt, id) order. Ship it only with selection by ID, search across all authorized pages, and a full export test. The local 1,000-vehicle picker and full fleet CSV tests preserve those existing behaviors. These single-runner latency samples do not establish a production SLO.
+
+The initial GitGuardian finding was a mount identifier in a synthetic entrypoint test. The revised fixture reads infrastructure mount names from the base Compose file and passes Gmail mount names to its child probe. The 15 offline tests passed again. The PR checks show results for each pushed revision.
