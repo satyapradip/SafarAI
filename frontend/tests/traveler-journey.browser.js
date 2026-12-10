@@ -13,17 +13,32 @@ async (page) => {
   let delayReply;
   const external = [];
   let allowTiles = false;
+  let delayTile;
+  const delayedResponses = [];
+  let partialFailures = 0;
   let blockedTiles = 0;
   let servedTiles = 0;
   const intercept = async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== web) {
-      if (url.hostname.endsWith('.tile.openstreetmap.org')) {
-        if (allowTiles) {
+      if (url.hostname === 'tile.openstreetmap.org') {
+        const serve = allowTiles && partialFailures === 0;
+        if (partialFailures > 0) partialFailures--;
+        const respond = () => {
+          if (!serve) {
+            blockedTiles++;
+            return route.abort();
+          }
           servedTiles++;
-          return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#d5d5d5"/></svg>'});
-        }
-        blockedTiles++;
+          return route.fulfill({
+            contentType: 'image/svg+xml',
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#e6ebdf"/><path d="M0 128h256M128 0v256" stroke="#c1cebd" stroke-width="2"/></svg>',
+          });
+        };
+        if (!delayTile) return respond();
+        const response = delayTile().then(respond);
+        delayedResponses.push(response);
+        return response;
       } else external.push(url.hostname);
       return route.abort();
     }
@@ -99,17 +114,110 @@ async (page) => {
     assert(planned.data.totalDistanceKm === 100, 'routed distance');
     await page.getByTestId('trip-facts').getByText('Not needed', { exact: true }).waitFor();
     const map=page.locator('.leaflet-container').first();
-    await map.scrollIntoViewIfNeeded();
-    await map.locator('.leaflet-overlay-pane path').first().waitFor();
-    const shape=await map.evaluate(el=>{
-      const svg=el.querySelector('.leaflet-overlay-pane path');
-      const points=[svg.getPointAtLength(0),svg.getPointAtLength(svg.getTotalLength())].map(p=>new DOMPoint(p.x,p.y).matrixTransform(svg.getScreenCTM()));
-      const bounds=el.getBoundingClientRect();
-      return {direction:points[0].x>points[1].x && points[0].y>points[1].y,visible:points.every(p=>p.x>=bounds.left && p.x<=bounds.right && p.y>=bounds.top && p.y<=bounds.bottom),markers:el.querySelectorAll('.leaflet-marker-icon').length};
-    });
-    assert(blockedTiles>0 && shape.direction && shape.visible && shape.markers>=2,'fixture route orientation, bounds, pins or blocked tiles');
-    await page.screenshot({path: 'DOCS/ENGINEERING/evidence/final-release-audit/map-without-basemap.jpg'});
-    allowTiles=true;
+    const notice = page.getByTestId('basemap-outage');
+    const evidence = 'DOCS/ENGINEERING/evidence/release-remediation/';
+    const capture = async (name, tab = page) => {
+      const section = tab.getByTestId('trip-map');
+      await section.evaluate(el => window.scrollBy({top: el.getBoundingClientRect().top - 232, behavior: 'instant'}));
+      await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await section.screenshot({path: evidence + name + '.jpg'});
+    };
+    const zoom = async name => {
+      await page.waitForFunction(() => !document.querySelector('.leaflet-zoom-anim'));
+      await map.getByRole('button', {name}).click();
+      await page.waitForFunction(() => !document.querySelector('.leaflet-zoom-anim'));
+    };
+    const retry = () => notice.getByRole('button', {name:'Retry street map'}).click();
+    await notice.getByText('Your calculated route and trip details are still available.').waitFor();
+    assert(blockedTiles > 0 && !await map.isVisible(), 'failed tiles must not expose a bare route');
+    assert(await notice.getAttribute('role') === 'status', 'announce the outage politely');
+    await capture('desktop-outage');
+    await page.setViewportSize({width:375,height:944});
+    await capture('mobile-outage');
+
+    let releaseTiles;
+    const pending = new Promise(resolve => { releaseTiles = resolve; });
+    allowTiles = true;
+    partialFailures = 1;
+    delayTile = () => pending;
+    await retry();
+    await page.getByText('Loading street map…', {exact:true}).waitFor();
+    assert(!await map.isVisible(), 'pending tiles must not expose a bare route');
+    delayTile = undefined;
+    releaseTiles();
+    await map.waitFor({state:'visible'});
+    await notice.waitFor({state:'hidden'});
+
+    // Keep a few old-viewport replies pending while one tile makes the map usable.
+    let releaseOld;
+    const old = new Promise(resolve => { releaseOld = resolve; });
+    let signalOldRequest;
+    const oldRequestHeld = new Promise(resolve => { signalOldRequest = resolve; });
+    let delayed = 0;
+    delayTile = () => {
+      if (++delayed === 1) return Promise.resolve();
+      signalOldRequest();
+      return old;
+    };
+    await zoom('Zoom in');
+    await map.waitFor({state:'visible'});
+    await Promise.race([oldRequestHeld, page.waitForTimeout(10000).then(() => {
+      throw Error('Expected an outstanding tile from the old viewport');
+    })]);
+    delayTile = undefined;
+    allowTiles = false;
+    await zoom('Zoom in');
+    await notice.waitFor();
+    releaseOld();
+    await Promise.all(delayedResponses);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert(await notice.isVisible() && !await map.isVisible(), 'stale replies must not reveal the road');
+    allowTiles = true;
+    await retry();
+    await map.waitFor({state:'visible'});
+    // The existing map already recovered in place. Reopen the saved trip with healthy
+    // tiles to check initial loading and capture the route fitted to each viewport.
+    const healthyTab = await context.newPage();
+    const captureHealthy = async (name, width, height) => {
+      await healthyTab.setViewportSize({width, height});
+      await healthyTab.goto(tripUrl);
+      const map = healthyTab.locator('.leaflet-container').first();
+      await map.locator('.leaflet-overlay-pane path').first().waitFor();
+      await healthyTab.waitForFunction(el => {
+        const view = el.getBoundingClientRect();
+        const levels = Array.from(el.querySelectorAll('.leaflet-tile-container'));
+        const current = levels.sort((a,b) => Number(b.style.zIndex) - Number(a.style.zIndex))[0];
+        const visible = Array.from(current?.querySelectorAll('img') ?? []).filter(tile => {
+          const rect = tile.getBoundingClientRect();
+          return rect.right > view.left && rect.left < view.right && rect.bottom > view.top && rect.top < view.bottom;
+        });
+        return visible.length > 0 && visible.every(tile => tile.complete && tile.naturalWidth > 0 &&
+          Number(getComputedStyle(tile).opacity) === 1);
+      }, await map.elementHandle());
+      await healthyTab.waitForFunction(el => {
+        const svg=el.querySelector('.leaflet-overlay-pane path');
+        const points=[svg.getPointAtLength(0),svg.getPointAtLength(svg.getTotalLength())].map(p=>new DOMPoint(p.x,p.y).matrixTransform(svg.getScreenCTM()));
+        const bounds=el.getBoundingClientRect();
+        const pins = Array.from(el.querySelectorAll('.leaflet-marker-icon'));
+        return points[0].x > points[1].x && points[0].y > points[1].y && points.every((p, i) => {
+          const pin = pins[i]?.getBoundingClientRect();
+          return pin && p.x >= bounds.left && p.x <= bounds.right && p.y >= bounds.top && p.y <= bounds.bottom &&
+            Math.hypot(pin.left + pin.width/2 - p.x, pin.top + pin.height/2 - p.y) < 5;
+        });
+      }, await map.elementHandle());
+      await healthyTab.getByTestId('basemap-outage').waitFor({state:'hidden'});
+      await capture(name, healthyTab);
+    };
+    try {
+      await captureHealthy('mobile-recovered', 375, 944);
+      await captureHealthy('desktop-recovered', 1280, 820);
+    } finally {
+      await healthyTab.close();
+    }
+    await page.setViewportSize({width:1280,height:820});
+    await map.focus();
+    await page.keyboard.press('ArrowRight');
+    assert(await map.locator('.leaflet-overlay-pane path').count() > 0, 'lost road during recovery');
     await page.getByText('Estimate charging cost', { exact: true }).click();
     await page.getByLabel(/Consumption \(kWh/).fill('16');
     await page.getByLabel(/Electricity price/).fill('10');
@@ -290,6 +398,7 @@ async (page) => {
     await page.getByTestId('trip-route-error').waitFor();
     assert(await page.getByTestId('start-live-trip-button').count() === 0, 'unroutable trip must not start');
     assert(servedTiles>0,'independent synthetic basemap was available');
+    assert(await notice.count() === 0, 'routing failure must not report a tile outage');
     assert(await page.locator('.leaflet-overlay-pane path').count()===0,'failed route must not draw a road');
     await page.getByTestId('trip-route-error').scrollIntoViewIfNeeded();
     await page.screenshot({path:'DOCS/ENGINEERING/evidence/final-release-audit/no-road.jpg'});

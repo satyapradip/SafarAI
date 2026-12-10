@@ -1321,7 +1321,7 @@ function RoutePlannerContent() {
           </div>
 
           {/* Interactive Map Canvas */}
-          <div className="relative rounded-3xl overflow-hidden border border-slate-200/90 shadow-soft-float bg-obsidian min-h-[420px]">
+          <div className="relative rounded-3xl overflow-hidden border border-slate-200/90 shadow-soft-float bg-obsidian">
             <DynamicRouteMap
               origin={origin}
               destination={destination}

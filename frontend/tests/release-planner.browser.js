@@ -17,7 +17,7 @@ async (page) => {
     const url = new URL(route.request().url());
     if (url.origin !== web) {
       // The Leaflet basemap can request public raster tiles. The fixture never loads them.
-      if (!(route.request().resourceType() === 'image' && url.hostname.endsWith('.tile.openstreetmap.org'))) external.push(url.hostname);
+      if (!(route.request().resourceType() === 'image' && url.hostname === 'tile.openstreetmap.org')) external.push(url.hostname);
       return route.abort();
     }
     if (url.pathname.startsWith('/socket.io/')) return route.abort();
