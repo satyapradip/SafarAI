@@ -491,3 +491,80 @@ Before a go-live decision, obtain PR review and disposable PostGIS CI on the fin
 - `frontend/tests/traveler-journey.browser.js`
 - `packages/types/src/copilot/index.ts`
 - `packages/types/src/station/index.ts`
+
+## Checkpoint 6. Landing, guest planning and traveler account entry
+
+**Local review checkpoint, 10 December 2026 IST.** Branch `feat/traveler-entry-design` starts at `9fb09b7654fea44c75faed6101d4d78c7b185826` in a fresh worktree. PR #9 merged at `3a95ad651b4be19e922d86fab0acc35927e06b00` and PR #10 merged at that fetched main SHA. Main CI passed. [PR #9](https://github.com/satyapradip/SafarAI/pull/9) · [PR #10](https://github.com/satyapradip/SafarAI/pull/10) · [Main CI](https://github.com/satyapradip/SafarAI/actions/runs/48415454262)
+
+### Problems reproduced and design decisions
+
+| Before | Change | Evidence |
+| --- | --- | --- |
+| At 375×812 the trip button ended 898 px below the viewport origin. A large illustration took priority over the form. | A compact mobile road illustration, followed by labeled From/To fields and one primary action. Desktop pairs the headline and starter with a road scene blended into the canvas. | The button now ends at 661 px on the phone and 588 px at 1366×768. Blocking the image still allowed keyboard submission to the planner. |
+| On desktop the floating CoPilot control covered the image caption. The principles section repeated explanations found elsewhere. | The visible caption was removed at design review. The image’s alternative text describes the illustration. The landing sections keep the route, charging and guest planning details near their actions. Only the CoPilot button in these sections needs client-side interactivity. | Desktop screenshots at both widths, in both themes. The real CoPilot opener is covered by a regression test. |
+| The auth pages implied guests had to sign in to plan a trip. On wide monitors the form and promotional copy competed for attention. | Both forms use a 26 rem maximum width, explicit account benefits, and a working guest-planner link. The desktop road image and form share a row. On phones, travelers reach the fields directly. | Mobile and desktop auth screenshots, successful signup to the dashboard, successful sign-in to the requested planner destination. |
+
+The planner still accepts place *queries*. Travelers confirm the actual place matches in the wizard. The handoff uses `wizardPrefillHref` and the existing place-selection logic. Charger copy describes candidates and source-reported fields. Unknown availability remains explicit in `station-availability.ts`; the landing page makes no operator-confirmed reservation promise. The Live Trip and emergency links lead to the existing session and permission-aware pages. The design reuses the road artwork, local fonts, color tokens, theme control and existing input and button primitives.
+
+### Production-browser measurements
+
+Each pair is **baseline → redesign**. LCP is in milliseconds, CLS is unitless, and transfers are bytes. Three light-theme navigations per route and viewport in a local Chromium browser, with the same production build mode, loopback origin, 1× viewport, routing interception, warm server image optimizer, loaded fonts and observation interval. Browser HTTP cache was disabled by request interception. There was no CPU or network throttling. JavaScript totals include chunks fetched in the observation window, including prefetch. The hero column measures the landing image.
+
+| Width | Page | Median LCP | Median CLS | Hero transfer | JS transfer | Font transfer |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 375 | landing | 128 → 112 | 0 → 0 | 31,610 → 12,618 | 345,650 → 343,455 | 93,572 → 93,572 |
+| 375 | login | 76 → 80 | 0 → 0 | — | 376,234 → 375,192 | 71,144 → 71,144 |
+| 375 | register | 80 → 76 | 0 → 0 | — | 371,783 → 370,175 | 71,144 → 71,144 |
+| 1366 | landing | 112 → 112 | 0 → 0 | 76,556 → 49,218 | 415,616 → 414,000 | 93,572 → 93,572 |
+| 1366 | login | 80 → 112 | 0 → 0 | — | 376,234 → 375,192 | 71,144 → 71,144 |
+| 1366 | register | 80 → 112 | 0 → 0 | — | 371,783 → 370,175 | 71,144 → 71,144 |
+
+The landing hero saves about 60% of image bytes on mobile and 36% on desktop. Responsive sizes select a smaller source while reserved image dimensions hold the composition stable. The initial redesign fetched the guest planner on the auth pages before a traveler chose it. Disabling prefetch on that secondary link removed approximately 37 KB from each auth page in these runs. The final desktop auth pages take 32 ms longer than baseline to reach median LCP with their new road panel. Mobile login changed by +4 ms, registration by −4 ms. Font transfer stayed constant and all measured CLS values were zero. These local numbers do not establish field performance. [Per-run timings, layout and sampled contrast](evidence/traveler-entry/measurements.json)
+
+### Journey and accessibility checks
+
+- A keyboard traveler filled From and To, swapped them and activated **Plan this trip** with Enter while artwork requests failed. The visible planner fields contained both place queries in the correct order.
+- On a 375 px screen, mobile navigation reached sign-in, then signup. A delayed duplicate-registration response kept name and email, announced the error and enabled retry. The successful retry used the existing registration session and arrived at `/dashboard`.
+- On desktop, a safe return path survived moving from login to register and back. An invalid-credentials response stayed on the form. Keyboard retry reached the exact planner path and query. An external return URL was omitted from the form-switch link and successful sign-in fell back to `/dashboard`.
+- The regression exercised password visibility, autocomplete attributes, the forgot-password link, constrained viewport input focus and duplicate submit events during both delayed requests. It observed three sign-in POSTs and two registration POSTs across all scenarios, with zero uncaught page errors. The fixture password was absent from browser storage and the URL. Both forms still use the existing auth provider.
+- All 24 final page/size/theme combinations fit without horizontal overflow. Real Tab focus was visible on the primary action, Enter submitted and reduced-motion settings suppressed transition motion. Sampled headings, labels, field text/placeholders, in-form links and primary button text had a minimum computed contrast of 5.79:1 in light theme and 8.96:1 in dark theme. This sampling excludes text over image gradients.
+- Phone keyboard behavior was approximated with a 375×480 viewport and a focused password field. Native iOS/Android keyboards, third-party password managers, physical touch, hosted authentication, live place search and live providers were not exercised. All account/API responses in the browser checks were local fixtures. [Repeatable journey test](../../frontend/tests/traveler-entry.browser.js)
+
+### Matched screenshots
+
+Each cell links the original and redesigned viewport, captured in the local production browser.
+
+| Page | Viewport | Light | Dark |
+| --- | --- | --- | --- |
+| landing | 375×812 | [before](evidence/traveler-entry/before-landing-375-light.jpg) · [after](evidence/traveler-entry/after-landing-375-light.jpg) | [before](evidence/traveler-entry/before-landing-375-dark.jpg) · [after](evidence/traveler-entry/after-landing-375-dark.jpg) |
+| landing | 768×1024 | [before](evidence/traveler-entry/before-landing-768-light.jpg) · [after](evidence/traveler-entry/after-landing-768-light.jpg) | [before](evidence/traveler-entry/before-landing-768-dark.jpg) · [after](evidence/traveler-entry/after-landing-768-dark.jpg) |
+| landing | 1366×768 | [before](evidence/traveler-entry/before-landing-1366-light.jpg) · [after](evidence/traveler-entry/after-landing-1366-light.jpg) | [before](evidence/traveler-entry/before-landing-1366-dark.jpg) · [after](evidence/traveler-entry/after-landing-1366-dark.jpg) |
+| landing | 1440×900 | [before](evidence/traveler-entry/before-landing-1440-light.jpg) · [after](evidence/traveler-entry/after-landing-1440-light.jpg) | [before](evidence/traveler-entry/before-landing-1440-dark.jpg) · [after](evidence/traveler-entry/after-landing-1440-dark.jpg) |
+| login | 375×812 | [before](evidence/traveler-entry/before-login-375-light.jpg) · [after](evidence/traveler-entry/after-login-375-light.jpg) | [before](evidence/traveler-entry/before-login-375-dark.jpg) · [after](evidence/traveler-entry/after-login-375-dark.jpg) |
+| login | 768×1024 | [before](evidence/traveler-entry/before-login-768-light.jpg) · [after](evidence/traveler-entry/after-login-768-light.jpg) | [before](evidence/traveler-entry/before-login-768-dark.jpg) · [after](evidence/traveler-entry/after-login-768-dark.jpg) |
+| login | 1366×768 | [before](evidence/traveler-entry/before-login-1366-light.jpg) · [after](evidence/traveler-entry/after-login-1366-light.jpg) | [before](evidence/traveler-entry/before-login-1366-dark.jpg) · [after](evidence/traveler-entry/after-login-1366-dark.jpg) |
+| login | 1440×900 | [before](evidence/traveler-entry/before-login-1440-light.jpg) · [after](evidence/traveler-entry/after-login-1440-light.jpg) | [before](evidence/traveler-entry/before-login-1440-dark.jpg) · [after](evidence/traveler-entry/after-login-1440-dark.jpg) |
+| register | 375×812 | [before](evidence/traveler-entry/before-register-375-light.jpg) · [after](evidence/traveler-entry/after-register-375-light.jpg) | [before](evidence/traveler-entry/before-register-375-dark.jpg) · [after](evidence/traveler-entry/after-register-375-dark.jpg) |
+| register | 768×1024 | [before](evidence/traveler-entry/before-register-768-light.jpg) · [after](evidence/traveler-entry/after-register-768-light.jpg) | [before](evidence/traveler-entry/before-register-768-dark.jpg) · [after](evidence/traveler-entry/after-register-768-dark.jpg) |
+| register | 1366×768 | [before](evidence/traveler-entry/before-register-1366-light.jpg) · [after](evidence/traveler-entry/after-register-1366-light.jpg) | [before](evidence/traveler-entry/before-register-1366-dark.jpg) · [after](evidence/traveler-entry/after-register-1366-dark.jpg) |
+| register | 1440×900 | [before](evidence/traveler-entry/before-register-1440-light.jpg) · [after](evidence/traveler-entry/after-register-1440-light.jpg) | [before](evidence/traveler-entry/before-register-1440-dark.jpg) · [after](evidence/traveler-entry/after-register-1440-dark.jpg) |
+
+### Build and regression evidence
+
+Node 24.22.1 and pnpm 11.22.0, frozen lockfile, one workspace task and one Vitest worker at a time.
+
+- PASS — `pnpm exec turbo run build --concurrency=1`.
+- PASS — `pnpm exec turbo run typecheck --concurrency=1`.
+- PASS — `pnpm exec turbo run lint --concurrency=1`.
+- PASS — frontend Vitest suite, 911 passed, 0 failed, 0 skipped.
+- PASS — types Vitest suite, 445 passed, 0 failed, 0 skipped.
+- PASS — backend Vitest suite, 1,724 passed, 0 failed, 32 skipped.
+- PASS — browser journey regression, screenshot matrix, contrast sampling and `git diff --check`. Database integration was disabled for this frontend-only checkpoint.
+
+The reviewed changes are on the traveler entry feature branch. Provider configuration, backend auth contracts and other worktrees were outside the change set. This checkpoint is ready for design and code review.
+
+### Hero design review follow-up
+
+The road scene extends past the content gutter and fades into the beige or black canvas. Its reserved height keeps the trip form usable during image loading. The submit arrow shifts on hover and keyboard focus, and the swap icon turns on press. Both movements respect reduced motion. The visible artwork label was removed in both themes. The accessible description remains.
+
+The final frontend production build, typecheck, lint and all 911 frontend tests passed. A fresh production-browser run covered four widths in both themes, hover and press states, reduced motion, and the synthetic guest and authentication journeys. The landing screenshots and measurement rows above are from that final run.

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
@@ -9,7 +9,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
-import { AuthShell, PasswordToggle } from '@/components/auth/AuthShell';
+import { AuthShell, AuthSwitchLink, PasswordToggle } from '@/components/auth/AuthShell';
 
 /**
  * Create an account (DESIGN.md PAGE 02). Client checks mirror the backend's Zod rules (name ≥ 2 characters;
@@ -30,22 +30,30 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
+  const submitting = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting.current) return;
     setError(null);
     const errors = validateRegistration(name, password);
     setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) return;
+    if (errors.name || errors.password) {
+      const invalid = e.currentTarget.elements.namedItem(errors.name ? 'name' : 'password');
+      if (invalid instanceof HTMLInputElement) invalid.focus();
+      return;
+    }
 
+    submitting.current = true;
     setIsSubmitting(true);
     try {
       await register(name, email, password);
+      setPassword('');
       router.push('/dashboard');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not create your account. Please check your details.');
-    } finally {
+      submitting.current = false;
       setIsSubmitting(false);
     }
   };
@@ -53,13 +61,13 @@ export default function RegisterPage() {
   return (
     <AuthShell
       title="Create your account"
-      description="Plan EV and road trips with route, energy and charging checks you can trust."
+      description="Save your vehicle and keep your trip plans together."
       footer={
         <>
           Already have an account?{' '}
-          <Link href="/login" className="font-semibold text-azure-700 underline-offset-2 hover:underline">
+          <AuthSwitchLink href="/login">
             Sign in
-          </Link>
+          </AuthSwitchLink>
         </>
       }
     >
@@ -71,12 +79,12 @@ export default function RegisterPage() {
         )}
 
         <Field label="Name" required error={fieldErrors.name}>
-          {(control) => <Input {...control} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />}
+          {(control) => <Input {...control} name="name" className="text-base md:text-sm" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />}
         </Field>
 
         <Field label="Email" required>
           {(control) => (
-            <Input {...control} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+            <Input {...control} name="email" className="text-base md:text-sm" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
           )}
         </Field>
 
@@ -86,17 +94,18 @@ export default function RegisterPage() {
               <Input
                 {...control}
                 type={showPassword ? 'text' : 'password'}
+                name="password"
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="pr-12"
+                className="pr-12 text-base md:text-sm"
               />
               <PasswordToggle shown={showPassword} onToggle={() => setShowPassword((s) => !s)} />
             </div>
           )}
         </Field>
 
-        <div className="flex items-start gap-3 rounded-control border border-slate-200 bg-surface-subtle p-3">
+        <div className="flex items-start gap-3 text-sm">
           <input id="registration-terms" name="terms" type="checkbox" required className="mt-1 h-5 w-5 shrink-0 accent-azure-600" />
           <div className="space-y-1 text-sm text-slate-700">
             <label htmlFor="registration-terms" className="block font-medium">I agree to the terms of service.</label>

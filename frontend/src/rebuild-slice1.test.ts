@@ -96,13 +96,11 @@ describe('landing page redesign', () => {
     for (const f of landing) expect(source(f), f).not.toMatch(/₹|\/mo\b|per month|unsplash|<img\b|testimonial/i);
   });
 
-  it('labels the hero artwork as an illustration and gives it no numbers', () => {
+  it('describes the artwork to screen readers without a visible badge', () => {
     const art = code('components/landing/LandingHero.tsx');
-    expect(art).toContain('<figcaption');
     expect(art).toMatch(/alt="Illustration of a deep-blue electric car/);
-    const caption = art.match(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/)?.[1];
-    expect(caption).toContain('Illustrative image');
-    expect(caption).not.toMatch(/\d+\s?(km|%|kWh|min|kW)\b/);
+    expect(art).not.toContain('<figcaption');
+    expect(art).not.toContain('Illustrative image');
   });
 
   it('the landing header has a working mobile menu and no app bottom bar on the page', () => {
@@ -111,7 +109,8 @@ describe('landing page redesign', () => {
   });
 
   it('the Copilot section opens the real assistant', () => {
-    expect(code('components/landing/LandingSections.tsx')).toMatch(/const \{ open \} = useCopilot\(\);[\s\S]*onClick=\{open\}/);
+    expect(code('components/landing/LandingSections.tsx')).toContain('<AskCopilotButton />');
+    expect(code('components/landing/AskCopilotButton.tsx')).toMatch(/const \{ open \} = useCopilot\(\);[\s\S]*onClick=\{open\}/);
   });
 });
 

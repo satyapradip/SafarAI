@@ -1,10 +1,8 @@
-'use client';
-
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, LifeBuoy, MessageSquareText, Navigation, Route, Zap } from 'lucide-react';
-import { useCopilot } from '@/components/copilot/FloatingCoPilotButton';
-import { Button, ButtonLink } from '@/components/ui/button';
+import { AskCopilotButton } from './AskCopilotButton';
+import { ButtonLink } from '@/components/ui/button';
 import { wizardPrefillHref } from '@/lib/place-selection';
 
 /**
@@ -28,7 +26,7 @@ const CAPABILITIES = [
   {
     icon: Route,
     title: 'Route and energy',
-    text: 'Distance and time come from a mapping provider; the energy your vehicle needs is calculated by code, not guessed by an assistant.',
+    text: 'See routed distance, driving time and an energy estimate for the vehicle you enter.',
     href: '/trips/plan',
     cta: 'Plan a trip',
   },
@@ -42,7 +40,7 @@ const CAPABILITIES = [
   {
     icon: Navigation,
     title: 'Your trip in progress',
-    text: 'Start a planned trip, pause and resume it, and share your location while you drive. Needs a free account.',
+    text: 'Start a planned trip, pause and resume it, and share your location while you drive. Sign in to use Live Trip.',
     href: '/register',
     cta: 'Create an account',
   },
@@ -117,33 +115,7 @@ export function HowItWorksSection() {
   );
 }
 
-const PRINCIPLES = [
-  { title: 'Unknown stays unknown', text: 'If no source reports a charger as free, SafarAI says “unknown” — never “available”.' },
-  { title: 'Every value has a source', text: 'Estimates are labelled as estimates, and reported data shows where and when it came from.' },
-  { title: 'Code decides, AI explains', text: 'Range, energy and charging are calculated. The assistant explains the result; planning works without it.' },
-  { title: 'Location on your terms', text: 'Your device location is requested only when you tap to share it.' },
-];
-
-export function PrinciplesSection() {
-  return (
-    <section aria-labelledby="principles-title">
-      <div className="mx-auto grid max-w-7xl gap-8 px-5 py-16 sm:px-8 lg:grid-cols-[0.85fr_1.15fr] lg:gap-20 lg:py-24">
-        <SectionIntro id="principles-title" title="Know what’s measured." />
-        <dl className="section-reveal grid gap-x-10 gap-y-8 sm:grid-cols-2">
-          {PRINCIPLES.map((p) => (
-            <div key={p.title} className="border-t border-slate-200 pt-4">
-              <dt className="font-display text-lg font-semibold">{p.title}</dt>
-              <dd className="mt-2 text-base leading-relaxed text-slate-700">{p.text}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </section>
-  );
-}
-
 export function CopilotSection() {
-  const { open } = useCopilot();
   return (
     <section aria-labelledby="copilot-title" className="border-y border-slate-200">
       <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8 lg:py-16">
@@ -157,15 +129,11 @@ export function CopilotSection() {
                 Questions about your trip?
               </h2>
               <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-700">
-                Ask SafarAI in plain words. It explains your plan and says when something is not known; it never makes up
-                a range or a charging stop.
+                Ask about your route, charging options or travel costs. Open a saved trip to use its details.
               </p>
             </div>
           </div>
-          <Button size="lg" variant="secondary" onClick={open}>
-            <MessageSquareText className="h-4 w-4" aria-hidden="true" />
-            Ask SafarAI
-          </Button>
+          <AskCopilotButton />
         </div>
       </div>
     </section>
