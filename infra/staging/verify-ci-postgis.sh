@@ -82,3 +82,8 @@ docker exec "$db" createdb -U safarai_bootstrap -T template0 safarai_restore_tes
 docker exec -i "$db" pg_restore --exit-on-error -U safarai_bootstrap -d safarai_restore_test < "$scratch/pre-upgrade.dump"
 [[ $(docker exec "$db" psql -U safarai_bootstrap -d safarai_restore_test -XAt -v ON_ERROR_STOP=1 -c "SELECT (SELECT count(*) FROM users WHERE email='upgrade@example.test')=1 AND (SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL)=1 AND ST_Distance(ST_Point(0,0),ST_Point(0,1))=1") == t ]]
 echo 'Pre-upgrade restore, migration ledger, fixture and spatial operation verified.'
+
+# The fixture rows below live only in the throwaway container removed by the EXIT trap.
+export SAFARAI_GARAGE_SAMPLE="$scratch/garage-samples.json"
+pnpm exec vitest run --minWorkers=1 --maxWorkers=1 src/routes/garage-scale.integration.test.ts
+node -e 'for (const sample of require(process.argv[1])) console.log("GARAGE_SAMPLE", JSON.stringify(sample))' "$SAFARAI_GARAGE_SAMPLE"

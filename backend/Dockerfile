@@ -39,6 +39,7 @@ COPY --from=build /release/node_modules ./node_modules
 COPY --from=build /release/dist ./dist
 COPY --from=build /release/package.json ./
 COPY --chmod=755 infra/staging/api.sh infra/staging/read-secret.sh /usr/local/lib/safarai/
+COPY infra/staging/provider-secret.cjs infra/staging/hosted-origin.sh /usr/local/lib/safarai/
 USER node
 EXPOSE 5000
 ENTRYPOINT ["/usr/local/lib/safarai/api.sh"]

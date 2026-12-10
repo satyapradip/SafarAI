@@ -136,3 +136,46 @@ Two earlier guest planner runs timed out waiting for the Pune choice on mobile. 
 - `frontend/tests/traveler-journey.browser.js`
 
 Proposed commit: `fix: protect garage responses and require visible street tiles for map overlays`.
+
+## Hosted configuration and garage measurement checkpoint
+
+[Staging PR #16](https://github.com/satyapradip/SafarAI/pull/16) contains [implementation commit e6651fb](https://github.com/satyapradip/SafarAI/commit/e6651fbd36c5f6308782110ad4afd4df2a00420e). Its Git tree matches f1ddd99 exactly. GitGuardian passed on the replacement PR; its [CI run](https://github.com/satyapradip/SafarAI/actions/runs/48529480903) passed for the corrected single-commit candidate, with 56 database tests and a successful restore. The 5, 100 and 1,000 vehicle samples repeated the exact byte counts below, with p50/p95 of 2.51/4.61, 5.10/6.27 and 28.36/32.06 ms respectively. PR #14 is superseded. The operator should verify the review head and current checks before merging.
+
+Base `f97d13df6968e8ae85a1f1441c2d2ea4de73914b`. The base Compose file keeps the API, web, PostGIS and Redis internal, and binds the gateway to loopback. An operator must terminate TLS in front of that gateway and preserve the approved Host. Configure one canonical HTTPS DNS origin in STAGING_ORIGIN before building web assets. The gateway rejects unmatched hosts, uses that exact socket origin and forwards the configured HTTPS scheme. The API uses the same origin for credentialed CORS and recovery links. The localhost profile still works for development.
+
+The 16-file staging change can be reviewed in four groups.
+
+- Compose and packaging: compose.staging.yaml, compose.staging.gmail.yaml, compose.staging.ai.yaml and backend/Dockerfile.
+- Gateway and secret handling: infra/staging/api.sh, infra/staging/gateway.sh, infra/staging/hosted-origin.sh, infra/staging/nginx.conf and infra/staging/provider-secret.cjs.
+- Verification: .github/workflows/ci.yml, infra/staging/validate-config.cjs, infra/staging/gmail-config.test.cjs, infra/staging/verify-ci-postgis.sh, backend/src/routes/garage-scale.integration.test.ts and frontend/src/lib/fleet-battery.test.ts.
+- Evidence: DOCS/ENGINEERING/RELEASE-BLOCKER-REMEDIATION.md.
+
+Apply either or both optional overlays after the base. Store the five single-line files outside the repository in STAGING_SECRETS_DIR, readable only by the intended runtime and authorized operators. Provision secret references through the hosting platform.
+
+| Existing setting | File | API variable |
+|---|---|---|
+| GMAIL_USER | gmail-user | RECOVERY_SMTP_USER |
+| GMAIL_APP_PASSWORD | gmail-app-password | RECOVERY_SMTP_PASSWORD |
+| EMAIL_FROM | recovery-email-from | RECOVERY_EMAIL_FROM |
+| MISTRAL_API_KEY | mistral-api-key | MISTRAL_API_KEY |
+| GEMINI_API_KEY | gemini-api-key | GEMINI_API_KEY |
+
+The overlays grant no outbound network path. The hosting operator must approve and provide restricted API egress for smtp.gmail.com on TCP 465 with implicit TLS and HTTPS on TCP 443 for api.mistral.ai and generativelanguage.googleapis.com. Retain certificate verification. Without those approvals use the base profile and keep live delivery and inference blocked. COPILOT_PROVIDER defaults to mistral; local disables model-backed CoPilot replies. No mailer or model code changed.
+
+Local checks use pinned Node 24.22.1 and pnpm 11.22.0. Run `node infra/staging/validate-config.cjs --offline` (15 tests), then `pnpm exec turbo run build --concurrency=1`, `typecheck` and `lint`. CI additionally runs `node infra/staging/validate-config.cjs` against base, Gmail, AI and combined configurations, then `bash infra/staging/verify-ci-postgis.sh`. Its disposable database tests cover upgrades through 0007, restore, spatial access, least privilege, password recovery and hold concurrency.
+
+The final CI step seeds isolated owner/fleet garages of 5, 100 and 1,000 vehicles. It reads the full API response, checks the last vehicle and every fleet export source ID, then times 20 warmed authenticated loopback reads per size. Bytes describe uncompressed JSON. Median and p95 include Express, database access, JSON serialization and client parsing on a shared runner. The browser-side CSV test checks all 1,000 output rows. No list limit or export contract changed.
+
+Hosted acceptance remains blocked on the approved origin and ingress, authorized synthetic accounts and recipient, secret mounts, approved egress and provider budget. After origin and WebSocket verification, exercise session refresh/logout, one recovery delivery and reset, one reference route/station, then model fallback. Live directions need separate approval.
+
+**Measured on disposable CI.** [Candidate c15a7db](https://github.com/satyapradip/SafarAI/commit/c15a7db51904f5ec563d474600af363541cd1eb9), [staging PR #14](https://github.com/satyapradip/SafarAI/pull/14), [CI job](https://github.com/satyapradip/SafarAI/actions/runs/48528562515/job/149089664309). All four rendered Compose configurations, all 56 database-suite tests, the pre-upgrade restore and the independent scale test passed.
+
+| Authorized vehicles | Uncompressed bytes | p50 ms | p95 ms |
+|---:|---:|---:|---:|
+| 5 | 2,049 | 2.99 | 4.36 |
+| 100 | 42,114 | 5.93 | 7.46 |
+| 1,000 | 421,014 | 29.82 | 35.01 |
+
+**Scale decision.** A full 1,000-vehicle response costs about 411 KiB before compression. Preserve the existing complete list and fleet CSV. For larger fleets, add optional cursor pagination to the interactive picker with a stable (createdAt, id) order. Ship it only with selection by ID, search across all authorized pages, and a full export test. The local 1,000-vehicle picker and full fleet CSV tests preserve those existing behaviors. These single-runner latency samples do not establish a production SLO.
+
+The initial GitGuardian finding was a mount identifier in a synthetic entrypoint test. The revised fixture reads infrastructure mount names from the base Compose file and passes Gmail mount names to its child probe. The 15 offline tests passed again. The PR checks show results for each pushed revision.

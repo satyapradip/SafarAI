@@ -76,6 +76,12 @@ describe('display helpers', () => {
 });
 
 describe('fleetCsv', () => {
+  it('exports every vehicle in a large fleet in the supplied order', () => {
+    const vehicles = Array.from({ length: 1000 }, (_, i) => vehicle({ vehicleId: 'vehicle-' + i }));
+    const rows = fleetCsv(vehicles).split('\n').slice(1);
+    expect(rows.map(row => row.split(',')[0])).toEqual(vehicles.map(v => '"' + v.vehicleId + '"'));
+  });
+
   it('unknown figures are blank cells, never "null"', () => {
     const csv = fleetCsv([vehicle(), unknown]);
     const [header, known, blank] = csv.split('\n');
