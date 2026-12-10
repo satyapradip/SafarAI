@@ -114,7 +114,16 @@ Proposed commit: `fix: protect garage responses and require visible street tiles
 
 ## Hosted configuration and garage measurement checkpoint
 
+[Staging PR #16](https://github.com/satyapradip/SafarAI/pull/16) contains [implementation commit e6651fb](https://github.com/satyapradip/SafarAI/commit/e6651fbd36c5f6308782110ad4afd4df2a00420e). Its Git tree matches f1ddd99 exactly. GitGuardian passed on the replacement PR; its [CI run](https://github.com/satyapradip/SafarAI/actions/runs/48529480903) passed for the corrected single-commit candidate, with 56 database tests and a successful restore. The 5, 100 and 1,000 vehicle samples repeated the exact byte counts below, with p50/p95 of 2.51/4.61, 5.10/6.27 and 28.36/32.06 ms respectively. PR #14 is superseded. The operator should verify the review head and current checks before merging.
+
 Base `f97d13df6968e8ae85a1f1441c2d2ea4de73914b`. The base Compose file keeps the API, web, PostGIS and Redis internal, and binds the gateway to loopback. An operator must terminate TLS in front of that gateway and preserve the approved Host. Configure one canonical HTTPS DNS origin in STAGING_ORIGIN before building web assets. The gateway rejects unmatched hosts, uses that exact socket origin and forwards the configured HTTPS scheme. The API uses the same origin for credentialed CORS and recovery links. The localhost profile still works for development.
+
+The 16-file staging change can be reviewed in four groups.
+
+- Compose and packaging: compose.staging.yaml, compose.staging.gmail.yaml, compose.staging.ai.yaml and backend/Dockerfile.
+- Gateway and secret handling: infra/staging/api.sh, infra/staging/gateway.sh, infra/staging/hosted-origin.sh, infra/staging/nginx.conf and infra/staging/provider-secret.cjs.
+- Verification: .github/workflows/ci.yml, infra/staging/validate-config.cjs, infra/staging/gmail-config.test.cjs, infra/staging/verify-ci-postgis.sh, backend/src/routes/garage-scale.integration.test.ts and frontend/src/lib/fleet-battery.test.ts.
+- Evidence: DOCS/ENGINEERING/RELEASE-BLOCKER-REMEDIATION.md.
 
 Apply either or both optional overlays after the base. Store the five single-line files outside the repository in STAGING_SECRETS_DIR, readable only by the intended runtime and authorized operators. Provision secret references through the hosting platform.
 
