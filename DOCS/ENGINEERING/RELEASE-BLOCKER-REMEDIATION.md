@@ -111,3 +111,25 @@ Two earlier guest planner runs timed out waiting for the Pune choice on mobile. 
 - `frontend/tests/traveler-journey.browser.js`
 
 Proposed commit: `fix: protect garage responses and require visible street tiles for map overlays`.
+
+## Hosted configuration and garage measurement checkpoint
+
+Base `f97d13df6968e8ae85a1f1441c2d2ea4de73914b`. The base Compose file keeps the API, web, PostGIS and Redis internal, and binds the gateway to loopback. An operator must terminate TLS in front of that gateway and preserve the approved Host. Configure one canonical HTTPS DNS origin in STAGING_ORIGIN before building web assets. The gateway rejects unmatched hosts, uses that exact socket origin and forwards the configured HTTPS scheme. The API uses the same origin for credentialed CORS and recovery links. The localhost profile still works for development.
+
+Apply either or both optional overlays after the base. Store the five single-line files outside the repository in STAGING_SECRETS_DIR, readable only by the intended runtime and authorized operators. Provision secret references through the hosting platform.
+
+| Existing setting | File | API variable |
+|---|---|---|
+| GMAIL_USER | gmail-user | RECOVERY_SMTP_USER |
+| GMAIL_APP_PASSWORD | gmail-app-password | RECOVERY_SMTP_PASSWORD |
+| EMAIL_FROM | recovery-email-from | RECOVERY_EMAIL_FROM |
+| MISTRAL_API_KEY | mistral-api-key | MISTRAL_API_KEY |
+| GEMINI_API_KEY | gemini-api-key | GEMINI_API_KEY |
+
+The overlays grant no outbound network path. The hosting operator must approve and provide restricted API egress for smtp.gmail.com on TCP 465 with implicit TLS and HTTPS on TCP 443 for api.mistral.ai and generativelanguage.googleapis.com. Retain certificate verification. Without those approvals use the base profile and keep live delivery and inference blocked. COPILOT_PROVIDER defaults to mistral; local disables model-backed CoPilot replies. No mailer or model code changed.
+
+Local checks use pinned Node 24.22.1 and pnpm 11.22.0. Run `node infra/staging/validate-config.cjs --offline` (15 tests), then `pnpm exec turbo run build --concurrency=1`, `typecheck` and `lint`. CI additionally runs `node infra/staging/validate-config.cjs` against base, Gmail, AI and combined configurations, then `bash infra/staging/verify-ci-postgis.sh`. Its disposable database tests cover upgrades through 0007, restore, spatial access, least privilege, password recovery and hold concurrency.
+
+The final CI step seeds isolated owner/fleet garages of 5, 100 and 1,000 vehicles. It reads the full API response, checks the last vehicle and every fleet export source ID, then times 20 warmed authenticated loopback reads per size. Bytes describe uncompressed JSON. Median and p95 include Express, database access, JSON serialization and client parsing on a shared runner. The browser-side CSV test checks all 1,000 output rows. No list limit or export contract changed.
+
+Hosted acceptance remains blocked on the approved origin and ingress, authorized synthetic accounts and recipient, secret mounts, approved egress and provider budget. After origin and WebSocket verification, exercise session refresh/logout, one recovery delivery and reset, one reference route/station, then model fallback. Live directions need separate approval.

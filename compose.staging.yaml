@@ -18,9 +18,13 @@ services:
     user: nginx
     read_only: true
     tmpfs: [/tmp]
-    entrypoint: [nginx, -g, "daemon off;"]
+    entrypoint: [sh, /opt/safarai/gateway.sh]
+    environment:
+      STAGING_ORIGIN: "${STAGING_ORIGIN:-http://localhost:3000}"
     volumes:
-      - ./infra/staging/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infra/staging/nginx.conf:/opt/safarai/nginx.conf:ro
+      - ./infra/staging/gateway.sh:/opt/safarai/gateway.sh:ro
+      - ./infra/staging/hosted-origin.sh:/opt/safarai/hosted-origin.sh:ro
     ports:
       - "127.0.0.1:3000:8080"
     networks: [edge, app]
