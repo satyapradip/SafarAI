@@ -3,7 +3,7 @@ async function main() {
   Object.assign(process.env, {
     NODE_ENV: 'test', DEMO_MODE: 'false', SAFARAI_INTEGRATION_DB: '',
     DATABASE_URL: 'postgresql://disabled@127.0.0.1:1/safarai_test_disabled', DIRECT_URL: 'postgresql://disabled@127.0.0.1:1/safarai_test_disabled',
-    REDIS_URL: 'redis://127.0.0.1:1', OPEN_CHARGE_MAP_API_KEY: '', OLA_MAPS_API_KEY: '', GEMINI_API_KEY: '', OPENWEATHER_API_KEY: '',
+    REDIS_URL: 'redis://127.0.0.1:1', OPEN_CHARGE_MAP_API_KEY: '', OLA_MAPS_API_KEY: '', MISTRAL_API_KEY: '', GEMINI_API_KEY: '', OPENWEATHER_API_KEY: '',
     CORS_ORIGIN: 'http://127.0.0.1:3196',
   });
   let unexpectedCalls = 0;

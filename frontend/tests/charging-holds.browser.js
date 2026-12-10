@@ -251,6 +251,7 @@ async (page) => {
   await page.getByRole('button', {name: /30 Minutes/}).click();
   await page.getByRole('button', { name: 'Record Slot Hold' }).click();
   const recorded = await visible(page.getByRole('dialog', { name: 'Slot Hold Recorded' }));
+  await visible(recorded.getByText(/recorded in SafarAI only.*not a reservation with the charging operator/));
   await visible(recorded.getByText('Fixture Charge Point', { exact: true }));
   await recorded.getByRole('link', { name: 'My charging holds' }).click();
   await page.waitForURL('**/stations/bookings');

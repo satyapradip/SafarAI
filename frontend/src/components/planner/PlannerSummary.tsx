@@ -100,7 +100,7 @@ export function PlannerSummary({
         ))}
       </dl>
 
-      <div className="space-y-3 border-t border-slate-200 pt-5">{children}</div>
+      <div data-avoid-floating="" className="space-y-3 border-t border-slate-200 pt-5">{children}</div>
     </section>
   );
 }

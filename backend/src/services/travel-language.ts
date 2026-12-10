@@ -1,3 +1,4 @@
+import { textProviderAttempts, requestModelJson } from '../providers/text-model.js';
 import { z } from 'zod';
 import { config } from '../config/index.js';
 
@@ -39,40 +40,17 @@ const selection = z.object({ choice: z.union([z.literal(0), z.literal(1)]) }).st
 
 export async function travelGuidance(topic: GuidanceTopic, language: 'en' | 'hi'): Promise<string> {
   const phrases = guidance[topic].map((pair) => pair[language === 'hi' ? 1 : 0]);
-  if (config.COPILOT_PROVIDER !== 'mistral' || !config.MISTRAL_API_KEY) return phrases[0];
-  try {
-    const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(3000),
-      headers: {
-        Authorization: 'Bearer ' + config.MISTRAL_API_KEY,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'mistral-small-latest',
-        temperature: 0,
-        max_tokens: 20,
-        response_format: { type: 'json_object' },
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Select the clearest next step for a road traveler. Return JSON with a single numeric choice, 0 or 1.',
-          },
-          { role: 'user', content: JSON.stringify({ topic, language, phrases }) },
-        ],
-      }),
-    });
-    if (!response.ok) return phrases[0];
-    const envelope = z.object({
-      choices: z.array(z.object({ message: z.object({ content: z.string().max(160) }) })).min(1),
-    });
-    const result = envelope.safeParse(await response.json());
-    if (!result.success) return phrases[0];
-    const picked = selection.safeParse(JSON.parse(result.data.choices[0].message.content));
-    return phrases[picked.success ? picked.data.choice : 0];
-  } catch {
-    return phrases[0];
+  if (config.COPILOT_PROVIDER === 'local') return phrases[0];
+  for (const { provider, timeoutMs } of textProviderAttempts(3000)) {
+    try {
+      const result = await requestModelJson(provider,
+        'Select the clearest next step for a road traveler. Return JSON with a single numeric choice, 0 or 1.',
+        JSON.stringify({ topic, language, phrases }), { temperature: 0, maxTokens: 20, timeoutMs });
+      const picked = selection.safeParse(result.json);
+      if (picked.success) return phrases[picked.data.choice];
+    } catch {
+      // An unavailable provider or invalid envelope cannot change the travel facts.
+    }
   }
+  return phrases[0];
 }

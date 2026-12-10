@@ -22,6 +22,8 @@ GitHub CI passed on `main` at `994e3d2`. The next milestone is Phase 12 infrastr
 
 The numbered documents and matrix below preserve earlier engineering analysis. Use the current references above for release decisions and the master documents for architecture and product rules.
 
+For traveler release decisions, start with the [final map, auth, AI and database audit](FINAL-MAP-AUTH-AI-DATABASE-AUDIT.md) and the [planner and UI validation evidence](FEATURE-REFINEMENT-AND-VALIDATION.md). The audit distinguishes local fixture results, disposable database CI and hosted checks.
+
 ## Historical snapshot evidence
 
 ## Evidence levels

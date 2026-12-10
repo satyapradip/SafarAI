@@ -39,18 +39,39 @@ async (page) => {
     for (const ev of [false, true]) {
       await page.setViewportSize(ev ? { width: 1280, height: 800 } : { width: 375, height: 812 });
       const restored = page.waitForResponse(r => r.url().endsWith('/auth/refresh'));
-      await page.goto(web + '/trips/plan');
+      await page.goto(web);
       await restored;
+      const evidence = 'DOCS/ENGINEERING/evidence/planner-validation/' + (ev ? 'desktop-ev' : 'mobile-petrol');
+      await page.locator('#trip-starter-from').fill(ev ? 'Maharashtra' : 'Mumbai');
+      await page.locator('#trip-starter-to').fill(ev ? 'Mumbai' : 'Maharashtra');
+      await page.screenshot({path: evidence + '-start.jpg'});
+      await page.getByRole('button', {name:'Plan this trip'}).click();
+      await page.waitForURL(url => url.pathname === '/trips/plan');
       const mumbai = {query: 'Mumbai', match: 'Mumbai BKC'};
       const pune = {query: 'Maharashtra', match: 'Pune Hinjewadi'};
       const places = [['Starting point', ev ? pune : mumbai], ['Destination', ev ? mumbai : pune]];
       for (const [label, place] of places) {
-        await page.getByRole('combobox', {name: label}).fill(place.query);
+        const field = page.getByRole('combobox', {name: label});
+        await field.focus();
+        assert(await field.inputValue() === place.query, 'landing query must reach the wizard');
+        if (place.query === 'Maharashtra') {
+          await page.getByRole('option', {name:/Pune Hinjewadi/}).waitFor();
+          assert(await page.getByRole('option').count() > 1, 'ambiguous query must offer choices');
+          await field.press('ArrowDown');
+          await field.fill('Karnataka');
+          await field.press('Enter');
+          assert(await field.inputValue() === 'Karnataka', 'Enter while searching must never select the previous query');
+          await field.fill(place.query);
+        }
         await page.getByRole('option', {name: new RegExp(place.match)}).first().click();
       }
       await page.getByLabel(/Start date/).fill(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
       await page.getByText(ev ? 'Electric' : 'Petrol or diesel', { exact: true }).first().click();
       if (ev) {
+        const priorIntents = acceptedIntents;
+        await page.getByTestId('planner-submit').click();
+        await page.getByTestId('planner-error-summary').getByText(/capacity/i).first().waitFor();
+        assert(acceptedIntents === priorIntents, 'incomplete EV must not create an intent');
         await page.getByLabel(/Vehicle name/).fill('Fixture EV');
         await page.getByLabel(/Battery capacity/).fill('80');
         await page.getByLabel(/Battery level now/).fill('95');
@@ -93,6 +114,16 @@ async (page) => {
         await page.getByTestId('planner-submit-error').waitFor();
         assert((await page.getByRole('combobox', {name:'Starting point'}).inputValue()).includes('Mumbai'), 'retry must preserve the chosen origin');
       }
+      if (!ev) await page.getByRole('link', {name:'Trip summary'}).click();
+      await submit.scrollIntoViewIfNeeded();
+      if (!ev) {
+        await page.waitForFunction(() => {
+          const button = document.querySelector('[data-testid="planner-submit"]');
+          const box = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(box.right - 12, box.top + box.height / 2));
+        });
+      }
+      await page.screenshot({path: evidence + '-review.jpg'});
       const write = page.waitForResponse(r => r.url().endsWith('/trips/intent') && r.request().method() === 'POST');
       await page.getByTestId('planner-submit').click();
       const saved = await (await write).json();
@@ -100,6 +131,16 @@ async (page) => {
       await page.waitForURL(url => url.pathname === '/trips/' + saved.data.sessionId);
       const active = await page.evaluate(() => JSON.parse(localStorage.getItem('safarai_last_active_trip')));
       assert(active.tripId === saved.data.sessionId, 'the latest submitted trip must own the active pointer');
+      await page.goBack();
+      await page.getByTestId('planner-replan-notice').getByText(/earlier plan is loaded/i).waitFor();
+      assert((await page.getByRole('combobox', {name:'Starting point'}).inputValue()).includes(ev ? 'Pune' : 'Mumbai'), 'Back restores the submitted origin');
+      if (ev) {
+        assert(await page.getByLabel(/Vehicle name/).inputValue() === 'Fixture EV', 'Back restores the vehicle');
+        assert(await page.getByLabel(/Battery capacity/).inputValue() === '80', 'Back restores capacity');
+        assert(await page.getByLabel(/Battery level now/).inputValue() === '', 'Back must ask for current charge');
+      }
+      await page.goForward();
+      await page.waitForURL(url => url.pathname === '/trips/' + saved.data.sessionId);
       await page.reload();
       const itinerary = page.waitForResponse(r => r.url().endsWith('/itinerary/plan'));
       await page.getByTestId('itinerary-request').click();
@@ -109,6 +150,11 @@ async (page) => {
       await facts.getByText(ev ? '100 km' : '120 km', {exact: true}).waitFor();
       await facts.getByText('2 h', {exact: true}).waitFor();
       if (ev) {
+        // 100 km at 0.145 kWh/km plus 2 h at 0.35 kW, over 92% usable capacity.
+        const energy = 100 * 0.145 + 2 * 0.35;
+        const arrival = (95 - energy / (80 * 0.92) * 100).toFixed(1);
+        await facts.getByText(arrival + ' %', {exact:true}).waitFor();
+        await page.getByText(energy.toFixed(1) + ' kWh', {exact:true}).first().waitFor();
         await facts.getByText('Not needed', {exact:true}).waitFor();
         await page.getByTestId('start-live-trip-button').waitFor();
       } else {
@@ -133,6 +179,10 @@ async (page) => {
       await page.getByText(/Estimated .*<₹0\.01$/).waitFor();
       await price.fill(ev ? '10' : '100');
       await page.getByText(ev ? 'Estimated 16 kWh · ₹160' : 'Estimated 8 L · ₹800', { exact: true }).waitFor();
+      await page.getByText(ev ? 'Estimated 16 kWh · ₹160' : 'Estimated 8 L · ₹800', {exact:true}).scrollIntoViewIfNeeded();
+      await page.screenshot({path: evidence + '-estimate.jpg'});
+      await facts.scrollIntoViewIfNeeded();
+      await page.screenshot({path: evidence + '-route.jpg'});
       for (const width of (ev ? [768, 1280] : [375])) {
         await page.setViewportSize({width, height:820});
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'page overflows at ' + width);

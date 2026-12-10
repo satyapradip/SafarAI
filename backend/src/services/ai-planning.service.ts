@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { textProviderAttempts, requestModelJson, type TextProvider } from '../providers/text-model.js';
 import {
   PlanItineraryInput,
   PlanItineraryRequest,
@@ -31,7 +31,7 @@ import {
 } from '@safarai/types';
 import { config } from '../config/index.js';
 import { logger, BadRequestError } from '../middleware/error.middleware.js';
-import { ProviderError, providerFailureLogFields } from '../providers/provider-log.js';
+import { providerFailureLogFields } from '../providers/provider-log.js';
 import { ResilientRoutingProvider } from '../domain/routing/resilient-routing-provider.js';
 import {
   InvalidEnergyInputError,
@@ -78,7 +78,7 @@ import { weatherService, CorridorWeatherReport } from './weather.service.js';
  */
 export const ITINERARY_ENERGY_INPUTS_CONFIRMED = false;
 
-/** Version of the Gemini itinerary prompt, recorded in `generatedBy` for an AI itinerary. */
+/** Version of the Model itinerary prompt, recorded in `generatedBy` for an AI itinerary. */
 export const ITINERARY_PROMPT_VERSION = 'itinerary-v3';
 
 /** Assumed conditions of an EV energy run for a request that states none; reported as PLANNING_ASSUMPTION. */
@@ -104,7 +104,7 @@ export interface AiPlanningServiceOptions {
 }
 
 /**
- * A request point's coordinates for the Gemini prompt: context only, never an itinerary fact (every
+ * A request point's coordinates for the narrative prompt: context only, never an itinerary fact (every
  * item's location is set by SafarAI). Absent unless both values are finite and in range; nothing is
  * filled in.
  */
@@ -130,12 +130,6 @@ export function isItineraryTimeSlot(timeSlot: string): boolean {
 /** AI item types that name a real-world place; each must be grounded in SafarAI's own data (DEC-055). */
 const GROUNDED_ITEM_TYPES: ReadonlySet<string> = new Set(['DEPARTURE', 'FOOD_STOP', 'ATTRACTION', 'HOTEL_CHECKIN', 'REST_STOP']);
 
-/** The part of a Gemini generateContent response the itinerary reads. Anything else is invalid. */
-const geminiResponseSchema = z.object({
-  candidates: z
-    .array(z.object({ content: z.object({ parts: z.array(z.object({ text: z.string().min(1) })).min(1) }) }))
-    .min(1),
-});
 
 type AvailableCorridorWeather = Extract<CorridorWeatherReport, { status: 'AVAILABLE' }>;
 
@@ -419,9 +413,9 @@ export class AiPlanningService {
       owned,
     });
 
-    if (config.GEMINI_API_KEY) {
+    for (const { provider, timeoutMs } of textProviderAttempts(6000)) {
       try {
-        const narrative = await this.synthesizeWithGemini({
+        const narrative = await this.synthesizeModelNarrative(provider, timeoutMs, {
           request,
           routeOutput,
           chargingStops,
@@ -453,10 +447,11 @@ export class AiPlanningService {
             }
           }
           itinerary = this.withAiNarrative(itinerary, narrative, allowedPlaceNames);
+          break;
         }
       } catch (err) {
         // Safe fields only: a raw error can carry the request URL or fragments of the model's output.
-        logger.warn(providerFailureLogFields('gemini', err), 'Gemini narrative failed; the deterministic itinerary stands alone');
+        logger.warn(providerFailureLogFields(provider, err), 'Itinerary narrative provider failed');
       }
     }
 
@@ -1047,11 +1042,11 @@ export class AiPlanningService {
   }
 
   /**
-   * Gemini LLM prompt synthesizer (gemini-2.5-flash-lite).
+   * Optional itinerary narrative synthesizer.
    * Generates nuanced local descriptions, food recommendations, and cultural notes
    * while strictly enforcing our Zod schema.
    */
-  private async synthesizeWithGemini(context: {
+  private async synthesizeModelNarrative(provider: TextProvider, timeoutMs: number, context: {
     request: PlanItineraryRequest;
     routeOutput: { totalDistanceKm: number; totalDurationMinutes: number; coordinates: [number, number][] };
     chargingStops: ChargingStopRecommendation[];
@@ -1150,47 +1145,10 @@ CRITICAL RULES:
           : 'UNAVAILABLE',
     });
 
-    const apiKey = process.env.GEMINI_API_KEY || config.GEMINI_API_KEY;
-    // The model actually requested: recorded as-is in `generatedBy`, never a value filled in to satisfy
-    // the schema. No configured model = no AI attempt.
-    const model = process.env.GEMINI_MODEL || config.GEMINI_MODEL;
-    if (!model) {
-      logger.warn('No Gemini model is configured; using the deterministic heuristic planner');
-      return null;
-    }
-    // The key travels in the `x-goog-api-key` header (the Gemini API's documented authentication), never in
-    // the URL, which error messages and intermediaries can record.
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: `${systemInstruction}\n\nContext Data:\n${userPrompt}` }],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.2,
-        },
-      }),
-      signal: AbortSignal.timeout(6000),
-    });
-
-    if (!response.ok) {
-      throw new ProviderError('gemini', `Gemini HTTP error ${response.status}`, response.status);
-    }
-
-    const envelope = geminiResponseSchema.safeParse(await response.json());
-    if (!envelope.success) {
-      throw new ProviderError('gemini', 'Gemini returned an empty or invalid response envelope');
-    }
-
-    const parsedJson: unknown = JSON.parse(envelope.data.candidates[0].content.parts[0].text);
+    const { model, json: parsedJson } = await requestModelJson(provider, systemInstruction, userPrompt,
+      { temperature: 0.2, timeoutMs });
     if (typeof parsedJson !== 'object' || parsedJson === null || Array.isArray(parsedJson)) {
-      logger.warn('Gemini itinerary is not a JSON object; falling back to heuristic planner');
+      logger.warn('Model itinerary is not a JSON object; falling back to heuristic planner');
       return null;
     }
     const candidate = parsedJson as Record<string, unknown>;
@@ -1222,17 +1180,17 @@ CRITICAL RULES:
       });
     }
     // The provenance is the backend's, never the model's (DEC-055).
-    candidate.generatedBy = { source: 'AI', provider: 'gemini', model, promptVersion: ITINERARY_PROMPT_VERSION };
+    candidate.generatedBy = { source: 'AI', provider, model, promptVersion: ITINERARY_PROMPT_VERSION };
 
     const validated = TripItineraryResponseSchema.safeParse(candidate);
     if (!validated.success) {
-      logger.warn({ error: validated.error.format() }, 'Gemini response failed Zod schema validation; falling back to heuristic planner');
+      logger.warn({ provider }, 'Model response failed Zod schema validation; falling back to heuristic planner');
       return null;
     }
 
     const structureIssue = this.aiStructureIssue(validated.data, context.owned.response.totalDays);
     if (structureIssue !== null) {
-      logger.warn({ reason: structureIssue }, 'Gemini itinerary failed structural validation; using the deterministic planner');
+      logger.warn({ provider }, 'Model itinerary failed structural validation; using the deterministic planner');
       return null;
     }
 
@@ -1283,7 +1241,7 @@ CRITICAL RULES:
           };
           continue;
         }
-        logger.warn({ itemId: item.id, type: item.type }, 'Gemini itinerary names a place SafarAI has no record of; using the deterministic planner');
+        logger.warn('Model itinerary names a place SafarAI has no record of; using the deterministic planner');
         return null;
       }
     }
@@ -1339,7 +1297,7 @@ CRITICAL RULES:
     const vehicleInputsConfirmed = chargingNotice.vehicleInputsConfirmed === true;
     if (!vehicleInputsConfirmed) {
       if (this.hasChargingStopItem(itinerary)) {
-        logger.warn('Gemini itinerary contains a charging stop without confirmed vehicle inputs; using the deterministic planner');
+        logger.warn('Model itinerary contains a charging stop without confirmed vehicle inputs; using the deterministic planner');
         return null;
       }
     } else {
@@ -1358,7 +1316,7 @@ CRITICAL RULES:
               ) <= AiPlanningService.AI_CHARGING_STOP_MATCH_KM
           );
           if (!stop) {
-            logger.warn({ itemId: item.id }, 'Gemini itinerary contains an unverified charging stop; using the deterministic planner');
+            logger.warn('Model itinerary contains an unverified charging stop; using the deterministic planner');
             return null;
           }
           unmatched.delete(stop);
@@ -1368,7 +1326,7 @@ CRITICAL RULES:
       // A narrative-only answer has no items to match. An answer with items must account for every stop.
       const wroteItems = itinerary.days.some((day) => day.items.length > 0);
       if (wroteItems && unmatched.size > 0) {
-        logger.warn({ missing: unmatched.size }, 'Gemini itinerary omits planned charging stops; using the deterministic planner');
+        logger.warn({ missing: unmatched.size }, 'Model itinerary omits planned charging stops; using the deterministic planner');
         return null;
       }
     }
@@ -1396,7 +1354,7 @@ CRITICAL RULES:
     if (narrativeIssues.length > 0) {
       logger.warn(
         { issues: narrativeIssues },
-        'Gemini itinerary makes a charging claim its charging notice does not allow; using the deterministic planner'
+        'Model itinerary makes a charging claim its charging notice does not allow; using the deterministic planner'
       );
       return null;
     }

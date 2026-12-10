@@ -230,16 +230,16 @@ describe('Phase B: provider errors', () => {
   });
 
   it('the optional language adapter keeps the key in the header and logs no provider payload', () => {
-    const source = readFileSync(fileURLToPath(new URL('../services/travel-language.ts', import.meta.url)), 'utf8');
-    expect(source).toContain("Authorization: 'Bearer '");
+    const source = readFileSync(fileURLToPath(new URL('../providers/text-model.ts', import.meta.url)), 'utf8');
+    expect(source).toContain("headers.Authorization = 'Bearer '");
     expect(source).not.toMatch(/console\.|logger\.|[?&]key=/);
   });
 
   it('no service builds a provider URL with a Gemini key in the query string', () => {
-    for (const file of ['../services/ai-planning.service.ts']) {
+    for (const file of ['../providers/text-model.ts']) {
       const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8');
       expect(source, file).not.toMatch(/[?&]key=\$\{/);
-      expect(source, file).toContain("'x-goog-api-key': apiKey");
+      expect(source, file).toContain("headers['x-goog-api-key'] = config.GEMINI_API_KEY");
     }
   });
 });
