@@ -68,8 +68,12 @@ export function Combobox<T>({
   const hasResults = status === 'results' && options.length > 0;
   const listVisible = open && hasResults;
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && open && status === 'loading') {
+    if (e.key === 'Enter' && open) {
+      // A query edit clears the active option. Enter belongs to the picker until it closes.
       e.preventDefault();
+      if (!e.nativeEvent.isComposing && listVisible && activeIndex >= 0 && options[activeIndex] !== undefined) {
+        choose(options[activeIndex]);
+      }
       return;
     }
     if (e.key === 'ArrowDown' && hasResults) {
@@ -80,9 +84,6 @@ export function Combobox<T>({
       e.preventDefault();
       setOpen(true);
       setActiveIndex((i) => (i <= 0 ? options.length - 1 : i - 1));
-    } else if (e.key === 'Enter' && listVisible && activeIndex >= 0 && options[activeIndex] !== undefined) {
-      e.preventDefault();
-      choose(options[activeIndex]);
     } else if (e.key === 'Escape') {
       setOpen(false);
       setActiveIndex(-1);
