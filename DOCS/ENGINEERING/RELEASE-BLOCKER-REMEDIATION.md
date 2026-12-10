@@ -2,6 +2,8 @@
 
 ## Place confirmation and traveler regression checkpoint
 
+[Traveler PR #15](https://github.com/satyapradip/SafarAI/pull/15) carries [implementation commit 9d78bf4](https://github.com/satyapradip/SafarAI/commit/9d78bf43e6d02ae782f31be3fe16d762d1c63659). GitGuardian passed. The [candidate CI job](https://github.com/satyapradip/SafarAI/actions/runs/48528776447/job/149090407833) passed, including all 56 database tests without skips and the migration, spatial and restore checks. Human review is pending.
+
 The branch starts at the PR #13 merge, f97d13df6968e8ae85a1f1441c2d2ea4de73914b. Its main CI passed. PR #13 had an automated comment and no recorded approval review.
 
 **Defect and fix.** On a 375 px viewport, editing the destination after highlighting a suggestion cleared the active index. With a settled result list, Enter reached the parent form, which moved focus away and closed the choices. The original planner timed out on Pune Hinjewadi. A focused browser regression independently observed an implicit submit and lost focus on the original code. The open combobox now handles Enter and selects only the explicitly active result. This preserves unconfirmed text and keyboard selection.
