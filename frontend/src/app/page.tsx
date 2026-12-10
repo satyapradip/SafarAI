@@ -6,7 +6,6 @@ import {
   CopilotSection,
   ExampleRoutesSection,
   HowItWorksSection,
-  PrinciplesSection,
 } from '@/components/landing/LandingSections';
 import { LandingFooter } from '@/components/landing/LandingFooter';
 
@@ -28,7 +27,6 @@ export default function RootLandingPage() {
         <LandingHero />
         <CapabilitiesSection />
         <HowItWorksSection />
-        <PrinciplesSection />
         <CopilotSection />
         <ExampleRoutesSection />
       </main>

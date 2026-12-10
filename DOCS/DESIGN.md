@@ -401,7 +401,7 @@ Explain SafarAI in <10 seconds and move the user to trip planning.
 
 ### Hero
 
-“Plan the drive. Know the charge.” sits on the beige canvas and uses Space Grotesk with an Instrument Serif accent. The road illustration fills the right side of the hero on desktop and sits between the heading and planner on phones. The figure label identifies the image as illustrative. One glass panel holds the From and To fields and sends their values as search text to `/trips/plan`, where the traveler confirms the actual places.
+“Plan the drive. Know the charge.” sits on the beige canvas and uses Space Grotesk with an Instrument Serif accent. The road illustration fills the right side of the hero on desktop and sits between the heading and planner on phones. The road scene blends into the canvas in both themes. Its alternative text identifies it as an illustration. One glass panel holds the From and To fields and sends their values as search text to `/trips/plan`, where the traveler confirms the actual places.
 
 ### Sections
 

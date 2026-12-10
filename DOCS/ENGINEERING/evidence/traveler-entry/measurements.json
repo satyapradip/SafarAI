@@ -1,0 +1,1434 @@
+{
+  "before": {
+    "rows": [
+      {
+        "width": 375,
+        "name": "landing",
+        "i": 0,
+        "lcp": 216,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 31610,
+        "jsBytes": 345650,
+        "fontBytes": 93572,
+        "ctaBottom": 898,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "landing",
+        "i": 1,
+        "lcp": 108,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 31610,
+        "jsBytes": 345650,
+        "fontBytes": 93572,
+        "ctaBottom": 898,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "landing",
+        "i": 2,
+        "lcp": 128,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 31610,
+        "jsBytes": 345650,
+        "fontBytes": 93572,
+        "ctaBottom": 898,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "login",
+        "i": 0,
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 598,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "login",
+        "i": 1,
+        "lcp": 76,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 598,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "login",
+        "i": 2,
+        "lcp": 64,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 598,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "register",
+        "i": 0,
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 687,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "register",
+        "i": 1,
+        "lcp": 72,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 687,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "register",
+        "i": 2,
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 687,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "landing",
+        "i": 0,
+        "lcp": 96,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 76556,
+        "jsBytes": 415616,
+        "fontBytes": 93572,
+        "ctaBottom": 644,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "landing",
+        "i": 1,
+        "lcp": 112,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 76556,
+        "jsBytes": 415616,
+        "fontBytes": 93572,
+        "ctaBottom": 644,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "landing",
+        "i": 2,
+        "lcp": 144,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 76556,
+        "jsBytes": 415616,
+        "fontBytes": 93572,
+        "ctaBottom": 644,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "login",
+        "i": 0,
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 582,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "login",
+        "i": 1,
+        "lcp": 84,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 582,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "login",
+        "i": 2,
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 582,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "register",
+        "i": 0,
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 673,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "register",
+        "i": 1,
+        "lcp": 96,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 673,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "register",
+        "i": 2,
+        "lcp": 76,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 673,
+        "overflow": false,
+        "theme": "light"
+      }
+    ],
+    "layout": [
+      {
+        "width": 375,
+        "name": "landing",
+        "theme": "light",
+        "lcp": 216,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 31610,
+        "jsBytes": 345650,
+        "fontBytes": 93572,
+        "ctaBottom": 898,
+        "overflow": false
+      },
+      {
+        "width": 375,
+        "name": "landing",
+        "theme": "dark",
+        "lcp": 112,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 31610,
+        "jsBytes": 345650,
+        "fontBytes": 93572,
+        "ctaBottom": 898,
+        "overflow": false
+      },
+      {
+        "width": 375,
+        "name": "login",
+        "theme": "light",
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 598,
+        "overflow": false
+      },
+      {
+        "width": 375,
+        "name": "login",
+        "theme": "dark",
+        "lcp": 76,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 598,
+        "overflow": false
+      },
+      {
+        "width": 375,
+        "name": "register",
+        "theme": "light",
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 687,
+        "overflow": false
+      },
+      {
+        "width": 375,
+        "name": "register",
+        "theme": "dark",
+        "lcp": 76,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 687,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "name": "landing",
+        "theme": "light",
+        "lcp": 200,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 49218,
+        "jsBytes": 397238,
+        "fontBytes": 93572,
+        "ctaBottom": 1068,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "name": "landing",
+        "theme": "dark",
+        "lcp": 136,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 49218,
+        "jsBytes": 397238,
+        "fontBytes": 93572,
+        "ctaBottom": 1068,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "name": "login",
+        "theme": "light",
+        "lcp": 84,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 706,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "name": "login",
+        "theme": "dark",
+        "lcp": 68,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 706,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "name": "register",
+        "theme": "light",
+        "lcp": 92,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 787,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "name": "register",
+        "theme": "dark",
+        "lcp": 72,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 787,
+        "overflow": false
+      },
+      {
+        "width": 1366,
+        "name": "landing",
+        "theme": "light",
+        "lcp": 96,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 76556,
+        "jsBytes": 415616,
+        "fontBytes": 93572,
+        "ctaBottom": 644,
+        "overflow": false
+      },
+      {
+        "width": 1366,
+        "name": "landing",
+        "theme": "dark",
+        "lcp": 120,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 76556,
+        "jsBytes": 415616,
+        "fontBytes": 93572,
+        "ctaBottom": 644,
+        "overflow": false
+      },
+      {
+        "width": 1366,
+        "name": "login",
+        "theme": "light",
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 582,
+        "overflow": false
+      },
+      {
+        "width": 1366,
+        "name": "login",
+        "theme": "dark",
+        "lcp": 76,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 582,
+        "overflow": false
+      },
+      {
+        "width": 1366,
+        "name": "register",
+        "theme": "light",
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 673,
+        "overflow": false
+      },
+      {
+        "width": 1366,
+        "name": "register",
+        "theme": "dark",
+        "lcp": 92,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 673,
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "name": "landing",
+        "theme": "light",
+        "lcp": 124,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 76556,
+        "jsBytes": 415616,
+        "fontBytes": 93572,
+        "ctaBottom": 674,
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "name": "landing",
+        "theme": "dark",
+        "lcp": 112,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 76556,
+        "jsBytes": 415616,
+        "fontBytes": 93572,
+        "ctaBottom": 674,
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "name": "login",
+        "theme": "light",
+        "lcp": 96,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 648,
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "name": "login",
+        "theme": "dark",
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 376234,
+        "fontBytes": 71144,
+        "ctaBottom": 648,
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "name": "register",
+        "theme": "light",
+        "lcp": 88,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 729,
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "name": "register",
+        "theme": "dark",
+        "lcp": 84,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 371783,
+        "fontBytes": 71144,
+        "ctaBottom": 729,
+        "overflow": false
+      }
+    ]
+  },
+  "after": {
+    "rows": [
+      {
+        "width": 375,
+        "name": "login",
+        "i": 0,
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 489,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "login",
+        "i": 1,
+        "lcp": 76,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 489,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "login",
+        "i": 2,
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 489,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "register",
+        "i": 0,
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 643,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "register",
+        "i": 1,
+        "lcp": 64,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 643,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "register",
+        "i": 2,
+        "lcp": 76,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 643,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "login",
+        "i": 0,
+        "lcp": 100,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 520,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "login",
+        "i": 1,
+        "lcp": 120,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 520,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "login",
+        "i": 2,
+        "lcp": 112,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 520,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "register",
+        "i": 0,
+        "lcp": 112,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 623,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "register",
+        "i": 1,
+        "lcp": 104,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 623,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "register",
+        "i": 2,
+        "lcp": 128,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 623,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "landing",
+        "i": 0,
+        "lcp": 164,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 12618,
+        "jsBytes": 343455,
+        "fontBytes": 93572,
+        "ctaBottom": 661,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "landing",
+        "i": 1,
+        "lcp": 108,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 12618,
+        "jsBytes": 343455,
+        "fontBytes": 93572,
+        "ctaBottom": 661,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 375,
+        "name": "landing",
+        "i": 2,
+        "lcp": 112,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 12618,
+        "jsBytes": 343455,
+        "fontBytes": 93572,
+        "ctaBottom": 661,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "landing",
+        "i": 0,
+        "lcp": 112,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 49218,
+        "jsBytes": 414000,
+        "fontBytes": 93572,
+        "ctaBottom": 588,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "landing",
+        "i": 1,
+        "lcp": 100,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 49218,
+        "jsBytes": 414000,
+        "fontBytes": 93572,
+        "ctaBottom": 588,
+        "overflow": false,
+        "theme": "light"
+      },
+      {
+        "width": 1366,
+        "name": "landing",
+        "i": 2,
+        "lcp": 128,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 49218,
+        "jsBytes": 414000,
+        "fontBytes": 93572,
+        "ctaBottom": 588,
+        "overflow": false,
+        "theme": "light"
+      }
+    ],
+    "layout": [
+      {
+        "width": 375,
+        "name": "login",
+        "theme": "light",
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 489,
+        "overflow": false
+      },
+      {
+        "width": 375,
+        "name": "login",
+        "theme": "dark",
+        "lcp": 72,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 489,
+        "overflow": false
+      },
+      {
+        "width": 375,
+        "name": "register",
+        "theme": "light",
+        "lcp": 80,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 643,
+        "overflow": false
+      },
+      {
+        "width": 375,
+        "name": "register",
+        "theme": "dark",
+        "lcp": 76,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 643,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "name": "login",
+        "theme": "light",
+        "lcp": 84,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 497,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "name": "login",
+        "theme": "dark",
+        "lcp": 68,
+        "cls": 0,
+        "element": "P",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 497,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "name": "register",
+        "theme": "light",
+        "lcp": 72,
+        "cls": 0,
+        "element": "H1",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 607,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "name": "register",
+        "theme": "dark",
+        "lcp": 68,
+        "cls": 0,
+        "element": "H1",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 607,
+        "overflow": false
+      },
+      {
+        "width": 1366,
+        "name": "login",
+        "theme": "light",
+        "lcp": 100,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 520,
+        "overflow": false
+      },
+      {
+        "width": 1366,
+        "name": "login",
+        "theme": "dark",
+        "lcp": 108,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 520,
+        "overflow": false
+      },
+      {
+        "width": 1366,
+        "name": "register",
+        "theme": "light",
+        "lcp": 112,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 623,
+        "overflow": false
+      },
+      {
+        "width": 1366,
+        "name": "register",
+        "theme": "dark",
+        "lcp": 92,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 623,
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "name": "login",
+        "theme": "light",
+        "lcp": 128,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 520,
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "name": "login",
+        "theme": "dark",
+        "lcp": 96,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 375192,
+        "fontBytes": 71144,
+        "ctaBottom": 520,
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "name": "register",
+        "theme": "light",
+        "lcp": 96,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 623,
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "name": "register",
+        "theme": "dark",
+        "lcp": 100,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": null,
+        "jsBytes": 370175,
+        "fontBytes": 71144,
+        "ctaBottom": 623,
+        "overflow": false
+      },
+      {
+        "width": 375,
+        "name": "landing",
+        "theme": "light",
+        "lcp": 164,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 12618,
+        "jsBytes": 343455,
+        "fontBytes": 93572,
+        "ctaBottom": 661,
+        "overflow": false
+      },
+      {
+        "width": 375,
+        "name": "landing",
+        "theme": "dark",
+        "lcp": 144,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 12618,
+        "jsBytes": 343455,
+        "fontBytes": 93572,
+        "ctaBottom": 661,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "name": "landing",
+        "theme": "light",
+        "lcp": 208,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 41534,
+        "jsBytes": 414000,
+        "fontBytes": 93572,
+        "ctaBottom": 669,
+        "overflow": false
+      },
+      {
+        "width": 768,
+        "name": "landing",
+        "theme": "dark",
+        "lcp": 136,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 41534,
+        "jsBytes": 414000,
+        "fontBytes": 93572,
+        "ctaBottom": 669,
+        "overflow": false
+      },
+      {
+        "width": 1366,
+        "name": "landing",
+        "theme": "light",
+        "lcp": 112,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 49218,
+        "jsBytes": 414000,
+        "fontBytes": 93572,
+        "ctaBottom": 588,
+        "overflow": false
+      },
+      {
+        "width": 1366,
+        "name": "landing",
+        "theme": "dark",
+        "lcp": 128,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 49218,
+        "jsBytes": 414000,
+        "fontBytes": 93572,
+        "ctaBottom": 588,
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "name": "landing",
+        "theme": "light",
+        "lcp": 120,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 49218,
+        "jsBytes": 414000,
+        "fontBytes": 93572,
+        "ctaBottom": 600,
+        "overflow": false
+      },
+      {
+        "width": 1440,
+        "name": "landing",
+        "theme": "dark",
+        "lcp": 112,
+        "cls": 0,
+        "element": "IMG",
+        "heroBytes": 49218,
+        "jsBytes": 414000,
+        "fontBytes": 93572,
+        "ctaBottom": 600,
+        "overflow": false
+      }
+    ]
+  },
+  "contrast": [
+    {
+      "theme": "light",
+      "pathname": "/",
+      "contrast": [
+        {
+          "el": "H1",
+          "ratio": 14.69
+        },
+        {
+          "el": "EM",
+          "ratio": 10.04
+        },
+        {
+          "el": "P",
+          "ratio": 8.52
+        },
+        {
+          "el": "H2",
+          "ratio": 16.16
+        },
+        {
+          "el": "LABEL",
+          "ratio": 9.38
+        },
+        {
+          "el": "INPUT",
+          "ratio": 5.79
+        },
+        {
+          "el": "LABEL",
+          "ratio": 9.38
+        },
+        {
+          "el": "INPUT",
+          "ratio": 5.79
+        },
+        {
+          "el": "BUTTON",
+          "ratio": 12.76
+        }
+      ],
+      "authArtwork": null
+    },
+    {
+      "theme": "light",
+      "pathname": "/login",
+      "contrast": [
+        {
+          "el": "H1",
+          "ratio": 14.69
+        },
+        {
+          "el": "P",
+          "ratio": 8.52
+        },
+        {
+          "el": "LABEL",
+          "ratio": 14.69
+        },
+        {
+          "el": "INPUT",
+          "ratio": 5.86
+        },
+        {
+          "el": "LABEL",
+          "ratio": 14.69
+        },
+        {
+          "el": "INPUT",
+          "ratio": 16.7
+        },
+        {
+          "el": "A",
+          "ratio": 14.69
+        },
+        {
+          "el": "BUTTON",
+          "ratio": 12.76
+        }
+      ],
+      "authArtwork": 31610
+    },
+    {
+      "theme": "light",
+      "pathname": "/register",
+      "contrast": [
+        {
+          "el": "H1",
+          "ratio": 14.69
+        },
+        {
+          "el": "P",
+          "ratio": 8.52
+        },
+        {
+          "el": "LABEL",
+          "ratio": 14.69
+        },
+        {
+          "el": "INPUT",
+          "ratio": 16.7
+        },
+        {
+          "el": "LABEL",
+          "ratio": 14.69
+        },
+        {
+          "el": "INPUT",
+          "ratio": 5.86
+        },
+        {
+          "el": "LABEL",
+          "ratio": 14.69
+        },
+        {
+          "el": "INPUT",
+          "ratio": 16.7
+        },
+        {
+          "el": "LABEL",
+          "ratio": 8.52
+        },
+        {
+          "el": "A",
+          "ratio": 10.04
+        },
+        {
+          "el": "A",
+          "ratio": 10.04
+        },
+        {
+          "el": "BUTTON",
+          "ratio": 12.76
+        }
+      ],
+      "authArtwork": 0
+    },
+    {
+      "theme": "dark",
+      "pathname": "/",
+      "contrast": [
+        {
+          "el": "H1",
+          "ratio": 17.85
+        },
+        {
+          "el": "EM",
+          "ratio": 11.73
+        },
+        {
+          "el": "P",
+          "ratio": 13.6
+        },
+        {
+          "el": "H2",
+          "ratio": 15.79
+        },
+        {
+          "el": "LABEL",
+          "ratio": 12.03
+        },
+        {
+          "el": "INPUT",
+          "ratio": 8.96
+        },
+        {
+          "el": "LABEL",
+          "ratio": 12.03
+        },
+        {
+          "el": "INPUT",
+          "ratio": 8.96
+        },
+        {
+          "el": "BUTTON",
+          "ratio": 9.07
+        }
+      ],
+      "authArtwork": null
+    },
+    {
+      "theme": "dark",
+      "pathname": "/login",
+      "contrast": [
+        {
+          "el": "H1",
+          "ratio": 17.85
+        },
+        {
+          "el": "P",
+          "ratio": 13.6
+        },
+        {
+          "el": "LABEL",
+          "ratio": 17.85
+        },
+        {
+          "el": "INPUT",
+          "ratio": 9.01
+        },
+        {
+          "el": "LABEL",
+          "ratio": 17.85
+        },
+        {
+          "el": "INPUT",
+          "ratio": 16.05
+        },
+        {
+          "el": "A",
+          "ratio": 17.85
+        },
+        {
+          "el": "BUTTON",
+          "ratio": 9.07
+        }
+      ],
+      "authArtwork": 31610
+    },
+    {
+      "theme": "dark",
+      "pathname": "/register",
+      "contrast": [
+        {
+          "el": "H1",
+          "ratio": 17.85
+        },
+        {
+          "el": "P",
+          "ratio": 13.6
+        },
+        {
+          "el": "LABEL",
+          "ratio": 17.85
+        },
+        {
+          "el": "INPUT",
+          "ratio": 16.05
+        },
+        {
+          "el": "LABEL",
+          "ratio": 17.85
+        },
+        {
+          "el": "INPUT",
+          "ratio": 9.01
+        },
+        {
+          "el": "LABEL",
+          "ratio": 17.85
+        },
+        {
+          "el": "INPUT",
+          "ratio": 16.05
+        },
+        {
+          "el": "LABEL",
+          "ratio": 13.6
+        },
+        {
+          "el": "A",
+          "ratio": 11.73
+        },
+        {
+          "el": "A",
+          "ratio": 11.73
+        },
+        {
+          "el": "BUTTON",
+          "ratio": 9.07
+        }
+      ],
+      "authArtwork": 31610
+    }
+  ],
+  "journeys": {
+    "observations": [
+      "Guest starter and swap hand off editable place queries with unavailable artwork and reduced motion",
+      "Mobile menu to signup, duplicate registration, slow request, keyboard viewport, retry to dashboard",
+      "Desktop auth switch retains validated return path, failed signin retries to planner",
+      "Invalid return falls back to dashboard"
+    ],
+    "counts": {
+      "login": 3,
+      "register": 2
+    }
+  },
+  "heroInteractions": [
+    "light artwork, hover, swap press and reduced motion",
+    "dark artwork, hover, swap press and reduced motion"
+  ]
+}

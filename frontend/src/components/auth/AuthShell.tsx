@@ -1,51 +1,55 @@
 import React from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { safeNextPath } from '@/lib/auth-routes';
+import roadHero from '@/assets/ev-road-hero.webp';
+import { ArrowUpRight, Eye, EyeOff } from 'lucide-react';
 import { Brand } from '@/components/shared/Brand';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
 
-/**
- * Layout for sign-in and registration (DESIGN.md PAGE 02): the form on the warm canvas and, from lg, a calm
- * obsidian panel stating what SafarAI does. No imagery, statistics or claims beyond what the product does.
- */
-const POINTS = [
-  'Route, energy and charging calculated from your vehicle facts',
-  'Charger availability shown only when a source reports it',
-  'Emergency numbers one tap away on every trip',
-];
-
 export function AuthShell({ title, description, children, footer }: { title: string; description: string; children: React.ReactNode; footer: React.ReactNode }) {
   return (
-    // The page is the main landmark (auth pages render without the app shell).
-    <main id="main-content" className="grid min-h-screen bg-canvas lg:grid-cols-[1fr_minmax(0,0.9fr)]">
-      <div className="flex flex-col px-4 py-6 sm:px-8 lg:px-12">
-        <div className="flex items-center justify-between">
-          <Brand />
-          <ThemeToggle />
-        </div>
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
-          <h1 className="font-display text-display-2 font-semibold text-slate-900">{title}</h1>
-          <p className="mt-2 text-base text-slate-700">{description}</p>
-          <div className="mt-8">{children}</div>
-          <div className="mt-8 text-sm text-slate-700">{footer}</div>
+    <main id="main-content" className="min-h-[100svh] bg-canvas text-slate-900">
+      <header className="mx-auto flex max-w-7xl items-center justify-between border-b border-slate-200 px-5 py-2 sm:px-8">
+        <Brand />
+        <ThemeToggle />
+      </header>
+      <div className="mx-auto grid max-w-7xl items-center gap-8 px-5 py-7 sm:px-8 sm:py-10 lg:grid-cols-[1fr_1fr] lg:gap-16">
+        <aside aria-label="Guest trip planner" className="relative hidden min-h-[30rem] self-stretch overflow-hidden rounded-panel bg-obsidian lg:block">
+          <Image src={roadHero} fill sizes="(min-width: 1280px) 576px, 45vw" alt="" className="object-cover object-[67%_55%]" />
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/85 to-transparent px-8 pb-8 pt-20 text-white">
+            <h2 className="font-display text-3xl font-semibold">Just planning a drive?</h2>
+            <Link href="/trips/plan" prefetch={false} className="mt-2 inline-flex min-h-12 items-center gap-2 font-medium underline underline-offset-4">
+              Plan a trip as a guest <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </aside>
+        <div className="mx-auto w-full max-w-[26rem]" data-avoid-floating="">
+          <h1 className="font-display text-[clamp(2rem,4vw,2.8rem)] font-semibold leading-tight tracking-[-0.045em]">{title}</h1>
+          <p className="mt-2 text-base leading-relaxed text-slate-700">{description}</p>
+          <div className="mt-6">{children}</div>
+          <div className="mt-5 border-t border-slate-200 pt-4 text-sm text-slate-700">{footer}</div>
+          <Link href="/trips/plan" prefetch={false} className="mt-1 inline-flex min-h-12 items-center gap-1 text-sm font-medium text-azure-700 underline underline-offset-4 lg:hidden">
+            Plan a trip as a guest <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
         </div>
       </div>
-
-      <aside aria-label="About SafarAI" className="hidden flex-col justify-between bg-obsidian p-12 text-white lg:flex">
-        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-cyan-500">EV journey intelligence</p>
-        <div>
-          <p className="max-w-md font-display text-display-2 font-semibold text-balance">Plan the road. Understand the journey.</p>
-          <ul className="mt-10 space-y-5">
-            {POINTS.map((p) => (
-              <li key={p} className="flex gap-3 text-base text-slate-200">
-                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-500" aria-hidden="true" />
-                {p}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <p className="text-xs text-slate-400">SafarAI never shows estimated or unknown data as confirmed.</p>
-      </aside>
     </main>
+  );
+}
+
+function ReturnAwareLink({ href, children }: {href: '/login' | '/register'; children: React.ReactNode}) {
+  const next = safeNextPath(useSearchParams()?.get('next'));
+  return <Link href={next ? href + '?next=' + encodeURIComponent(next) : href} className="font-semibold text-azure-700 underline underline-offset-4">{children}</Link>;
+}
+
+/** Keep the protected destination when a visitor moves between forms before signing in. */
+export function AuthSwitchLink(props: {href: '/login' | '/register'; children: React.ReactNode}) {
+  return (
+    <React.Suspense fallback={<Link href={props.href} className="font-semibold text-azure-700 underline underline-offset-4">{props.children}</Link>}>
+      <ReturnAwareLink {...props} />
+    </React.Suspense>
   );
 }
 
@@ -57,7 +61,7 @@ export function PasswordToggle({ shown, onToggle }: { shown: boolean; onToggle: 
       onClick={onToggle}
       aria-label="Show password"
       aria-pressed={shown}
-      className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-control text-slate-500 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500"
+      className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-control text-slate-500 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500"
     >
       {shown ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
     </button>

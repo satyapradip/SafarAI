@@ -151,7 +151,7 @@ describe('landing claims', () => {
   it('labels the landing artwork as illustrative and serves a local optimized asset', () => {
     const hero = code('components/landing/LandingHero.tsx');
     expect(hero).toContain('ev-road-hero.webp');
-    expect(hero).toContain('Illustrative image');
+    expect(hero).toContain('alt="Illustration of');
     expect(hero).toContain('sizes=');
   });
 });

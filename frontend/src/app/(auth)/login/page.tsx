@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
@@ -8,7 +8,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
-import { AuthShell, PasswordToggle } from '@/components/auth/AuthShell';
+import { AuthShell, AuthSwitchLink, PasswordToggle } from '@/components/auth/AuthShell';
 import { DEMO_SIGN_IN_ENABLED } from '@/lib/demo-access';
 import { postSignInPath } from '@/lib/auth-routes';
 
@@ -24,48 +24,55 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const submitting = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [retryingLogout, setRetryingLogout] = useState(false);
   const [isDemoSubmitting, setIsDemoSubmitting] = useState(false);
 
   const handleDemoExplorerLogin = async () => {
     setError(null);
+    if (submitting.current) return;
+    submitting.current = true;
     setIsDemoSubmitting(true);
     try {
       await loginAsDemoTraveler();
+      setPassword('');
       router.push(postSignInPath(window.location.search));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not sign in to the demo account. Please try again.');
-    } finally {
+      submitting.current = false;
       setIsDemoSubmitting(false);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting.current) return;
     setError(null);
+    submitting.current = true;
     setIsSubmitting(true);
     try {
       await login(email, password);
       // Back to the protected page that sent the traveler here (same-origin paths only), else the dashboard.
+      setPassword('');
       router.push(postSignInPath(window.location.search));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Invalid email or password. Please check your details.');
-    } finally {
+      submitting.current = false;
       setIsSubmitting(false);
     }
   };
 
   return (
     <AuthShell
-      title="Welcome back"
-      description="Sign in to plan trips, find chargers and keep your journeys in one place."
+      title="Sign in to SafarAI"
+      description="Open your saved trips and vehicles, or pick up a drive you’ve already planned."
       footer={
         <>
           New to SafarAI?{' '}
-          <Link href="/register" className="font-semibold text-azure-700 underline-offset-2 hover:underline">
+          <AuthSwitchLink href="/register">
             Create an account
-          </Link>
+          </AuthSwitchLink>
         </>
       }
     >
@@ -102,7 +109,7 @@ export default function LoginPage() {
 
         <Field label="Email" required>
           {(control) => (
-            <Input {...control} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+            <Input {...control} name="email" className="text-base md:text-sm" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
           )}
         </Field>
 
@@ -112,10 +119,11 @@ export default function LoginPage() {
               <Input
                 {...control}
                 type={showPassword ? 'text' : 'password'}
+                name="password"
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="pr-12"
+                className="pr-12 text-base md:text-sm"
               />
               <PasswordToggle shown={showPassword} onToggle={() => setShowPassword((s) => !s)} />
             </div>
