@@ -1,0 +1,15 @@
+services:
+  api:
+    environment:
+      CORS_ORIGIN: "${STAGING_ORIGIN:?Set the approved HTTPS staging frontend origin}"
+      STAGING_AI_ENABLED: "1"
+      COPILOT_PROVIDER: "${COPILOT_PROVIDER:-mistral}"
+    secrets:
+      - mistral_api_key
+      - gemini_api_key
+
+secrets:
+  mistral_api_key:
+    file: "${STAGING_SECRETS_DIR:?Set the staging secret directory}/mistral-api-key"
+  gemini_api_key:
+    file: "${STAGING_SECRETS_DIR:?Set the staging secret directory}/gemini-api-key"

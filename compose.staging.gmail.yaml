@@ -1,0 +1,19 @@
+# Optional credentials for the API only. Network egress is managed separately.
+services:
+  api:
+    environment:
+      RECOVERY_SMTP_HOST: smtp.gmail.com
+      RECOVERY_SMTP_PORT: "465"
+      RECOVERY_PUBLIC_ORIGIN: "${STAGING_ORIGIN:?Set the approved HTTPS staging frontend origin}"
+    secrets:
+      - gmail_user
+      - gmail_app_password
+      - recovery_email_from
+
+secrets:
+  gmail_user:
+    file: "${STAGING_SECRETS_DIR:?Set STAGING_SECRETS_DIR to an external directory}/gmail-user"
+  gmail_app_password:
+    file: "${STAGING_SECRETS_DIR:?Set STAGING_SECRETS_DIR to an external directory}/gmail-app-password"
+  recovery_email_from:
+    file: "${STAGING_SECRETS_DIR:?Set STAGING_SECRETS_DIR to an external directory}/recovery-email-from"
