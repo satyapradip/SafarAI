@@ -300,7 +300,7 @@ export default function TripPlanPage() {
           <a href="#planner-summary" className="ml-auto inline-flex min-h-11 items-center text-sm font-semibold text-azure-700 underline underline-offset-4 lg:hidden">
             Trip summary
           </a>
-          <Button variant="ghost" size="sm" onClick={handleReset} type="button">
+          <Button variant="ghost" size="sm" onClick={handleReset} disabled={!restored} type="button">
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
             Start over
           </Button>
@@ -342,7 +342,8 @@ export default function TripPlanPage() {
           </div>
         )}
 
-        <form noValidate onSubmit={handleSubmit} className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
+        {/* The server preview must not accept edits before the linked or stored draft is applied. */}
+        <form noValidate inert={!restored} aria-busy={!restored} onSubmit={handleSubmit} className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
           <div className="min-w-0 space-y-6">
             {/* 1. Route */}
             <PlannerSection step={1} id="route" title="Where are you going?" description="Choose both places from the search results.">

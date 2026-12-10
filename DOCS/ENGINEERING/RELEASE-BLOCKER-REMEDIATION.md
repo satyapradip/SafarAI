@@ -179,3 +179,21 @@ Hosted acceptance remains blocked on the approved origin and ingress, authorized
 **Scale decision.** A full 1,000-vehicle response costs about 411 KiB before compression. Preserve the existing complete list and fleet CSV. For larger fleets, add optional cursor pagination to the interactive picker with a stable (createdAt, id) order. Ship it only with selection by ID, search across all authorized pages, and a full export test. The local 1,000-vehicle picker and full fleet CSV tests preserve those existing behaviors. These single-runner latency samples do not establish a production SLO.
 
 The initial GitGuardian finding was a mount identifier in a synthetic entrypoint test. The revised fixture reads infrastructure mount names from the base Compose file and passes Gmail mount names to its child probe. The 15 offline tests passed again. The PR checks show results for each pushed revision.
+
+## Direct planner entry with delayed JavaScript
+
+**Baseline:** integrated main 74bb9de4938483281a473a896a371022c6b55406. The [integrated release audit](https://github.com/satyapradip/SafarAI/pull/17) records the original 375 px failure. The Enter fix from PR #15 still handles an open suggestion list correctly. This separate failure occurs before the first suggestion list is available.
+
+On a direct visit, server-rendered controls accepted typing before React attached its handlers and restored the initial draft. The original place-picker-enter driver timed out waiting for the first option. The new planner-hydration driver holds only the local client JavaScript, types into the server preview when it accepts input, releases JavaScript, and checks the actual Pune suggestion. It failed on main and passed on the new build. The planner form now stays inert and the reset button stays disabled until the existing restore completes. Restore uses local state and storage; it does not wait for an external API.
+
+| Candidate check | Result |
+|---|---|
+| Cold-load Chromium regression | PASS at 375 px with the same held-bundle driver that failed on main |
+| Original keyboard regression | PASS twice at 375 and 1366 px without modifying the driver |
+| Original EV and petrol planner and traveler journey | PASS through production Next.js and loopback Express fixtures, including 1,000th vehicle selection, map recovery, station-response order and account isolation |
+| Production build, typecheck, lint | PASS on Node 24.22.1 and pnpm 11.22.0. An initial repeat build hit a Windows Prisma DLL lock from the test fixture processes. Stopping those fixtures before regeneration resolved it. |
+| Frontend Vitest | PASS, 913 assertions, no failures or skips |
+
+Run pnpm exec turbo run build, typecheck and lint individually with --concurrency=1. In frontend run pnpm exec vitest run --minWorkers=1 --maxWorkers=1. Then start the production frontend on 3196 and the repository planner and traveler API fixtures on 3197 and 3198. With one browser session per driver run playwright-cli run-code --filename against planner-hydration, place-picker-enter, release-planner and traveler-journey under frontend/tests. Keep screenshot output in a temporary directory.
+
+Changed files are frontend/src/app/trips/plan/page.tsx, frontend/tests/planner-hydration.browser.js and this checkpoint. The candidate requires review. Hosted sessions, delivery, directions, station telemetry and live models retain the external gates documented in the integrated audit.
