@@ -1,5 +1,30 @@
 # Garage privacy and route-map recovery
 
+## Place confirmation and traveler regression checkpoint
+
+[Traveler PR #15](https://github.com/satyapradip/SafarAI/pull/15) carries [implementation commit 9d78bf4](https://github.com/satyapradip/SafarAI/commit/9d78bf43e6d02ae782f31be3fe16d762d1c63659). GitGuardian passed. The [candidate CI job](https://github.com/satyapradip/SafarAI/actions/runs/48528776447/job/149090407833) passed, including all 56 database tests without skips and the migration, spatial and restore checks. Human review is pending.
+
+The branch starts at the PR #13 merge, f97d13df6968e8ae85a1f1441c2d2ea4de73914b. Its main CI passed. PR #13 had an automated comment and no recorded approval review.
+
+**Defect and fix.** On a 375 px viewport, editing the destination after highlighting a suggestion cleared the active index. With a settled result list, Enter reached the parent form, which moved focus away and closed the choices. The original planner timed out on Pune Hinjewadi. A focused browser regression independently observed an implicit submit and lost focus on the original code. The open combobox now handles Enter and selects only the explicitly active result. This preserves unconfirmed text and keyboard selection.
+
+| Provider-free evidence | Result |
+|---|---|
+| Original release planner driver, two consecutive runs | PASS on mobile petrol and desktop EV with normal keyboard and pointer input |
+| New place-picker browser regression, repeated | PASS at 375 and 1366 px |
+| Traveler journey, production Chromium and loopback Express | PASS including the last of 1,000 synthetic vehicles, out-of-order station responses, partial and failed street tiles, unavailable geometry, CoPilot and account isolation |
+| Station search, isolated delayed response | PASS. An older empty reply arrived after the newer result; the newer station remained selectable |
+| Charging holds, mobile and desktop | PASS. Controlled cancellation, offline recovery, one DELETE, ownership and account switch |
+| Entry, auth and garage browser drivers | PASS. Valid and invalid return paths, signup, rejected sign-in, two-tab restore, recovery retry and two distinct owners |
+| Vitest individual assertions | 912 frontend, 1,740 backend and 445 shared passed. 32 database-dependent assertions skipped locally. Zero failures |
+| Pinned production build, typecheck, lint, staged whitespace | PASS |
+
+The EV fixture covered 100 km in 2 h and used 15.2 kWh (100 × 0.145 + 2 × 0.35), giving 74.3% arrival from a 73.6 kWh battery starting at 95%. The independently editable cost calculator showed ₹160 at 16 kWh/100 km and ₹10/kWh. Petrol covered 120 km in 2 h, 8 L at 15 km/L, and ₹800 at ₹100/L. Fixture replies preserve unknown occupancy and distinguish local holds from operator bookings.
+
+**Reproduction.** Build with Node 24.22.1 and pnpm 11.22.0. Run pnpm exec turbo run build, typecheck and lint separately with --concurrency=1. In frontend, backend and packages/types run pnpm exec vitest run --minWorkers=1 --maxWorkers=1 --reporter=json and count individual assertion statuses. For browser checks use the production server at 127.0.0.1:3196 and planner-browser-api.ts / traveler-journey-api.ts on 3197 / 3198. Use playwright-cli run-code --filename for release-planner, place-picker-enter, traveler-journey, traveler-auth, traveler-entry, garage-session and charging-holds under frontend/tests. Use temporary screenshot paths or the corresponding documented local driver ports when replaying. A repeated run against a long-lived fixture returned HTTP 429 RATE_LIMITED from /routes/plan and surfaced a retry message. A fresh fixture passed the full journey without changing application rate limits.
+
+The component fix is in frontend/src/components/ui/combobox.tsx. The new regression is frontend/tests/place-picker-enter.browser.js. frontend/tests/traveler-journey.browser.js checks the large garage and delayed station order. Hosted HTTPS sessions, live provider accuracy, telemetry and email delivery require hosted acceptance.
+
 ## Release decision
 
 Base and PR #12 merge: `14211f89e2e2375e0d8b51e23ce238076b03144d`. Review branch: `fix/garage-basemap-readiness`. The candidate is an unstaged working tree. The [baseline workflow](https://github.com/satyapradip/SafarAI/actions/runs/48509686069/job/149024469232) passed, including the disposable PostGIS step. The reported 56 database tests belong to the base SHA. Candidate CI, GitGuardian and disposable PostGIS require a reviewed commit and PR.

@@ -11,6 +11,9 @@ async (page) => {
   let scenario = 'normal';
   const baseline = await (await context.request.get(api + '/fixture-status')).json();
   let delayReply;
+  let expandFirstGarage = true;
+  let releaseOldSearch;
+  const oldSearch = new Promise(resolve => { releaseOldSearch = resolve; });
   const external = [];
   let allowTiles = false;
   let delayTile;
@@ -46,6 +49,10 @@ async (page) => {
     if (!url.pathname.startsWith('/api/v1/')) return route.continue();
     const path = url.pathname.slice('/api/v1'.length);
     counts[path] = (counts[path] ?? 0) + 1;
+    if (path === '/stations' && url.searchParams.get('search') === 'Prior network') {
+      await oldSearch;
+      return route.fulfill({ json: { success: true, data: [] } });
+    }
     const upstream = await route.fetch({
       url: api + url.pathname + url.search,
       maxRedirects: 0,
@@ -55,6 +62,17 @@ async (page) => {
         'x-fixture-scenario': scenario,
       },
     });
+    // Exercise the final selectable vehicle in a large synthetic garage. Subsequent reads use Express unchanged.
+    if (path === '/vehicles' && expandFirstGarage && upstream.ok()) {
+      const payload = await upstream.json();
+      const saved = payload.data[0];
+      assert(saved, 'expected a saved fixture vehicle');
+      expandFirstGarage = false;
+      const others = Array.from({ length: 999 }, (_, i) => ({
+        ...saved, id: '00000000-0000-4000-8000-' + String(i + 1).padStart(12, '0'), model: 'Sample ' + i,
+      }));
+      return route.fulfill({ json: { ...payload, data: [...others, ...payload.data] } });
+    }
     if (path === '/copilot/query' && delayReply) await delayReply();
     return route.fulfill({ response: upstream });
   };
@@ -224,14 +242,22 @@ async (page) => {
     await page.getByText('Estimated 16 kWh · ₹160', { exact: true }).waitFor();
     await page.getByRole('link', {name: 'Charging stations', exact: true}).filter({visible: true}).click();
     await page.waitForURL(url => url.pathname === '/stations');
-    await page.getByPlaceholder('e.g. a station or network name').fill('Fixture');
+    const searchBox = page.getByPlaceholder('e.g. a station or network name');
+    await searchBox.fill('Prior network');
+    const priorRequest = page.waitForRequest(r => new URL(r.url()).searchParams.get('search') === 'Prior network');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await priorRequest;
+    await searchBox.fill('Fixture');
     await page.getByText('CCS2', { exact: true }).first().click();
     await page.getByLabel('Minimum power').selectOption('50');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
-    await page
-      .getByRole('link', { name: /View station details/ })
-      .first()
-      .click();
+    const detailsLink = page.getByRole('link', { name: /View station details/ }).first();
+    await detailsLink.waitFor();
+    const priorResponse = page.waitForResponse(r => new URL(r.url()).searchParams.get('search') === 'Prior network');
+    releaseOldSearch();
+    await (await priorResponse).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await detailsLink.click();
     await page.getByRole('heading', { name: 'Fixture Station' }).waitFor();
     await page.getByText(/50 kW/).first().waitFor();
     await page.goto(tripUrl);
@@ -435,6 +461,7 @@ async (page) => {
       liveProviderCalls: 0,
     };
   } finally {
+    releaseOldSearch();
     await context.unroute('**/*', intercept);
   }
 }
