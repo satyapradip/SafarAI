@@ -2,6 +2,20 @@
 
 Integrated application baseline `74bb9de4938483281a473a896a371022c6b55406`. Confirm the infrastructure diff before building and record it with the eventual image digests. The commands under runtime require separate approval for image builds, container startup, volumes, service connections and migrations. Public ingress, real provider calls, credentials and DNS have their own approval gates.
 
+## First free frontend preview
+
+For a personal, non-commercial evaluation, use a Vercel Hobby project and its generated HTTPS address. A domain purchase and a Cloudflare account are optional. Keep the full traveler journey on the local fixtures until the backend has an approved staging host. [Vercel fair use](https://vercel.com/docs/limits/fair-use-guidelines) · [Generated domains](https://vercel.com/docs/domains/working-with-domains)
+
+1. Review the two integrated-release PRs and confirm CI on the eventual main commit. In Vercel choose Add New → Project, select only the SafarAI repository and check the settings before the first deployment.
+2. Choose Next.js, root directory `frontend` and Node 24.x. Enable including files outside the root so the shared types package and root lockfile are available. Use Corepack with the root packageManager pin; confirm pnpm 11.22.0 in the build log. [Vercel package managers](https://vercel.com/docs/package-managers)
+3. Set the install command to `pnpm --filter @safarai/frontend... install --frozen-lockfile` and the build command to `pnpm --filter @safarai/types build && pnpm --filter @safarai/frontend build`. Keep the framework output directory default.
+4. For this frontend-only project, set `NEXT_PUBLIC_API_URL=/api/v1` and `NEXT_PUBLIC_WS_URL=/` for every environment you intend to preview before building. These relative paths keep requests on the preview host. Leave the standalone Docker build flag unset. Keep all backend credentials out of Vercel.
+5. On the generated HTTPS address, test the landing page, mobile and desktop layouts, and From/To handoff to the planner. Use only synthetic input. The preview has no authentication API, database, real route calculation, reservations, recovery delivery or live model service. Use the Network panel to confirm that no request targets localhost. Share it as a frontend preview only.
+
+**Local rehearsal:** the frontend-scoped build commands above succeeded using the installed frozen workspace and the two relative settings. Chromium preserved the guest trip inputs; a synthetic sign-in returned a same-origin 404 and displayed the error state. Zero foreign requests were observed during that check. Hosted build and browser verification remain pending.
+
+For full staging, first approve a stable HTTPS origin and ingress for both REST and Socket.IO, an isolated API service, PostGIS with separate migration/runtime identities, persistent Redis, and a recovery transport supported by the host. Obtain synthetic test accounts and mount references through the host's secret store. Keep local CoPilot and provider-free directions while the budget is zero. Render Free blocks Gmail SMTP on port 465, expires free Postgres after 30 days, and loses free Key Value data on restart. A Cloudflare Quick Tunnel ends when the process on your PC stops. [Render free limits](https://render.com/docs/free) · [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
 ## Configuration inventory
 
 Use a dedicated shell with an external secret directory. The existing project templates remain reference material. Compose does not import the local frontend or backend environment files. Examples below contain placeholders only.
