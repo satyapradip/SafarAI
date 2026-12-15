@@ -72,6 +72,12 @@ export function setSignOutState(state: SignOutState) {
   }
 }
 
+// Only input since the last successful rotation is reported. Never persist tokens or input data.
+let lastInputAt: number | null = null;
+export function recordSessionInput() {
+  lastInputAt = Date.now();
+}
+
 let refreshInFlight: Promise<RefreshedSession> | null = null;
 let refreshAbort: AbortController | null = null;
 /**
@@ -102,9 +108,11 @@ export function refreshSession(): Promise<RefreshedSession> {
     const rotate = async () => {
       // A sign-out can happen while another tab holds the rotation lock.
       if (controller.signal.aborted || sessionEpoch !== startedIn || signOutState()) throw new Error(SESSION_ENDED);
+      const inputAt = lastInputAt;
       const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
         credentials: 'include',
+        body: inputAt === null ? undefined : JSON.stringify({ activityAgeMs: Math.max(0, Date.now() - inputAt) }),
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
       });
@@ -113,6 +121,7 @@ export function refreshSession(): Promise<RefreshedSession> {
       const accessToken = body?.data?.accessToken;
       if (typeof accessToken !== 'string' || accessToken.length === 0) throw new Error('Refresh returned no token');
       if (sessionEpoch !== startedIn || signOutState()) throw new Error(SESSION_ENDED);
+      if (lastInputAt === inputAt) lastInputAt = null;
       setAccessToken(accessToken);
       return { accessToken, user: body.data.user };
     };
@@ -142,6 +151,7 @@ export function refreshSession(): Promise<RefreshedSession> {
  * still in flight discard its result. Call it before the sign-out request.
  */
 export function endSession(): number {
+  lastInputAt = null;
   sessionEpoch += 1;
   refreshAbort?.abort();
   refreshAbort = null;

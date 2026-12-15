@@ -66,7 +66,7 @@ export default function LoginPage() {
   return (
     <AuthShell
       title="Sign in to SafarAI"
-      description="Pick up your last trip or manage your saved vehicles."
+      description="You’ll stay signed in on this browser until you sign out or go 24 hours without activity."
       footer={
         <>
           New to SafarAI?{' '}

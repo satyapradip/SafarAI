@@ -17,6 +17,7 @@ import { prisma } from '../db/prisma.js';
 import { redis } from '../db/redis.js';
 import { config } from '../config/index.js';
 import { z } from 'zod';
+import { idleDeadlineMs, SESSION_IDLE_MS } from './session-idle.js';
 import {
   ConflictError,
   UnauthorizedError,
@@ -32,6 +33,7 @@ const refreshTokenClaimsSchema = z.object({
   credentialVersion: z.number().int().nonnegative().default(0),
   iat: z.number(),
   exp: z.number(),
+  idleUntil: z.number().int().positive().optional(),
 });
 
 export class AuthService {
@@ -59,7 +61,7 @@ export class AuthService {
     };
   }
 
-  private generateAccessToken(user: { id: string; email: string; role: string; fleetId?: string | null }, issuedAt: number): string {
+  private generateAccessToken(user: { id: string; email: string; role: string; fleetId?: string | null }, issuedAt: number, idleUntil = Math.round(issuedAt * 1000) + SESSION_IDLE_MS): string {
     const clientRole = (user.role === 'DRIVER' ? 'TRAVELER' : user.role) as UserRole;
     const payload: TokenPayload = {
       sub: user.id,
@@ -70,10 +72,10 @@ export class AuthService {
     const options: SignOptions = {
       expiresIn: config.JWT_ACCESS_EXPIRES_IN as unknown as number,
     };
-    return jwt.sign({ ...payload, iat: issuedAt }, config.JWT_SECRET, options);
+    return jwt.sign({ ...payload, iat: issuedAt, idleUntil }, config.JWT_SECRET, options);
   }
 
-  private generateRefreshToken(user: { id: string; email: string; role: string; fleetId?: string | null; credentialVersion: number }, issuedAt: number): {
+  private generateRefreshToken(user: { id: string; email: string; role: string; fleetId?: string | null; credentialVersion: number }, issuedAt: number, idleUntil = Math.round(issuedAt * 1000) + SESSION_IDLE_MS): {
     token: string;
     jti: string;
   } {
@@ -88,7 +90,7 @@ export class AuthService {
     const options: SignOptions = {
       expiresIn: config.JWT_REFRESH_EXPIRES_IN as unknown as number,
     };
-    const token = jwt.sign({ ...payload, iat: issuedAt, credentialVersion: user.credentialVersion }, config.JWT_REFRESH_SECRET, options);
+    const token = jwt.sign({ ...payload, iat: issuedAt, idleUntil, credentialVersion: user.credentialVersion }, config.JWT_REFRESH_SECRET, options);
     return { token, jti };
   }
 
@@ -159,7 +161,7 @@ export class AuthService {
     };
   }
 
-  async refresh(refreshToken: string): Promise<{ auth: AuthResponse; newRefreshToken: string }> {
+  async refresh(refreshToken: string, activityAgeMs?: number): Promise<{ auth: AuthResponse; newRefreshToken: string; idleUntil: number }> {
     if (!refreshToken) {
       throw new UnauthorizedError('Refresh token required');
     }
@@ -177,6 +179,15 @@ export class AuthService {
       throw new UnauthorizedError('Malformed refresh token');
     }
     const payload = claims.data;
+    const now = Math.round(issuedAt * 1000);
+    const previousDeadline = idleDeadlineMs(payload);
+    // Check the old deadline first. Even a new interaction cannot revive an expired session.
+    if (now >= previousDeadline) throw new UnauthorizedError('Session expired. Please sign in again.');
+    // Silent rotation (including socket reconnects) must preserve the original idle deadline.
+    // Only an elapsed duration is accepted, never a browser-supplied expiry date.
+    const idleUntil = activityAgeMs === undefined
+      ? previousDeadline
+      : Math.max(previousDeadline, now + SESSION_IDLE_MS - Math.max(0, activityAgeMs));
 
     // Check if token was previously revoked / replayed
     const isDenylisted = await redis.exists(`denylist:token:${payload.jti}`);
@@ -205,8 +216,8 @@ export class AuthService {
       throw new UnauthorizedError('Refresh token reuse detected. Session terminated for security.');
     }
 
-    const newAccessToken = this.generateAccessToken(user, issuedAt);
-    const { token: newRefreshToken } = this.generateRefreshToken(user, issuedAt);
+    const newAccessToken = this.generateAccessToken(user, issuedAt, idleUntil);
+    const { token: newRefreshToken } = this.generateRefreshToken(user, issuedAt, idleUntil);
 
     return {
       auth: {
@@ -214,6 +225,7 @@ export class AuthService {
         accessToken: newAccessToken,
       },
       newRefreshToken,
+      idleUntil,
     };
   }
 
