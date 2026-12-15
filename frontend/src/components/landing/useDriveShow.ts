@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 const SCENE_KEY = 'safarai:drive-scene';
-export const INTERVAL_MS = 10_000;
+const INTERVAL_MS = 10_000;
 
 export function useDriveShow(count: number) {
   const container = useRef<HTMLElement>(null);

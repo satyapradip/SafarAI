@@ -3,12 +3,12 @@
 import Image from 'next/image';
 import localFont from 'next/font/local';
 import { useRef } from 'react';
-import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import mountains from '@/assets/drives/himalayas.webp';
 import desert from '@/assets/drives/rajasthan.webp';
 import coast from '@/assets/drives/coast.webp';
 import { JourneyStarter } from './JourneyStarter';
-import { INTERVAL_MS, useDriveShow } from './useDriveShow';
+import { useDriveShow } from './useDriveShow';
 import './drives.css';
 
 const poster = localFont({ src: '../../assets/fonts/anton-latin-400-normal.woff2', display: 'swap' });
@@ -57,24 +57,15 @@ export function LandingHero() {
         {drive.id !== 'desert' && <p>Plan your EV route, estimate arrival charge and find chargers along the way.</p>}
       </div>
 
-      <div className="drive-controls" role="group" aria-label="Scene controls">
+      <div className="drive-picker" role="group" aria-label="Choose scenery">
         {!reduced && (
-          <button type="button" aria-label={paused ? 'Play journey' : 'Pause journey'} onClick={() => setPaused(!paused)}>
-            {paused ? <Play size={17} fill="currentColor" /> : <Pause size={17} fill="currentColor" />}
+          <button type="button" className="drive-playback" aria-label={paused ? 'Play journey' : 'Pause journey'}
+            onClick={() => setPaused(!paused)}>
+            {paused ? <Play size={16} fill="currentColor" /> : <Pause size={16} fill="currentColor" />}
           </button>
         )}
-        <span className="drive-place" aria-live={playing ? 'off' : 'polite'}>{drive.name}</span>
-        {!reduced && <span className="drive-track" aria-hidden="true">
-          {playing && <span key={index} style={{ animationDuration: INTERVAL_MS + 'ms' }} />}
-        </span>}
-        <span className="drive-count">0{index + 1} / 0{drives.length}</span>
-        <button type="button" aria-label="Previous scene" onClick={() => move(-1)}><ArrowLeft size={20} /></button>
-        <button type="button" aria-label="Next scene" onClick={() => move(1)}><ArrowRight size={20} /></button>
-      </div>
-
-      <div className="drive-picker" role="group" aria-label="Choose scenery">
         {drives.map((item, i) => (
-          <button key={item.id} type="button" onClick={() => setIndex(i)}
+          <button key={item.id} className="drive-thumbnail" type="button" onClick={() => setIndex(i)}
             aria-label={'Show ' + item.name} aria-pressed={index === i}>
             <Image src={item.image} alt="" fill sizes="96px" />
           </button>
