@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { UserDto, UserRole } from '@safarai/types';
+import { monitorSessionIdle } from '@/lib/session-idle';
 import { clearLastPlannedTrip } from '@/lib/use-last-planned-trip';
 import { apiClient, setAccessToken, getAccessToken, refreshSession, endSession, getSessionEpoch, signOutState, setSignOutState, observeSignOutState, SIGN_OUT_KEY } from '@/lib/api-client';
 import { DEMO_SEED_PASSWORD, DEMO_SIGN_IN_UNAVAILABLE } from '@/lib/demo-access';
@@ -111,6 +112,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, [changeSession]);
+
+  useEffect(() => {
+    if (!user) return;
+    return monitorSessionIdle(() => {
+      changeSession();
+      setIsLoading(false);
+    });
+  }, [user, changeSession]);
 
   const startSession = async (endpoint: '/auth/login' | '/auth/register', body: { email: string; password: string; name?: string; role?: 'TRAVELER' }) => {
     const { epoch, controller } = changeSession();

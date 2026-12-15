@@ -22,7 +22,7 @@ export default function PrivacyPage() {
         <p>Place searches can send search terms to the geocoding provider. Maps can request tiles from OpenStreetMap and other configured map services. When available, route, elevation and weather providers receive the relevant locations. If you use the assistant, the configured AI service can receive your prompt and the trip or location context shown in the interface.</p>
       </PolicySection>
       <PolicySection title="Cookies, browser storage and retention">
-        <p>SafarAI uses a session cookie when you sign in. Browser storage remembers some interface preferences and planning drafts. The current site uses no marketing or optional analytics cookies. Unsaved server-side trip plans expire after 24 hours. Saved account and trip records support your ongoing use of the service.</p>
+        <p>A secure cookie keeps you signed in on this browser. After 24 hours of inactivity, you need to sign in again. On a shared device, sign out before you leave. Browser storage remembers some interface preferences and planning drafts. The current site uses no marketing or optional analytics cookies. Unsaved server-side trip plans expire after 24 hours. Saved account and trip records support your ongoing use of the service.</p>
       </PolicySection>
       <PolicySection title="Your data and deletion requests">
         <p>Use <Link href="/profile#account-data" className="font-semibold text-azure-700 underline">Privacy and account data in Profile</Link> to submit and check an account deletion request. Submitting a request leaves the account open while the request is reviewed. Backup retention and any legally required retention may affect when copies can be removed.</p>

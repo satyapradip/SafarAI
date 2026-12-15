@@ -26,6 +26,12 @@ export function tokenExpiresAtMs(token: string | null | undefined): number | nul
   return typeof exp === 'number' && Number.isFinite(exp) ? exp * 1000 : null;
 }
 
+/** Only for clearing the UI. Both API and realtime authentication enforce the signed deadline. */
+export function tokenIdleUntilMs(token: string | null): number | null {
+  const deadline = jwtPayload(token)?.idleUntil;
+  return typeof deadline === 'number' && Number.isSafeInteger(deadline) ? deadline : null;
+}
+
 /** The `sub` claim of a JWT, read without verification (only to tell identities apart); null otherwise. */
 export function tokenSubject(token: string | null | undefined): string | null {
   const payload = jwtPayload(token);

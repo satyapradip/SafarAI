@@ -1,4 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
+import { SESSION_IDLE_MS } from '../services/session-idle.js';
 import {
   registerRequestSchema,
   loginRequestSchema,
@@ -16,8 +18,10 @@ const COOKIE_OPTIONS = {
   secure: config.NODE_ENV === 'production',
   sameSite: 'strict' as const,
   path: '/api/v1/auth',
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
 };
+const refreshActivity = z.object({
+  activityAgeMs: z.number().int().nonnegative().max(SESSION_IDLE_MS).optional(),
+});
 
 export class AuthController {
   async register(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -25,7 +29,7 @@ export class AuthController {
       const validated = registerRequestSchema.parse(req.body);
       const { auth, refreshToken } = await authService.register(validated);
 
-      res.cookie('safarai_refresh', refreshToken, COOKIE_OPTIONS);
+      res.cookie('safarai_refresh', refreshToken, { ...COOKIE_OPTIONS, maxAge: SESSION_IDLE_MS });
 
       const response: ApiResponse<AuthResponse> = {
         success: true,
@@ -42,7 +46,7 @@ export class AuthController {
       const validated = loginRequestSchema.parse(req.body);
       const { auth, refreshToken } = await authService.login(validated);
 
-      res.cookie('safarai_refresh', refreshToken, COOKIE_OPTIONS);
+      res.cookie('safarai_refresh', refreshToken, { ...COOKIE_OPTIONS, maxAge: SESSION_IDLE_MS });
 
       const response: ApiResponse<AuthResponse> = {
         success: true,
@@ -61,9 +65,13 @@ export class AuthController {
         throw new UnauthorizedError('No refresh token cookie provided');
       }
 
-      const { auth, newRefreshToken } = await authService.refresh(refreshToken);
+      const { activityAgeMs } = refreshActivity.parse(req.body ?? {});
+      const { auth, newRefreshToken, idleUntil } = await authService.refresh(refreshToken, activityAgeMs);
 
-      res.cookie('safarai_refresh', newRefreshToken, COOKIE_OPTIONS);
+      res.cookie('safarai_refresh', newRefreshToken, {
+        ...COOKIE_OPTIONS,
+        maxAge: Math.max(0, idleUntil - Date.now()),
+      });
 
       const response: ApiResponse<AuthResponse> = {
         success: true,
@@ -80,10 +88,7 @@ export class AuthController {
       const refreshToken = req.cookies?.safarai_refresh;
       await authService.logout(refreshToken);
 
-      res.clearCookie('safarai_refresh', {
-        ...COOKIE_OPTIONS,
-        maxAge: 0,
-      });
+      res.clearCookie('safarai_refresh', COOKIE_OPTIONS);
 
       const response: ApiResponse<{ message: string }> = {
         success: true,

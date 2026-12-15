@@ -26,7 +26,11 @@ export const metadata: Metadata = {
   description: 'Plan an EV road trip, estimate arrival charge and find charging stations along the way.',
   keywords: ['EV', 'Electric Vehicle', 'Route Planner', 'Charging Station', 'Battery Health', 'SOH', 'PostGIS'],
   openGraph: { siteName: 'SafarAI', type: 'website', title: 'SafarAI', description: 'Plan EV trips with route, energy and charging information.' },
-  icons: { icon: [{ url: '/favicon.svg', type: 'image/svg+xml', sizes: 'any' }] },
+  // Give existing browser tabs a new icon URL when the brand artwork changes.
+  icons: {
+    icon: [{ url: '/favicon.svg?v=road-2', type: 'image/svg+xml', sizes: 'any' }],
+    apple: [{ url: '/apple-icon.png?v=road-2', sizes: '180x180', type: 'image/png' }],
+  },
 };
 
 export default function RootLayout({

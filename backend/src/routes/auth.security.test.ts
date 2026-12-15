@@ -181,6 +181,7 @@ describe('R1-D: self-registration can never create a privileged account', () => 
     expect(decode(res.body.data.accessToken)).toMatchObject({ sub: res.body.data.user.id, role: 'TRAVELER', fleetId: null });
     // The refresh token is an httpOnly cookie scoped to the auth routes.
     const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c) => c.startsWith('safarai_refresh='));
+    expect(cookie).toMatch(/Max-Age=86400;/);
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/Path=\/api\/v1\/auth/);
     expect(cookie).toMatch(/SameSite=Strict/i);
@@ -358,6 +359,55 @@ describe('R1-D: refresh rotation, replay revocation and logout', () => {
     const res = await request(app).post('/api/v1/auth/login').send({ email: user.email, password: PASSWORD });
     return { access: res.body.data.accessToken, cookie: refreshCookie(res), user };
   }
+
+  const hour = 60 * 60 * 1000;
+  const day = 24 * hour;
+  const rotate = (cookie: string) => request(app).post('/api/v1/auth/refresh').set('Cookie', cookie);
+
+  it('rejects both the access token and the refresh cookie at 24 idle hours even after a silent rotation', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const start = Date.now();
+    const { cookie, access } = await login();
+    expect(decode(access).idleUntil).toBe(start + day);
+    vi.setSystemTime(start + day - 60_000);
+    const silent = await rotate(cookie);
+    expect(silent.status).toBe(200);
+    expect(silent.headers['set-cookie'][0]).toMatch(/Max-Age=60;/);
+    expect(decode(silent.body.data.accessToken).idleUntil).toBe(start + day);
+    vi.setSystemTime(start + day);
+    const denied = await rotate(refreshCookie(silent)).send({ activityAgeMs: 0 });
+    expect(denied.status).toBe(401);
+    expect(denied.headers['set-cookie']).toBeUndefined();
+    const me = await request(app).get('/api/v1/auth/me').set('Authorization', 'Bearer ' + silent.body.data.accessToken);
+    expect(me.status).toBe(401);
+  });
+
+  it('credits the last interaction, not the time a background rotation delivers it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const start = Date.now();
+    const { cookie } = await login();
+    vi.setSystemTime(start + 23 * hour);
+    const active = await rotate(cookie).send({ activityAgeMs: 120_000 });
+    const deadline = start + 47 * hour - 120_000;
+    expect(active.status).toBe(200);
+    expect(decode(active.body.data.accessToken).idleUntil).toBe(deadline);
+    vi.setSystemTime(start + 25 * hour);
+    const again = await rotate(refreshCookie(active));
+    expect(again.status).toBe(200);
+    expect(decode(again.body.data.accessToken).idleUntil).toBe(deadline);
+    vi.setSystemTime(deadline);
+    expect((await rotate(refreshCookie(again))).status).toBe(401);
+  });
+
+  it('rejects a three-day-old legacy cookie and cannot extend a session using a negative age', async () => {
+    const { user, cookie } = await login();
+    const legacy = jwt.sign({
+      sub: user.id, jti: 'legacy', iat: Math.floor((Date.now() - 3 * day) / 1000),
+    }, config.JWT_REFRESH_SECRET, { expiresIn: '7d' });
+    expect((await rotate('safarai_refresh=' + legacy)).status).toBe(401);
+    expect((await rotate(cookie).send({ activityAgeMs: -1 })).status).toBe(400);
+    expect((await rotate(cookie)).status).toBe(200);
+  });
 
   it('refresh rotates the refresh token; the old one cannot be used again', async () => {
     const { cookie } = await login();

@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
+import { idleDeadlineMs } from '../services/session-idle.js';
 import { TokenPayload, UserRole, UserRoleEnum } from '@safarai/types';
 import { config } from '../config/index.js';
 import { prisma } from '../db/prisma.js';
@@ -15,6 +16,7 @@ const accessTokenClaimsSchema = z.object({
   fleetId: z.string().nullable().optional(),
   iat: z.number(),
   exp: z.number(),
+  idleUntil: z.number().int().positive().optional(),
 });
 
 export class InvalidAccessTokenError extends Error {
@@ -39,7 +41,9 @@ export function verifyAccessToken(token: string): { payload: TokenPayload; issue
     throw new InvalidAccessTokenError('INVALID');
   }
   const { sub, email, role, fleetId, iat, exp } = claims.data;
-  return { payload: { sub, email: email ?? '', role, fleetId, iat, exp }, issuedAtSec: iat, expiresAtMs: exp * 1000 };
+  const expiresAtMs = Math.min(exp * 1000, idleDeadlineMs(claims.data));
+  if (Date.now() >= expiresAtMs) throw new InvalidAccessTokenError('EXPIRED');
+  return { payload: { sub, email: email ?? '', role, fleetId, iat, exp }, issuedAtSec: iat, expiresAtMs };
 }
 
 /**
