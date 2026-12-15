@@ -122,18 +122,24 @@
   /* Let the illustrated ridge break across the bottom of the poster letters. */
   clip-path: polygon(0 0,100% 0,100% 94%,92% 90%,82% 93%,72% 98%,60% 97%,51% 100%,43% 94%,35% 100%,26% 92%,18% 100%,0 94%);
 }
-.drive-controls, .drive-picker {
+.drive-picker {
+  right: var(--gutter);
   position: absolute;
   bottom: calc(var(--inset) + 7.8rem);
   display: flex;
   gap: .75rem;
   align-items: center;
-  font-weight: 500;
-  text-shadow: 0 1px 5px #000;
 }
-.drive-controls { left: var(--gutter); }
-.drive-picker { right: var(--gutter); }
-.drive-picker button {
+.drive-playback {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  color: white;
+}
+.drive-playback svg { filter: drop-shadow(0 1px 3px #000b); }
+.drive-thumbnail {
   position: relative;
   border-radius: .8rem;
   width: clamp(4.5rem, 6.5vw, 7.5rem);
@@ -149,12 +155,8 @@
   bottom: var(--inset);
   gap: .5rem;
 }
-[data-scene="desert"] .drive-picker button { width: clamp(3rem, 4vw, 5rem); height: 3rem; }
-@media (min-width: 901px) and (max-width: 1170px) {
-  [data-scene="desert"] .drive-track, [data-scene="desert"] .drive-count { display: none; }
-}
-[data-scene="desert"] .drive-controls { bottom: var(--inset); }
-.drive-controls button, .drive-swap {
+[data-scene="desert"] .drive-thumbnail { width: clamp(3rem, 4vw, 5rem); height: 3rem; }
+.drive-swap {
   display: grid;
   place-items: center;
   width: 3rem;
@@ -162,15 +164,6 @@
   border: 1px solid #fffb;
   border-radius: 50%;
   background: rgb(0 0 0 / .2);
-}
-.drive-count { font-size: .875rem; font-variant-numeric: tabular-nums; }
-.drive-track { width: 8vw; height: 3px; border-radius: 3px; background: #fff6; overflow: hidden; }
-.drive-track span {
-  display: block;
-  height: 100%;
-  background: white;
-  transform-origin: left;
-  animation: drive-time linear both;
 }
 .drive-planner {
   position: absolute;
@@ -273,14 +266,10 @@
   [data-scene="desert"] .drive-copy { top: 12%; bottom: auto; }
   [data-scene="desert"] .drive-copy h1 { font-size: min(16vw, 12cqh); clip-path: none; }
   [data-scene="desert"] .drive-copy p { font-size: .72rem; letter-spacing: .25em; margin-bottom: .65rem; }
-  .drive-picker, .drive-count { display: none; }
-  .drive .drive-controls {
-    inset-inline: var(--gutter);
-    bottom: calc(var(--inset) + 14rem);
-    gap: .6rem;
-  }
-  .drive-place { margin-right: auto; }
-  .drive-track { flex: 1; }
+  .drive .drive-picker { right: var(--gutter); bottom: calc(var(--inset) + 14rem); gap: .5rem; }
+  /* Touch users swipe. Keep the scene choices available to keyboard and screen reader users. */
+  .drive .drive-thumbnail { width: 3rem; height: 3rem; }
+  .drive-picker:not(:has(.drive-thumbnail:focus-visible)) .drive-thumbnail { position: absolute; clip-path: inset(50%); }
   .drive .drive-planner { inset-inline: var(--gutter); width: auto; }
   .drive .drive-form { display: grid; gap: .8rem; padding: .85rem 1rem 1rem; }
   .drive .drive-form h2 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
@@ -294,7 +283,7 @@
 @media (max-width: 500px) and (max-height: 740px) {
   .drive-copy p { max-width: 19rem; margin-top: .55rem; font-size: .9rem; }
   .drive-copy h1 { font-size: 12vw; }
-  .drive .drive-controls { bottom: calc(var(--inset) + 13.1rem); }
+  .drive .drive-picker { bottom: calc(var(--inset) + 13.1rem); }
   .drive .drive-form { padding: .6rem .85rem; gap: .5rem; }
   .drive-nav { height: 4rem; }
 }
@@ -307,15 +296,14 @@
   @media (hover: hover) {
     .drive-submit:hover { box-shadow: 0 6px 22px #0004; transform: translateY(-2px); }
     .drive-submit:hover svg { transform: translate(3px, -3px); }
-    .drive-picker button:hover { transform: perspective(360px) rotateX(10deg) translateY(-4px); }
-    .drive-controls button:hover, .drive-swap:hover { background-color: #ffffff38; }
+    .drive-thumbnail:hover { transform: perspective(360px) rotateX(10deg) translateY(-4px); }
+    .drive-playback:hover, .drive-swap:hover { background-color: #ffffff38; }
     .drive-swap:hover svg { rotate: 180deg; }
   }
 }
 @keyframes drive-arrive { from { transform: perspective(750px) translateZ(-20px) rotateY(-5deg); } }
 @keyframes drive-settle { from { transform: perspective(750px) translateZ(-15px) rotateX(5deg); } }
 @keyframes drive-enter { from { opacity: 0; transform: translateY(10px); } }
-@keyframes drive-time { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 /* A raised destination and charger above the illustrated route. */
 .route-model { perspective: 900px; }

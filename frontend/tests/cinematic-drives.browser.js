@@ -12,8 +12,12 @@ async page => {
   const hero = page.locator('.drive');
   const resize = async (width, height) => {
     await page.setViewportSize({ width, height });
-    await page.waitForFunction(w => innerWidth === w, width);
+    await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height]);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+  const swipeLeft = async () => {
+    await hero.dispatchEvent('touchstart', { touches: [{ identifier: 1, clientX: 250, clientY: 250 }] });
+    await hero.dispatchEvent('touchend', { changedTouches: [{ identifier: 1, clientX: 100, clientY: 250 }] });
   };
   const scene = async name => {
     await page.locator('.drive[data-scene="' + name + '"]').waitFor({ timeout: 12000 });
@@ -28,20 +32,27 @@ async page => {
   const started = Date.now();
   await scene('desert');
   verify(Date.now() - started >= 9000, 'scene should last ten seconds');
+  verify(await hero.locator('.drive-controls, .drive-track, .drive-count, .drive-place').count() === 0, 'scene bar removed');
   await button('Pause journey').click();
   verify(await hero.getAttribute('data-playing') === 'false', 'paused');
-  await button('Next scene').click();
+  await button('Show Goa').click();
   await scene('sea');
   await page.reload();
   await scene('mountains');
-  await button('Previous scene').click();
+  await button('Show Goa').click();
   await scene('sea');
   const from = page.locator('#trip-starter-from');
   await from.fill('Panaji');
   verify(await hero.getAttribute('data-playing') === 'false', 'no auto-advance during editing');
-  await button('Next scene').click();
+  await button('Show Himalayas').click();
   await scene('mountains');
   verify(await from.inputValue() === 'Panaji', 'editing survives scene change');
+  await resize(390, 844);
+  await button('Pause journey').click();
+  const pause = await button('Play journey').boundingBox();
+  verify(pause.width >= 48 && pause.y + pause.height <= (await hero.locator('form').boundingBox()).y, 'mobile pause clears form');
+  await page.keyboard.press('Tab');
+  verify(await button('Show Himalayas').evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).clipPath === 'none'), 'mobile keyboard selection visible');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await button('Pause journey').waitFor({ state: 'hidden' });
   for (const [width, height] of [[320,640], [390,844], [768,1024], [1024,768], [1440,900]]) {
@@ -51,15 +62,17 @@ async page => {
       verify(await hero.getAttribute('data-playing') === 'false', 'no autoplay in reduced motion');
       verify(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page fits ' + width);
       await page.evaluate(() => document.fonts.ready);
-      const nav = await page.locator('.drive-nav').boundingBox();
       verify(!await button('Ask SafarAI CoPilot').isVisible(), 'floating button clears planner ' + width);
-      const heading = await hero.locator('h1').boundingBox();
-      verify(heading.y >= nav.y + nav.height - 1, 'title clears navigation ' + name + width);
+      // Read both bounds in the same frame, even if focus scrolls the page on resize.
+      const gap = await page.evaluate(() => document.querySelector('.drive h1').getBoundingClientRect().top
+        - document.querySelector('.drive-nav').getBoundingClientRect().bottom);
+      verify(gap >= -1, 'title clears navigation ' + name + width + ' gap ' + gap);
       verify(await hero.locator('h1').evaluate(h => h.scrollWidth <= h.clientWidth + 2), 'heading fits ' + name + width);
-      const controls = await hero.locator('.drive-controls').boundingBox();
+      const picker = await hero.locator('.drive-picker').boundingBox();
       const form = await hero.locator('form').boundingBox();
-      verify(controls.y + controls.height <= form.y || controls.x + controls.width <= form.x, 'controls clear form ' + name + width);
-      await button('Next scene').click();
+      verify(picker.y + picker.height <= form.y || picker.x + picker.width <= form.x, 'picker clears form ' + name + width);
+      if (width <= 900) await swipeLeft();
+      else await button('Show ' + ({mountains: 'Rajasthan', desert: 'Goa', sea: 'Himalayas'})[name]).click();
     }
   }
   const how = page.locator('#how');
