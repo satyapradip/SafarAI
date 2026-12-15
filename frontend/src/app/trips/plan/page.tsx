@@ -294,9 +294,9 @@ export default function TripPlanPage() {
   return (
     <div className="pb-16 text-slate-900">
       {/* Page toolbar under the app shell header (the shell provides brand and navigation). */}
-      <div className="sticky top-16 z-30 border-b border-slate-200 bg-surface">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <h1 className="font-display text-lg font-semibold text-slate-900">Plan a trip</h1>
+      <div className="sticky top-16 journey-overlay z-30 border-b border-slate-200">
+        <div className="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-1 px-3 sm:px-6 lg:px-8">
+          <h1 className="font-display text-base font-semibold text-slate-900 sm:text-xl">Plan a trip</h1>
           <a href="#planner-summary" className="ml-auto inline-flex min-h-11 items-center text-sm font-semibold text-azure-700 underline underline-offset-4 lg:hidden">
             Trip summary
           </a>
@@ -309,8 +309,7 @@ export default function TripPlanPage() {
 
       <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 lg:px-8 lg:pt-8">
         <p className="max-w-2xl text-base text-slate-700">
-          Choose your places and vehicle to plan the drive. For an EV, the results show your arrival charge
-          estimate and which vehicle or energy values were assumed.
+          Choose a start, destination and vehicle. For electric drives, you’ll see your estimated arrival charge and any assumptions behind it.
         </p>
 
         {replanNotice && (

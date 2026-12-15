@@ -36,6 +36,25 @@
 }
 
 @layer utilities {
+  .auth-form input:not([type="checkbox"]) {
+    min-height: 3rem;
+    font-size: 1rem;
+  }
+
+  .auth-form input:not([type="checkbox"], :focus-visible, [aria-invalid="true"]) {
+    border-color: color-mix(in srgb, rgb(var(--slate-500)) 65%, rgb(var(--slate-400)));
+  }
+
+  .auth-form a:not(.trip-action) {
+    color: rgb(var(--azure-700));
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .auth-form a:not(.trip-action):hover {
+    text-decoration-thickness: 2px;
+  }
+
   .journey-surface {
     background-image: radial-gradient(ellipse at 88% 2%, rgb(var(--blue-accent) / 0.07), transparent 56%);
   }
@@ -50,65 +69,9 @@
     letter-spacing: -0.018em;
   }
 
-  .entry-hero {
-    display: grid;
-    grid-template-areas: "intro" "art" "starter";
-    gap: 1rem;
-    padding-block: clamp(1.5rem, 4vw, 4rem);
-  }
-
-  .entry-intro { grid-area: intro; }
-  .entry-starter { grid-area: starter; min-width: 0; }
-
-  .journey-hero-heading {
-    font-size: clamp(2.9rem, 6.1vw, 5.5rem);
-    line-height: 0.98;
-    letter-spacing: -0.065em;
-  }
-  .journey-hero-heading em { letter-spacing: -0.035em; }
-
-  .journey-hero-photo {
-    grid-area: art;
-    position: relative;
-    overflow: hidden;
-    height: clamp(7rem, 24vw, 13rem);
-    margin-inline: calc(-1 * clamp(1.25rem, 5vw, 2rem));
-    pointer-events: none;
-    --scene-mask: radial-gradient(ellipse 77% 80% at 58% 54%, black 38%, transparent 96%);
-    mask-image: var(--scene-mask), linear-gradient(to bottom, transparent, black 14% 86%, transparent),
-      linear-gradient(to right, transparent, black 10% 90%, transparent);
-    mask-composite: intersect;
-  }
-
-  [data-theme='dark'] .journey-hero-photo img {
-    filter: brightness(0.81) saturate(0.83);
-  }
-
-  @media (min-width: 960px) {
-    .entry-hero {
-      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-      grid-template-areas: "intro art" "starter art";
-      align-content: center;
-      column-gap: clamp(2rem, 4vw, 4rem);
-      row-gap: 2rem;
-      padding-block: clamp(2.5rem, 4.6vw, 5rem);
-    }
-    .journey-hero-photo {
-      height: auto;
-      min-height: 27rem;
-      margin: -2.5rem calc(-1 * clamp(2rem, 5vw, 5rem)) -2.5rem -2rem;
-      --scene-mask: radial-gradient(ellipse 66% 64% at 57% 52%, black 44%, transparent 97%);
-    }
-  }
-
   .journey-glass {
     background-color: var(--journey-glass-surface);
     backdrop-filter: blur(16px);
-  }
-
-  .journey-blue-band {
-    background: rgb(var(--journey-blue));
-    color: rgb(var(--journey-on-blue));
   }
 
   @supports (animation-timeline: view()) {
@@ -284,4 +247,21 @@
   background-color: rgba(15, 23, 42, 0.7);
   border: 1px solid rgba(51, 65, 85, 0.5);
   box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.3);
+}
+
+/* Reuse the negative space of the road at any size and on either theme. */
+.road-mark {
+  background: currentColor;
+  mask: url('/road.svg') center / contain no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .road-mark, .trip-action svg:not(.animate-spin) {
+    transition: transform var(--duration-card) var(--ease-standard);
+  }
+  .brand-link:is(:hover, :focus-visible) .road-mark {
+    transform: perspective(160px) rotateY(-24deg) translateY(-2px);
+  }
+  .trip-action:is(:hover,:focus-visible) svg:not(.animate-spin) {
+    transform: translateX(2px);
+  }
 }

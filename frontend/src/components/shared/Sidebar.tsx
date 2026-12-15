@@ -67,7 +67,7 @@ export function SidebarNav({ variant = 'sheet', onNavigate }: { variant?: 'rail'
     <nav aria-label="Main" className="journey-nav space-y-6">
       {sections.map((section) => (
         <div key={section.title}>
-          <p className={cn('mb-2 px-3 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500', classes.heading)}>
+          <p className={cn('mb-2 px-3 text-[0.68rem] font-semibold uppercase tracking-[0.15em] text-slate-500', classes.heading)}>
             {section.title}
           </p>
           <ul className="space-y-1">
@@ -82,14 +82,14 @@ export function SidebarNav({ variant = 'sheet', onNavigate }: { variant?: 'rail'
                     aria-current={active ? 'page' : undefined}
                     title={variant === 'rail' ? item.label : undefined}
                     className={cn(
-                      'flex min-h-[44px] items-center gap-3 rounded-control text-sm font-medium transition-colors duration-micro ease-standard',
+                      'flex min-h-12 items-center gap-3 rounded-control text-sm font-medium transition-colors duration-micro ease-standard',
                       'focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2',
                       classes.link,
-                      active ? 'bg-azure-50 text-azure-700' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
+                      active ? 'bg-action text-white shadow-raised' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
                       item.key === 'sos' && !active && 'text-crimson-700 hover:text-crimson-700'
                     )}
                   >
-                    <Icon className={cn('h-5 w-5 shrink-0', active ? 'text-azure-600' : item.key === 'sos' ? 'text-crimson-600' : 'text-slate-400')} aria-hidden="true" />
+                    <Icon className={cn('h-5 w-5 shrink-0', active ? 'text-white' : item.key === 'sos' ? 'text-crimson-600' : 'text-slate-400')} aria-hidden="true" />
                     <span className={classes.label}>{item.label}</span>
                   </Link>
                 </li>

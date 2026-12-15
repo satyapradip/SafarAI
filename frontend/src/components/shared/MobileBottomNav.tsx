@@ -23,7 +23,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-surface md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-surface shadow-overlay md:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <ul className="mx-auto flex max-w-md items-stretch justify-between px-2">
@@ -43,7 +43,7 @@ export function MobileBottomNav() {
                 )}
               >
                 <span
-                  className={cn('flex h-7 w-12 items-center justify-center rounded-pill', active && 'bg-azure-50')}
+                  className={cn('flex h-7 w-12 items-center justify-center rounded-pill', active && 'bg-action text-white')}
                   aria-hidden="true"
                 >
                   <Icon className="h-5 w-5" />

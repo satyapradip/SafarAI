@@ -18,12 +18,12 @@ const editorial = localFont({ src: '../assets/fonts/instrument-serif-latin-400-i
 export const metadata: Metadata = {
   // Each page names itself (route layouts set `title`); the landing page uses the default.
   title: {
-    default: 'SafarAI — Unified EV Journey Intelligence Platform',
+    default: 'SafarAI — EV road trips and charging',
     template: '%s · SafarAI',
   },
   // Only implemented capabilities: holds are local (never charger reservations) and no dispatch or
   // roadside-assistance provider is connected (DOCS/PAGES.md §7.3, §6.6).
-  description: 'Energy-aware EV route planning, charging station discovery, and battery health analytics.',
+  description: 'Plan an EV road trip, estimate arrival charge and find charging stations along the way.',
   keywords: ['EV', 'Electric Vehicle', 'Route Planner', 'Charging Station', 'Battery Health', 'SOH', 'PostGIS'],
   openGraph: { siteName: 'SafarAI', type: 'website', title: 'SafarAI', description: 'Plan EV trips with route, energy and charging information.' },
   icons: { icon: [{ url: '/favicon.svg', type: 'image/svg+xml', sizes: 'any' }] },

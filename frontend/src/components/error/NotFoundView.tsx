@@ -130,7 +130,7 @@ export function NotFoundView() {
           <button
             type="button"
             onClick={toggleAmbientAudio}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border backdrop-blur-md transition-all cursor-pointer ${
+            className={`flex min-h-12 items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border backdrop-blur-md transition cursor-pointer ${
               isAudioPlaying
                 ? 'bg-cyan-500/20 border-cyan-400/40 text-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.3)]'
                 : 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10'
@@ -139,7 +139,7 @@ export function NotFoundView() {
           >
             {isAudioPlaying ? (
               <>
-                <Volume2 className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+                <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
                 <span className="text-[11px]">Ambiance On</span>
               </>
             ) : (
@@ -151,7 +151,7 @@ export function NotFoundView() {
           </button>
 
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-obsidian-panel/60 border border-slate-700/80 text-[11px] text-slate-300 font-mono">
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping" />
+            <span className="w-2 h-2 rounded-full bg-amber-400" />
             <span>LAT 404° • UNMAPPED SECTOR</span>
           </div>
         </div>
@@ -176,7 +176,7 @@ export function NotFoundView() {
         <div className="mt-3 sm:mt-5 text-center max-w-xl mx-auto space-y-3">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-cyan-950/60 border border-cyan-500/30 text-cyan-300 text-xs font-semibold backdrop-blur-md">
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            <span>Lost in coordinates, never stranded in spirit</span>
+            <span>Find another route</span>
           </div>
 
           <p className="text-slate-400 text-xs sm:text-sm leading-relaxed max-w-md mx-auto">
@@ -195,8 +195,8 @@ export function NotFoundView() {
                 aria-label="Destination to plan a trip to"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Where would you like to travel? (e.g. Pune, Lonavala)"
-                className="w-full min-h-[48px] pl-11 pr-28 py-2.5 sm:py-3 rounded-2xl bg-obsidian/80 border border-slate-700/80 text-white placeholder-slate-500 text-xs sm:text-sm focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 shadow-lg backdrop-blur-xl transition"
+                placeholder="Enter a destination"
+                className="w-full min-h-[48px] pl-11 pr-28 py-2.5 sm:py-3 rounded-2xl bg-obsidian/80 border border-slate-700/80 text-white placeholder-slate-500 text-xs sm:text-sm focus-visible:ring-2 focus-visible:ring-azure-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 shadow-lg backdrop-blur-xl transition"
               />
               <button
                 type="submit"

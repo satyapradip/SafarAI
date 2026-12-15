@@ -587,18 +587,18 @@ function RoutePlannerContent() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* Header with Antigravity Glassmorphism and High Contrast */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 rounded-3xl bg-surface/95 backdrop-blur-xl border border-slate-200/90 shadow-soft-float">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-5 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-2xl bg-azure-50 text-azure-600 border border-azure-200/60 shadow-xs">
               <Navigation className="w-5 h-5" />
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 font-display tracking-tight">
-              Route & Range Intelligence Planner
+            <h1 className="font-display text-[clamp(1.75rem,3vw,2.6rem)] font-semibold tracking-tight leading-tight text-slate-900">
+              Route and range
             </h1>
           </div>
           <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1.5 max-w-2xl">
-            Deterministic physics simulation: aerodynamic drag, temperature efficiency loss, elevation gradients, and corridor fast-chargers.
+            Explore how temperature, elevation and driving conditions affect your estimated range.
           </p>
         </div>
 
@@ -714,14 +714,14 @@ function RoutePlannerContent() {
         <div className="grid grid-cols-1 md:grid-cols-[1fr,auto,1fr] items-center gap-3 relative z-40">
           {/* Origin Search */}
           <div className="relative">
-            <label className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block mb-1">
+            <label htmlFor="range-start" className="text-xs font-semibold text-emerald-700 block mb-1">
               Starting Location (Origin)
             </label>
             <div className="relative flex items-center">
               <MapPin className="w-4 h-4 text-emerald-600 absolute left-3.5 pointer-events-none" />
               <input
                 type="text"
-                value={originQuery}
+                id="range-start" value={originQuery}
                 onChange={(e) => {
                   setOriginQuery(e.target.value);
                   setActiveDropdown('origin');
@@ -730,7 +730,7 @@ function RoutePlannerContent() {
                 onKeyDown={handleOriginKeyDown}
                 onBlur={handleOriginBlur}
                 placeholder="Search any Indian city, airport, landmark (e.g. Kolkata, Mumbai)..."
-                className="w-full h-12 pl-10 pr-9 rounded-2xl bg-slate-50 border-2 border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-surface transition-all shadow-xs"
+                className="w-full h-12 pl-10 pr-9 rounded-control bg-surface border border-slate-200 text-base sm:text-sm font-semibold text-slate-900 focus-visible:ring-2 focus-visible:ring-azure-500 focus:border-emerald-500 focus:bg-surface transition shadow-xs"
               />
               {originQuery && (
                 <button
@@ -789,7 +789,7 @@ function RoutePlannerContent() {
               type="button"
               onClick={handleSwapLocations}
               title="Swap Origin and Destination"
-              className="h-11 w-11 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 border-2 border-slate-900/10 flex items-center justify-center shadow-sm active:scale-95 transition-all"
+              className="h-11 w-11 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 border-2 border-slate-900/10 flex items-center justify-center shadow-sm active:scale-95 transition"
             >
               <ArrowLeftRight className="w-4 h-4" />
             </button>
@@ -797,14 +797,14 @@ function RoutePlannerContent() {
 
           {/* Destination Search */}
           <div className="relative">
-            <label className="text-[10px] font-extrabold uppercase tracking-wider text-azure-700 block mb-1">
+            <label htmlFor="range-end" className="text-xs font-semibold text-azure-700 block mb-1">
               Destination Location
             </label>
             <div className="relative flex items-center">
               <Flag className="w-4 h-4 text-azure-600 absolute left-3.5 pointer-events-none" />
               <input
                 type="text"
-                value={destQuery}
+                id="range-end" value={destQuery}
                 onChange={(e) => {
                   setDestQuery(e.target.value);
                   setActiveDropdown('destination');
@@ -813,7 +813,7 @@ function RoutePlannerContent() {
                 onKeyDown={handleDestKeyDown}
                 onBlur={handleDestBlur}
                 placeholder="Search destination city (e.g. Goa, Pune, Agra)..."
-                className="w-full h-12 pl-10 pr-9 rounded-2xl bg-slate-50 border-2 border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-azure-500 focus:bg-surface transition-all shadow-xs"
+                className="w-full h-12 pl-10 pr-9 rounded-control bg-surface border border-slate-200 text-base sm:text-sm font-semibold text-slate-900 focus-visible:ring-2 focus-visible:ring-azure-500 focus:border-azure-500 focus:bg-surface transition shadow-xs"
               />
               {destQuery && (
                 <button
@@ -879,7 +879,7 @@ function RoutePlannerContent() {
                 key={preset.id}
                 type="button"
                 onClick={() => handleSelectPreset(preset)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
+                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition ${
                   isSelected
                     ? 'bg-azure-600 text-white shadow-sm ring-2 ring-azure-400/50'
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
@@ -904,7 +904,7 @@ function RoutePlannerContent() {
 
             {/* Vehicle Selector */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-300 flex items-center justify-between">
+              <label htmlFor="range-vehicle" className="text-xs font-semibold text-slate-300 flex items-center justify-between">
                 <span>Active Electric Vehicle</span>
                 <span className="text-[10px] text-emerald-400 font-normal">
                   {(() => {
@@ -914,13 +914,13 @@ function RoutePlannerContent() {
                 </span>
               </label>
               <select
-                value={selectedVehicleId}
+                id="range-vehicle" value={selectedVehicleId}
                 onChange={(e) => {
                   setSelectedVehicleId(e.target.value);
                   // Connectors were stated for the previous vehicle; they are not carried over.
                   setSelectedConnectors([]);
                 }}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 transition-colors"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus-visible:ring-2 focus-visible:ring-azure-500 focus:border-emerald-500 transition-colors"
               >
                 <option value="">Enter my battery facts</option>
                 {vehicles.map((v) => (
@@ -1016,7 +1016,7 @@ function RoutePlannerContent() {
                 value={currentSocPercent ?? ''}
                 onChange={(e) => setCurrentSocPercent(parseSocInput(e.target.value))}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200"
-                data-testid="planner-soc-input"
+                aria-label="Current battery percentage" data-testid="planner-soc-input"
               />
             </div>
 
@@ -1040,7 +1040,7 @@ function RoutePlannerContent() {
                 min="-10"
                 max="45"
                 step="1"
-                value={ambientTemperatureC}
+                aria-label="Outside temperature in Celsius" value={ambientTemperatureC}
                 onChange={(e) => setAmbientTemperatureC(Number(e.target.value))}
                 className="w-full h-1.5 bg-obsidian-panel rounded-lg appearance-none cursor-pointer accent-cyan-500"
               />
@@ -1086,7 +1086,7 @@ function RoutePlannerContent() {
                     min="18"
                     max="26"
                     step="1"
-                    value={targetCabinTempC}
+                    aria-label="Cabin temperature in Celsius" value={targetCabinTempC}
                     onChange={(e) => setTargetCabinTempC(Number(e.target.value))}
                     className="w-full h-1.5 bg-obsidian-panel rounded-lg appearance-none cursor-pointer accent-azure-500"
                   />
@@ -1112,7 +1112,7 @@ function RoutePlannerContent() {
                 min="0"
                 max="600"
                 step="25"
-                value={payloadKg}
+                aria-label="Payload in kilograms" value={payloadKg}
                 onChange={(e) => setPayloadKg(Number(e.target.value))}
                 className="w-full h-1.5 bg-obsidian-panel rounded-lg appearance-none cursor-pointer accent-amber-500"
               />
@@ -1313,7 +1313,7 @@ function RoutePlannerContent() {
             <button
               onClick={triggerCalculation}
               disabled={planMutation.isPending}
-              className="px-4 py-2 rounded-xl bg-action hover:bg-action-pressed text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50"
+              className="px-4 py-2 rounded-xl bg-action hover:bg-action-pressed text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition disabled:opacity-50"
             >
               <Navigation className="w-3.5 h-3.5" />
               <span>{planMutation.isPending ? 'Simulating...' : 'Recalculate Route'}</span>
@@ -1362,7 +1362,7 @@ function RoutePlannerContent() {
               {itineraryHref ? (
                 <Link
                   href={itineraryHref}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 active:scale-95 transition-all shrink-0 w-full sm:w-auto"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 active:scale-95 transition shrink-0 w-full sm:w-auto"
                 >
                   <Calendar className="w-4 h-4" />
                   <span>Open Multi-Day AI Itinerary</span>
@@ -1429,7 +1429,7 @@ function RoutePlannerContent() {
                 {liveHref ? (
                   <Link
                     href={liveHref}
-                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white font-black text-xs shadow-lg shadow-cyan-600/25 transition-all active:scale-95"
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white font-black text-xs shadow-lg shadow-cyan-600/25 transition active:scale-95"
                   >
                     <Navigation className="w-4 h-4" />
                     Start Live Navigation ➔

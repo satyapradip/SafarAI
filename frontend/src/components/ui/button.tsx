@@ -11,7 +11,7 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 const BASE =
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control font-sans font-semibold ' +
+  'trip-action inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control font-sans font-semibold ' +
   'transition duration-micro ease-standard select-none motion-safe:active:scale-[0.98] ' +
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500 focus-visible:ring-offset-2 ' +
   'disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60';

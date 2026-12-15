@@ -66,7 +66,7 @@ export default function LoginPage() {
   return (
     <AuthShell
       title="Sign in to SafarAI"
-      description="Open your saved trips and vehicles, or pick up a drive you’ve already planned."
+      description="Pick up your last trip or manage your saved vehicles."
       footer={
         <>
           New to SafarAI?{' '}
@@ -130,7 +130,7 @@ export default function LoginPage() {
           )}
         </Field>
 
-        <Link href="/forgot-password" className="block text-sm font-semibold underline">Forgot password?</Link>
+        <Link href="/forgot-password" className="inline-flex min-h-10 items-center text-sm font-semibold">Forgot password?</Link>
         <Button type="submit" size="lg" className="w-full" isLoading={isSubmitting} disabled={isDemoSubmitting}>
           {isSubmitting ? 'Signing in…' : 'Sign in'}
           {!isSubmitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}

@@ -1,0 +1,381 @@
+/* The hero owns its palette. Light and dark application themes remain independent. */
+.drive-page {
+  --gutter: clamp(1.25rem, 5vw, 6rem);
+  --wine: #610d12;
+  --cream: #fffaf1;
+}
+.drive-nav {
+  margin: auto;
+  padding: 0 var(--gutter);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: clamp(4.5rem, 10svh, 6.5rem);
+  color: white;
+  transition: color .35s;
+}
+.drive-page:has(.drive[data-scene="desert"]) .drive-nav { color: var(--wine); }
+.drive-nav :is(a, button, .wordmark) { color: inherit; }
+.drive-nav nav { gap: 1vw; }
+.drive-nav nav a { font-size: 1rem; }
+.drive-nav :is(a, button):hover { color: inherit; background: rgb(128 128 128 / .22); }
+.drive-nav .drive-account {
+  border: 1px solid currentColor;
+  border-radius: var(--radius-md);
+  padding-inline: 1.25rem;
+}
+.drive-account::after { content: '↗'; }
+.drive {
+  position: relative;
+  isolation: isolate;
+  color: white;
+  background: #16252b;
+  height: max(42rem, 100svh);
+  overflow: hidden;
+  container-type: size;
+  --inset: max(1.75rem, 5svh);
+  --dock: rgb(13 19 22 / .76);
+  --action: var(--cream);
+  --action-ink: #10191b;
+}
+.drive[data-scene="desert"] {
+  --dock: rgb(80 9 16 / .87);
+  --action: #ffcf61;
+  --action-ink: #3d1410;
+  background: #f6d7bc;
+}
+.drive[data-scene="sea"] {
+  --dock: rgb(4 44 49 / .85);
+  --action: #dbffb1;
+}
+.drive-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .48s ease;
+}
+.drive-photo[aria-hidden="false"] { opacity: 1; z-index: -1; }
+.drive-photo img { object-fit: cover; object-position: 68% 55%; }
+.drive-photo.desert img { object-position: 15% 40%; }
+.drive-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgb(0 10 15 / .55), transparent 22%, transparent 60%, rgb(4 8 12 / .62)),
+    linear-gradient(to right, rgb(0 9 13 / .52), transparent 63%);
+}
+.drive-photo.desert::after {
+  background: linear-gradient(to bottom, #ffe1d3a8, transparent 39%, transparent 72%, #230e07a8);
+}
+.drive-copy {
+  position: absolute;
+  top: 21%;
+  left: var(--gutter);
+  text-shadow: 0 2px 15px #0006;
+  pointer-events: none;
+}
+.drive-copy h1 {
+  font-size: clamp(4rem, min(7.2vw, 12cqh), 9rem);
+  font-weight: 400;
+  line-height: .98;
+  letter-spacing: -.058em;
+}
+.drive:not([data-scene='desert']) .drive-copy h1 { font-family: Georgia, 'Times New Roman', serif; }
+.drive-copy em {
+  display: block;
+  font-family: var(--font-editorial), Georgia, serif;
+  font-size: 1.14em;
+  letter-spacing: -.02em;
+}
+.drive-copy p {
+  max-width: 26rem;
+  margin-top: 1.25rem;
+  font-size: clamp(1rem, 1.32vw, 1.35rem);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+[data-scene="desert"] .drive-copy {
+  left: 0;
+  width: 100%;
+  top: auto;
+  bottom: 55%;
+  color: var(--wine);
+  text-shadow: none;
+  text-align: center;
+}
+[data-scene="desert"] .drive-copy p {
+  max-width: none;
+  margin: 0 0 2cqh;
+  text-transform: uppercase;
+  font-size: clamp(.8rem, 1.25vw, 1.4rem);
+  font-weight: 700;
+  letter-spacing: .45em;
+}
+[data-scene="desert"] .drive-copy h1 {
+  font-size: min(14.7vw, 23cqh);
+  white-space: nowrap;
+  line-height: 1.06;
+  text-transform: uppercase;
+  letter-spacing: -.025em;
+  /* Let the illustrated ridge break across the bottom of the poster letters. */
+  clip-path: polygon(0 0,100% 0,100% 94%,92% 90%,82% 93%,72% 98%,60% 97%,51% 100%,43% 94%,35% 100%,26% 92%,18% 100%,0 94%);
+}
+.drive-controls, .drive-picker {
+  position: absolute;
+  bottom: calc(var(--inset) + 7.8rem);
+  display: flex;
+  gap: .75rem;
+  align-items: center;
+  font-weight: 500;
+  text-shadow: 0 1px 5px #000;
+}
+.drive-controls { left: var(--gutter); }
+.drive-picker { right: var(--gutter); }
+.drive-picker button {
+  position: relative;
+  border-radius: .8rem;
+  width: clamp(4.5rem, 6.5vw, 7.5rem);
+  aspect-ratio: 1.6;
+  overflow: hidden;
+  border: 1px solid #fff9;
+  box-shadow: 0 4px 16px #0003;
+}
+.drive-picker [aria-pressed="true"] { outline: 2px solid white; outline-offset: 2px; }
+.drive-picker img { object-fit: cover; }
+[data-scene="desert"] .drive-picker {
+  right: calc(var(--gutter) + clamp(20rem, 31vw, 29rem) + 1.5rem);
+  bottom: var(--inset);
+  gap: .5rem;
+}
+[data-scene="desert"] .drive-picker button { width: clamp(3rem, 4vw, 5rem); height: 3rem; }
+@media (min-width: 901px) and (max-width: 1170px) {
+  [data-scene="desert"] .drive-track, [data-scene="desert"] .drive-count { display: none; }
+}
+[data-scene="desert"] .drive-controls { bottom: var(--inset); }
+.drive-controls button, .drive-swap {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid #fffb;
+  border-radius: 50%;
+  background: rgb(0 0 0 / .2);
+}
+.drive-count { font-size: .875rem; font-variant-numeric: tabular-nums; }
+.drive-track { width: 8vw; height: 3px; border-radius: 3px; background: #fff6; overflow: hidden; }
+.drive-track span {
+  display: block;
+  height: 100%;
+  background: white;
+  transform-origin: left;
+  animation: drive-time linear both;
+}
+.drive-planner {
+  position: absolute;
+  bottom: var(--inset);
+  inset-inline: var(--gutter);
+}
+.drive-form {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  border-radius: 1.35rem;
+  padding: 1.12rem 1.4rem;
+  background: var(--dock);
+  border: 1px solid #ffffff63;
+  box-shadow: 0 16px 48px #0003;
+  backdrop-filter: blur(18px);
+  transition: background-color .35s;
+}
+.drive-form h2 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.drive-fields {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 2.2vw;
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+.drive-fields label {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1fr;
+  column-gap: 1rem;
+  min-width: 0;
+  cursor: text;
+  padding-inline: .6rem;
+  border-radius: .65rem;
+  font-size: .82rem;
+}
+.drive-fields label svg { grid-row: span 2; }
+.drive-fields input {
+  min-width: 0;
+  width: 100%;
+  background: none;
+  font-size: clamp(1rem, 1.35vw, 1.4rem);
+  font-weight: 600;
+  caret-color: var(--action);
+}
+.drive-fields input::placeholder { color: #ffffffe6; }
+.drive-fields label:focus-within { background: #ffffff1c; outline: 2px solid var(--action); outline-offset: 3px; }
+.drive-fields input:focus { outline: none; }
+.drive-swap svg { transform: rotate(90deg); }
+.drive-submit {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .85rem;
+  min-height: 3.35rem;
+  padding: .75rem 2vw;
+  font-weight: 650;
+  font-size: clamp(1rem, 1.25vw, 1.375rem);
+  color: var(--action-ink);
+  background-color: var(--action);
+  border-radius: var(--radius-md);
+}
+.drive :is(button, a):focus-visible, .drive-nav :is(button,a):focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 5px #15212b;
+}
+.drive .drive-submit:focus-visible { outline-color: white; }
+[data-scene="desert"] .drive-planner { left: auto; width: clamp(20rem, 31vw, 29rem); }
+[data-scene="desert"] .drive-form { display: grid; gap: .95rem; padding: 1.45rem; }
+[data-scene="desert"] .drive-form h2 {
+  position: static;
+  clip-path: none;
+  width: auto;
+  height: auto;
+  font-weight: 650;
+  font-size: clamp(1.6rem, 2.3vw, 2.5rem);
+  line-height: 1.2;
+}
+.drive-swap { align-self: center; }
+[data-scene="desert"] .drive-fields { grid-template-columns: 1fr; gap: 0; padding-right: 3.75rem; }
+[data-scene="desert"] .drive-fields label { padding: .35rem; border-bottom: 1px solid #fff5; }
+[data-scene="desert"] .drive-swap { position: absolute; right: 0; top: calc(50% - 1.5rem); border-radius: var(--radius-md); }
+[data-scene="desert"] .drive-swap svg { transform: none; }
+
+@media (max-width: 900px), (max-aspect-ratio: 1/1) {
+  .drive { height: max(40rem, 100svh); --inset: max(1rem, env(safe-area-inset-bottom)); }
+  .drive-photo { bottom: 10rem; }
+  .drive-photo::after { background: linear-gradient(#04101896, #0a151885 35%, transparent 55%, transparent 66%, #16252b 99%); }
+  .drive[data-scene="desert"] { background: #361616; }
+  .drive-photo.desert { bottom: 14rem; }
+  .drive-photo.desert::after { background: linear-gradient(#ffe3d4b0, transparent 48%, transparent 76%, #361616 100%); }
+  .drive-photo img { object-position: 71% center; }
+  .drive-photo.desert img { object-position: 6% center; }
+  .drive-copy { top: max(4.8rem, 12%); right: var(--gutter); }
+  .drive-copy h1 { font-size: clamp(2.8rem, min(12vw, 8cqh), 6rem); }
+  .drive-copy p { font-size: 1rem; max-width: 22rem; margin-top: .85rem; }
+  [data-scene="desert"] .drive-copy { top: 12%; bottom: auto; }
+  [data-scene="desert"] .drive-copy h1 { font-size: min(16vw, 12cqh); clip-path: none; }
+  [data-scene="desert"] .drive-copy p { font-size: .72rem; letter-spacing: .25em; margin-bottom: .65rem; }
+  .drive-picker, .drive-count { display: none; }
+  .drive .drive-controls {
+    inset-inline: var(--gutter);
+    bottom: calc(var(--inset) + 14rem);
+    gap: .6rem;
+  }
+  .drive-place { margin-right: auto; }
+  .drive-track { flex: 1; }
+  .drive .drive-planner { inset-inline: var(--gutter); width: auto; }
+  .drive .drive-form { display: grid; gap: .8rem; padding: .85rem 1rem 1rem; }
+  .drive .drive-form h2 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
+  .drive .drive-fields { grid-template-columns: 1fr; gap: 0; padding-right: 3.5rem; }
+  .drive .drive-fields label { padding: .3rem; border-bottom: 1px solid #fff5; }
+  .drive .drive-swap { position: absolute; right: 0; top: calc(50% - 1.5rem); }
+  .drive .drive-swap svg { transform: none; }
+  .drive-submit { min-height: 3rem; }
+  .drive-fields label { font-size: .75rem; column-gap: .65rem; }
+}
+@media (max-width: 500px) and (max-height: 740px) {
+  .drive-copy p { max-width: 19rem; margin-top: .55rem; font-size: .9rem; }
+  .drive-copy h1 { font-size: 12vw; }
+  .drive .drive-controls { bottom: calc(var(--inset) + 13.1rem); }
+  .drive .drive-form { padding: .6rem .85rem; gap: .5rem; }
+  .drive-nav { height: 4rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drive-copy { animation: drive-enter .46s var(--ease-standard); }
+  [data-scene="desert"] .drive-planner { animation: drive-arrive .48s var(--ease-standard); }
+  .drive:not([data-scene="desert"]) .drive-planner { animation: drive-settle .48s var(--ease-standard); }
+  .drive button, .drive button svg { transition: transform .32s var(--ease-standard), background-color .32s, box-shadow .32s; }
+  .drive button:active { transform: scale(.97); }
+  @media (hover: hover) {
+    .drive-submit:hover { box-shadow: 0 6px 22px #0004; transform: translateY(-2px); }
+    .drive-submit:hover svg { transform: translate(3px, -3px); }
+    .drive-picker button:hover { transform: perspective(360px) rotateX(10deg) translateY(-4px); }
+    .drive-controls button:hover, .drive-swap:hover { background-color: #ffffff38; }
+    .drive-swap:hover svg { rotate: 180deg; }
+  }
+}
+@keyframes drive-arrive { from { transform: perspective(750px) translateZ(-20px) rotateY(-5deg); } }
+@keyframes drive-settle { from { transform: perspective(750px) translateZ(-15px) rotateX(5deg); } }
+@keyframes drive-enter { from { opacity: 0; transform: translateY(10px); } }
+@keyframes drive-time { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* A raised destination and charger above the illustrated route. */
+.route-model { perspective: 900px; }
+.route-plane {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: rotateX(20deg) rotateZ(-4deg) scale(.94);
+}
+.route-plane > div { box-shadow: 0 12px #203143, 0 26px 36px -14px #0006; }
+.route-destination, .route-charge {
+  position: absolute;
+  color: white;
+  fill: #154566;
+  transform: translate(-50%, -96%) translateZ(25px) rotateX(-20deg);
+}
+.route-destination { left: 90%; top: 17.2%; }
+.route-charge { left: 44.6%; top: 56.7%; color: #5cebd2; }
+@media (prefers-reduced-motion: no-preference) {
+  .route-plane, .scenic-link img { transition: transform .45s var(--ease-standard); }
+  .route-model:is(:hover,:focus-visible) .route-plane { transform: rotateX(6deg) rotateZ(0); }
+  .scenic-link:is(:hover,:focus-visible) img { transform: scale(1.05); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-plane, .route-model:is(:hover,:focus-visible) .route-plane { transform: none; }
+}
+
+/* Keep the car on the same SVG path as the route, at every rendered size. */
+.route-car { display: none; }
+@supports (offset-path: path("M0 0 L1 1")) {
+  .route-car { display: inline; offset-anchor: 0 0; offset-distance: 24%; }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .route-model { view-timeline-name: --illustrated-drive; }
+      .route-car {
+        animation: drive-route linear both;
+        animation-timeline: --illustrated-drive;
+        animation-range: entry 35% exit 65%;
+      }
+      @keyframes drive-route {
+        from { offset-distance: 9%; }
+        to { offset-distance: 92%; }
+      }
+    }
+  }
+}
+
+/* The route joins the centres of consecutive stops, including when copy wraps. */
+.route-step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 1.25rem;
+  left: 1.25rem;
+  height: 100%;
+  border-left: 1px dashed rgb(var(--slate-400));
+}
+@media (min-width: 768px) {
+  .route-step:not(:last-child)::before {
+    width: 100%;
+    height: 0;
+    border-left: 0;
+    border-top: 1px dashed rgb(var(--slate-400));
+  }
+}

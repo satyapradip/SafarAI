@@ -9,7 +9,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { Notice } from '@/components/ui/notice';
-import { AuthShell, AuthSwitchLink, PasswordToggle } from '@/components/auth/AuthShell';
+import { AuthShell, AuthSwitchLink, PASSWORD_HINT, PasswordToggle } from '@/components/auth/AuthShell';
 
 /**
  * Create an account (DESIGN.md PAGE 02). Client checks mirror the backend's Zod rules (name ≥ 2 characters;
@@ -61,7 +61,7 @@ export default function RegisterPage() {
   return (
     <AuthShell
       title="Create your account"
-      description="Save your vehicle and keep your trip plans together."
+      description="Save your EV details and return to your trips."
       footer={
         <>
           Already have an account?{' '}
@@ -88,7 +88,7 @@ export default function RegisterPage() {
           )}
         </Field>
 
-        <Field label="Password" required hint="At least 8 characters, with an uppercase letter and a number." error={fieldErrors.password}>
+        <Field label="Password" required hint={PASSWORD_HINT} error={fieldErrors.password}>
           {(control) => (
             <div className="relative">
               <Input
@@ -109,7 +109,7 @@ export default function RegisterPage() {
           <input id="registration-terms" name="terms" type="checkbox" required className="mt-1 h-5 w-5 shrink-0 accent-azure-600" />
           <div className="space-y-1 text-sm text-slate-700">
             <label htmlFor="registration-terms" className="block font-medium">I agree to the terms of service.</label>
-            <p><Link href="/terms" className="text-azure-700 underline">Read the terms</Link>{' · '}<Link href="/privacy" className="text-azure-700 underline">Privacy notice</Link></p>
+            <p><Link href="/terms" className="font-medium">Read the terms</Link>{' · '}<Link href="/privacy" className="font-medium">Privacy notice</Link></p>
           </div>
         </div>
 

@@ -102,6 +102,7 @@ function AccountHoldHistory({ userId, sessionEpoch }: { userId: string; sessionE
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Charging"
         title="My charging holds"
         description="Review your charging records. A hold can only be cancelled before its slot starts."
         actions={<ButtonLink href="/stations" variant="secondary">Browse stations</ButtonLink>}

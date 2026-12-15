@@ -42,8 +42,8 @@ export function LandingHeader() {
   const account = user ? { href: '/dashboard', label: 'Dashboard' } : { href: '/login', label: 'Sign in' };
 
   return (
-    <header className="journey-overlay journey-nav sticky top-0 z-40 border-b border-slate-200/80">
-      <div className="mx-auto flex h-[4.5rem] max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:gap-4 lg:px-8">
+    <header className="drive-header absolute inset-x-0 top-0 z-40">
+      <div className="drive-nav">
         <Brand />
 
         <nav aria-label="Site" className="hidden items-center lg:flex">
@@ -55,12 +55,13 @@ export function LandingHeader() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <button type="button" aria-label="Ask SafarAI" title="Ask SafarAI" onClick={openCopilot}
+            className="hidden h-10 w-10 place-items-center rounded-full lg:grid">
+            <MessageSquareText size={19} aria-hidden="true" />
+          </button>
           <ThemeToggle />
-          <ButtonLink href={account.href} variant="ghost" className="hidden font-display sm:inline-flex">
+          <ButtonLink href={account.href} variant="ghost" className="drive-account hidden sm:inline-flex">
             {account.label}
-          </ButtonLink>
-          <ButtonLink href="/trips/plan" variant="primary" className="hidden font-display sm:inline-flex">
-            Plan a trip
           </ButtonLink>
           <button
             type="button"

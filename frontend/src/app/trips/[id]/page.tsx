@@ -233,7 +233,7 @@ function TripResultsContent() {
             <Link
               href={editPlanHref(tripId)}
               aria-label="Back to the planner"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-control text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500"
             >
               <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             </Link>
@@ -241,7 +241,7 @@ function TripResultsContent() {
               <p className="text-xs font-semibold uppercase tracking-[0.08em] text-azure-700">
                 {isEv ? 'Electric trip' : 'Trip'} · {intent.startDate}
               </p>
-              <h1 className="truncate font-display text-lg font-semibold text-slate-900 sm:text-xl">{routeTitle(intent)}</h1>
+              <h1 className="truncate font-display text-lg font-semibold text-slate-900 sm:text-2xl">{routeTitle(intent)}</h1>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">

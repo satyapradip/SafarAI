@@ -89,21 +89,21 @@ export default function FleetBatteryPage() {
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-extrabold uppercase tracking-wider mb-2 border border-blue-100">
-            <Truck className="w-3.5 h-3.5 text-blue-600" />
+          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-azure-50 text-azure-700 text-xs font-semibold tracking-wide mb-2">
+            <Truck className="w-4 h-4 text-azure-700" />
             <span>Commercial Fleet Asset Management</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 font-display">
-            Fleet Battery Health & Degradation Matrix
+          <h1 className="font-display text-[clamp(1.75rem,3vw,2.6rem)] font-semibold tracking-tight leading-tight text-slate-900">
+            Fleet battery health
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Monitor electrochemical degradation, identify excessive DC fast charging, and prevent premature battery failure.
+            Review battery degradation estimates and charging patterns across your fleet.
           </p>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button onClick={handleExportCsv} variant="secondary">
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Export Fleet CSV</span>
@@ -186,7 +186,7 @@ export default function FleetBatteryPage() {
           <button
             key={tier}
             onClick={() => setFilterTier(tier)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${
               filterTier === tier
                 ? 'bg-azure-600 text-white shadow-sm'
                 : 'bg-surface hover:bg-slate-50 text-slate-700 border border-slate-200'

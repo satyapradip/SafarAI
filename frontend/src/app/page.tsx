@@ -15,7 +15,7 @@ import { LandingFooter } from '@/components/landing/LandingFooter';
  */
 export default function RootLandingPage() {
   return (
-    <div className="min-h-screen bg-canvas text-slate-900">
+    <div className="drive-page relative min-h-screen bg-canvas text-slate-900">
       <a
         href="#main-content"
         className="sr-only z-[60] rounded-control bg-azure-600 px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-3"
@@ -23,12 +23,12 @@ export default function RootLandingPage() {
         Skip to main content
       </a>
       <LandingHeader />
-      <main id="main-content" tabIndex={-1} className="focus:outline-none">
+      <main id="main-content" tabIndex={-1} className="focus-visible:outline-offset-[-3px]">
         <LandingHero />
+        <ExampleRoutesSection />
         <CapabilitiesSection />
         <HowItWorksSection />
         <CopilotSection />
-        <ExampleRoutesSection />
       </main>
       <LandingFooter />
     </div>

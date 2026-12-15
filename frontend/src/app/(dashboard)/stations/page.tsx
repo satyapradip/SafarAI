@@ -233,6 +233,7 @@ export default function StationsPage() {
       {/* Result count: stations returned by the API, nothing derived. Shown only after a search has run;
           before that a "0" would read as a result. */}
       <PageHeader
+        eyebrow="Explore"
         title="Charging stations"
         description={`Search SafarAI's station records by name, or near a location you choose (within ${STATION_SEARCH_RADIUS_KM} km, straight-line). Availability is shown only when a source reports it.`}
         actions={(
