@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
+import coast from '@/assets/drives/coast.webp';
 import { ArrowRight, Clock, Compass, Radio, Zap } from 'lucide-react';
 import { ButtonLink } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -48,7 +50,7 @@ export function JourneyCard({
       )}
       data-testid="dashboard-journey"
     >
-      <ContourLines />
+      {trip ? <ContourLines /> : <div className="relative -mx-6 -mt-6 mb-6 h-36 overflow-hidden sm:-mx-8 sm:-mt-8"><Image fill alt="" sizes="(min-width: 960px) 60vw, 100vw" src={coast} className="object-cover object-[65%_58%]" /></div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p id="journey-heading" className="text-xs font-semibold uppercase tracking-[0.08em] text-azure-700">
           Continue your journey

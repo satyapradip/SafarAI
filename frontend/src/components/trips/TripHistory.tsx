@@ -78,7 +78,7 @@ function TripHistoryContent() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Trips"
+        eyebrow="Travel journal"
         title="My trips"
         description="Journeys started from your plans and trips recorded on your account."
         actions={

@@ -26,7 +26,7 @@ The interface must communicate three ideas immediately:
 
 ### Design language — Premium Minimalism + Modern Mobility + Editorial Typography
 
-- **Premium minimalism:** dominant warm beige canvas, lighter surfaces, hairline borders and soft shadows. Type, spacing and alignment establish hierarchy, while navigation and small overlays may use frosted glass.
+- **Premium minimalism:** dominant warm ivory canvas, lighter surfaces, hairline borders and soft shadows. Type, spacing and alignment establish hierarchy, while navigation and small overlays may use frosted glass.
 - **Modern mobility:** deep blue for actions and focus, near-black for high-contrast sections, and travel imagery or route maps where they support the page. Use tabular figures for telemetry and energy data.
 - **Editorial typography:** Space Grotesk headlines in sentence case, short supporting copy and generous line height. Use Instrument Serif italic for a short editorial phrase.
 
@@ -122,14 +122,14 @@ CSS variables are the single source of truth (`frontend/src/styles/tokens.css`, 
 --slate-700: #334155;   /* secondary text */
 --slate-500: #536271;   /* tertiary text on beige */
 --slate-400: #94a3b8;   /* icons, placeholders, disabled; never body text */
---slate-200: #e2e8f0;   /* hairline borders */
+--slate-200: #dedfdc;   /* hairline borders */
 --slate-100: #f1f5f9;   /* subtle fills */
 
 /* Surfaces */
---canvas:          #f2e8d5;  /* warm beige canvas */
---surface:         #fcf7eb;  /* cream cards and forms */
---surface-subtle:  #eaddc6;  /* inset areas */
---surface-overlay: rgba(252,247,235,.88); /* translucent navigation and map overlays */
+--canvas:          #f6f5f0;  /* warm beige canvas */
+--surface:         #fffefa;  /* porcelain cards and forms */
+--surface-subtle:  #efede6;  /* inset areas */
+--surface-overlay: rgba(255,254,250,.88); /* translucent navigation and map overlays */
 ```
 
 ## 3.2 Semantic usage
@@ -154,7 +154,7 @@ Never use color as the only signal. Pair it with text, iconography or shape.
 
 Inter, Space Grotesk and Instrument Serif load through `next/font/local`. The bundled Latin WOFF2 assets come from Fontsource 5.3.0 and retain their SIL Open Font Licenses. Use Space Grotesk for headings, navigation and the wordmark, Inter for body text and forms, and Instrument Serif italic for the landing accent.
 
-Warm beige is the primary daytime canvas, with deep-blue section backgrounds and black footer and driving surfaces. The navbar theme toggle switches the shared canvas to black and remembers the selection on the device. The initial setting follows the device preference. Use glass for navigation, overlays and the landing trip starter. Group related content using whitespace and dividers. The road illustration bleeds to the hero edge on wide screens and occupies a dedicated band on phones. The S-shaped route mark appears in the wordmark and favicon. Smooth scrolling and small motion enhancements respect the system reduced-motion setting.
+The daytime canvas is warm ivory. The planning steps sit on a subtly darker surface connected by a dashed route. Primary actions use deep blue. The footer and driving surfaces stay dark. The navbar theme toggle switches the shared canvas to black and remembers the selection on the device. The initial setting follows the device preference. Use glass for navigation, overlays and the landing trip starter. Group related content using whitespace and dividers. The road illustration bleeds to the hero edge on wide screens and occupies a dedicated band on phones. The S-shaped route mark appears in the wordmark and favicon. Smooth scrolling and small motion enhancements respect the system reduced-motion setting.
 
 ### Display
 `Space Grotesk`
@@ -394,28 +394,29 @@ existing, working routes (`frontend/src/lib/navigation.ts`, `DOCS/PAGES.md` §3.
 
 ## PAGE 01 — Landing Page `/`
 
-The sticky glass navigation includes the SafarAI mark, section links, theme toggle, account entry, planner link and a compact menu. The landing uses its own navigation while signed-in pages retain the app shell.
+Navigation overlays the scene. It includes the SafarAI road mark, section links, theme toggle, assistant and account entry. On small screens the menu includes the assistant and trip planner.
 
 ### Goal
 Explain SafarAI in <10 seconds and move the user to trip planning.
 
 ### Hero
 
-“Plan the drive. Know the charge.” sits on the beige canvas and uses Space Grotesk with an Instrument Serif accent. The road illustration fills the right side of the hero on desktop and sits between the heading and planner on phones. The road scene blends into the canvas in both themes. Its alternative text identifies it as an illustration. One glass panel holds the From and To fields and sends their values as search text to `/trips/plan`, where the traveler confirms the actual places.
+The assistant opens from the desktop header, mobile menu or dedicated section. The homepage omits the floating button to keep the form clear. The illustrated route below the hero uses a scroll-driven vehicle when supported. It stays still with reduced motion.
+
+Three local illustrations show a Himalayan lake, Rajasthan and the Goa coast. The desert uses a locally hosted Anton headline. The other scenes pair a serif headline with Instrument Serif italics. One persistent form sends optional From and To search terms to `/trips/plan` for confirmation. Scene changes never populate the form.
 
 ### Sections
 
 1. Hero and trip starter
-2. Route and energy, charging, Live Trip and emergency features in open rows
-3. How it works on a deep-blue background
-4. Data sources and uncertainty
+2. Scenic drives at `#routes` open editable place searches
+3. Route and energy, charging, Live Trip and emergency features alongside a layered SVG route illustration
+4. How it works
 5. CoPilot entry
-6. Example routes at `#routes`
-7. Planner action and black footer
+6. Planner action and footer
 
 ### Animation
 
-The headline enters once. Section reveals and smooth scrolling honor the reduced-motion setting.
+Advance the scene every ten seconds while visible. Pause for trip input, hidden tabs and offscreen content. The visitor can pause, swipe or select a scene. In the same tab, start one scene after the last displayed index when possible. Store only that index. Reduced motion disables autoplay and animated effects.
 
 ---
 
@@ -1098,9 +1099,7 @@ Ignore normal responsive layout. Use dedicated HUD breakpoints and landscape-fir
 
 Motion should explain state, not decorate it.
 
-**Implemented tokens (DEC-070, 2026-11-02):** `slideLeft`, `slideRight`, `fadeIn` (overlays) and, on the landing page
-only, `routeDraw` (the hero route draws once, 900 ms) and `riseIn` (hero content, 450 ms). Every use is behind
-`motion-safe:`; with reduced motion nothing animates and all content is visible at once.
+The landing page adds a user-controlled slideshow, a progress indicator, CSS perspective on the route illustration and brief transitions on interactive controls. Keep automatic scene changes out of live driving, emergency and account pages.
 
 ### Durations
 

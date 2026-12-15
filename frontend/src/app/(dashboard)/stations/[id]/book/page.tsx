@@ -179,7 +179,7 @@ function BookingForm({ stationId, userId }: { stationId: string; userId?: string
       {/* Main Reservation Card Container */}
       <div className="rounded-3xl bg-surface p-6 sm:p-8 shadow-[0_15px_35px_-5px_rgba(0,50,120,0.08)] border border-slate-100 space-y-6">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 font-display">
+          <h1 className="font-display text-[clamp(1.75rem,3vw,2.6rem)] font-semibold tracking-tight leading-tight text-slate-900">
             Hold a Charging Slot in SafarAI
           </h1>
           <p className="text-xs text-slate-500 mt-1">
@@ -198,16 +198,14 @@ function BookingForm({ stationId, userId }: { stationId: string; userId?: string
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-6 border-b border-slate-100">
           {/* Vehicle Select */}
           <div className="space-y-1.5">
-            <label className="text-[11px] font-extrabold uppercase text-slate-600 block tracking-wider">
-              1. Select Vehicle
-            </label>
+            <label className="text-[11px] font-extrabold uppercase text-slate-600 block tracking-wider" htmlFor="hold-car">1. Select vehicle</label>
             {vehicleQuery.isError ? (
               <div role="alert">Vehicles could not be loaded. <button onClick={() => void vehicleQuery.refetch()} className="underline">Try again</button></div>
             ) : vehicles.length > 0 ? (
-              <select aria-label="Vehicle" disabled={isSubmitting || Boolean(uncertain)}
+              <select id="hold-car" aria-label="Vehicle" disabled={isSubmitting || Boolean(uncertain)}
                 value={selectedVehicleId}
                 onChange={(e) => setVehicleChoice(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 font-bold text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-azure-500 cursor-pointer"
+                className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 font-bold text-slate-900 text-xs focus-visible:ring-2 focus-visible:ring-azure-500 cursor-pointer"
               >
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -230,15 +228,14 @@ function BookingForm({ stationId, userId }: { stationId: string; userId?: string
 
           {/* Duration Select */}
           <div className="space-y-1.5">
-            <label className="text-[11px] font-extrabold uppercase text-slate-600 block tracking-wider">
-              2. Slot Duration
-            </label>
-            <div className="grid grid-cols-2 gap-2">
+            <span id="hold-duration" className="text-[11px] font-extrabold uppercase text-slate-600 block tracking-wider">2. Slot duration</span>
+            <div role="group" aria-labelledby="hold-duration" className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 disabled={isSubmitting || Boolean(uncertain)}
+                aria-pressed={durationMinutes === '30'}
                 onClick={() => setDurationMinutes('30')}
-                className={`py-2.5 rounded-2xl text-xs font-extrabold border transition-all ${
+                className={`min-h-12 rounded-control text-sm font-semibold border transition ${
                   durationMinutes === '30'
                     ? 'bg-azure-600 text-white border-azure-600 shadow-sm'
                     : 'bg-slate-50 text-slate-700 border-slate-200'
@@ -249,8 +246,9 @@ function BookingForm({ stationId, userId }: { stationId: string; userId?: string
               <button
                 type="button"
                 disabled={isSubmitting || Boolean(uncertain)}
+                aria-pressed={durationMinutes === '60'}
                 onClick={() => setDurationMinutes('60')}
-                className={`py-2.5 rounded-2xl text-xs font-extrabold border transition-all ${
+                className={`min-h-12 rounded-control text-sm font-semibold border transition ${
                   durationMinutes === '60'
                     ? 'bg-azure-600 text-white border-azure-600 shadow-sm'
                     : 'bg-slate-50 text-slate-700 border-slate-200'
@@ -265,14 +263,12 @@ function BookingForm({ stationId, userId }: { stationId: string; userId?: string
         {/* Step 2: Date Selector & 30-Min Visual Slot Grid */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <label className="text-[11px] font-extrabold uppercase text-slate-600 block tracking-wider">
-              3. Choose Time Slot (India time)
-            </label>
+            <label htmlFor="hold-date" className="text-[11px] font-extrabold uppercase text-slate-600 block tracking-wider">3. Choose a slot (India time)</label>
             <input
-              type="date" aria-label="Slot date" disabled={isSubmitting || Boolean(uncertain)}
+              id="hold-date" type="date" aria-label="Slot date" disabled={isSubmitting || Boolean(uncertain)}
               value={selectedDate}
               onChange={(e) => { setSlotChoice(''); setSelectedDate(e.target.value); }}
-              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-none"
+              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-base sm:text-sm font-semibold text-slate-800 focus-visible:ring-2 focus-visible:ring-azure-500"
             />
           </div>
 
@@ -297,7 +293,7 @@ function BookingForm({ stationId, userId }: { stationId: string; userId?: string
                   type="button"
                   disabled={!starts.has(slot.startTime) || isSubmitting || Boolean(uncertain)}
                   onClick={() => setSlotChoice(slot.startTime)}
-                  className={`p-2.5 rounded-2xl text-center border flex flex-col items-center justify-center transition-all ${
+                  className={`p-2.5 rounded-2xl text-center border flex flex-col items-center justify-center transition ${
                     !starts.has(slot.startTime)
                       ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60'
                       : isSelected

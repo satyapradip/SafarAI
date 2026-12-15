@@ -37,10 +37,10 @@ const LINK = 'inline-flex min-h-[44px] items-center rounded-control text-sm text
 export function LandingFooter() {
   return (
     <footer className="bg-obsidian text-white">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <div className="flex flex-col items-start justify-between gap-8 border-b border-white/10 py-16 md:flex-row md:items-end lg:py-20">
-          <h2 className="max-w-2xl font-display text-display-1 font-semibold text-balance">Your next drive starts with a plan.</h2>
-          <ButtonLink href="/trips/plan" size="lg" className="shrink-0">
+          <h2 className="max-w-2xl font-display text-display-1 font-semibold text-balance">Ready for the <em className="font-editorial font-normal">open road?</em></h2>
+          <ButtonLink href="/trips/plan" size="lg" variant="secondary" className="w-full shrink-0 sm:w-auto">
             Plan a trip
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </ButtonLink>
@@ -50,7 +50,7 @@ export function LandingFooter() {
           <div>
             <Brand tone="light" />
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-slate-400">
-              Electric road trips planned honestly: route, energy and charging candidates in one plan.
+              Plan electric road trips across India.
             </p>
           </div>
           {GROUPS.map((g) => (

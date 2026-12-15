@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "project": {
+    "name": "SafarAI",
+    "productType": "EV trip planner",
+    "stack": [
+      "Next.js",
+      "React",
+      "TypeScript",
+      "Tailwind CSS"
+    ]
+  },
+  "sources": {
+    "tokens": [
+      "frontend/src/styles/tokens.css"
+    ],
+    "components": [
+      "frontend/src/components/ui"
+    ],
+    "assets": [
+      "frontend/src/assets/drives",
+      "frontend/public/road.svg"
+    ],
+    "instructions": [
+      "AGENTS.md",
+      "CLAUDE.md",
+      "frontend/AGENTS.md",
+      "DOCS/DESIGN.md"
+    ]
+  },
+  "design": {
+    "colorMode": "both",
+    "colors": {},
+    "typography": {},
+    "spacing": {},
+    "radius": {},
+    "shadows": {},
+    "motion": {},
+    "density": "comfortable"
+  },
+  "components": {
+    "installed": [],
+    "preferredPrimitives": [],
+    "patterns": []
+  },
+  "constraints": {
+    "must": [
+      "Keep route edits intact when scenery changes.",
+      "Honor reduced motion and provide manual scene controls."
+    ],
+    "avoid": [
+      "Overlays that obscure route fields or the primary action."
+    ]
+  },
+  "decisions": [
+    "Cinematic Himalayas, Rajasthan and Goa, with independent trip inputs, a winding-road mark and reduced-motion alternatives."
+  ],
+  "evidence": [
+    {
+      "fact": "project.instructions",
+      "source": "AGENTS.md"
+    },
+    {
+      "fact": "project.instructions",
+      "source": "CLAUDE.md"
+    }
+  ],
+  "generatedAt": "2026-12-15T18:52:38.348Z"
+}

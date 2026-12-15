@@ -70,6 +70,12 @@ async (page) => {
     const password = page.locator('input[autocomplete="new-password"]');
     await password.waitFor();
     check(!new URL(page.url()).hash && counts.reset === 0, 'preview must scrub the fragment without submitting');
+    const toggle = page.getByRole('button', { name: 'Show password' });
+    check(await password.getAttribute('type') === 'password', 'recovery password starts masked');
+    await toggle.click();
+    check(await password.getAttribute('type') === 'text' && await toggle.getAttribute('aria-pressed') === 'true', 'reveal reset password');
+    await toggle.click();
+    check(await password.getAttribute('type') === 'password' && counts.reset === 0, 'mask again without submitting');
     await password.fill(secret);
     await page.getByRole('button', { name: 'Change password' }).click();
     await page.getByText('Could not complete recovery', { exact: true }).waitFor();

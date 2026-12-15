@@ -62,7 +62,7 @@ export default function ProfilePage() {
 
   return (
     <div className="space-y-10">
-      <PageHeader eyebrow="Account" title="Profile" description="Your account, the vehicles on it and this browser’s session." />
+      <PageHeader eyebrow="Account" title="Profile" description="Manage your account, saved vehicles and this session." />
 
       <section aria-labelledby="account-heading" aria-busy={meQuery.isPending} data-testid="profile-account">
         <h2 id="account-heading" className="sr-only">

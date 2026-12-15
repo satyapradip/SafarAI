@@ -10,8 +10,8 @@ export function PolicyLayout({ title, children }: { title: string; children: Rea
         <Brand />
         <ThemeToggle />
       </div>
-      <h1 className="mt-12 font-display text-display-1 font-semibold">{title}</h1>
-      <div className="mt-8 space-y-7 border-y border-slate-200 py-6 leading-relaxed text-slate-700">
+      <h1 className="mt-12 font-serif text-5xl tracking-tight sm:text-6xl">{title}</h1>
+      <div className="mt-8 space-y-8 rounded-panel border border-slate-200 bg-surface p-5 shadow-raised sm:p-9 leading-7 text-slate-700">
         {children}
       </div>
       <nav aria-label="Legal pages" className="mt-6 flex flex-wrap gap-5">

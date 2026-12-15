@@ -76,21 +76,21 @@ export default function StationAdminPage() {
   return (
     <div className="max-w-7xl mx-auto space-y-8">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-extrabold uppercase tracking-wider mb-2 border border-blue-100">
-            <Building2 className="w-3.5 h-3.5 text-blue-600" />
-            <span>Charge Point Operator (CPO) Console</span>
+          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-azure-50 text-azure-700 text-xs font-semibold tracking-wide mb-2">
+            <Building2 className="w-4 h-4 text-azure-700" />
+            <span>Charge point operator</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 font-display">
-            Station Fleet Operations
+          <h1 className="font-display text-[clamp(1.75rem,3vw,2.6rem)] font-semibold tracking-tight leading-tight text-slate-900">
+            Manage stations
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             Your stations as stored in SafarAI, with operational status controls.
           </p>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button onClick={fetchAdminStations} variant="secondary">
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Refresh</span>
@@ -98,7 +98,7 @@ export default function StationAdminPage() {
 
           <ButtonLink href="/admin/stations/new" variant="primary">
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Add New Station</span>
+            <span>Add station</span>
           </ButtonLink>
         </div>
       </div>
@@ -238,7 +238,7 @@ export default function StationAdminPage() {
                       <button
                         onClick={() => handleStatusToggle(st.id, st.status)}
                         disabled={updatingId === st.id}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
+                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${
                           st.status === 'ACTIVE'
                             ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
                             : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'

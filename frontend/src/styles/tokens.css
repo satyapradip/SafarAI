@@ -41,15 +41,15 @@
   --slate-500: 83 98 113;    /* #536271  tertiary text on beige */
   --slate-400: 148 163 184;  /* #94a3b8  icons, placeholders, disabled; never body text */
   --slate-300: 203 213 225;
-  --slate-200: 226 232 240;  /* #e2e8f0  hairline borders */
+  --slate-200: 222 223 220;  /* #dedfdc  hairline borders */
   --slate-100: 241 245 249;  /* #f1f5f9  subtle fills */
   --slate-50: 248 250 252;
 
   /* Surfaces */
-  --canvas: 242 232 213;          /* #f2e8d5  warm beige page background */
-  --surface: 252 247 235;         /* #fcf7eb  cream cards and controls */
-  --surface-subtle: 234 221 198;  /* #eaddc6  inset areas */
-  --surface-overlay: rgba(252, 247, 235, 0.88);
+  --canvas: 246 245 240;          /* #f6f5f0  warm ivory page background */
+  --surface: 255 254 250;         /* #fffefa  porcelain cards and controls */
+  --surface-subtle: 239 237 230;  /* #efede6  inset areas */
+  --surface-overlay: rgba(255, 254, 250, 0.88);
 
   /* Radius (§5.1) */
   --radius-sm: 8px;    /* badges, small chips */
@@ -73,16 +73,14 @@
   --blue-accent: 37 77 122;
   --brand-fill: 22 51 87;
   --brand-pressed: 13 35 63;
-  --journey-blue: 18 42 73;
-  --journey-on-blue: 247 235 214;
   --journey-glass-surface: rgb(255 247 231 / 0.72);
 }
 
 :root[data-theme='dark'] {
     color-scheme: dark;
     --canvas: 0 0 0;
-    --surface: 17 17 17;
-    --surface-subtle: 25 26 28;
+    --surface: 17 22 28;
+    --surface-subtle: 24 31 38;
     --surface-overlay: rgba(12, 12, 12, 0.88);
     --slate-50: 16 21 38;
     --slate-100: 27 34 56;
@@ -110,7 +108,6 @@
     --blue-accent: 165 198 234;
     --brand-fill: 35 73 124;
     --brand-pressed: 29 59 102;
-    --journey-blue: 8 12 18;
     --journey-glass-surface: rgb(25 25 25 / 0.76);
     --shadow-lg: 0 20px 40px -15px rgba(0, 0, 0, 0.4), 0 4px 12px -4px rgba(0, 0, 0, 0.28);
 }

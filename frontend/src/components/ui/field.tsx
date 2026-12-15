@@ -63,7 +63,7 @@ export function Field({ label, hint, error, required, hideLabel, className, chil
 }
 
 const CONTROL =
-  'w-full rounded-control border border-slate-200 bg-surface px-3.5 text-sm text-slate-900 placeholder:text-slate-500 ' +
+  'w-full rounded-control border border-slate-200 bg-surface px-3.5 text-base sm:text-sm text-slate-900 placeholder:text-slate-500 ' +
   'transition-colors duration-micro ease-standard hover:border-slate-300 ' +
   'focus:outline-none focus-visible:border-azure-500 focus-visible:ring-2 focus-visible:ring-azure-500/30 ' +
   'aria-[invalid=true]:border-crimson-600 aria-[invalid=true]:focus-visible:ring-crimson-600/30 ' +

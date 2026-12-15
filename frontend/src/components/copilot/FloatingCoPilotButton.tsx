@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
  * - the app header action at ≥ md (`Navbar`),
  * - the "Ask SafarAI" item of the mobile menu sheet,
  * - the floating button below md inside the app shell (above the bottom bar), and at every width on pages
- *   without the app shell (landing, sign-in). It hides while it would cover a map (`data-avoid-floating`).
+ *   such as sign-in. The landing page has a header action and a dedicated section instead.
  */
 interface CopilotLauncher {
   open: () => void;
@@ -136,9 +136,10 @@ export function FloatingCoPilotButton() {
   const wrapperRef = useRef<HTMLDivElement>(null);
   // The live trip has its own driving controls and no floating button. Same rule as the app shell.
   const onLiveTrip = !usesAppShell(pathname);
-  const hidden = useCoversProtectedRegion(wrapperRef, !onLiveTrip);
+  const showLauncher = !onLiveTrip && pathname !== '/';
+  const hidden = useCoversProtectedRegion(wrapperRef, showLauncher);
 
-  if (onLiveTrip) return null;
+  if (!showLauncher) return null;
 
   return (
     // Fixed in place: no idle float animation (DESIGN.md §30), so the target never moves under the pointer.

@@ -88,11 +88,11 @@ function Shell({ title, backHref, children }: { title: string; backHref?: string
           <Link
             href={backHref ?? '/dashboard'}
             aria-label={backHref ? 'Back to the trip plan' : 'Back to the dashboard'}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-control text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-azure-500"
           >
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
           </Link>
-          <h1 className="min-w-0 truncate font-display text-lg font-semibold">{title}</h1>
+          <h1 className="min-w-0 truncate font-display text-xl font-semibold">{title}</h1>
         </div>
       </header>
       <div className="mx-auto max-w-3xl space-y-4 px-4 pt-4">{children}</div>
@@ -102,7 +102,7 @@ function Shell({ title, backHref, children }: { title: string; backHref?: string
 
 function Section({ title, children, testId }: { title: string; children: React.ReactNode; testId?: string }) {
   return (
-    <section aria-label={title} className="rounded-card border border-slate-200 bg-surface p-4" data-testid={testId}>
+    <section aria-label={title} className="rounded-card border border-slate-200 bg-surface p-5 shadow-hairline" data-testid={testId}>
       <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-slate-600">{title}</h2>
       <div className="mt-3 space-y-2 text-sm text-slate-700">{children}</div>
     </section>

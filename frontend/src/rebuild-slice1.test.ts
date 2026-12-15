@@ -98,7 +98,7 @@ describe('landing page redesign', () => {
 
   it('describes the artwork to screen readers without a visible badge', () => {
     const art = code('components/landing/LandingHero.tsx');
-    expect(art).toMatch(/alt="Illustration of a deep-blue electric car/);
+    expect(art).toMatch(/alt: 'Illustration of a deep-blue electric car/);
     expect(art).not.toContain('<figcaption');
     expect(art).not.toContain('Illustrative image');
   });

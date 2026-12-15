@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 export type CardVariant = 'surface' | 'raised' | 'overlay';
 
 const VARIANTS: Record<CardVariant, string> = {
-  surface: 'bg-surface border border-slate-200',
+  surface: 'bg-surface border border-slate-200 shadow-hairline',
   raised: 'bg-surface border border-slate-200 shadow-raised',
   overlay: 'bg-surface-overlay border border-slate-200 shadow-raised backdrop-blur-[8px]',
 };

@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><mask id="road"><rect width="64" height="64" fill="white"/><path d="M18 56C26 49 51 39 40 32L26 24C15 17 39 9 57 5" stroke="black" stroke-width="2.3" fill="none"/></mask><g mask="url(#road)"><path fill="currentColor" d="M8 56C17 48 42 41 34 34L21 26C6 16 34 7 57 5C47 9 22 16 32 22L46 30C61 40 39 50 29 56Z"/></g></svg>

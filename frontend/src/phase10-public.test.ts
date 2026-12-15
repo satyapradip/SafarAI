@@ -150,8 +150,9 @@ describe('landing claims', () => {
 
   it('labels the landing artwork as illustrative and serves a local optimized asset', () => {
     const hero = code('components/landing/LandingHero.tsx');
-    expect(hero).toContain('ev-road-hero.webp');
-    expect(hero).toContain('alt="Illustration of');
+    for (const name of ['himalayas', 'rajasthan', 'coast']) expect(hero).toContain('assets/drives/' + name + '.webp');
+    expect(hero).toContain('alt={item.alt}');
+    expect(hero.match(/alt: 'Illustration of/g)).toHaveLength(3);
     expect(hero).toContain('sizes=');
   });
 });
