@@ -13,15 +13,15 @@ export function DiscoveryMarkers({ items }: { items: DiscoveryItem[] }) {
           pathOptions={{
             color: '#182d48',
             weight: 2,
-            fillColor: item.snapshotDate ? '#cbd5e1' : '#ffcb66',
+            fillColor: item.snapshotDate || item.unverifiedPlug ? '#cbd5e1' : '#ffcb66',
             fillOpacity: 1,
-            dashArray: item.snapshotDate ? '3 3' : undefined,
+            dashArray: item.snapshotDate || item.unverifiedPlug ? '3 3' : undefined,
           }}
         >
           <Popup>
             <strong>{item.name}</strong>
             <br />
-            {item.snapshotDate
+            {item.unverifiedPlug ? 'Plug unknown. Check compatibility with the operator.' : item.snapshotDate
               ? 'Historical listing · approximate location'
               : 'Possible stop'} · {item.source}
             <br />

@@ -37,6 +37,7 @@ const STALE_COPY = 'This charging result may be out of date.';
 const NOT_REQUIRED_COPY = 'No charging stop is needed to arrive above your minimum reserve.';
 
 interface ChargingPlanCardProps {
+  needsChargeEstimate?: boolean;
   state: ChargingUiState;
   /** Focus the connector input. The prompt button is shown only with `promptForConnectors` and this callback. */
   onEnterConnectors?: () => void;
@@ -213,7 +214,7 @@ function RejectedSummary({ rejected }: { rejected: ChargingRejectionSummary }) {
   );
 }
 
-export function ChargingPlanCard({ state, onEnterConnectors, plannerHref = '/routes/planner' }: ChargingPlanCardProps) {
+export function ChargingPlanCard({ state, needsChargeEstimate, onEnterConnectors, plannerHref = '/routes/planner' }: ChargingPlanCardProps) {
   if (state.kind === 'NOT_APPLICABLE') return null;
   const now = new Date();
 
@@ -325,8 +326,10 @@ export function ChargingPlanCard({ state, onEnterConnectors, plannerHref = '/rou
       return (
         <Shell tone="warn" kind={state.kind}>
           {requiredWarning}
-          <Header icon={<HelpCircle className="w-5 h-5 text-amber-600" />} title="Charging need not determined">
-            {state.message} Do not assume the trip can be completed without a charging stop.
+          <Header icon={<HelpCircle className="w-5 h-5 text-amber-600" />} title={needsChargeEstimate ? 'Plan for charging along the route' : 'Charging need not determined'}>
+            {needsChargeEstimate
+              ? 'The battery estimate falls below your reserve or reaches zero. Without elevation data, SafarAI cannot confirm charging stops. Verify suitable chargers and backups before leaving.'
+              : state.message + ' Do not assume the trip can be completed without a charging stop.'}
           </Header>
         </Shell>
       );

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { config } from '../../config/index.js';
 import { TopographicSynthesizer } from './topographic-synthesizer.js';
 import { ResilientRoutingProvider } from './resilient-routing-provider.js';
 import { ElevationClient } from './elevation-client.js';
@@ -52,6 +53,26 @@ describe('TopographicSynthesizer', () => {
 });
 
 describe('ResilientRoutingProvider (legacy adapter over RoutingService)', () => {
+  it('recovers a complete measured profile when primary elevation throws', async () => {
+    const previous = config.ELEVATION_FALLBACK_URL;
+    try {
+      config.ELEVATION_FALLBACK_URL = 'https://example.test/backup-route';
+      vi.spyOn(routingService, 'calculate').mockResolvedValue(ready(steppedRoute()));
+      vi.spyOn(ElevationClient, 'fetchElevations').mockRejectedValue(Error('offline'));
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+        const locations = (init!.body as URLSearchParams).get('locations')!.split('|');
+        return Response.json({ status: 'OK', results: locations.map((point, i) => {
+          const [lat, lng] = point.split(',').map(Number);
+          return { location: { lat, lng }, elevation: 20 + i };
+        }) });
+      });
+      const recovered = await ResilientRoutingProvider.getRouteWithElevations(origin, destination);
+      expect(recovered.elevationAvailable).toBe(true);
+      expect(recovered.steps.map((s) => s.endElevationMeters)).toEqual([21, 22]);
+    } finally {
+      config.ELEVATION_FALLBACK_URL = previous;
+    }
+  });
   it.each([
     [{ status: 'FAILED', error: { code: 'ROUTE_PROVIDER_UNAVAILABLE', message: 'x', retryable: true } }, 503],
     [{ status: 'FAILED', error: { code: 'NO_ROUTE_FOUND', message: 'x', retryable: false } }, 422],

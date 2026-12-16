@@ -1,5 +1,5 @@
 import type { ChargingUiState, RoutePlanResponse } from '@safarai/types';
-import type { TripFacts } from './trip-results';
+import { estimatedChargingNeeded, type TripFacts } from './trip-results';
 
 /**
  * Viability category for an itinerary (Slice 2.4.1 / DEF-TP-01).
@@ -114,7 +114,9 @@ export function deriveTripViability({
       title: 'Insufficient range to reach destination',
       summary: 'Your battery is projected to run out before reaching the destination.',
       description:
-        'Based on your starting battery level and driving conditions, this route cannot be completed without charging stops. Starting live navigation now may leave you stranded.',
+        plan?.energyAssessment?.terrain === 'NOT_MODELLED'
+          ? 'This estimate excludes terrain. Plan for charging and confirm suitable stops before leaving. Starting now may leave you stranded.'
+          : 'Based on your starting battery level and driving conditions, this route cannot be completed without charging stops. Starting live navigation now may leave you stranded.',
       recommendedActions: [
         'Increase your starting battery charge level before departure.',
         'Plan intermediate charging stops along the route.',
@@ -310,14 +312,16 @@ export function deriveTripViability({
   // 3. Unknown Energy / Terrain Unmodelled
   const terrainUnmodelled = plan?.energyAssessment?.terrain !== 'MODELLED';
   if (facts.chargingRequirement === 'UNKNOWN' || terrainUnmodelled) {
+    const reserveWarning = estimatedChargingNeeded(plan);
     return {
       kind: 'UNKNOWN_ENERGY',
       level: 'warning',
       isDirectStartAllowed: false,
-      title: 'Energy and charging unconfirmed',
-      summary: 'Elevation and terrain data were unavailable; battery consumption and charging needs cannot be confirmed.',
-      description:
-        'Because elevation changes along the route could not be modelled, actual battery consumption may be higher than estimated due to uphill climbs. The need for charging is unverified.',
+      title: reserveWarning ? 'Plan for charging to protect your reserve' : 'Energy and charging unconfirmed',
+      summary: reserveWarning
+        ? 'The battery estimate falls below your selected reserve.'
+        : 'Elevation data was unavailable. The charging requirement is uncertain.',
+      description: 'The estimate excludes climbs and downhill energy recovery. Check your range and confirm charging options before leaving.',
       recommendedActions: [
         'Monitor your battery level closely during the drive.',
         'Allow extra reserve battery for unexpected terrain, headwind, or traffic.',

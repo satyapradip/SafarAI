@@ -12,25 +12,33 @@ export async function backupElevation(
   endpoint: string,
   points: LngLat[]
 ): Promise<number[] | null> {
-  const locations = points.map(([lon, lat]) => lat + ',' + lon).join('|');
+  if (!points.length || points.length > 100) return null;
+  // Repeated step boundaries need just one measurement. Re-expand in route order.
+  const keys = points.map(([lon, lat]) => lat + ',' + lon);
+  const unique = new Map(keys.map((key, i) => [key, points[i]]));
+  const locations = [...unique.keys()].join('|');
+  const samples = [...unique.values()];
   try {
-    return await coalesce('terrain:' + endpoint + locations, 3600000, async () => {
+    const profile = await coalesce('terrain:' + endpoint + '|' + locations, 3600000, async () => {
       const data = await providerJson(new URL(endpoint), {
         method: 'POST',
         body: new URLSearchParams({ locations }),
       });
       const parsed = z
-        .object({ status: z.literal('OK'), results: z.array(sample).length(points.length) })
+        .object({ status: z.literal('OK'), results: z.array(sample).length(samples.length) })
         .parse(data);
-      return parsed.results.map(({ location, elevation }, i) => {
+      const heights = new Map<string, number>();
+      parsed.results.forEach(({ location, elevation }, i) => {
         if (
-          Math.abs(location.lat - points[i][1]) > 0.00001 ||
-          Math.abs(location.lng - points[i][0]) > 0.00001
+          Math.abs(location.lat - samples[i][1]) > 0.00001 ||
+          Math.abs(location.lng - samples[i][0]) > 0.00001
         )
           throw new Error('Misaligned elevation');
-        return elevation;
+        heights.set(samples[i][1] + ',' + samples[i][0], elevation);
       });
+      return heights;
     });
+    return keys.map((key) => profile.get(key)!);
   } catch {
     return null;
   }

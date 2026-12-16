@@ -158,6 +158,8 @@ export interface RoutePlanResponse {
   vehicleInputs: PlannedVehicleInputs;
   departureSocPercent: number;
   projectedArrivalSocPercent: number;
+  /** Reserve warning from unrounded simulation, even when elevation is unavailable. */
+  belowReserveEstimate?: boolean;
   /**
    * true/false only when the requirement is decided; null when `energyAssessment.chargingRequirement`
    * is UNKNOWN. Never read null (or a missing value) as "no charging needed".

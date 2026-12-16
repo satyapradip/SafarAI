@@ -19,7 +19,14 @@ Deploy the API before the web client. Existing database tables through migration
 
 The three switches default to false. Omitting optional endpoints disables those feeds. In a dedicated worker run `pnpm --filter @safarai/backend sync:charging-directory` after building the backend. The CLI and in-process worker share a Redis lease. Each bounded scan reads up to four pages of 25 rows. A completed sample never proves full coverage. A failed scan retains its prior cursor. Disable scheduling to stop future scans. No destructive cleanup is necessary.
 
+## Checking a release
+
+Deploy the API before the UI. Send an empty JSON object to `POST /api/v1/stations/discover` on staging. Expect HTTP 400 with `VALIDATION_ERROR` before any provider lookup. A 404 means the route is missing or the proxy points to a different build. Check the backend commit and the Vercel rewrite. Readiness checks cover the database and Redis only.
+
 ## What the driver sees
+
+- With a plug filter, the server returns reported matches in `items` and up to ten current listings with missing plug information in `unverifiedPlugs`. It samples up to 25 additional directory entries separately. Unverified listings never enter the stop plan, road distance lookup or coverage calculation. A missing source can make results incomplete.
+- A missing elevation profile leaves the formal charging requirement unknown. The server still reports `belowReserveEstimate` using unrounded battery estimates. A reserve breach or projected depletion prompts a charging warning. The optional backup elevation service must supply aligned measurements for the entire trip.
 
 - The wizard asks the backend for a rough preview and labels it as an estimate. Road distance and drive time come from the route provider. The EV plan adds vehicle consumption, battery, payload, climate settings, terrain when available and the reserve policy. Itinerary cost uses the driver's rates.
 - With a route, the API reuses the routing service. It queries the saved PostGIS corridor and sends a buffered, simplified [route line to OCM](https://github.com/openchargemap/ocm-docs/blob/master/Model/schema/ocm-openapi-spec.yaml). Large lines beyond four chunks fall back to at most five nearby searches. All hits are checked against the original line. Local OCM searches use a rounded centre and recheck the exact radius. The server may send location searches or route geometry to enabled providers. No account profile is sent.

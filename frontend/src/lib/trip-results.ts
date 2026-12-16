@@ -46,6 +46,12 @@ export interface TripFacts {
   chargingRequirement: 'REQUIRED' | 'NOT_REQUIRED' | 'UNKNOWN' | null;
 }
 
+/** A reserve warning is useful even when the formal stop plan cannot be calculated. */
+export function estimatedChargingNeeded(plan: RoutePlanResponse | null | undefined): boolean {
+  return plan?.energyAssessment?.terrain === 'NOT_MODELLED' &&
+    (plan.belowReserveEstimate === true || plan.projectedArrivalSocPercent <= 0);
+}
+
 /** Facts for the summary strip, from the route plan (EV) or the provider route (any trip). */
 export function tripFacts(plan: RoutePlanResponse | null, route: RouteCalculateResponse['totals'] | null): TripFacts | null {
   if (plan) {
@@ -200,7 +206,7 @@ export function itineraryNotices(
     if (chargingNotice.vehicleInputsConfirmed !== true) {
       notices.push({ tone: 'warning', text: 'Charging stops are not placed on this plan because its driving conditions were not entered. Enter them above to place any stops.' });
     } else if (chargingNotice.chargingRequirement === 'UNKNOWN') {
-      notices.push({ tone: 'warning', text: 'SafarAI could not confirm whether this trip needs charging, because elevation data was unavailable, so no charging stops are placed. Check your range before you set off, and try again later.' });
+      notices.push({ tone: 'warning', text: 'No charging stops were added because elevation data was unavailable. Check the battery estimate and confirm charging stops with operators before departure.' });
     } else if (chargingNotice.chargingRequirement === 'REQUIRED' && !hasStops) {
       notices.push({ tone: 'warning', text: 'This trip needs charging on the way, but no charging stop could be placed on the plan. See the charging section above before you set off.' });
     }

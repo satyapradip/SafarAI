@@ -56,11 +56,20 @@ export const discoveryItemSchema = discoveryPointSchema.extend({
   status: z.enum(['UNKNOWN', 'AVAILABLE', 'OCCUPIED', 'OUT_OF_SERVICE']),
   observedAt: z.string().datetime().nullable(),
   snapshotDate: z.literal('2025-10-26').optional(),
+  unverifiedPlug: z.literal(true).optional(),
   stationId: z.string().uuid().nullable(),
 });
 export type DiscoveryItem = z.infer<typeof discoveryItemSchema>;
 export const discoveryResultSchema = z.object({
   items: z.array(discoveryItemSchema).max(50),
+  // Separate, informational leads for filtered searches. Never a compatible stop.
+  unverifiedPlugs: z.array(discoveryItemSchema.extend({
+    unverifiedPlug: z.literal(true),
+    connectors: z.array(connectorTypeSchema).length(0),
+    snapshotDate: z.never().optional(),
+    roadMeters: z.null(),
+    roadMinutes: z.null(),
+  })).max(10).optional(),
   failedSources: z.array(z.string()),
   sources: z.array(z.string()),
   limited: z.boolean(),

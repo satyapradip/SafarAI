@@ -23,7 +23,7 @@ import {
   tripResultsHref,
   type TripConditions,
 } from '@/lib/trip-plan';
-import { MAP_TILE_SOURCE, routeProvenanceText, routeTitle, tripFacts, vehicleInputRows, type RouteCalculateResponse } from '@/lib/trip-results';
+import { MAP_TILE_SOURCE, estimatedChargingNeeded, routeProvenanceText, routeTitle, tripFacts, vehicleInputRows, type RouteCalculateResponse } from '@/lib/trip-results';
 import { deriveTripViability } from '@/lib/trip-viability';
 import { TRIP_SESSION_SIGN_IN_REQUIRED, TRIP_SESSION_UNAVAILABLE, EV_ITINERARY_FACTS_REQUIRED } from '@/lib/trip-session';
 import { plannerLiveHref } from '@/lib/trip-navigation';
@@ -112,6 +112,7 @@ function TripResultsContent() {
   const route=routeQuery.data?.route.data ?? null;
   const plan=planQuery.data ?? null;
   const facts=tripFacts(plan,routeQuery.data?.totals ?? null);
+  const needsChargeEstimate = estimatedChargingNeeded(plan);
 
   // Remember this plan on the device (dashboard "Continue your journey"), with the provider distance.
   useEffect(() => {
@@ -353,9 +354,9 @@ function TripResultsContent() {
               {facts.chargingRequirement && (
                 <Fact
                   label="Charging"
-                  value={facts.chargingRequirement === 'REQUIRED' ? 'Needed' : facts.chargingRequirement === 'NOT_REQUIRED' ? 'Not needed' : 'Unknown'}
+                  value={needsChargeEstimate ? 'Needed (estimate)' : facts.chargingRequirement === 'REQUIRED' ? 'Needed' : facts.chargingRequirement === 'NOT_REQUIRED' ? 'Not needed' : 'Unknown'}
                   note={facts.chargingRequirement === 'UNKNOWN' ? 'Terrain not modelled' : 'From the energy estimate'}
-                  tone={facts.chargingRequirement === 'REQUIRED' ? 'warning' : undefined}
+                  tone={needsChargeEstimate || facts.chargingRequirement === 'REQUIRED' ? 'warning' : undefined}
                 />
               )}
             </dl>
@@ -397,7 +398,7 @@ function TripResultsContent() {
 
             {chargingUiState && (
               <div data-testid="trip-charging">
-                <ChargingPlanCard state={chargingUiState} plannerHref={editPlanHref(tripId)} />
+                <ChargingPlanCard state={chargingUiState} needsChargeEstimate={needsChargeEstimate} plannerHref={editPlanHref(tripId)} />
               </div>
             )}
 
@@ -429,7 +430,7 @@ function TripResultsContent() {
                 </dl>
                 {plan.energyAssessment?.terrain !== 'MODELLED' && (
                   <Notice tone="warning" className="mt-4">
-                    Elevation data was unavailable, so climbs and regeneration are left out and the need for charging is not confirmed.
+                    Elevation data was unavailable. The estimate excludes climbs and downhill energy recovery.
                   </Notice>
                 )}
               </section>

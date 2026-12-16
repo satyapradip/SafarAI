@@ -11,7 +11,7 @@ import {
   type DiscoveryRequest,
   type DiscoveryItem,
 } from '@safarai/types';
-import { apiClient } from '@/lib/api-client';
+import { ApiError, apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 
 type Kind = DiscoveryRequest['kind'];
@@ -97,6 +97,24 @@ function Place({
   );
 }
 
+function discoveryError(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.statusCode === 404)
+      return 'Search is missing from this API deployment. Check that the app and backend versions match.';
+    if (error.statusCode === 429)
+      return 'Too many searches. Wait a minute before trying again.';
+    if (error.statusCode === 401 || error.statusCode === 403)
+      return 'Search access was denied. Check your sign-in or preview access.';
+    if (error.statusCode === 0)
+      return 'The search could not reach the server. Check your connection and retry.';
+    if (error.statusCode === 400 || error.statusCode === 422)
+      return 'Search could not use these locations or filters. Check your selections and retry.';
+    if (error.code === 'ROUTE_PROVIDER_UNAVAILABLE' || error.code === 'PROVIDER_NOT_CONFIGURED')
+      return 'Route data is unavailable. Try a nearby search or retry this route later.';
+  }
+  return 'Search unavailable. Try Refresh in a moment.';
+}
+
 export function DiscoveryPanel({ origin, destination, connectors = [], onResults }: Props) {
   const [kind, setKind] = useState<Kind>('chargers');
   const [radiusKm, setRadius] = useState(25);
@@ -125,7 +143,7 @@ export function DiscoveryPanel({ origin, destination, connectors = [], onResults
   });
   const data = search.isError ? undefined : search.data;
   useEffect(() => {
-    onResults?.(data?.items ?? []);
+    onResults?.(data ? [...data.items, ...(data.unverifiedPlugs ?? [])] : []);
     return () => onResults?.([]);
   }, [data, onResults]);
   const charging = kind === 'chargers';
@@ -195,14 +213,17 @@ export function DiscoveryPanel({ origin, destination, connectors = [], onResults
           'These are possible stops. Confirm access, plug and availability with the operator before relying on one.'}
         {charging &&
           connectors.length > 0 &&
-          ' Showing reported matches for ' + connectors.join(', ') + '.'}
+          ' Selected plugs: ' + connectors.join(', ') + '.'}
       </p>
       {search.isFetching && (
         <p role="status">Checking {categories[kind].toLowerCase()} and driving distances…</p>
       )}
-      {search.isError && <p role="alert">Search unavailable. Try Refresh in a moment.</p>}
+      {search.isError && <p role="alert">{discoveryError(search.error)}</p>}
       {data && !search.isError && (
         <>
+          {data.sources.length > 0 && (
+            <p className="text-sm text-slate-700">Sources that responded: {data.sources.join(', ')}</p>
+          )}
           {hasHistory && (
             <p className="rounded-control border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
               {hasCurrent
@@ -223,17 +244,22 @@ export function DiscoveryPanel({ origin, destination, connectors = [], onResults
           )}
           {!!data.failedSources.length && (
             <p role="status">
-              Incomplete results. Unavailable sources include {data.failedSources.join(', ')}.
+              Incomplete results. Some requests failed for {data.failedSources.join(', ')}.
             </p>
           )}
           {!data.sources.length ? (
             <p>There is no responding source for this search.</p>
           ) : !data.items.length ? (
             <p>
-              No matches from {data.sources.join(', ')}. Try a wider search or another location.
+              {charging && connectors.length
+                ? 'No reported matches for ' + connectors.join(', ') + ' in these results.'
+                : 'No matches from ' + data.sources.join(', ') + '. Try another location or radius.'}
             </p>
           ) : (
             <>
+              {charging && connectors.length > 0 && (
+                <h3 className="font-semibold">Reported plug matches</h3>
+              )}
               <ul className="grid divide-y divide-slate-200 sm:grid-cols-2 lg:grid-cols-3">
                 {data.items.slice(0, showAll ? 50 : 3).map((item) => (
                   <Place
@@ -254,6 +280,22 @@ export function DiscoveryPanel({ origin, destination, connectors = [], onResults
                 </Button>
               )}
             </>
+          )}
+          {charging && !!data.unverifiedPlugs?.length && (
+            <details className="rounded-control border border-amber-300 bg-amber-50 p-4 text-amber-950">
+              <summary className="cursor-pointer font-semibold">
+                Plug type unknown ({data.unverifiedPlugs.length})
+              </summary>
+              <p className="mt-2 text-sm">
+                Check the plug with the operator. These locations are excluded from charging plans and route coverage.
+              </p>
+              <ul className="grid divide-y divide-amber-200 sm:grid-cols-2 lg:grid-cols-3">
+                {data.unverifiedPlugs.map((item) => (
+                  <Place key={[item.name, item.latitude, item.longitude].join('/')}
+                    item={item} charging route={!!destination} />
+                ))}
+              </ul>
+            </details>
           )}
           <div className="flex flex-wrap gap-3 text-xs text-slate-600 underline">
             {data.sources.includes('Open Charge Map') && (

@@ -54,12 +54,19 @@ describe('backend charger ranking', () => {
     expect(rows[0]).toMatchObject({ status: 'UNKNOWN', roadMeters: null });
     expect(rows[0].distanceMeters).toBeGreaterThan(990);
   });
-  it('filters unknown and incompatible connectors without inferring a plug', () => {
+  it('never shows an incompatible station as an untyped duplicate', () => {
     const rows = shortlist(
       [first, { ...first, connectors: ['TYPE2'] }, { ...second, connectors: ['CCS2'] }],
       { ...query, connectors: ['CCS2'] }
     );
     expect(rows.map((r) => r.name)).toEqual(['Operator']);
+  });
+  it('prefers a compatible listing over an untyped or incompatible duplicate', () => {
+    const rows = shortlist(
+      [first, { ...first, connectors: ['TYPE2'] }, { ...first, connectors: ['CCS2'] }, second],
+      { ...query, connectors: ['CCS2'] }
+    );
+    expect(rows.map((row) => row.connectors)).toEqual([['CCS2'], []]);
   });
   it('preserves endpoints and identifies gaps between listed stops', () => {
     expect(position(line, 0).longitude).toBeCloseTo(81);
@@ -224,6 +231,7 @@ describe('provider data, freshness and resilience', () => {
       json({ status: 'OK', results: [{ elevation: 103, location: { lat: 26, lng: 81 } }] })
     );
     expect(await backupElevation('https://example.test/dem', [[81, 26]])).toEqual([103]);
+    expect(await backupElevation('https://example.test/dem', [[81, 26], [81, 26]])).toEqual([103, 103]);
     expect(await backupElevation('https://example.test/dem', [[80, 26]])).toBeNull();
     expect(
       await backupElevation('https://example.test/dem', [
@@ -244,6 +252,39 @@ describe('provider data, freshness and resilience', () => {
     expect(await coalesce('bad', 0, work)).toEqual([1]);
     vi.stubGlobal('fetch', async () => new Response('a'.repeat(2000001)));
     await expect(providerJson(new URL('https://example.test'))).rejects.toThrow('Oversized');
+  });
+  it('separates Ola leads from CCS2 coverage even when the station database fails', async () => {
+    config.OLA_DISCOVERY_ENABLED = 'true';
+    config.OLA_MAPS_API_KEY = 'test-only';
+    config.OPEN_CHARGE_MAP_API_KEY = '';
+    vi.spyOn(routingService, 'calculate').mockResolvedValue({
+      route: {
+        status: 'READY',
+        completedAt: new Date().toISOString(),
+        data: canonicalRoute({ geometry: { type: 'LineString', coordinates: line.points } }),
+      },
+      source: 'CACHE',
+      attempts: [],
+    });
+    vi.spyOn(CorridorFinder, 'fetchCorridorStations').mockRejectedValue(Error('offline'));
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (url: URL) => {
+      urls.push(url.pathname);
+      const type = url.searchParams.get('types');
+      return json({ status: 'OK', predictions: Array.from({ length: 5 }, (_, i) => ({
+        name: type + i, types: [type], lat: 26, lng: 81.1 + i / 10,
+      })) });
+    });
+    const result = await discover({ ...query, destination, connectors: ['CCS2'] });
+    expect(result.sources).toContain('Ola Maps');
+    expect(result.failedSources).toContain('SafarAI');
+    expect(result.items).toEqual([]);
+    expect(result.unverifiedPlugs).toHaveLength(10);
+    expect(result.unverifiedPlugs?.every((item) =>
+      item.unverifiedPlug && item.connectors.length === 0 && item.roadMeters === null
+    )).toBe(true);
+    expect(result.largestGapKm).toBe(largestGapKm(line, []));
+    expect(urls.every((path) => path.endsWith('/nearbysearch'))).toBe(true);
   });
   it('uses the routed line and returns leads even when PostGIS is unavailable', async () => {
     config.OPEN_CHARGE_MAP_API_KEY = 'test-only';

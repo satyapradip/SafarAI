@@ -283,6 +283,10 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
           });
           expect(result.status).toBe(200);
           expect(result.body.data.failedSources).toEqual([]);
+          expect(result.body.data.unverifiedPlugs).toHaveLength(10);
+          expect(result.body.data.unverifiedPlugs).toEqual(expect.arrayContaining([
+            expect.objectContaining({ unverifiedPlug: true, connectors: [], roadMeters: null }),
+          ]));
           return result.body.data.items;
         };
         const match = expect.objectContaining({ stationId: station.id, status: 'UNKNOWN' });

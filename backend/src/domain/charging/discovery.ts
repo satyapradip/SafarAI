@@ -102,13 +102,15 @@ export function shortlist(
 ): DiscoveryItem[] {
   const result: DiscoveryItem[] = [];
   const seen = new Map<string, DiscoveryItem[]>();
-  for (const row of rows) {
-    if (
-      request.kind === 'chargers' &&
-      request.connectors.length &&
-      !row.connectors.some((c) => request.connectors.includes(c))
-    )
-      continue;
+  const filtered = request.kind === 'chargers' && request.connectors.length > 0;
+  // Process records with plug evidence first so an untyped duplicate never hides
+  // a match or reintroduces a site known to have only incompatible connectors.
+  const ordered = filtered
+    ? [...rows.filter((r) => r.connectors.length), ...rows.filter((r) => !r.connectors.length && !r.snapshotDate)]
+    : rows;
+  for (const row of ordered) {
+    const incompatible = filtered && row.connectors.length > 0 &&
+      !row.connectors.some((c) => request.connectors.includes(c));
     const point = asPair(row);
     const projection = line && nearRoute(line, point, request.radiusKm * 1000);
     if (line && !projection) continue;
@@ -117,7 +119,14 @@ export function shortlist(
     if (!Number.isFinite(meters) || meters > request.radiusKm * 1000) continue;
     const id = key(row.name);
     const matches = seen.get(id) ?? [];
-    if (id && matches.some((other) => geodesicDistanceMeters(asPair(other), point) < 75)) continue;
+    const duplicate = matches.some((other) => {
+      // A different known plug at the same site must not suppress a reported match.
+      if (filtered && row.connectors.length && !other.connectors.some((c) => request.connectors.includes(c))) {
+        return false;
+      }
+      return geodesicDistanceMeters(asPair(other), point) < 75;
+    });
+    if (id && duplicate) continue;
     const item = {
       ...row,
       distanceMeters: Math.round(meters),
@@ -128,7 +137,7 @@ export function shortlist(
     };
     matches.push(item);
     seen.set(id, matches);
-    result.push(item);
+    if (!incompatible) result.push(item);
   }
   return result.sort(rank);
 }
