@@ -55,6 +55,7 @@ export const discoveryItemSchema = discoveryPointSchema.extend({
   roadMinutes: z.number().nonnegative().nullable(),
   status: z.enum(['UNKNOWN', 'AVAILABLE', 'OCCUPIED', 'OUT_OF_SERVICE']),
   observedAt: z.string().datetime().nullable(),
+  snapshotDate: z.literal('2025-10-26').optional(),
   stationId: z.string().uuid().nullable(),
 });
 export type DiscoveryItem = z.infer<typeof discoveryItemSchema>;

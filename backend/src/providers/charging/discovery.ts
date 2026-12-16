@@ -72,15 +72,20 @@ const sockets: Record<string, ConnectorType> = {
   'socket:chademo': 'CHADEMO',
   'socket:type1': 'AC_TYPE1',
 };
-export async function nearbyOsm(endpoint: string, p: DiscoveryPoint, radiusKm: number) {
+export async function nearbyOsm(
+  endpoint: string,
+  location: DiscoveryPoint | DiscoveryPoint[],
+  radiusKm: number
+) {
+  const points = Array.isArray(location) ? location : [location];
+  if (!points.length || points.length > 101) throw new Error('Invalid Overpass query length');
+  const path = points.map((p) => [p.latitude.toFixed(5), p.longitude.toFixed(5)].join(',')).join(',');
   // Configured Overpass instance only. Keep ODbL data transient and attributed.
   const query =
     '[out:json][timeout:4];nwr["amenity"="charging_station"](around:' +
     radiusKm * 1000 +
     ',' +
-    p.latitude +
-    ',' +
-    p.longitude +
+    path +
     ');out center 100;';
   const body = osm.parse(
     await providerJson(
@@ -99,6 +104,8 @@ export async function nearbyOsm(endpoint: string, p: DiscoveryPoint, radiusKm: n
       lat == null ||
       lon == null ||
       tags.disused === 'yes' ||
+      tags.abandoned === 'yes' ||
+      tags.operational_status === 'out_of_service' ||
       tags.construction === 'yes' ||
       (tags.access && !['customers', 'yes', 'permissive', 'public'].includes(tags.access))
     )

@@ -46,6 +46,9 @@ function Place({
     encodeURIComponent(item.latitude + ',' + item.longitude);
   return (
     <li className="space-y-1 p-4 text-sm text-slate-700">
+      {item.snapshotDate && (
+        <p className="font-semibold text-amber-900">Historical listing · 26 Oct 2025</p>
+      )}
       <a
         className="flex items-center justify-between gap-3 font-semibold text-slate-900 hover:underline"
         href={href}
@@ -126,6 +129,8 @@ export function DiscoveryPanel({ origin, destination, connectors = [], onResults
     return () => onResults?.([]);
   }, [data, onResults]);
   const charging = kind === 'chargers';
+  const hasHistory = data?.items.some((item) => item.snapshotDate);
+  const hasCurrent = data?.items.some((item) => !item.snapshotDate);
   return (
     <section
       aria-label="Explore places"
@@ -198,10 +203,22 @@ export function DiscoveryPanel({ origin, destination, connectors = [], onResults
       {search.isError && <p role="alert">Search unavailable. Try Refresh in a moment.</p>}
       {data && !search.isError && (
         <>
+          {hasHistory && (
+            <p className="rounded-control border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+              {hasCurrent
+                ? 'Historical results follow other listings. '
+                : 'Only historical results were found. '}
+              Their pins may be approximate. Check the operator’s app before travelling.
+              {destination && ' Historical listings do not count toward route coverage.'}
+            </p>
+          )}
           {data.largestGapKm !== null && data.largestGapKm > 0 && (
             <p className="rounded-control border border-slate-300 px-4 py-3 font-medium">
-              Longest gap in these results · about {data.largestGapKm} km along the map line.
-              Unplaced listings are excluded. Check other charging options before leaving.
+              {hasHistory
+                ? 'Longest gap excluding historical listings'
+                : 'Longest gap in these results'}{' '}
+              · about {data.largestGapKm} km along the map line. Unplaced listings are excluded.
+              Check other charging options before leaving.
             </p>
           )}
           {!!data.failedSources.length && (
@@ -246,6 +263,16 @@ export function DiscoveryPanel({ origin, destination, connectors = [], onResults
                 rel="noreferrer"
               >
                 Open Charge Map contributors (CC BY 4.0)
+              </a>
+            )}
+            {hasHistory && (
+              <a
+                href="https://ev-charging-stations-api.vercel.app/status"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Bureau of Energy Efficiency, Ministry of Power, Government of India · EV Public
+                Charging Stations Data through 26 October 2025 · Unofficial republication
               </a>
             )}
             {data.sources.includes('OpenStreetMap') && (

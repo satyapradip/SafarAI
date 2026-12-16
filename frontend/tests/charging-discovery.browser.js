@@ -54,6 +54,27 @@ async (page) => {
                 observedAt: null,
                 stationId: null,
               },
+              ...(chargers
+                ? [
+                    {
+                      name: 'Fixture historical listing',
+                      source: 'India directory (BEE, Oct 2025)',
+                      snapshotDate: '2025-10-26',
+                      fetchedAt: new Date().toISOString(),
+                      connectors: ['CCS2'],
+                      powerKw: null,
+                      latitude: 26.87,
+                      longitude: 81.02,
+                      distanceMeters: 3010,
+                      alongMeters: null,
+                      roadMeters: null,
+                      roadMinutes: null,
+                      status: 'UNKNOWN',
+                      observedAt: null,
+                      stationId: null,
+                    },
+                  ]
+                : []),
             ],
     });
   });
@@ -62,7 +83,9 @@ async (page) => {
     await page.goto(web + '/stations');
     await page.getByRole('button', { name: 'Use my location', exact: true }).click();
     const panel = page.getByTestId('discovery');
-    await panel.getByText('Availability unknown', { exact: false }).waitFor();
+    await panel.getByText('Availability unknown', { exact: false }).first().waitFor();
+    await panel.getByText('Historical listing · 26 Oct 2025', { exact: true }).waitFor();
+    await panel.getByText(/Unofficial republication/).waitFor();
     await panel.getByText(/7 min/).waitFor();
     await panel.getByText(/Incomplete results/).waitFor();
     assert(

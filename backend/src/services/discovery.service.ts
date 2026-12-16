@@ -4,6 +4,7 @@ import {
   type DiscoveryItem,
   type DiscoveryPoint,
 } from '@safarai/types';
+import { INDIA_SOURCE, indiaQueries, nearbyIndia } from '../providers/charging/india-directory.js';
 import { config } from '../config/index.js';
 import { largestGapKm, position, rank, shortlist, spaced } from '../domain/charging/discovery.js';
 import { encodePolyline } from '../providers/routing/polyline.js';
@@ -27,11 +28,13 @@ import { routeOutcomeError, routingService } from './routing.service.js';
 import { stationService } from './station.service.js';
 
 async function directory(request: DiscoveryRequest, line?: RoutePolyline): Promise<Listing[]> {
-  const corridor = line && (await CorridorFinder.fetchCorridorStations(line, {
-    radiusKm: request.radiusKm,
-    connectors: request.connectors,
-    limit: 250,
-  }));
+  const corridor =
+    line &&
+    (await CorridorFinder.fetchCorridorStations(line, {
+      radiusKm: request.radiusKm,
+      connectors: request.connectors,
+      limit: 250,
+    }));
   if (corridor && corridor.status !== 'AVAILABLE') throw new Error('Directory unavailable');
   const rows =
     corridor?.stations ??
@@ -70,26 +73,36 @@ function lookups(request: DiscoveryRequest, line?: RoutePolyline) {
     jobs.push(['SafarAI', () => directory(request, line)]);
     const { OCPI_LOCATIONS_URL: url, OCPI_TOKEN: token, OSM_OVERPASS_URL: osm } = config;
     if (url && token) jobs.push(['Operator', () => operatorFeed(url, token)]);
-    if (config.OPEN_CHARGE_MAP_API_KEY.trim()) {
-      if (line) {
-        // Buffer the simplified provider query, then recheck each hit against the full route.
-        const { points, maxDeviationMeters } = simplifyForQuery(line);
-        const radius = Math.ceil(radiusKm + (maxDeviationMeters + 2) / 1000);
-        if (points.length <= 401) {
-          for (let start = 0; start < points.length - 1; start += 100) {
-            const polyline = encodePolyline(
-              points.slice(start, start + 101).map(([lng, lat]) => [lat, lng])
-            );
-            jobs.push(['Open Charge Map', () => queryOcm({ polyline, radiusKm: radius })]);
-          }
-        } else {
-          for (const center of centers)
-            jobs.push(['Open Charge Map', () => nearbyOcm(center, radiusKm)]);
+    const ocm = !!config.OPEN_CHARGE_MAP_API_KEY.trim();
+    const simplified = line && (ocm || osm) ? simplifyForQuery(line) : undefined;
+    if (simplified && simplified.points.length <= 401) {
+      // Adjacent chunks share an endpoint. Every hit is checked against the full route later.
+      const { points, maxDeviationMeters } = simplified;
+      const radius = Math.ceil(radiusKm + (maxDeviationMeters + 2) / 1000);
+      for (let start = 0; start < points.length - 1; start += 100) {
+        const chunk = points.slice(start, start + 101);
+        if (ocm) {
+          const polyline = encodePolyline(chunk.map(([lng, lat]) => [lat, lng]));
+          jobs.push(['Open Charge Map', () => queryOcm({ polyline, radiusKm: radius })]);
         }
-      } else jobs.push(['Open Charge Map', () => nearbyOcm(origin, radiusKm)]);
+        if (osm) {
+          const path = chunk.map(([longitude, latitude]) => ({ latitude, longitude }));
+          jobs.push(['OpenStreetMap', () => nearbyOsm(osm, path, radius)]);
+        }
+      }
+    } else {
+      for (const center of centers) {
+        if (ocm) jobs.push(['Open Charge Map', () => nearbyOcm(center, radiusKm)]);
+        if (osm) jobs.push(['OpenStreetMap', () => nearbyOsm(osm, center, radiusKm)]);
+      }
     }
-    for (const center of centers) {
-      if (osm) jobs.push(['OpenStreetMap', () => nearbyOsm(osm, center, radiusKm)]);
+    if (config.INDIA_DIRECTORY_ENABLED === 'true') {
+      for (const query of indiaQueries(origin, radiusKm, line)) {
+        jobs.push([
+          INDIA_SOURCE,
+          () => nearbyIndia(query.center, query.radiusKm, request.connectors),
+        ]);
+      }
     }
   }
   if (config.OLA_DISCOVERY_ENABLED === 'true' && config.OLA_MAPS_API_KEY.trim()) {
@@ -167,7 +180,9 @@ async function run(request: DiscoveryRequest) {
   // Retain one complete observation per duplicate, preferring an operator's fresh evidence.
   listings.sort(
     (a, b) =>
-      Number(!!b.observedAt) - Number(!!a.observedAt) || b.connectors.length - a.connectors.length
+      Number(!!a.snapshotDate) - Number(!!b.snapshotDate) ||
+      Number(!!b.observedAt) - Number(!!a.observedAt) ||
+      b.connectors.length - a.connectors.length
   );
   const ranked = shortlist(
     listings.filter(
@@ -176,7 +191,9 @@ async function run(request: DiscoveryRequest) {
     request,
     line
   );
-  const items = line ? spaced(ranked, 50) : ranked.slice(0, 50);
+  // A historical lead cannot displace a current listing or close a gap in the route.
+  const regular = ranked.filter((r) => !r.snapshotDate);
+  const items = line ? spaced(regular, 50) : regular.slice(0, 50);
   if (items.length && config.OLA_DISCOVERY_ENABLED === 'true' && config.OLA_MAPS_API_KEY.trim()) {
     try {
       await addRoadDistances(items, request.origin, line);
@@ -184,15 +201,24 @@ async function run(request: DiscoveryRequest) {
       failed.add('Ola road distances');
     }
   }
+  const historical = ranked.filter((r) => r.snapshotDate);
+  const remaining = 50 - items.length;
+  const extra =
+    line && remaining > 1 ? spaced(historical, remaining) : historical.slice(0, remaining);
   return discoveryResultSchema.parse({
-    items,
+    items: [...items, ...extra],
     sources: [...sources],
     failedSources: [...failed],
     largestGapKm:
       line && request.kind === 'chargers' && sources.size ? largestGapKm(line, items) : null,
     placesEnabled: config.OLA_DISCOVERY_ENABLED === 'true' && !!config.OLA_MAPS_API_KEY.trim(),
     limited: Boolean(
-      line || failed.size || !sources.size || ranked.length > 50 || listings.length >= 50
+      line ||
+      sources.has(INDIA_SOURCE) ||
+      failed.size ||
+      !sources.size ||
+      ranked.length > 50 ||
+      listings.length >= 50
     ),
     radiusKm: request.radiusKm,
   });

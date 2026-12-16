@@ -209,6 +209,16 @@ describe('provider data, freshness and resilience', () => {
       { name: 'Acme', connectors: ['TYPE2'] },
     ]);
   });
+  it('searches the full Overpass line in latitude-first order and rejects partial timeouts', async () => {
+    let query = '';
+    vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+      query = (init.body as URLSearchParams).get('data') ?? '';
+      return json({ elements: [], remark: 'runtime error: timeout' });
+    });
+    await expect(nearbyOsm('https://example.test/osm', [origin, destination], 6)).rejects.toThrow();
+    expect(query).toContain('(around:6000,26.00000,81.00000,26.00000,82.00000)');
+    await expect(nearbyOsm('https://example.test/osm', Array(102).fill(origin), 5)).rejects.toThrow();
+  });
   it('accepts aligned terrain only', async () => {
     vi.stubGlobal('fetch', async () =>
       json({ status: 'OK', results: [{ elevation: 103, location: { lat: 26, lng: 81 } }] })

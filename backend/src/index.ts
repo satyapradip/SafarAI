@@ -38,6 +38,15 @@ server.listen(config.PORT, async () => {
   logger.info(`🌐 Environment: ${config.NODE_ENV}`);
   logger.info(`📡 Health Check available at: http://localhost:${config.PORT}/api/v1/health`);
 
+  logger.info({
+    routing: !!config.OLA_MAPS_API_KEY.trim(),
+    olaDiscovery: config.OLA_DISCOVERY_ENABLED === 'true',
+    openChargeMap: !!config.OPEN_CHARGE_MAP_API_KEY.trim(),
+    operatorFeed: !!config.OCPI_LOCATIONS_URL,
+    overpass: !!config.OSM_OVERPASS_URL,
+    indiaSnapshot: config.INDIA_DIRECTORY_ENABLED === 'true',
+    directorySync: config.CHARGING_SYNC_ENABLED === 'true',
+  }, 'Configured discovery sources');
   if (redis.fallback === 'none') {
     // Production: no in-memory fallback. Until Redis answers, /health/ready reports NOT_READY and requests
     // that need it fail with 503; the process stays alive (liveness) and reconnects with backoff.

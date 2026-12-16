@@ -79,6 +79,7 @@ const envSchema = z.object({
   OPEN_ELEVATION_API_URL: providerBaseUrl.default('https://api.open-elevation.com/api/v1/lookup'),
   CHARGING_SYNC_ENABLED: z.enum(['true','false']).default('false'),
   OLA_DISCOVERY_ENABLED: z.enum(['true','false']).default('false'),
+  INDIA_DIRECTORY_ENABLED: z.enum(['true','false']).default('false'),
   OSM_OVERPASS_URL: optionalFeed,
   ELEVATION_FALLBACK_URL: optionalFeed,
   OCPI_LOCATIONS_URL: optionalFeed,

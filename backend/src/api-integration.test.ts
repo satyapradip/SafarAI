@@ -266,7 +266,7 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
       };
       try {
         Object.assign(config, {
-          OPEN_CHARGE_MAP_API_KEY: '', OLA_DISCOVERY_ENABLED: 'false',
+          OPEN_CHARGE_MAP_API_KEY: '', INDIA_DIRECTORY_ENABLED: 'false', OLA_DISCOVERY_ENABLED: 'false',
           OCPI_LOCATIONS_URL: undefined, OSM_OVERPASS_URL: undefined,
         });
         // More than either discovery budget, all closer than the compatible fixture.
