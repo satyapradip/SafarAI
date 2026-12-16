@@ -1,4 +1,5 @@
 'use client';
+import {DiscoveryMarkers} from './DiscoveryMarkers';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { MapContainer, Marker, Popup, useMap } from 'react-leaflet';
@@ -11,6 +12,7 @@ import { describeStationAvailability } from '@/lib/station-availability';
 import { powerLabel, stationDetailsHref, stationVerification } from '@/lib/station-display';
 
 interface StationLocatorMapProps {
+  discovery?: import('@safarai/types').DiscoveryItem[];
   stations: ChargingStationDto[];
   selectedStationId?: string | null;
   onSelectStation?: (station: ChargingStationDto) => void;
@@ -99,6 +101,7 @@ function createStationMarkerIcon(st: ChargingStationDto, isSelected: boolean) {
 }
 
 export function StationLocatorMap({
+  discovery=[],
   stations,
   selectedStationId,
   onSelectStation,
@@ -142,6 +145,7 @@ export function StationLocatorMap({
 
         <MapRecenter center={center} zoom={zoom} selectedStation={selectedStation} />
 
+        <DiscoveryMarkers items={discovery.filter(d=>!stations.some(s=>s.id===d.stationId))}/>
         {stations.map((st) => {
           const isSelected = st.id === selectedStationId;
           const icon = createStationMarkerIcon(st, isSelected);

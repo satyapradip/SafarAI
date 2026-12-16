@@ -38,7 +38,7 @@ SafarAI is an **existing project**. It is migrated **incrementally** toward the 
 
 ## Known blocker
 
-A hardcoded Ola Maps fallback credential was committed in `frontend/src/lib/olamaps.ts` at `128372b`. The checked-in source on `main` at `994e3d2` reads only `NEXT_PUBLIC_OLA_MAPS_API_KEY`. The old credential remains in Git history. Keep provider-side revocation or rotation as a release gate until the owner records it. Use a distinct, domain-restricted browser credential for `NEXT_PUBLIC_OLA_MAPS_API_KEY` and keep `OLA_MAPS_API_KEY` server-side. [Release handoff](AUDIT/OTHER-DEVICE-INFRASTRUCTURE-VALIDATION.md)
+A hardcoded Ola Maps fallback credential was committed in `frontend/src/lib/olamaps.ts` at `128372b`. The checked-in source on `main` at `994e3d2` reads only `NEXT_PUBLIC_OLA_MAPS_API_KEY`. The old credential remains in Git history. Keep provider-side revocation or rotation as a release gate until the owner records it. DEC-073 moves place searches to the backend. Remove `NEXT_PUBLIC_OLA_MAPS_API_KEY` and keep `OLA_MAPS_API_KEY` server-side. [Release handoff](AUDIT/OTHER-DEVICE-INFRASTRUCTURE-VALIDATION.md)
 
 ## Monorepo
 

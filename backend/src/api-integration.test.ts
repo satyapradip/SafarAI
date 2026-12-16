@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import request from 'supertest';
+import { randomUUID } from 'node:crypto';
+import jwt from 'jsonwebtoken';
 import type { Express } from 'express';
 import { loadAfterIntegrationGuard } from './db/target-guard.js';
 
@@ -251,6 +253,74 @@ describe('SafarAI Backend API Integration Tests (Gate 2)', () => {
   // 4. Charging Stations Discovery API
   // -------------------------------------------------------------
   describe('Charging Stations API', () => {
+    it.skipIf(!phase1SchemaReady)('finds a compatible charger past a dense cluster using the selected route radius', async () => {
+      const { config } = await import('./config/index.js');
+      const { stationRepository } = await import('./repositories/station.repository.js');
+      const original = { ...config };
+      const sourceName = randomUUID();
+      const origin = { latitude: 26, longitude: 81 };
+      const destination = { latitude: 26, longitude: 82 };
+      const common = {
+        sourceName, sourceType: 'USER_REPORTED' as const, networkName: 'IT', address: 'IT',
+        longitude: 81.01, latitude: 26.001,
+      };
+      try {
+        Object.assign(config, {
+          OPEN_CHARGE_MAP_API_KEY: '', INDIA_DIRECTORY_ENABLED: 'false', OLA_DISCOVERY_ENABLED: 'false',
+          OCPI_LOCATIONS_URL: undefined, OSM_OVERPASS_URL: undefined,
+        });
+        // More than either discovery budget, all closer than the compatible fixture.
+        await prisma.chargingStation.createMany({
+          data: Array.from({ length: 251 }, (_, i) => ({ ...common, name: 'Unknown plug ' + i })),
+        });
+        const station = await stationRepository.create({
+          ...common, latitude: 26.07, name: 'Compatible ' + sourceName,
+          connectors: [{ connectorType: 'CCS2' }],
+        });
+        const search = async (radiusKm: number, along: boolean) => {
+          const result = await request(app).post('/api/v1/stations/discover').send({
+            kind: 'chargers', origin, destination: along ? destination : undefined, radiusKm, connectors: ['CCS2'],
+          });
+          expect(result.status).toBe(200);
+          expect(result.body.data.failedSources).toEqual([]);
+          expect(result.body.data.unverifiedPlugs).toHaveLength(10);
+          expect(result.body.data.unverifiedPlugs).toEqual(expect.arrayContaining([
+            expect.objectContaining({ unverifiedPlug: true, connectors: [], roadMeters: null }),
+          ]));
+          return result.body.data.items;
+        };
+        const match = expect.objectContaining({ stationId: station.id, status: 'UNKNOWN' });
+        expect(await search(10, false)).toContainEqual(match);
+        expect(await search(10, true)).toContainEqual(match);
+        expect(await search(5, true)).not.toContainEqual(match);
+      } finally {
+        Object.assign(config, original);
+        await prisma.chargingStation.deleteMany({ where: { sourceName } });
+      }
+    }, 60_000);
+
+    it.skipIf(!phase1SchemaReady)('merges concurrent public suggestions into one pending review without publishing', async () => {
+      const { config } = await import('./config/index.js');
+      const { redis } = await import('./db/redis.js');
+      vi.spyOn(redis, 'get').mockResolvedValue(null);
+      const token = jwt.sign({ sub: randomUUID(), role: 'TRAVELER' }, config.JWT_SECRET, { expiresIn: 60 });
+      const name = 'Test point ' + randomUUID();
+      const where = { provider: 'community', rawName: name };
+      try {
+        const submit = () => request(app).post('/api/v1/stations/reports')
+          .set('Authorization', 'Bearer ' + token)
+          .send({ latitude: 26, longitude: 81, name, publicAccess: true });
+        const replies = await Promise.all([submit(), submit()]);
+        expect(replies.map((reply) => reply.status)).toEqual([202, 202]);
+        expect(await prisma.stationQuarantineRecord.count({
+          where: { ...where, resolutionState: 'PENDING_REVIEW' },
+        })).toBe(1);
+        expect(await prisma.chargingStation.count({ where: { name } })).toBe(0);
+      } finally {
+        await prisma.stationQuarantineRecord.deleteMany({ where });
+      }
+    }, 60_000);
+
     it.skipIf(!phase1SchemaReady)('[needs Phase 1 schema] should list charging stations with 200 status', async () => {
       // A name search (no location) and a location search (PostGIS radius) both answer a list.
       const byName = await request(app).get('/api/v1/stations').query({ search: 'charg' });

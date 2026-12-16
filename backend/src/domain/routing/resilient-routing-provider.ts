@@ -1,6 +1,8 @@
 import type { RouteResult } from '@safarai/types';
 import { RouteStepInput } from '../prediction/range-predictor.js';
 import { routeOutcomeError, routingService } from '../../services/routing.service.js';
+import { config } from '../../config/index.js';
+import { backupElevation } from '../../providers/routing/backup-elevation.js';
 import { ElevationClient } from './elevation-client.js';
 import { TopographicSynthesizer } from './topographic-synthesizer.js';
 
@@ -53,8 +55,7 @@ export class ResilientRoutingProvider {
 
     const segments = this.mergeSegments(this.energySegments(route), ElevationClient.MAX_POINTS - 1);
     const boundaries: [number, number][] = segments.length > 0 ? [segments[0].start, ...segments.map((s) => s.end)] : [];
-    const fetched = boundaries.length > 0 ? await ElevationClient.fetchElevations(boundaries) : null;
-    const elevations = fetched !== null && fetched.length === boundaries.length ? fetched : null;
+    const elevations = await this.elevationProfile(boundaries);
     const elevationAvailable = elevations !== null;
 
     const steps: RouteStepInput[] = segments.map((segment, i) => {
@@ -79,6 +80,21 @@ export class ResilientRoutingProvider {
       elevationAvailable,
       tierUsed: route.servedFrom === 'CACHE' ? 'CACHE' : 'LIVE_API',
     };
+  }
+
+  // Keep the provider route usable even when both elevation services fail.
+  // Use one complete measured profile, never a mix of providers or zero-filled gaps.
+  private static async elevationProfile(points: [number, number][]) {
+    if (!points.length) return null;
+    const primary = await ElevationClient.fetchElevations(points).catch(() => null);
+    if (primary && primary.length === points.length && primary.every((value) =>
+      Number.isFinite(value) && value >= ElevationClient.MIN_PLAUSIBLE_ELEVATION_M &&
+      value <= ElevationClient.MAX_PLAUSIBLE_ELEVATION_M
+    )) return primary;
+
+    return config.ELEVATION_FALLBACK_URL
+      ? backupElevation(config.ELEVATION_FALLBACK_URL, points)
+      : null;
   }
 
   /**

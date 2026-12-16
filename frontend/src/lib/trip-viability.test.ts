@@ -92,6 +92,21 @@ describe('deriveTripViability', () => {
     expect(result.subReason?.code).toBe('NO_COMPATIBLE_STATION');
   });
 
+  it('shows a reserve warning without turning an estimate into a confirmed charging plan', () => {
+    const result = deriveTripViability({
+      isEv: true,
+      facts: { ...baseFacts, chargingRequirement: 'UNKNOWN' },
+      plan: {
+        ...basePlan,
+        belowReserveEstimate: true,
+        energyAssessment: { terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' },
+      },
+      chargingUiState: null,
+    });
+    expect(result.title).toContain('Plan for charging');
+    expect(result.isDirectStartAllowed).toBe(false);
+  });
+
   it('scenario 3: charging status UNKNOWN yields UNKNOWN_ENERGY', () => {
     const facts: TripFacts = {
       ...baseFacts,

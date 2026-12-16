@@ -239,6 +239,7 @@ describe('RouteService route facts', () => {
     expect(result.breakdown.elevationNetEnergyKwh).toBeNull();
     expect(result.breakdown.regenerativeRecoveryKwh).toBeNull();
     expect(result.waypoints.every((w) => w.elevationMeters === null)).toBe(true);
+    expect(result.belowReserveEstimate).toBe(false);
     // The terrain-blind estimate is above the reserve, but that is not a confirmed no-stop result.
     expect(result.energyAssessment).toEqual({ terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' });
     expect(result.isChargingRequired).toBeNull();
@@ -349,6 +350,7 @@ describe('RouteService charging integration (DEC-051)', () => {
 
     expect(result.energyAssessment).toEqual({ terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' });
     expect(result.isChargingRequired).toBeNull();
+    expect(result.belowReserveEstimate).toBe(true);
     expect(result.charging).toEqual({
       status: 'UNAVAILABLE',
       reason: { code: 'DEPENDENCY_UNAVAILABLE', message: expect.any(String), dependsOn: 'ENERGY' },

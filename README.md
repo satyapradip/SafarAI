@@ -39,7 +39,7 @@ docker compose up -d --wait
 
 Create `backend/.env` from [the backend example](backend/.env.example). Set `DATABASE_URL` and `DIRECT_URL` to the local database in [Docker Compose](docker-compose.yml), `REDIS_URL` to the local Redis service, `CORS_ORIGIN` to `http://localhost:3000`, and distinct local values for `JWT_SECRET` and `JWT_REFRESH_SECRET`. Remove the example database URL’s hosted-SSL setting for the local Compose database. Configure providers only for the workflows you plan to use.
 
-The frontend defaults to `http://localhost:5000/api/v1`. Set `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_WS_URL` in `frontend/.env.local` when using a different origin. Public variables are included in the browser bundle. A browser-facing Ola Maps key, when used, must be separate from the backend key. [Environment variable names](.env.example)
+The frontend defaults to `http://localhost:5000/api/v1`. Set `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_WS_URL` in `frontend/.env.local` when using a different origin. Public variables are included in the browser bundle. Keep Ola Maps and station feed credentials on the backend. See the [charging discovery setup and checks](DOCS/ENGINEERING/CHARGING-DISCOVERY.md). [Environment variable names](.env.example)
 
 After confirming both database URLs point to the isolated local database, apply the committed schema and start the app.
 

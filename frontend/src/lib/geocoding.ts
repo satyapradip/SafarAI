@@ -4,7 +4,8 @@
  * tourist corridors, and provides live geocoding fallback for pinpoint accuracy.
  */
 
-import { isValidLatLng, providerText, toValidLatLng } from './place-coordinates';
+import { apiClient } from './api-client';
+import { isValidLatLng } from './place-coordinates';
 
 export interface LocationHub {
   name: string;
@@ -29,33 +30,6 @@ export const PLACE_SOURCE_LABELS: Readonly<Record<PlaceSource, string>> = {
 };
 
 const tagged = (hubs: LocationHub[], source: PlaceSource): LocationHub[] => hubs.map((h) => ({ ...h, source: h.source ?? source }));
-
-/** Photon GeoJSON features as place results: a feature without valid coordinates or a name is omitted. */
-export function mapPhotonFeatures(json: unknown): LocationHub[] {
-  const features = (json as { features?: unknown } | null)?.features;
-  if (!Array.isArray(features)) return [];
-  const hubs: LocationHub[] = [];
-  // Only these properties are read, and any may be missing.
-  for (const f of features as {
-    properties?: { name?: string; city?: string; district?: string; state?: string };
-    geometry?: { coordinates?: unknown };
-  }[]) {
-    const coords = f?.geometry?.coordinates;
-    // GeoJSON order is [longitude, latitude].
-    const point = Array.isArray(coords) ? toValidLatLng(coords[1], coords[0]) : null;
-    const props = f?.properties ?? {};
-    const nameParts = [props.name, props.city, props.district].map(providerText).filter(Boolean);
-    if (!point || nameParts.length === 0) continue;
-    hubs.push({
-      name: nameParts.join(', '),
-      state: providerText(props.state),
-      latitude: point.latitude,
-      longitude: point.longitude,
-      isGeocoded: true,
-    });
-  }
-  return hubs;
-}
 
 export const COMPREHENSIVE_INDIAN_HUBS: LocationHub[] = [
   // West Bengal & East
@@ -139,8 +113,7 @@ export const COMPREHENSIVE_INDIAN_HUBS: LocationHub[] = [
 export interface PlaceSearchOutcome {
   results: LocationHub[];
   /**
-   * True when the secondary geocoder was queried and failed, so an empty or short list may be a failure
-   * rather than "no such place". The Ola lookup reports no failures (it falls through silently).
+   * True if the live search service is unavailable.
    */
   providerFailed: boolean;
 }
@@ -175,56 +148,15 @@ export async function searchPlaces(query: string, abortSignal?: AbortSignal): Pr
     return { results: localMatches.slice(0, 10), providerFailed: false };
   }
 
-  // 2. Perform live lookup via Ola Maps Places API (primary)
-  if (trimmed.length >= 2) {
-    try {
-      const { searchOlaPlaces } = await import('./olamaps');
-      const olaResults = await searchOlaPlaces(query, abortSignal);
-      if (olaResults && olaResults.length > 0) {
-        const mappedOla: LocationHub[] = olaResults.filter((p) => isValidLatLng(p)).map((p) => ({
-          name: p.name,
-          state: p.state,
-          latitude: p.latitude,
-          longitude: p.longitude,
-          isGeocoded: true,
-          source: 'OLA_MAPS' as const,
-        }));
-        return { results: [...localMatches, ...mappedOla].slice(0, 10), providerFailed: false };
-      }
-    } catch {
-      // Continue to secondary geocoder
-    }
+  if (trimmed.length < 2) return { results: localMatches, providerFailed:false };
+  try {
+    const rows = await apiClient<LocationHub[]>('/places/search',{
+      method:'POST', body:JSON.stringify({query:query.trim()}),signal:abortSignal,
+    });
+    const live = rows.filter(r => isValidLatLng(r) && r.name && (r.source==='OLA_MAPS'||r.source==='OPENSTREETMAP'))
+      .map(r => ({...r,isGeocoded:true}));
+    return { results:[...localMatches,...live].slice(0,10), providerFailed:false };
+  } catch {
+    return { results:localMatches, providerFailed:true };
   }
-
-  // 3. Fallback to Photon / Nominatim if Ola Maps query yields zero
-  let providerFailed = false;
-  if (trimmed.length >= 3) {
-    try {
-      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5&lat=20.5937&lon=78.9629`;
-      const res = await fetch(url, { signal: abortSignal });
-      if (res.ok) {
-        const geocodedHubs = tagged(mapPhotonFeatures(await res.json()), 'OPENSTREETMAP');
-
-        // Combine local matches + geocoded results (deduplicating by coordinate proximity)
-        const combined = [...localMatches];
-        for (const geo of geocodedHubs) {
-          const exists = combined.some(
-            (c) =>
-              Math.abs(c.latitude - geo.latitude) < 0.05 &&
-              Math.abs(c.longitude - geo.longitude) < 0.05
-          );
-          if (!exists) {
-            combined.push(geo);
-          }
-        }
-        return { results: combined.slice(0, 10), providerFailed: false };
-      }
-      providerFailed = true;
-    } catch {
-      // In case of network timeout or offline, return local matches
-      providerFailed = true;
-    }
-  }
-
-  return { results: localMatches, providerFailed };
 }

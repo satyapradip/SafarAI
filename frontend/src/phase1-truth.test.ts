@@ -52,7 +52,10 @@ describe('wizard drive-time honesty', () => {
     expect(page).not.toMatch(/\/\s*60\)\s*\*\s*60/);
     expect(page).not.toMatch(/Math\.max\(10/);
     expect(page).not.toContain('durationMinutesEstimated');
-    expect(page).toContain('roughRoadDistanceKm(selection.origin, selection.destination)');
+    expect(page).toContain("'/routes/estimate'");
+    expect(page).toContain('JSON.stringify(preview)');
+    expect(page).not.toMatch(/roughRoadDistanceKm\(|greatCircleKm\(|estimateRouteCost\(/);
+    expect(code('components/trip/RouteCostEstimate.tsx')).toContain("'/routes/estimate'");
   });
 
   // DEC-065: the wizard's route step and summary card are replaced by the planner summary.

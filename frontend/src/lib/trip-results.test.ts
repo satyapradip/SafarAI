@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoutePlanResponse, RouteResult, TripIntentResponse } from '@safarai/types';
 import { TripPlanUnavailableError } from './trip-session';
-import { formatItineraryDate, itineraryDayFacts, itineraryNotices, itineraryRequest, routeProvenanceText, routeProviderName, routeTitle, tripFacts, vehicleInputRows } from './trip-results';
+import { estimatedChargingNeeded, formatItineraryDate, itineraryDayFacts, itineraryNotices, itineraryRequest, routeProvenanceText, routeProviderName, routeTitle, tripFacts, vehicleInputRows } from './trip-results';
 
 const route = {
   provider: 'ola-maps',
@@ -23,8 +23,17 @@ const plan = (patch: Partial<RoutePlanResponse> = {}) =>
 
 describe('trip facts', () => {
   it('uses the route plan for an EV trip; a floored 0 % arrival means the battery runs out', () => {
-    expect(tripFacts(plan(), route)).toEqual({ distanceKm: 214.34, durationMinutes: 238, arrival: { kind: 'RUNS_OUT' }, energyKwh: 35.8, chargingRequirement: 'REQUIRED' });
+    expect(tripFacts(plan(), {distanceKm:214.34,durationMinutes:238})).toEqual({ distanceKm: 214.34, durationMinutes: 238, arrival: { kind: 'RUNS_OUT' }, energyKwh: 35.8, chargingRequirement: 'REQUIRED' });
     expect(tripFacts(plan({ projectedArrivalSocPercent: 42 }), null)?.arrival).toEqual({ kind: 'ESTIMATE', percent: 42 });
+  });
+
+  it('distinguishes estimated charging need from a confirmed plan when terrain is missing', () => {
+    const energyAssessment = { terrain: 'NOT_MODELLED', chargingRequirement: 'UNKNOWN' } as const;
+    expect(estimatedChargingNeeded(plan({ energyAssessment, projectedArrivalSocPercent: 0 }))).toBe(true);
+    expect(estimatedChargingNeeded(plan({ energyAssessment, projectedArrivalSocPercent: 15, belowReserveEstimate: true }))).toBe(true);
+    expect(estimatedChargingNeeded(plan({ energyAssessment, projectedArrivalSocPercent: 80, belowReserveEstimate: false }))).toBe(false);
+    expect(estimatedChargingNeeded(plan())).toBe(false);
+    expect(estimatedChargingNeeded(null)).toBe(false);
   });
 
   it('treats the charging decision as unknown without terrain', () => {
@@ -32,7 +41,7 @@ describe('trip facts', () => {
   });
 
   it('uses the provider route alone for a trip without an energy plan, with no battery figures', () => {
-    expect(tripFacts(null, route)).toEqual({ distanceKm: 214.34, durationMinutes: 238, arrival: null, energyKwh: null, chargingRequirement: null });
+    expect(tripFacts(null, {distanceKm:214.34,durationMinutes:238})).toEqual({ distanceKm: 214.34, durationMinutes: 238, arrival: null, energyKwh: null, chargingRequirement: null });
     expect(tripFacts(null, null)).toBeNull();
   });
 });
@@ -163,7 +172,7 @@ describe('day-by-day plan view (DEC-072)', () => {
 
     it('says when elevation data left the need for charging unconfirmed (seen with the real provider returning 503)', () => {
       const text = notices({ chargingNotice: { sectionStatus: 'UNAVAILABLE', outcome: null, issueCode: 'DEPENDENCY_UNAVAILABLE', chargingRequirement: 'UNKNOWN', vehicleInputsConfirmed: true } }).join(' ');
-      expect(text).toContain('could not confirm whether this trip needs charging');
+      expect(text).toContain('No charging stops were added because elevation data was unavailable');
     });
 
     it('says no charging is missing for a petrol trip', () => {

@@ -9,6 +9,8 @@ async function main() {
   let unexpectedCalls = 0;
   const unexpected = () => { unexpectedCalls++; throw new Error('Unexpected dependency call in planner fixture'); };
   globalThis.fetch = async () => unexpected();
+  Object.assign(process.env,{INDIA_DIRECTORY_ENABLED: 'false', OLA_DISCOVERY_ENABLED:'false',CHARGING_SYNC_ENABLED:'false',
+    OCPI_TOKEN:'',OCPI_LOCATIONS_URL:'',OSM_OVERPASS_URL:'',ELEVATION_FALLBACK_URL:''});
   const { prisma } = await import('../src/db/prisma.js');
   prisma.$use(async () => unexpected());
   const { createApp } = await import('../src/app.js');
@@ -36,7 +38,7 @@ async function main() {
   const fixture = express();
   fixture.get('/fixture-status', (_req, res) => res.json({ unexpectedCalls }));
   const app = createApp();
-  const writes = new Set(['/auth/refresh', '/trips/intent', '/routes/calculate', '/routes/plan', '/itinerary/plan']);
+  const writes = new Set(['/auth/refresh', '/trips/intent', '/stations/discover','/routes/estimate','/places/search','/routes/calculate', '/routes/plan', '/itinerary/plan']);
   fixture.use((req, res, next) => {
     const path = req.path.replace(/^\/api\/v1(?=\/)/, '');
     if (path !== req.path && (

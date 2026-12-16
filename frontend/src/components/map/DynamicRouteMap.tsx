@@ -12,6 +12,7 @@ interface DynamicRouteMapProps {
   destination?: { latitude: number; longitude: number; name?: string };
   routeCoordinates?: [number, number][];
   chargingStops?: ChargingStopRecommendation[];
+  discovery?: import('@safarai/types').DiscoveryItem[];
   chargingCandidates?: ChargingCandidate[];
   arrivalSocPercent?: number;
   onSelectPoint?: (type: 'origin' | 'destination', coords: { latitude: number; longitude: number; name: string }) => void;

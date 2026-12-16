@@ -1,4 +1,5 @@
 'use client';
+import type {DiscoveryItem} from '@safarai/types';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
@@ -7,6 +8,7 @@ import { CalendarClock, MapPin, Navigation, Zap } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { StationCard } from '@/components/station/StationCard';
 import { StationCardSkeleton } from '@/components/ui/skeletons/StationCardSkeleton';
+import { DiscoveryPanel, SuggestStation } from '@/components/station/DiscoveryPanel';
 import { StationFilterBar } from '@/components/station/StationFilterBar';
 import { DynamicStationMap } from '@/components/map/DynamicStationMap';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -53,6 +55,7 @@ function centreLabel(centre: SearchCentre): string {
  * the canonical `availability` section; the listed status is not live status.
  */
 export default function StationsPage() {
+  const [discovery,setDiscovery]=useState<DiscoveryItem[]>([]);
   const { user } = useAuth();
   const [stations, setStations] = useState<ChargingStationDto[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -248,7 +251,7 @@ export default function StationsPage() {
               <div className="flex items-center gap-2.5 rounded-control border border-slate-200 bg-surface px-4 py-2.5" data-testid="stations-result-count">
                 <MapPin className="h-4 w-4 text-azure-600" aria-hidden="true" />
                 <div className="text-left">
-                  <div className="text-sm font-semibold text-slate-900">{stations.length} stations</div>
+                  <div className="text-sm font-semibold text-slate-900">{stations.length} saved stations</div>
                   <div className="text-xs text-slate-600">Returned by SafarAI</div>
                 </div>
               </div>
@@ -332,6 +335,9 @@ export default function StationsPage() {
         )}
       </section>
 
+      {centre && <DiscoveryPanel onResults={setDiscovery} origin={{latitude:centre.lat,longitude:centre.lng}} connectors={selectedConnectors}/>}
+      {user && <SuggestStation/>}
+      <h2 className="font-display text-lg font-semibold">SafarAI station directory</h2>
       <StationFilterBar
         searchText={searchText}
         onSearchTextChange={setSearchText}
@@ -384,7 +390,7 @@ export default function StationsPage() {
               <EmptyState
                 icon={<Zap className="h-8 w-8" />}
                 title={NO_VERIFIED_CHARGING_DATA}
-                description="SafarAI has no charging station records matching this search. Try another name, a wider area or fewer filters."
+                description="No saved directory matches. Check nearby listings above or try another name or fewer filters."
                 actions={
                   <Button onClick={handleResetFilters} variant="secondary" size="md">
                     Clear filters
@@ -412,9 +418,9 @@ export default function StationsPage() {
               ))}
           </div>
 
-          {mapCentre && sortedStations.length > 0 && (
+          {mapCentre && (sortedStations.length > 0 || discovery.length > 0) && (
             <div className="self-start lg:sticky lg:top-24 lg:col-span-6">
-              <DynamicStationMap
+              <DynamicStationMap discovery={discovery}
                 stations={sortedStations}
                 selectedStationId={selectedStationId}
                 onSelectStation={(st) => setSelectedStationId(st.id)}

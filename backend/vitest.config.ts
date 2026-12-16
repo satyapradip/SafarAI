@@ -31,6 +31,9 @@ export default defineConfig({
       GEMINI_API_KEY: '',
       OPENWEATHER_API_KEY: '',
       OLA_MAPS_API_KEY: '',
+      OPEN_CHARGE_MAP_API_KEY: '',
+      OLA_DISCOVERY_ENABLED:'false',CHARGING_SYNC_ENABLED:'false',
+      OCPI_TOKEN:'',OCPI_LOCATIONS_URL:'',OSM_OVERPASS_URL:'',ELEVATION_FALLBACK_URL:'',
       // Demo/synthetic behaviour must never leak into tests from a local .env.
       DEMO_MODE: 'false',
       REDIS_URL: REDIS_DISABLED_URL,

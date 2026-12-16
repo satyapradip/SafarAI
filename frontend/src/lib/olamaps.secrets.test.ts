@@ -7,7 +7,6 @@ import { join } from 'node:path';
 // once a hardcoded fallback in lib/olamaps.ts (CLAUDE.md "Known blocker"). No key value appears here.
 
 const srcDir = fileURLToPath(new URL('..', import.meta.url));
-const olamaps = readFileSync(join(srcDir, 'lib/olamaps.ts'), 'utf8');
 
 /**
  * A quoted literal that looks like an opaque credential: 32+ key characters with both letters and digits,
@@ -28,9 +27,8 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('Ola Maps key comes only from the environment', () => {
-  it('reads NEXT_PUBLIC_OLA_MAPS_API_KEY with no literal fallback', () => {
-    expect(olamaps).toMatch(/process\.env\.NEXT_PUBLIC_OLA_MAPS_API_KEY\?\.trim\(\) \|\| undefined/);
-    expect(olamaps).not.toMatch(/NEXT_PUBLIC_OLA_MAPS_API_KEY[^\n;]*\|\|\s*['"`]/);
+  it('keeps provider access server-side',()=>{
+    expect(sourceFiles(srcDir).filter(path=>/NEXT_PUBLIC_OLA_MAPS_API_KEY|api\.olamaps\.io|photon\.komoot\.io/.test(readFileSync(path,'utf8')))).toEqual([]);
   });
 
   it('no frontend source file contains an opaque credential-like literal', () => {
@@ -45,15 +43,5 @@ describe('Ola Maps key comes only from the environment', () => {
     expect([...synthetic.matchAll(OPAQUE_LITERAL)].some(([, v]) => looksLikeCredential(v))).toBe(true);
     expect(looksLikeCredential('arrival-soc-assessment-reason-id')).toBe(false);
     expect(looksLikeCredential('0b0b0b0b-0000-4000-8000-0000000000b2')).toBe(false);
-  });
-});
-
-describe('Ola Maps endpoints', () => {
-  it('frontend source calls only the documented Ola endpoints it uses (Places autocomplete and geocode)', () => {
-    // Ola documents no z/x/y raster tile endpoint; a guessed one returned HTTP 400 with a valid key.
-    const paths = sourceFiles(srcDir).flatMap((file) =>
-      [...readFileSync(file, 'utf8').matchAll(/https:\/\/api\.olamaps\.io(\/[^?`'"\s]*)/g)].map(([, path]) => path)
-    );
-    expect(new Set(paths)).toEqual(new Set(['/places/v1/autocomplete', '/places/v1/geocode']));
   });
 });

@@ -146,6 +146,7 @@ export class RouteService {
       vehicleInputs,
       departureSocPercent: simulation.departureSocPercent,
       projectedArrivalSocPercent: simulation.projectedArrivalSocPercent,
+      belowReserveEstimate: simulation.belowReserveEstimate,
       // Decided only when terrain is modelled; null = UNKNOWN, never "no charging needed".
       isChargingRequired:
         simulation.energyAssessment.chargingRequirement === 'UNKNOWN'

@@ -186,12 +186,31 @@ export class StationRepository {
   }
 
   /** Active station ids within `bufferMeters` of a GeoJSON LineString. */
-  findIdsAlongCorridor(lineStringGeoJson: string, bufferMeters: number): Promise<{ id: string }[]> {
+  findIdsAlongCorridor(
+    lineStringGeoJson: string,
+    bufferMeters: number,
+    discovery?: { connectors: ConnectorType[]; limit: number },
+  ): Promise<{ id: string }[]> {
+    // Discovery has a result budget. The energy planner needs every candidate for its own checks.
+    const line = Prisma.sql`ST_SetSRID(ST_GeomFromGeoJSON(${lineStringGeoJson}), 4326)::geography`;
+    const plugs = discovery?.connectors.length
+      ? Prisma.sql`AND EXISTS (
+          SELECT 1 FROM station_connectors c
+          WHERE c.station_id = charging_stations.id
+            AND c.connector_type IN (${Prisma.join(discovery.connectors.map((plug) => Prisma.sql`${plug}::"ConnectorType"`))})
+        )`
+      : Prisma.empty;
+    const selection = discovery
+      ? Prisma.sql`AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
+          ${plugs}
+          ORDER BY ST_Distance(location, ${line}), id LIMIT ${discovery.limit}`
+      : Prisma.empty;
     return this.db.$queryRaw<{ id: string }[]>(Prisma.sql`
       SELECT id::text AS id
       FROM charging_stations
       WHERE status = 'ACTIVE'
-        AND ST_DWithin(location, ST_SetSRID(ST_GeomFromGeoJSON(${lineStringGeoJson}), 4326)::geography, ${bufferMeters})
+        AND ST_DWithin(location, ${line}, ${bufferMeters})
+        ${selection}
     `);
   }
 }

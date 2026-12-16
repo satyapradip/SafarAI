@@ -1,4 +1,5 @@
 'use client';
+import {DiscoveryMarkers} from './DiscoveryMarkers';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { MapContainer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
@@ -37,6 +38,7 @@ interface LeafletRouteMapProps {
   routeCoordinates?: [number, number][]; // [longitude, latitude]
   chargingStops?: ChargingStopRecommendation[];
   /** Canonical candidates (DEC-052): reachable stations that are NOT confirmed stops. */
+  discovery?: import('@safarai/types').DiscoveryItem[];
   chargingCandidates?: ChargingCandidate[];
   arrivalSocPercent?: number;
   onSelectPoint?: (type: 'origin' | 'destination', coords: { latitude: number; longitude: number; name: string }) => void;
@@ -203,6 +205,7 @@ export default function LeafletRouteMap({
   destination,
   routeCoordinates,
   chargingStops = [],
+  discovery=[],
   chargingCandidates = [],
   arrivalSocPercent,
   onSelectPoint,
@@ -446,6 +449,7 @@ export default function LeafletRouteMap({
           </Marker>
         ))}
 
+        <DiscoveryMarkers items={discovery}/>
         {/* Unconfirmed charging candidates: never confirmed stops */}
         {chargingCandidates.map((candidate) => {
           const availability = availabilityDisplay(candidate.availability);

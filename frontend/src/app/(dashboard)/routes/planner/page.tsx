@@ -18,9 +18,10 @@ import {
 } from '@safarai/types';
 import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
 import { ElevationSocChart } from '@/components/route/ElevationSocChart';
+import { estimatedChargingNeeded } from '@/lib/trip-results';
 import { ChargingPlanCard } from '@/components/route/ChargingPlanCard';
 import { EnergyBreakdownCard } from '@/components/route/EnergyBreakdownCard';
-import { CorridorPlacesCard } from '@/components/route/CorridorPlacesCard';
+import { DiscoveryPanel } from '@/components/station/DiscoveryPanel';
 import { SafetyRadarBadge } from '@/components/safety/SafetyRadarBadge';
 import { RoutePlannerSkeleton } from '@/components/ui/skeletons/RoutePlannerSkeleton';
 import {
@@ -547,6 +548,7 @@ function RoutePlannerContent() {
   };
 
   const plan = planMutation.data;
+  const needsChargeEstimate = estimatedChargingNeeded(plan);
 
   // Charging comes from the canonical section only (DEC-051, DEC-054), never from legacy `chargingStops`.
   // The planner sends the selected stored vehicle and the user's own inputs, so its inputs are confirmed.
@@ -1278,7 +1280,7 @@ function RoutePlannerContent() {
             >
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div className="text-sm">
-                <div className="font-bold">Charging need not confirmed</div>
+                <div className="font-bold">{needsChargeEstimate ? 'Plan for charging based on this estimate' : 'Charging need not confirmed'}</div>
                 <p className="mt-0.5 text-amber-800">
                   Elevation data was unavailable, so climbs and regeneration are not in this battery estimate. Do not
                   assume the trip can be completed without a charging stop.
@@ -1334,13 +1336,13 @@ function RoutePlannerContent() {
           </div>
 
           {/* Canonical charging result: every state, including REQUIRED without a stop */}
-          {chargingUiState && <ChargingPlanCard state={chargingUiState} onEnterConnectors={focusConnectorInput} />}
+          {chargingUiState && <ChargingPlanCard state={chargingUiState} needsChargeEstimate={needsChargeEstimate} onEnterConnectors={focusConnectorInput} />}
 
           {/* Women Safety & Highway Scam Radar */}
           <SafetyRadarBadge origin={origin} destination={destination} />
 
           {/* Authentic Highway Dhabas, Scenic Spots & Stays Along Corridor */}
-          <CorridorPlacesCard origin={origin} destination={destination} />
+          <DiscoveryPanel origin={origin} destination={destination} />
 
           {/* Phase 4: Unified AI Multi-Day Itinerary Callout */}
           {plan && (
