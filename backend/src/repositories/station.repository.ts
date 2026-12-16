@@ -186,12 +186,13 @@ export class StationRepository {
   }
 
   /** Active station ids within `bufferMeters` of a GeoJSON LineString. */
-  findIdsAlongCorridor(lineStringGeoJson: string, bufferMeters: number): Promise<{ id: string }[]> {
+  findIdsAlongCorridor(lineStringGeoJson: string, bufferMeters: number,limit?:number): Promise<{ id: string }[]> {
     return this.db.$queryRaw<{ id: string }[]>(Prisma.sql`
       SELECT id::text AS id
       FROM charging_stations
       WHERE status = 'ACTIVE'
         AND ST_DWithin(location, ST_SetSRID(ST_GeomFromGeoJSON(${lineStringGeoJson}), 4326)::geography, ${bufferMeters})
+        ${limit ? Prisma.sql`ORDER BY id LIMIT ${limit}` : Prisma.empty}
     `);
   }
 }

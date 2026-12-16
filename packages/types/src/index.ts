@@ -1,6 +1,7 @@
 export * from './enums.js';
 export * from './api.js';
 export * from './geo.js';
+export * from './discovery.js';
 export * from './provenance/index.js';
 export * from './auth/index.js';
 export * from './user/index.js';
@@ -23,3 +24,4 @@ export * from './copilot/index.js';
 export * from './expense/index.js';
 export * from './analytics/index.js';
 export * from './plan/index.js';
+export * from './place-coordinates.js';

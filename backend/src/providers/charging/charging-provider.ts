@@ -24,6 +24,7 @@ export interface ChargingProviderCapabilities {
 }
 
 export interface ChargingFetchRequest {
+  readonly nearby?: { latitude: number; longitude: number; radiusKm: number } | {polyline:string; radiusKm:number};
   readonly countryCode: string;
   readonly maxResults: number;
   readonly cursor?: string | null;

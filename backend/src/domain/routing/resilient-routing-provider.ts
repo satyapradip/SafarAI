@@ -1,6 +1,8 @@
 import type { RouteResult } from '@safarai/types';
 import { RouteStepInput } from '../prediction/range-predictor.js';
 import { routeOutcomeError, routingService } from '../../services/routing.service.js';
+import { config } from '../../config/index.js';
+import { backupElevation } from '../../providers/routing/backup-elevation.js';
 import { ElevationClient } from './elevation-client.js';
 import { TopographicSynthesizer } from './topographic-synthesizer.js';
 
@@ -54,7 +56,8 @@ export class ResilientRoutingProvider {
     const segments = this.mergeSegments(this.energySegments(route), ElevationClient.MAX_POINTS - 1);
     const boundaries: [number, number][] = segments.length > 0 ? [segments[0].start, ...segments.map((s) => s.end)] : [];
     const fetched = boundaries.length > 0 ? await ElevationClient.fetchElevations(boundaries) : null;
-    const elevations = fetched !== null && fetched.length === boundaries.length ? fetched : null;
+    const elevations = fetched !== null && fetched.length === boundaries.length ? fetched
+      : config.ELEVATION_FALLBACK_URL && boundaries.length ? await backupElevation(config.ELEVATION_FALLBACK_URL, boundaries) : null;
     const elevationAvailable = elevations !== null;
 
     const steps: RouteStepInput[] = segments.map((segment, i) => {

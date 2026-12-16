@@ -11,6 +11,8 @@
 
 ## 1. Decisions Log
 
+* **[2026-12-16] DEC-073 (Charging discovery)** — The backend owns geocoding, preview and cost estimates, source selection, radius and corridor matching, charging gaps and road distance ranking. Public listings are independent of terrain and cannot confirm a charging stop or create a hold. Community reports remain pending review. See [setup and limitations](ENGINEERING/CHARGING-DISCOVERY.md).
+
 * **[2026-08-21] DEC-001 (Architecture):** Adopted pnpm workspace monorepo with Turborepo (`/frontend`, `/backend`, `/packages/types`, `/packages/config`, `/DOCS`) to enforce strict type-safe boundaries and parallel build caching.
 * **[2026-08-21] DEC-002 (Language Standard):** Standardized on 100% TypeScript with `strict: true` across all packages; zero JavaScript files and zero untyped `any` allowances.
 * **[2026-08-21] DEC-003 (Database & Spatial Indexing):** Selected PostgreSQL 16 with PostGIS extension enabled, storing coordinates as `geography(Point, 4326)` with GiST spatial indices for high-performance sub-50ms radius queries. **[PARTIALLY SUPERSEDED 2026-10-07]** The `geography(Point,4326)` + GiST intent is retained by `ARCHITECTURE.md` §21, but the "sub-50ms" claim is superseded (§21: do not promise a universal fixed latency). Migration audit found no `location` column or GiST index in `backend/prisma/schema.prisma`, so the implementation claim is UNVERIFIED.

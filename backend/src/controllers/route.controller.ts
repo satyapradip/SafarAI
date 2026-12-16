@@ -36,7 +36,9 @@ export class RouteController {
       if (outcome.route.status !== 'READY') {
         throw routeOutcomeError(outcome.route, outcome.attempts);
       }
-      const response: ApiResponse<RoutingOutcome> = { success: true, data: outcome };
+      const {distanceMeters,durationSeconds}=outcome.route.data;
+      const totals={distanceKm:Math.round(distanceMeters/10)/100,durationMinutes:Math.round(durationSeconds/60)};
+      const response: ApiResponse<RoutingOutcome & {totals:typeof totals}> = { success: true, data: {...outcome,totals} };
       res.status(200).json(response);
     } catch (err) {
       next(err);

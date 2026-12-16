@@ -379,7 +379,7 @@ export class CorridorFinder {
    * query failure or timeout is FAILED (the query was attempted): it is never reported as "no
    * stations", and there is no fallback to a different station set.
    */
-  public static async fetchCorridorStations(polyline: RoutePolyline): Promise<CorridorStationQuery> {
+  public static async fetchCorridorStations(polyline: RoutePolyline,limit?:number): Promise<CorridorStationQuery> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const line = simplifyForQuery(polyline);
@@ -389,7 +389,7 @@ export class CorridorFinder {
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('PostGIS query timeout')), 1500);
       });
-      const hits = await Promise.race([stationRepository.findIdsAlongCorridor(lineStringGeoJson, bufferMeters), timeout]);
+      const hits = await Promise.race([limit ? stationRepository.findIdsAlongCorridor(lineStringGeoJson,bufferMeters,limit) : stationRepository.findIdsAlongCorridor(lineStringGeoJson, bufferMeters), timeout]);
       const rows = await stationRepository.findManyByIds(hits.map((h) => h.id));
       const now = new Date();
       return { status: 'AVAILABLE', stations: rows.map((row) => toCorridorStation(row, now)) };

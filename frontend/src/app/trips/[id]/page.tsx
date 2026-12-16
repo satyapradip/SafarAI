@@ -1,4 +1,5 @@
 'use client';
+import type {DiscoveryItem} from '@safarai/types';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -33,6 +34,7 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Notice } from '@/components/ui/notice';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { DiscoveryPanel } from '@/components/station/DiscoveryPanel';
 import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
 import { ChargingPlanCard } from '@/components/route/ChargingPlanCard';
 import { ConditionsForm } from '@/components/trip/ConditionsForm';
@@ -53,6 +55,7 @@ function TripResultsContent() {
   const validId = isTripPlanId(tripId);
   const { user, isLoading: authLoading } = useAuth();
   const userId = user?.id ?? null;
+  const [discovery,setDiscovery]=useState<DiscoveryItem[]>([]);
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: () => apiClient<LiveTripDto>('/trips/live', { method: 'POST', body: JSON.stringify({ intentSessionId: tripId }) }),
@@ -91,26 +94,24 @@ function TripResultsContent() {
   const conditions = urlConditions ?? storedConditions;
 
   const planRequest = intent && conditions ? routePlanRequest(intent, conditions) : null;
-  const planQuery = useQuery({
-    queryKey: ['route-plan', tripId, planRequest],
-    queryFn: () => apiClient<RoutePlanResponse>('/routes/plan', { method: 'POST', body: JSON.stringify(planRequest) }),
-    enabled: planRequest !== null,
-    staleTime: 10 * 60 * 1000,
-  });
-
-  // Provider route with provenance; for an EV plan it runs after the plan (then served from the route cache).
+  // Let travelers see the route while separate terrain and charging checks run.
   const routeQuery = useQuery({
     queryKey: ['route-calculate', tripId],
-    queryFn: () =>
-      intent
-        ? apiClient<RouteCalculateResponse>('/routes/calculate', { method: 'POST', body: JSON.stringify(routeCalculateRequest(intent)) })
-        : Promise.reject(new Error('No trip plan')),
-    enabled: intent !== null && (planRequest === null || planQuery.isSuccess),
-    staleTime: 10 * 60 * 1000,
+    queryFn: ({signal}) => intent
+      ? apiClient<RouteCalculateResponse>('/routes/calculate',{method:'POST',body:JSON.stringify(routeCalculateRequest(intent)),signal:AbortSignal.any([signal,AbortSignal.timeout(35000)])})
+      : Promise.reject(new Error('No trip plan')),
+    enabled:intent!==null,
+    staleTime:10*60*1000,
   });
-  const route = routeQuery.data?.route.data ?? null;
-  const plan = planQuery.data ?? null;
-  const facts = tripFacts(plan, route);
+  const planQuery = useQuery({
+    queryKey:['route-plan',tripId,planRequest],
+    queryFn:({signal})=>apiClient<RoutePlanResponse>('/routes/plan',{method:'POST',body:JSON.stringify(planRequest),signal:AbortSignal.any([signal,AbortSignal.timeout(45000)])}),
+    enabled:planRequest!==null && routeQuery.isSuccess,
+    staleTime:10*60*1000,
+  });
+  const route=routeQuery.data?.route.data ?? null;
+  const plan=planQuery.data ?? null;
+  const facts=tripFacts(plan,routeQuery.data?.totals ?? null);
 
   // Remember this plan on the device (dashboard "Continue your journey"), with the provider distance.
   useEffect(() => {
@@ -218,7 +219,7 @@ function TripResultsContent() {
   });
   const policy = plan ? resolvedPolicyDisplay(plan.planningPolicy) : null;
   const routeCoordinates = plan?.routePolylineGeoJson.coordinates ?? route?.geometry.coordinates;
-  const liveHref = facts
+  const liveHref = facts && (!isEv || plan)
     ? plannerLiveHref(tripId, intent.origin, intent.destination, { totalDistanceKm: facts.distanceKm, totalDurationMinutes: facts.durationMinutes })
     : null;
   const routeError = planQuery.isError ? planQuery.error : routeQuery.isError ? routeQuery.error : null;
@@ -256,7 +257,7 @@ function TripResultsContent() {
               <PencilLine className="h-4 w-4" aria-hidden="true" />
               Edit plan
             </ButtonLink>
-            {userId && facts && (save.data ? (
+            {userId && facts && (!isEv || plan) && (save.data ? (
               <ButtonLink href={`/trips/${encodeURIComponent(save.data.id)}/summary`} variant="secondary" size="sm">View saved trip</ButtonLink>
             ) : (
               <Button variant="secondary" size="sm" isLoading={save.isPending} onClick={() => save.mutate()}>Save trip</Button>
@@ -293,7 +294,9 @@ function TripResultsContent() {
       <div className="mx-auto max-w-6xl space-y-6 px-4 pt-6 sm:px-6 lg:px-8">
         {evFactsMissing && <Notice tone="warning">{EV_ITINERARY_FACTS_REQUIRED}</Notice>}
 
-        {isEv && !viability.isDirectStartAllowed && (
+        {loadingRoute && <p role="status">Calculating the road distance and drive time…</p>}
+        {planRequest && route && planQuery.isPending && <p role="status">Checking terrain, battery use and charging stops…</p>}
+        {isEv && !loadingRoute && !routeError && (!planRequest || plan) && !viability.isDirectStartAllowed && (
           <Notice
             tone={viability.level === 'critical' ? 'critical' : 'warning'}
             title={viability.title}
@@ -319,7 +322,7 @@ function TripResultsContent() {
         <section aria-label="Trip summary" aria-busy={loadingRoute} data-testid="trip-facts">
           {routeError ? (
             <div role="alert" className="flex flex-col items-start gap-3 rounded-card border border-crimson-600/30 bg-crimson-50 p-5" data-testid="trip-route-error">
-              <p className="font-semibold text-slate-900">The route could not be planned</p>
+              <p className="font-semibold text-slate-900">{route ? 'Energy and charging estimates are unavailable' : 'The route could not be planned'}</p>
               <p className="text-sm text-slate-700">{routeFailureMessage(routeError)}</p>
               <div className="flex flex-wrap gap-3">
                 <Button variant="secondary" onClick={() => void (planQuery.isError ? planQuery.refetch() : routeQuery.refetch())}>
@@ -331,7 +334,8 @@ function TripResultsContent() {
                 </ButtonLink>
               </div>
             </div>
-          ) : facts ? (
+          ) : null}
+          {facts ? (
             <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-slate-200 bg-slate-200 lg:grid-cols-5 [&>div:last-child:nth-child(odd)]:col-span-2 lg:[&>div:last-child:nth-child(odd)]:col-span-1">
               <Fact label="Distance" value={formatDistanceKm(facts.distanceKm)} note="Routing provider" />
               <Fact label="Drive time" value={formatDurationMinutes(facts.durationMinutes)} note="Without stops" />
@@ -355,7 +359,7 @@ function TripResultsContent() {
                 />
               )}
             </dl>
-          ) : (
+          ) : routeError ? null : (
             <div className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-slate-200 bg-slate-200 lg:grid-cols-5 [&>div:last-child:nth-child(odd)]:col-span-2 lg:[&>div:last-child:nth-child(odd)]:col-span-1" role="status" aria-label="Planning the route">
               {[0, 1, 2, 3, 4].map((i) => (
                 <div key={i} className="bg-surface p-4">
@@ -371,6 +375,8 @@ function TripResultsContent() {
             </p>
           )}
         </section>
+
+        {route && <DiscoveryPanel onResults={setDiscovery} origin={intent.origin} destination={intent.destination} connectors={conditions?.supportedConnectors}/>}
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
           <div className="min-w-0 space-y-6">
@@ -440,7 +446,7 @@ function TripResultsContent() {
             </div>
             <div className="relative">
               {routeCoordinates && routeCoordinates.length > 1 ? (
-                <DynamicRouteMap
+                <DynamicRouteMap discovery={discovery}
                   origin={intent.origin}
                   destination={intent.destination}
                   routeCoordinates={routeCoordinates}

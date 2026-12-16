@@ -34,6 +34,7 @@ const redisUrl = z.string().refine((value) => {
   return (url.protocol === 'redis:' || url.protocol === 'rediss:') && url.hostname !== '';
 }, 'must be a redis:// or rediss:// URL');
 
+const optionalFeed=z.preprocess(v=>v===''?undefined:v,providerBaseUrl.refine(v=>v.startsWith('https://')).optional());
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(5000),
@@ -76,6 +77,12 @@ const envSchema = z.object({
   // vehicle's consumption is never used: the schema default (0.150) cannot be told from an entered value.
   PLANNING_CONSUMPTION_ESTIMATE_KWH_PER_KM: z.coerce.number().positive().max(1).default(0.145),
   OPEN_ELEVATION_API_URL: providerBaseUrl.default('https://api.open-elevation.com/api/v1/lookup'),
+  CHARGING_SYNC_ENABLED: z.enum(['true','false']).default('false'),
+  OLA_DISCOVERY_ENABLED: z.enum(['true','false']).default('false'),
+  OSM_OVERPASS_URL: optionalFeed,
+  ELEVATION_FALLBACK_URL: optionalFeed,
+  OCPI_LOCATIONS_URL: optionalFeed,
+  OCPI_TOKEN: z.preprocess(v=>v===''?undefined:v,z.string().trim().min(1).max(2048).regex(/^[!-~]+$/).optional()),
   OPEN_CHARGE_MAP_API_KEY: z.string().optional().default(''),
   OLA_MAPS_API_KEY: z.string().optional().default(''),
   OLA_MAPS_BASE_URL: providerBaseUrl.default('https://api.olamaps.io/routing/v1'),
@@ -129,6 +136,15 @@ export function loadConfig(env: NodeJS.ProcessEnv): LoadConfigResult {
       success: false,
       message: `Invalid environment variables configuration: ${names.join(', ')}`,
     };
+  }
+  if (Boolean(parsed.data.OCPI_TOKEN)!==Boolean(parsed.data.OCPI_LOCATIONS_URL)) {
+    return {success:false,message:'Set both OCPI_LOCATIONS_URL and OCPI_TOKEN or omit both.'};
+  }
+  if (parsed.data.CHARGING_SYNC_ENABLED==='true' && !parsed.data.OPEN_CHARGE_MAP_API_KEY.trim()) {
+    return {success:false,message:'CHARGING_SYNC_ENABLED requires OPEN_CHARGE_MAP_API_KEY.'};
+  }
+  if (parsed.data.OLA_DISCOVERY_ENABLED==='true' && !parsed.data.OLA_MAPS_API_KEY.trim()) {
+    return {success:false,message:'OLA_DISCOVERY_ENABLED requires OLA_MAPS_API_KEY.'};
   }
   if (parsed.data.NODE_ENV === 'production' && parsed.data.DEMO_MODE) {
     return { success: false, message: 'Refusing to start in production with DEMO_MODE enabled' };

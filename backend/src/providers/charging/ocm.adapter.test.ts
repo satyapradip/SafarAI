@@ -415,3 +415,16 @@ describe('OcmStationProviderAdapter (mocked HTTP boundary)', () => {
     }
   });
 });
+
+it('keeps private and unavailable sites out of nearby search and sends the key only as a header',async()=>{
+  let params:URLSearchParams|undefined;
+  const adapter=new OcmStationProviderAdapter({apiKey:'test-key',fetch:async(url)=>{
+    params=new URL(String(url)).searchParams;
+    return new Response(JSON.stringify([validOcmPoi(),validOcmPoi({ID:3,UsageType:{Title:'Private - Staff only'}}),validOcmPoi({ID:4,StatusType:{IsOperational:false}})]));
+  }});
+  const result=await adapter.fetchPage({countryCode:'IN',maxResults:50,nearby:{latitude:10,longitude:78,radiusKm:5}});
+  expect(result.ok && result.records.length).toBe(1);
+  expect(params?.get('distanceunit')).toBe('km');
+  expect(params?.has('greaterthanid')).toBe(false);
+  expect(params?.has('key')).toBe(false);
+});

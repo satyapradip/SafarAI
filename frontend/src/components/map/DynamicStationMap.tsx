@@ -14,6 +14,7 @@ const StationLocatorMap = dynamic(
 );
 
 interface DynamicStationMapProps {
+  discovery?: import('@safarai/types').DiscoveryItem[];
   stations: ChargingStationDto[];
   selectedStationId?: string | null;
   onSelectStation?: (station: ChargingStationDto) => void;

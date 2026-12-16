@@ -23,7 +23,7 @@ const plan = (patch: Partial<RoutePlanResponse> = {}) =>
 
 describe('trip facts', () => {
   it('uses the route plan for an EV trip; a floored 0 % arrival means the battery runs out', () => {
-    expect(tripFacts(plan(), route)).toEqual({ distanceKm: 214.34, durationMinutes: 238, arrival: { kind: 'RUNS_OUT' }, energyKwh: 35.8, chargingRequirement: 'REQUIRED' });
+    expect(tripFacts(plan(), {distanceKm:214.34,durationMinutes:238})).toEqual({ distanceKm: 214.34, durationMinutes: 238, arrival: { kind: 'RUNS_OUT' }, energyKwh: 35.8, chargingRequirement: 'REQUIRED' });
     expect(tripFacts(plan({ projectedArrivalSocPercent: 42 }), null)?.arrival).toEqual({ kind: 'ESTIMATE', percent: 42 });
   });
 
@@ -32,7 +32,7 @@ describe('trip facts', () => {
   });
 
   it('uses the provider route alone for a trip without an energy plan, with no battery figures', () => {
-    expect(tripFacts(null, route)).toEqual({ distanceKm: 214.34, durationMinutes: 238, arrival: null, energyKwh: null, chargingRequirement: null });
+    expect(tripFacts(null, {distanceKm:214.34,durationMinutes:238})).toEqual({ distanceKm: 214.34, durationMinutes: 238, arrival: null, energyKwh: null, chargingRequirement: null });
     expect(tripFacts(null, null)).toBeNull();
   });
 });

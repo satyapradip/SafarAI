@@ -34,3 +34,27 @@ export function decodePolyline(encoded: string): LngLat[] | null {
   }
   return coordinates;
 }
+
+/** Encode latitude, longitude pairs at precision 5 for provider queries. */
+export function encodePolyline(points: Array<[number, number]>): string {
+  let lastLat = 0;
+  let lastLng = 0;
+  let out = '';
+  const encodeValue = (value: number) => {
+    let v = value < 0 ? ~(value << 1) : value << 1;
+    let chunk = '';
+    while (v >= 0x20) {
+      chunk += String.fromCharCode((0x20 | (v & 0x1f)) + 63);
+      v >>= 5;
+    }
+    return chunk + String.fromCharCode(v + 63);
+  };
+  for (const [lat, lng] of points) {
+    const iLat = Math.round(lat * 1e5);
+    const iLng = Math.round(lng * 1e5);
+    out += encodeValue(iLat - lastLat) + encodeValue(iLng - lastLng);
+    lastLat = iLat;
+    lastLng = iLng;
+  }
+  return out;
+}

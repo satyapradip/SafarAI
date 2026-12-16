@@ -9,6 +9,7 @@ import type { TripConditions } from './trip-plan';
 
 /** `POST /routes/calculate` answer, as far as the results page reads it. */
 export interface RouteCalculateResponse {
+  totals: {distanceKm:number;durationMinutes:number};
   route: { status: 'READY'; data: RouteResult };
 }
 
@@ -46,7 +47,7 @@ export interface TripFacts {
 }
 
 /** Facts for the summary strip, from the route plan (EV) or the provider route (any trip). */
-export function tripFacts(plan: RoutePlanResponse | null, route: RouteResult | null): TripFacts | null {
+export function tripFacts(plan: RoutePlanResponse | null, route: RouteCalculateResponse['totals'] | null): TripFacts | null {
   if (plan) {
     const terrainModelled = plan.energyAssessment?.terrain === 'MODELLED';
     return {
@@ -60,8 +61,8 @@ export function tripFacts(plan: RoutePlanResponse | null, route: RouteResult | n
   }
   if (route) {
     return {
-      distanceKm: Math.round(route.distanceMeters / 10) / 100,
-      durationMinutes: Math.round(route.durationSeconds / 60),
+      distanceKm: route.distanceKm,
+      durationMinutes: route.durationMinutes,
       arrival: null,
       energyKwh: null,
       chargingRequirement: null,

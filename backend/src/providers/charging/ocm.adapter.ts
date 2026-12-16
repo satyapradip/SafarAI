@@ -674,6 +674,18 @@ export class OcmStationProviderAdapter implements ChargingStationProviderAdapter
       compact: 'false',
       verbose: 'false',
     });
+    if (request.nearby) {
+      params.delete('sortby');
+      params.delete('greaterthanid');
+      params.set('opendata','true');
+      if ('polyline' in request.nearby) params.set('polyline',request.nearby.polyline);
+      else {
+        params.set('latitude',String(request.nearby.latitude));
+        params.set('longitude',String(request.nearby.longitude));
+      }
+      params.set('distance', String(request.nearby.radiusKm));
+      params.set('distanceunit', 'km');
+    }
     if (request.modifiedSince) {
       params.set('modifiedsince', request.modifiedSince.toISOString());
     }
@@ -703,6 +715,9 @@ export class OcmStationProviderAdapter implements ChargingStationProviderAdapter
         maxSeenId = idVal;
       }
 
+      // Exclude explicitly private, planned and non-operational sites from public discovery.
+      const access = z.object({ UsageType: z.object({ Title: z.string().nullish() }).nullish(), StatusType: z.object({ IsOperational: z.boolean().nullish() }).nullish() }).safeParse(item);
+      if (!access.success || (/private|staff only|residential/i.test(access.data.UsageType?.Title ?? '') || access.data.StatusType?.IsOperational === false)) continue;
       const norm = normalizeOcmPoi(item, {
         expectedCountryCode: request.countryCode,
         referenceProviders: this.referenceProviders,

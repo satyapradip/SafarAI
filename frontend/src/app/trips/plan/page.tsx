@@ -16,7 +16,6 @@ import { Chip, FieldGroup, OptionCard, PlannerSection } from '@/components/plann
 import { PlannerSummary } from '@/components/planner/PlannerSummary';
 import { deviceLocationMessage, requestDeviceLocation } from '@/lib/device-location';
 import { readWizardPrefill, routeSelection, selectPlace, type PlaceDraft } from '@/lib/place-selection';
-import { roughRoadDistanceKm } from '@/lib/trip-estimates';
 import { CONDITION_LIMITS, CONNECTOR_LABELS, conditionsToDraft, loadTripConditions, saveTripConditions, tripResultsHref, isTripPlanId } from '@/lib/trip-plan';
 import {
   BUDGET_TIERS,
@@ -192,7 +191,15 @@ export default function TripPlanPage() {
   }, [form, savedVehicles, showErrors, today]);
 
   const selection = routeSelection(form.origin, form.destination);
-  const roughDistanceKm = roughRoadDistanceKm(selection.origin, selection.destination);
+  const preview = selection.origin && selection.destination ? {
+    kind:'preview', origin:{latitude:selection.origin.latitude,longitude:selection.origin.longitude},
+    destination:{latitude:selection.destination.latitude,longitude:selection.destination.longitude},
+  }:null;
+  const roughDistanceKm = useQuery({
+    queryKey:['trip-preview',preview],
+    queryFn:({signal})=>apiClient<{roughDistanceKm:number|null}>('/routes/estimate',{method:'POST',body:JSON.stringify(preview),signal}),
+    enabled:preview!==null,staleTime:600000,retry:false,
+  }).data?.roughDistanceKm ?? null;
   const err = (field: PlannerField) => (showErrors ? errors[field] ?? null : null);
 
   const handleUseLocation = async () => {

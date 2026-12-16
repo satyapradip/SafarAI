@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { config } from './config/index.js';
 import { logger } from './middleware/error.middleware.js';
 import { socketService } from './realtime/socket.js';
+import { scheduleDirectory } from './jobs/charging-schedule.js';
 import { initDatabase, prisma } from './db/prisma.js';
 import { redis } from './db/redis.js';
 import { describeDatabaseTarget } from './db/db-logging.js';
@@ -13,6 +14,8 @@ import { sosService } from './services/sos.service.js';
 // exits (code 1); it never continues in an undefined state.
 installFatalErrorHandlers(process, logger);
 
+let stopDirectory: ReturnType<typeof scheduleDirectory> | undefined;
+let closing = false;
 const app = createApp();
 const server = http.createServer(app);
 
@@ -42,6 +45,7 @@ server.listen(config.PORT, async () => {
   }
   try {
     await initDatabase();
+    if (!closing && config.CHARGING_SYNC_ENABLED === 'true') stopDirectory = scheduleDirectory();
     // initDatabase only connects; it does not migrate or synchronize the schema.
     logger.info('✅ Database connected');
   } catch (e) {
@@ -52,7 +56,9 @@ server.listen(config.PORT, async () => {
 
 // Graceful Shutdown
 installShutdownHandlers(process, logger, async () => {
+  closing = true;
   clearInterval(incidentCleanupTimer);
+  const directoryStopped = stopDirectory?.();
   try {
     // Socket.IO closes upgraded connections and drains its attached HTTP server.
     await io.close();
@@ -60,7 +66,7 @@ installShutdownHandlers(process, logger, async () => {
     try {
       redis.close();
     } finally {
-      await incidentCleanup;
+      await Promise.all([incidentCleanup,directoryStopped]);
       await prisma.$disconnect();
     }
   }

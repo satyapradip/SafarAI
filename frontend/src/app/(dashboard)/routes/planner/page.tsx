@@ -20,7 +20,7 @@ import { DynamicRouteMap } from '@/components/map/DynamicRouteMap';
 import { ElevationSocChart } from '@/components/route/ElevationSocChart';
 import { ChargingPlanCard } from '@/components/route/ChargingPlanCard';
 import { EnergyBreakdownCard } from '@/components/route/EnergyBreakdownCard';
-import { CorridorPlacesCard } from '@/components/route/CorridorPlacesCard';
+import { DiscoveryPanel } from '@/components/station/DiscoveryPanel';
 import { SafetyRadarBadge } from '@/components/safety/SafetyRadarBadge';
 import { RoutePlannerSkeleton } from '@/components/ui/skeletons/RoutePlannerSkeleton';
 import {
@@ -1340,7 +1340,7 @@ function RoutePlannerContent() {
           <SafetyRadarBadge origin={origin} destination={destination} />
 
           {/* Authentic Highway Dhabas, Scenic Spots & Stays Along Corridor */}
-          <CorridorPlacesCard origin={origin} destination={destination} />
+          <DiscoveryPanel origin={origin} destination={destination} />
 
           {/* Phase 4: Unified AI Multi-Day Itinerary Callout */}
           {plan && (
