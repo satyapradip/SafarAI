@@ -373,23 +373,30 @@ export class CorridorFinder {
 
   /**
    * Fetches active stations near the route (PostGIS ST_DWithin on geography). The query line is the
-   * route simplified on the sphere (1 km tolerance) and the buffer covers the 25 km corridor plus the
+   * route simplified on the sphere (1 km tolerance) and the buffer covers the requested corridor (25 km for planning) plus the
    * measured simplification deviation plus a 2% margin for PostGIS's ellipsoidal distance (an
    * UNVERIFIED assumption, DEC-052). Stations are then filtered against the FULL route geometry. A
    * query failure or timeout is FAILED (the query was attempted): it is never reported as "no
    * stations", and there is no fallback to a different station set.
    */
-  public static async fetchCorridorStations(polyline: RoutePolyline,limit?:number): Promise<CorridorStationQuery> {
+  public static async fetchCorridorStations(
+    polyline: RoutePolyline,
+    discovery?: { radiusKm: number; connectors: ConnectorType[]; limit: number },
+  ): Promise<CorridorStationQuery> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const line = simplifyForQuery(polyline);
       const lineStringGeoJson = JSON.stringify({ type: 'LineString', coordinates: line.points });
-      const bufferMeters = corridorQueryBufferMeters(this.MAX_CORRIDOR_SEARCH_DISTANCE_KM * 1000, line);
+      const radiusKm = discovery?.radiusKm ?? this.MAX_CORRIDOR_SEARCH_DISTANCE_KM;
+      const bufferMeters = corridorQueryBufferMeters(radiusKm * 1000, line);
 
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('PostGIS query timeout')), 1500);
       });
-      const hits = await Promise.race([limit ? stationRepository.findIdsAlongCorridor(lineStringGeoJson,bufferMeters,limit) : stationRepository.findIdsAlongCorridor(lineStringGeoJson, bufferMeters), timeout]);
+      const candidates = discovery
+        ? stationRepository.findIdsAlongCorridor(lineStringGeoJson, bufferMeters, discovery)
+        : stationRepository.findIdsAlongCorridor(lineStringGeoJson, bufferMeters);
+      const hits = await Promise.race([candidates, timeout]);
       const rows = await stationRepository.findManyByIds(hits.map((h) => h.id));
       const now = new Date();
       return { status: 'AVAILABLE', stations: rows.map((row) => toCorridorStation(row, now)) };

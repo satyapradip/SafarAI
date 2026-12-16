@@ -27,7 +27,11 @@ import { routeOutcomeError, routingService } from './routing.service.js';
 import { stationService } from './station.service.js';
 
 async function directory(request: DiscoveryRequest, line?: RoutePolyline): Promise<Listing[]> {
-  const corridor = line && (await CorridorFinder.fetchCorridorStations(line, 250));
+  const corridor = line && (await CorridorFinder.fetchCorridorStations(line, {
+    radiusKm: request.radiusKm,
+    connectors: request.connectors,
+    limit: 250,
+  }));
   if (corridor && corridor.status !== 'AVAILABLE') throw new Error('Directory unavailable');
   const rows =
     corridor?.stations ??
@@ -35,6 +39,7 @@ async function directory(request: DiscoveryRequest, line?: RoutePolyline): Promi
       ...request.origin,
       radiusKm: request.radiusKm,
       limit: 100,
+      connectorTypes: request.connectors,
       status: 'ACTIVE',
     }));
   return rows.slice(0, 250).flatMap((s) => {
