@@ -1,0 +1,56 @@
+name: SafarAI production readiness
+
+on:
+  schedule:
+    # Offset from the top of the hour to reduce scheduler congestion.
+    - cron: '7,17,27,37,47,57 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: safarai-production-readiness
+  cancel-in-progress: false
+
+jobs:
+  readiness:
+    if: github.repository == 'satyapradip/SafarAI' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the live API, PostgreSQL and Redis
+        shell: python
+        run: |
+          import http.client
+          import json
+          import time
+
+          def check():
+              api = http.client.HTTPSConnection("safarai-api.onrender.com", timeout=70)
+              try:
+                  api.request("GET", "/api/v1/health/ready", headers={"Cache-Control": "no-cache"})
+                  response = api.getresponse()
+                  if response.status != 200:
+                      return f"HTTP {response.status}"
+                  if response.headers.get_content_type() != "application/json":
+                      return "Expected a JSON readiness response"
+                  payload = json.loads(response.read(4096))
+                  if not isinstance(payload, dict) or payload.get("status") != "READY":
+                      return "API is not ready"
+                  checks = payload.get("checks")
+                  if not isinstance(checks, dict) or any(checks.get(key) != "ok" for key in ("database", "redis")):
+                      return "Database or Redis is not ready"
+              except (OSError, http.client.HTTPException, ValueError) as error:
+                  return type(error).__name__
+              finally:
+                  api.close()
+
+          for attempt, delay in enumerate((0, 10, 20), start=1):
+              time.sleep(delay)
+              error = check()
+              if error is None:
+                  print(f"Attempt {attempt}: READY. PostgreSQL and Redis both passed.")
+                  break
+              print(f"Attempt {attempt}: {error}")
+          else:
+              raise SystemExit("SafarAI readiness failed. Check Render events and service logs.")

@@ -35,6 +35,14 @@ For a same-origin deployment set `NEXT_PUBLIC_API_URL=/api/v1`. Rewrite `/api/v1
 
 Record the revision, origin, migration level, status and sanitised request IDs. If a feed fails, disable its flag or remove its paired configuration and retest. If builds diverge, restore the last compatible application pair after checking schema compatibility. Treat database recovery as a separate reviewed operation.
 
+## Production readiness monitor
+
+[SafarAI production readiness](https://github.com/satyapradip/SafarAI/actions/workflows/production-readiness.yml) checks the public Render API every ten minutes. Select **Run workflow** on `main` to check before a demo. The job requires HTTP 200, JSON status `READY` and `ok` for both PostgreSQL and Redis. It retries twice to allow a cold start and marks the run failed if all three attempts fail. It uses no secrets and never signs in or deploys.
+
+If a run fails, compare [Render readiness](https://safarai-api.onrender.com/api/v1/health/ready) with the [Vercel route](https://safar-ai-seven.vercel.app/api/v1/health/ready). Check Render Events, logs and [platform status](https://status.render.com/) for backend failures. If only Vercel fails, check the API rewrite.
+
+[GitHub schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) may run late or skip runs. Public repositories lose scheduled runs after 60 days of inactivity. [Render Free](https://render.com/docs/free) can sleep after 15 idle minutes. Continuous operation can consume 744 of the workspace’s 750 shared free hours in a 31-day month. Monitor usage across services. To pause, select **Disable workflow** from this workflow’s menu in Actions.
+
 ## Remaining engineering work
 
 Evaluate source coverage against known stations, obtain operator confirmation where available, coordinate process-local quotas across replicas and test sustained sync on hosts that sleep. Keep emergency dispatch, verified bay guarantees and turn-by-turn navigation outside current release claims.
