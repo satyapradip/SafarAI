@@ -1,5 +1,8 @@
 # SafarAI staging readiness on this Windows device
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [the staging runbook](STAGING-RUNBOOK.md) and [test evidence](06-testing-evidence.md).
+
+
 2026-12-05 · Local tool remediation and verification · Implementation approval pending
 
 ## Checkout

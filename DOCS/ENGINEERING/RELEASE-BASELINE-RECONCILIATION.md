@@ -1,5 +1,8 @@
 # SafarAI release baseline reconciliation
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [the release checklist](07-mvp-and-release.md) and [test evidence](06-testing-evidence.md).
+
+
 2026-12-05 · Inspection and staging proposal · Approval pending
 
 ## Git baseline and release recommendation

@@ -1,5 +1,8 @@
 # SafarAI final independent charging hold review
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [hold management](CHARGING-HOLD-MANAGEMENT.md) and [test evidence](06-testing-evidence.md).
+
+
 **Phase A verdict — CHANGES REQUIRED.** A timed-out cancellation can re-enable its action while the original request still has an unresolved server outcome. The PostgreSQL write still guards against a second state transition. The frontend must keep its duplicate-request protection through this case before the database validation phase.
 
 **Final verdict — CHANGES REQUIRED.** Reviewed 6 December 2026 (IST). The source review and focused provider-free checks completed. The approved disposable target required for real PostgreSQL/PostGIS testing was unavailable.

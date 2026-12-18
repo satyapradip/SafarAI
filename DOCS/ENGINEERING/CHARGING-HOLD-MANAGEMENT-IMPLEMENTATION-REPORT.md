@@ -1,5 +1,8 @@
 # Charging hold management implementation report
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [hold management](CHARGING-HOLD-MANAGEMENT.md) and [test evidence](06-testing-evidence.md).
+
+
 **Current status.** Repeated `BOOKED` reads preserve protection for a timed-out DELETE across navigation in the same document and session. Terminal history retires that guard and clears its uncertainty notice. Only a valid acknowledgement from the original DELETE can show success, including when it arrives after terminal history. Starting a newer action or changing sessions prevents an older acknowledgement from replacing current feedback. A definitive rejection allows another attempt after fresh history confirms eligibility. The disposable PostGIS validation remains an open release gate. [Feedback remediation and verification](CHARGING-HOLD-FEEDBACK-REMEDIATION-REPORT.md) · [Timeout remediation](CHARGING-HOLD-TIMEOUT-REMEDIATION-REPORT.md) · [Earlier remediation](CHARGING-HOLD-REMEDIATION-REPORT.md)
 
 The baseline, checks and test counts below record the prior implementation snapshot.

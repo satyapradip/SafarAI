@@ -1,5 +1,8 @@
 # SafarAI Master Architecture Migration Audit
 
+> **Historical record.** Findings and proposed work refer to the revision reviewed below. For the current checkout use [the documentation index](README.md) and [current handoff](PHASES.md#current-handoff).
+
+
 **Date:** 2026-10-07
 **Type:** Read-only audit. No files were changed by the audit itself.
 **Baseline measured against:** `DOCS/ARCHITECTURE.md` v3.0.0 (master architecture).

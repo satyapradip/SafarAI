@@ -1,5 +1,8 @@
 # SafarAI charging hold remediation report
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [hold management](CHARGING-HOLD-MANAGEMENT.md) and [test evidence](06-testing-evidence.md).
+
+
 **Verdict — BLOCKED on disposable PostgreSQL validation.** All five review findings have a code or test change. The frontend recovery, session isolation and API logging checks passed. The real lock-wait, timestamp and capacity cases still require an approved disposable target. [Independent findings](CHARGING-HOLD-INDEPENDENT-CODE-REVIEW.md)
 
 ## What changed

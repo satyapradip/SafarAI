@@ -1,5 +1,8 @@
 # SafarAI staging runtime validation
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [the staging runbook](STAGING-RUNBOOK.md) and [test evidence](06-testing-evidence.md).
+
+
 2026-12-05 · Phase 2 · Isolated local runtime verified after Engine recovery
 
 ## Latest result after Docker Desktop recovery

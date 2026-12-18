@@ -11,12 +11,13 @@ SafarAI is an **existing project**. It is migrated **incrementally** toward the 
 | Implementation order | `DOCS/PHASES.md` |
 | UI/UX and design system | `DOCS/DESIGN.md` |
 | Engineering invariants | `DOCS/RULES.md` |
-| Data providers and provenance | `DOCS/DATA-SOURCES.md` (partial: the R1-E audit of seeded/unsourced data and release blockers; do not assume provider capabilities it does not record) |
+| Data providers and provenance | [Current source matrix](DOCS/DATA-SOURCES.md) and historical audit. Confirm configured capabilities separately. |
+| Current implementation | [Engineering index](DOCS/ENGINEERING/README.md) and [mounted endpoints](DOCS/ENGINEERING/02-api-contracts.md) |
 | Page inventory | `DOCS/PAGES.md` |
 | Decision history | `DOCS/MEMORY.md` (historical; entries marked SUPERSEDED are not current) |
 | Migration audit | `DOCS/MIGRATION-AUDIT.md` (audit/reference snapshot of the repo against the master architecture, 2026-10-07; **not an authority**, it never overrides `DOCS/ARCHITECTURE.md`, `PRD.md`, `RULES.md`, `PHASES.md`, `DESIGN.md` or `PAGES.md`) |
 
-`DOCS/legacy/`, `STATUS_REPORT.md`, `DOCS/STATUS_REPORT.md` and `architecture.md` are historical or unverified. They never override the documents above. `PAGES_SPECIFICATION.md` is an interim page/layout reference only; it does not override `DOCS/DESIGN.md` or `DOCS/ARCHITECTURE.md`.
+`DOCS/legacy/`, `STATUS_REPORT.md`, `DOCS/STATUS_REPORT.md` and `architecture.md` are historical or unverified. They never override the documents above. `PAGES_SPECIFICATION.md` is a historical layout reference only; it does not override `DOCS/DESIGN.md` or `DOCS/ARCHITECTURE.md`.
 
 ## Non-negotiables
 
@@ -38,7 +39,7 @@ SafarAI is an **existing project**. It is migrated **incrementally** toward the 
 
 ## Known blocker
 
-A hardcoded Ola Maps fallback credential was committed in `frontend/src/lib/olamaps.ts` at `128372b`. The checked-in source on `main` at `994e3d2` reads only `NEXT_PUBLIC_OLA_MAPS_API_KEY`. The old credential remains in Git history. Keep provider-side revocation or rotation as a release gate until the owner records it. DEC-073 moves place searches to the backend. Remove `NEXT_PUBLIC_OLA_MAPS_API_KEY` and keep `OLA_MAPS_API_KEY` server-side. [Release handoff](AUDIT/OTHER-DEVICE-INFRASTRUCTURE-VALIDATION.md)
+A hardcoded Ola Maps fallback credential was committed in `frontend/src/lib/olamaps.ts` at `128372b`. The current client uses backend place lookup through `POST /api/v1/places/search`. The old credential remains in Git history. Keep provider-side revocation or rotation as a release gate until the owner records it. DEC-073 moves place searches to the backend. Remove `NEXT_PUBLIC_OLA_MAPS_API_KEY` and keep `OLA_MAPS_API_KEY` server-side. [Release handoff](DOCS/ENGINEERING/07-mvp-and-release.md)
 
 ## Monorepo
 

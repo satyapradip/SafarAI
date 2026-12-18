@@ -1,7 +1,9 @@
 # SafarAI — Persistent Project Memory
 
-**Last Updated:** 2026-10-07 (migration notice added; decisions below otherwise unchanged)  
-**Project Phase:** HISTORICAL / UNVERIFIED — previously recorded as "Phase 0 through Phase 6 Completed". Current baseline: migration audit + `DOCS/PHASES.md`.  
+**Last Updated:** 2026-12-18
+
+**Project Phase:** See [current handoff](PHASES.md#current-handoff) for the candidate and verification gaps.
+
 **Platform Scope:** Consumer-First Dual-Engine Journey Platform (`SafarAI`)  
 **Location:** `/DOCS/MEMORY.md`  
 
@@ -10,6 +12,8 @@
 ---
 
 ## 1. Decisions Log
+
+* **[2026-12-18] DEC-074 (documentation reconciliation, `87aaab8`)** — Earlier runtime descriptions are **SUPERSEDED** where the code has changed. DEC-012 and DEC-066 no longer describe active road fallback or browser credentials. DEC-073 covers server-owned discovery. The read-only profile and garage limits in DEC-069 and the temporary SOS storage described in earlier records are historical. Saved expenses, journal, private incidents and recovery records have durable schema support. See [architecture](ENGINEERING/01-system-architecture.md), [current sources](DATA-SOURCES.md) and [verification](ENGINEERING/06-testing-evidence.md). This entry records existing behaviour and leaves earlier decisions intact.
 
 * **[2026-12-16] DEC-073 (Charging discovery)** — The backend owns geocoding, preview and cost estimates, source selection, radius and corridor matching, charging gaps and road distance ranking. Public listings are independent of terrain and cannot confirm a charging stop or create a hold. Community reports remain pending review. See [setup and limitations](ENGINEERING/CHARGING-DISCOVERY.md).
 

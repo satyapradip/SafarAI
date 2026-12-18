@@ -1,5 +1,8 @@
 # Charging hold management
 
+Use this guide for local directory IDs. [Discovery results](CHARGING-DISCOVERY.md) can have a null `stationId`. Those listings cannot enter the local hold flow. See [API contracts](02-api-contracts.md#endpoints) for slot, creation, history and cancellation methods.
+
+
 Signed-in users can open **My charging holds** from the charging station directory or a successful hold confirmation. The list shows station name, the vehicle, the stored slot interval, creation time, the record reference and its provenance. The **View station** link opens the current station record. A history row cannot establish current charger availability, a specific connector, or operator confirmation. Connector and physical bay IDs are absent from the session DTO.
 
 ## Frontend

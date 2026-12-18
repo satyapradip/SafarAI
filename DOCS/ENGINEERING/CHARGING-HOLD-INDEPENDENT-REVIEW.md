@@ -1,5 +1,8 @@
 # SafarAI charging hold independent review
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [hold management](CHARGING-HOLD-MANAGEMENT.md) and [test evidence](06-testing-evidence.md).
+
+
 **Verdict — BLOCKER. Hold merge approval.** The normal workflow works in the reviewed build. The cancellation confirmation can lock offline and queue a destructive request that sends on reconnect without another confirmation. The public workflow also exposes cancellation of ended `BOOKED` records under an existing backend rule that has no documented expiry decision. Fix the offline behavior, approve the historical-record policy, and run the guarded database validation before relying on the workflow for a release.
 
 Reviewed 6 December 2026 (IST). This audit inspected source and reproduced behavior with synthetic loopback responses. It made no implementation changes.

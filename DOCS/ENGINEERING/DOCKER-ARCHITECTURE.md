@@ -1,5 +1,8 @@
 # SafarAI Docker architecture
 
+This is the isolated Compose topology. The [hosted topology](01-system-architecture.md#runtime-boundaries) has a different ingress path. For either topology check the API and web revisions together, the seven [migrations](../../backend/prisma/migrations), Redis readiness and a discovery request. The directory timer runs in the API only when enabled.
+
+
 The local staging definitions use application source at the approved base `c9e3e0e43efad0a01dcbd678965de830c7b6ab07` plus the infrastructure diff. This is an isolated QA topology. The existing development `docker-compose.yml` remains separate.
 
 ```mermaid

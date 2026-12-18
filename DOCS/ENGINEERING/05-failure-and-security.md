@@ -1,52 +1,40 @@
-# Failure modes and security
+# Failure handling and security
 
-This document preserves earlier analysis. See the [engineering index](README.md) for current runtime, security and recovery references.
+## Diagnose from the request
 
-## Planning failure modes
+| Symptom | First check | Recovery |
+| --- | --- | --- |
+| The web app shows its own 404 page for an API request | Inspect content type and compare the web path with the API origin. | Repair the rewrite and preserve the suffix once. |
+| JSON 404 for station discovery | Check the method, path, trailing characters and deployed API revision. | Compare the same empty POST on staging through both origins. See [release checks](07-mvp-and-release.md). |
+| 401 on My Charging Holds | Direct navigation normally lacks the bearer header. | Sign in through the app and verify the authenticated request. |
+| Readiness returns 503 | Inspect the database and Redis statuses. | Check target, connectivity and credentials without logging connection strings. |
+| No road route | Inspect the validated cache, Ola response category and input coordinates. | Preserve the draft and allow retry. No OSRM failover is registered. |
+| Terrain missing | Check primary and configured fallback profile alignment. | Preserve the estimate, mark terrain unavailable and display any reserve warning. |
+| Station list empty or incomplete | Inspect radius, plug filter, source failures and coverage limits. | Keep usable results and separate unverified connectors. Report unavailable search separately. |
+| Forecast unavailable | Check provider and date window. | Leave weather unknown for that day. |
+| Text provider timeout or invalid output | Inspect sanitised provider outcome. | Preserve server-calculated facts and the deterministic schedule. |
+| Intent expired | Check its 24-hour lifetime and access scope. | Replan from available inputs. Avoid disclosing another user’s records. |
+| Live transition conflict | Compare the version with the authoritative snapshot. | Reload, then evaluate whether the action is still valid. |
+| Hold request times out | The database may already have committed. | Read My Charging Holds before attempting another write. |
 
-| Failure | Behaviour | User sees | Evidence |
-|---|---|---|---|
-| Routing provider down | OSRM fallback, then a canonical error | "The route could not be planned", with retry | Unit and HTTP, mocked |
-| No drivable route | `NO_ROUTE_FOUND` | Clear message; no line drawn | Unit |
-| Elevation unavailable | Terrain `NOT_MODELLED`, charging `UNKNOWN` | Warning: need for charging not confirmed | **Real provider (503)** + unit |
-| Station query fails | Charging `FAILED`; route and plan kept | Charging card states the failure | Unit |
-| No stations on route | Charging outcome says so; none invented | Notice on the plan | Unit |
-| Weather key missing or fails | `UNAVAILABLE` | No weather shown | Unit |
-| Date beyond the forecast | That day's weather `UNAVAILABLE` | No forecast for that day | Unit (regression) |
-| Gemini fails or answers badly | AI text discarded | Full plan, no AI badge | **Real (HTTP 503)** + unit |
-| No places provider | No venue named | Notice, plus `Route km N` points | **Real run** + unit |
-| Route too long for the days | `pace` EXCESSIVE or LONG | Warning with suggested days | **Real run** + unit |
-| Timeline past midnight | `endsNextDay` true | Summary says it is too long for one day | Unit |
-| Missing driving conditions | Assumption labelled; no stops itemised | Prompt for conditions, plus notice | Unit |
-| Redis down in development | Falls back to process memory | Normal, but not durable | Earlier reports |
-| Redis down in production | Fails closed; readiness reports it | Requests fail clearly | `redis-failure.test.ts` |
-| Intent expired (24 h) | 404 | "No longer available", with replan option | Real backend QA |
+## Authentication and ownership
 
-## Recovery
+- [Authentication middleware](../../backend/src/middleware/auth.middleware.ts) verifies bearer signatures, expiry, idle deadline and revocation. Check ownership again when resolving a resource. Private resources can return 404 to avoid disclosing their existence.
+- Passwords use Argon2id. The browser keeps its short-lived access token in memory. The rotating refresh token travels in an HttpOnly, SameSite Strict cookie scoped to `/api/v1/auth`, secure in production. Default token lifetimes are 15 minutes and seven days respectively.
+- The [idle policy](../../backend/src/services/session-idle.ts) caps both token types at 24 hours from issuance and honours an earlier idle deadline. Older claims fall back to issuance time. Closing a tab does not log out. Refresh rotation checks for replay. Check idle expiry separately from explicit logout.
+- A same-origin web rewrite supports cookie delivery. A separate API origin requires reviewing browser cookie rules as well as CORS. Restrict the allowed origin and validate the Socket.IO connection independently.
+- Optional authentication permits guest workflows. A guest intent ID can grant access to the temporary plan. Keep IDs, coordinates, reset links, journals, cookies and tokens out of screenshots and logs.
 
-- **Route and plan requests** are idempotent reads and can be retried. Queries retry once on 5xx or no response, never on 4xx (DEC-064).
-- **Live Trip lifecycle** uses `expectedVersion`, so a stale client gets a conflict rather than overwriting. Not yet run on a real database.
-- **Live Trip start** is one per plan, via a unique `source_intent_id`.
-- **Process-memory stores** (SOS incidents, expenses, summaries) do not survive a restart. There is no recovery path.
+## Storage and concurrency
 
-## Security
+Use the [data lifetime table](01-system-architecture.md#data-ownership) when debugging a restart. Private SOS incidents live in PostgreSQL and expire after 24 hours. Cleanup runs every 15 minutes. Process-local intent expenses can disappear on restart. Durable expenses belong to recorded trips.
 
-| Area | Control | Status |
-|---|---|---|
-| Authorization | One access rule per resource; foreign resources answer 404 | HTTP tests with real tokens |
-| Intent sessions | Signed-in sessions for their creator; guest sessions by a 122-bit random id | HTTP tests |
-| Itinerary hydration | Stored values override the body; missing vehicle facts answer 400 | HTTP tests, extended in DEC-072 |
-| Input validation | Zod on requests and provider responses | Unit and HTTP |
-| AI input and output | Context marked untrusted; output validated; only safe fields logged | Unit |
-| Secrets | Server keys server-side; keys in headers where supported | Source review. **Ola key exposure remains open** |
-| Rate limits | Per route, in-memory store | **Per process: blocker with more than one instance** |
-| Cookies | httpOnly, `SameSite=Strict`, `Secure` in production | Real backend QA. Deployment constraint applies |
-| Dependencies | Advisories patched (DEC-058) | Recorded 2026-10-31 |
+A unique source intent constrains live starts. An expected version prevents conflicting state updates. The local hold transaction locks station capacity before committing. Recheck a cancelled or expired hold from server state. Never infer an operator’s availability from a socket update.
 
-**Open, and owner action required:** revoke or rotate the Ola Maps credential, and use a separate domain-restricted
-browser key (`CLAUDE.md` Known blocker).
+[Request budgets](../../backend/src/middleware/rate-limit.middleware.ts) are per process. Size and coordinate them before increasing replicas. An optional directory sync uses a shared Redis lease. Production revocation and readiness require Redis. A development memory fallback cannot establish production reliability.
 
-**Housekeeping:** `backend/.env` contains a stray line, `.playwright-mcp/`, with no value. It looks like a
-misplaced ignore entry. `.env` files were not edited.
+## Configuration and incident response
 
-A dedicated penetration test has not been performed.
+Validate settings through the [backend config](../../backend/src/config/index.ts). Separate environments and database roles. Keep provider keys, signing secrets, database and Redis URLs on the server. Browser-prefixed values are public. If a secret was exposed, replace it at the provider, update consumers, redeploy, revoke the old credential and verify revocation. Source review cannot establish rotation status.
+
+Use an isolated database for adversarial ownership, replay and concurrency tests. Record only the commit, environment class, request ID, status and sanitised outcome. See [test evidence](06-testing-evidence.md) for the scope of the last local check.

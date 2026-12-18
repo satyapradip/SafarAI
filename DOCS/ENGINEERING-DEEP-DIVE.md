@@ -1,5 +1,14 @@
 # SafarAI — Engineering Deep Dive: Repository Architecture & System Blueprint
 
+## Current implementation walkthrough
+
+For the source at `87aaab8` start with [the runtime and data diagrams](ENGINEERING/01-system-architecture.md). To trace one plan, follow `/trips/plan` through place selection, the estimate and the temporary intent. The detail page requests the road plan and independently queries charger discovery. Compare the [server calculation](ENGINEERING/03-trip-planning.md) with [source confidence](DATA-SOURCES.md) before interpreting a displayed stop.
+
+Tracking starts a persisted trip after authentication. Use the [HTTP and live contracts](ENGINEERING/02-api-contracts.md) to trace version checks, location updates and post-trip reporting. Use [current verification](ENGINEERING/06-testing-evidence.md) for results.
+
+## Historical engineering audit
+
+
 > Historical engineering record. Findings, paths and test results reflect the snapshot below. See the [final release report](../AUDIT/FINAL-SAFARAI-MAIN-READY-REPORT.md) for the later release candidate.
 
 **Document Version:** 1.0.0\

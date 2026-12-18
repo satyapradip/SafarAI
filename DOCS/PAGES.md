@@ -1,5 +1,10 @@
 # SafarAI Page Specification
 
+## Paths available in the application
+
+Use the [26-page inventory](ENGINEERING/04-feature-dossiers.md#page-inventory) for browser links. Sections below use the intended information architecture. The shipped planner is `/trips/plan`, the station directory is `/stations`, and trip records use `/trips` and `/trips/[id]/summary`. Account and vehicle edits live under `/profile`. The CoPilot drawer has no separate page. Recovery uses `/forgot-password` and `/reset-password`.
+
+
 **Version:** 1.0.0
 **Date:** 2026-10-07
 **Status:** Authoritative page and product-surface specification
@@ -364,7 +369,7 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 - **Navigation relationship:** From Primary navigation. To `/chargers/[id]`.
 - **Business/rules constraints:** Never display synthesized or placeholder stations. Discovery, availability and booking are separate concepts (`DOCS/ARCHITECTURE.md` §10). Station administration is not part of this page.
 - **Dependencies:** Charging data platform, PostGIS corridor/radius search (`DOCS/PHASES.md` Phase 5).
-- **Current implementation (DEC-067, 2026-11-02):** served at `/stations` (legacy route, §8). Name search works without a location; a distance search needs a chosen location (device on request, a place from search, or the last planned trip's start) and uses `GET /stations` with a 150 km straight-line radius. Every filter (connector, minimum power, "availability reported now") is applied by the API; results are limited to 50 with a notice. Each card shows listed status, verification and availability as separate badges, the record source and its stored time. Not yet built: AC/DC, network, price and amenity filters, detour, report an issue.
+- **Implementation at `/stations`.** Directory browsing uses `GET /stations`. Nearby and corridor discovery use `POST /stations/discover`. Keep source, availability, connector confidence and coverage visible. A failed request needs a separate state from a successful empty result. See [discovery](ENGINEERING/CHARGING-DISCOVERY.md).
 
 ---
 
@@ -382,7 +387,7 @@ Common to every page below (`DOCS/ARCHITECTURE.md` §47, `DOCS/DESIGN.md` §28):
 - **Navigation relationship:** Back to Charging Explorer or Trip Results.
 - **Business/rules constraints:** See §7.3. A local hold is not a provider reservation. `Reserve` appears only if the provider confirms reservations.
 - **Dependencies:** Station, connector, availability and booking-capability data.
-- **Current implementation (DEC-067, 2026-11-02):** served at `/stations/[id]` (legacy route, §8). Shows listed status, verification ("User-reported, not verified" / "Test record, not real station data" / verified date), live availability with source and age (or "Availability isn't currently reported by the source."), a connector table (unknown power, quantity and tariff read "Not reported"), booking capability with "SafarAI cannot reserve a charger", and the record's timestamps kept apart (stored, source update, verified, created, last changed). Actions: "View on OpenStreetMap" at the recorded coordinates and "Plan a trip here" (address as planner search text). Separate not-found and load-failure states, each with an h1. Not yet built: amenities, photos, user reports, open the provider, report an issue (no data or endpoint).
+- **Implementation at `/stations/[id]`.** Show recorded station details separately from observed availability. Eligible local stations support `/stations/[id]/book` and [My Charging Holds](ENGINEERING/CHARGING-HOLD-MANAGEMENT.md). External results without a directory ID have no local booking path. Reports await review.
 
 ---
 
@@ -674,7 +679,7 @@ Deferred surfaces do not appear in primary navigation. If a deferred route remai
 
 ### 9.2 Legacy/Transition
 
-Existing routes that continue to work during migration are listed in §10. They are not canonical and are not extended.
+Section 10 compares design targets with existing routes. Use the shipped routes for links until a migration is approved.
 
 ## 10. Route Migration Notes
 
@@ -685,15 +690,17 @@ No route is changed by this document. Existing routes may continue to work durin
 | Canonical route | Existing route(s) | Status | Migration note |
 |---|---|---|---|
 | `/` | `/` | Aligned | Replace content to match §5.1 headline and sections. No route change. |
-| `/login` | `/login` | Aligned | Remove the one-click demo explorer from production (§8). |
+| `/login` | `/login` | Aligned | Keep demo access disabled in production (§8). |
 | `/register` (auth sibling) | `/register` | Aligned | Keep. |
+| Password recovery | `/forgot-password`, `/reset-password` | Existing | Confirm mail configuration and token handling. |
+| Legal information | `/terms`, `/privacy` | Existing | Review alongside account controls. |
 | `/onboarding` | none | New | Create. |
-| `/dashboard` | `/dashboard`, `/(dashboard)` root | Aligned | Review against §5.4. Remove hardcoded sample content. |
-| `/trips` | none | New | Create (My Trips). |
+| `/dashboard` | `/dashboard` | Aligned | Review against §5.4. Remove hardcoded sample content. |
+| `/trips` | `/trips` | Existing | Owner-scoped history. |
 | `/trips/new` | `/trips/plan` | Legacy/Transition | Keep `/trips/plan` working. Redirect to the canonical route when ready. |
 | `/trips/[id]` | `/trips/[id]`, `/trips/itinerary` | Aligned / Legacy | Existing `/trips/itinerary` is legacy. |
-| `/trips/[id]/live` | `/trips/[id]/live` | Aligned | Align with §6. Remove the simulated-GPS toggle from production. |
-| `/trips/[id]/journal` | `/trips/[id]/summary` | Deferred / Existing | `/summary` displays the owner's saved trip and recorded measurements. The journal remains deferred. |
+| `/trips/[id]/live` | `/trips/[id]/live` | Aligned | Use opt-in device location. Keep simulation out of production. |
+| `/trips/[id]/journal` | `/trips/[id]/summary` | Deferred / Existing | `/summary` displays the owner's saved trip and recorded measurements. A private journal and expenses are available on saved trips. A standalone journal page remains deferred. |
 | `/chargers` | `/stations` | Legacy/Transition | Keep `/stations` working until the chargers route exists. |
 | `/chargers/[id]` | `/stations/[id]` | Legacy/Transition | Same. |
 | `/places`, `/places/[id]` | none (corridor places appear inside route planning) | New | Create. |
@@ -701,9 +708,9 @@ No route is changed by this document. Existing routes may continue to work durin
 | `/battery` | `/battery` | Aligned | Review against §5.11. |
 | `/ai` | none (global CoPilot drawer exists) | New | See the ambiguity in §10.3. |
 | `/expenses` | none (expense tracker is a component) | Deferred | Not an MVP route. |
-| `/profile` | none | New | Create. |
+| `/profile` | `/profile` | Existing | Edit profile and garage, review privacy and request deletion. |
 | Route planner | `/routes/planner` | Legacy/Transition | Its function moves into `/trips/new` and `/trips/[id]`. Keep until then. |
-| Slot booking | `/stations/[id]/book` | Legacy / Deferred | Not canonical. Must not claim guaranteed reservations (§7.3). |
+| Slot booking | `/stations/[id]/book` | Existing / Protected | Local holds only. Must not claim guaranteed reservations (§7.3). |
 | My charging holds | `/stations/bookings` | Existing / Protected | Owner-scoped hold history and eligible cancellations. A pending or uncertain DELETE stays protected across navigation even when fresh history shows `BOOKED`. Sign-in and sign-out clear the session cache. See the [charging hold feature guide](ENGINEERING/CHARGING-HOLD-MANAGEMENT.md). |
 | SOS | `/sos` | Legacy/Transition | SOS is a Live Trip control and a profile concern (§6.6). Keep until relocated. |
 | Fleet battery | `/fleet/battery` | Deferred | Out of scope for the traveler MVP. |

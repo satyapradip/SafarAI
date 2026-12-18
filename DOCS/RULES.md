@@ -1,5 +1,12 @@
 # SafarAI — Engineering, AI, Product & UI Rules
 
+## Applying these rules to the current code
+
+The [runtime guide](ENGINEERING/01-system-architecture.md) maps the layers. Server services own place lookup, estimates, corridor filtering and provider credentials. Updates to request validation must agree with [shared contracts](../packages/types/src), the [mounted endpoints](ENGINEERING/02-api-contracts.md) and frontend handling. Check guest access, resource ownership and idle expiry independently.
+
+Treat listings, assessed stops, occupancy observations and local holds as distinct evidence. Preserve partial results, uncertainty and source attribution. Use [failure checks](ENGINEERING/05-failure-and-security.md) when verifying fallback behaviour.
+
+
 **Version:** 4.0.0  
 **Status:** Authoritative governing rules  
 **Applies to:** Human developers, AI coding agents, designers and reviewers
@@ -256,7 +263,7 @@ They must never enter production.
 
 ## 6.1 Provider architecture
 
-Use provider adapters:
+This provider diagram is illustrative. The current road routing factory registers Ola. The routing service reads the cache and exposes a failure when it cannot obtain a route. OSRM is unregistered.
 
 ```text
 RouteProvider

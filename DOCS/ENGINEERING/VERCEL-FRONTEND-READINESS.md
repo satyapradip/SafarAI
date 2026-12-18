@@ -1,5 +1,8 @@
 # SafarAI Vercel frontend readiness
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [the staging runbook](STAGING-RUNBOOK.md) and [test evidence](06-testing-evidence.md).
+
+
 **Verdict — BLOCKED for functional hosted testing.** The Next.js production build passed at `c800fc00f87f53f1709f6021613c99d714b748bd`. An authenticated preview needs a reachable HTTPS staging API and a frontend hostname on the same HTTPS site as that API, or a verified same-origin API proxy. A Vercel preview hostname and an unrelated API domain fail the current refresh-cookie contract. The local Docker staging stack can stay as it is.
 
 **Audit date** 6 December 2026 (IST). **Source branch** `chore/staging-infrastructure`. **Parent** `c9e3e0e43efad0a01dcbd678965de830c7b6ab07`.

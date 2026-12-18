@@ -1,5 +1,8 @@
 # SafarAI charging hold timeout remediation
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [hold management](CHARGING-HOLD-MANAGEMENT.md) and [test evidence](06-testing-evidence.md).
+
+
 **Verdict — READY FOR INDEPENDENT REVIEW.** The provider-free and browser checks passed. The guarded PostgreSQL tests are ready for a separately approved disposable target. They remain skipped.
 
 ## Finding and fix

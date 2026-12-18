@@ -1,5 +1,8 @@
 # SafarAI release consolidation and remediation — master prompt
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [the release checklist](07-mvp-and-release.md) and [test evidence](06-testing-evidence.md).
+
+
 Work as the senior engineer responsible for a single coordinated SafarAI release. Use `E:\SafarAI` and verify its Git top level before acting. Deliver working fixes, regression evidence, a reviewed release candidate on GitHub main, and a report of every inclusion, exclusion, upgrade and outstanding decision. Continue through independent tasks when one gate is blocked. A release verdict applies only to the tested SHA.
 
 ## 1. Establish the release candidate

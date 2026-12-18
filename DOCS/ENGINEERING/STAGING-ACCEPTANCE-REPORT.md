@@ -1,5 +1,8 @@
 # SafarAI Phase 3 staging acceptance
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [the staging runbook](STAGING-RUNBOOK.md) and [test evidence](06-testing-evidence.md).
+
+
 2026-12-05 · Approved application source `c9e3e0e43efad0a01dcbd678965de830c7b6ab07` · Existing local infrastructure diff
 
 **Local security and synthetic API acceptance passed in the tested scope. Full staging acceptance remains blocked on TLS inputs and live-provider approval.** The stack remains at `http://localhost:3000`. The database and Redis have no host ports. No application or infrastructure configuration was changed during Phase 3. Only this report was added to the repository.

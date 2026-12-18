@@ -1,5 +1,16 @@
 # SafarAI — Product Design System & Page-by-Page UI/UX Specification
 
+## Current design review checklist
+
+Use the [application page map](ENGINEERING/04-feature-dossiers.md) for routes. The screen names below also cover future surfaces. Review these details against the responsive app at `87aaab8`.
+
+- Keep the scenic landing form stable through scene changes. Preserve manual input, readable contrast, keyboard focus and reduced motion.
+- On `/trips/plan` label preview distance. On `/trips/[id]` separate road totals, energy estimates, terrain uncertainty and charger discovery.
+- Use distinct states for unavailable search, no matches, partial coverage and unverified plugs. Show the range warning even when terrain is incomplete.
+- On `/stations` and hold screens distinguish source observations and local records. Keep pending or uncertain writes visible across navigation.
+- Review sign-in, recovery, vehicle forms and the private journal in both themes. No status should rely on colour alone.
+
+
 **Version:** 5.0.0 (2026-10-30)  
 **Status:** Authoritative UI/UX specification  
 **Product:** SafarAI — Intelligent Journey & Co-Pilot Platform  

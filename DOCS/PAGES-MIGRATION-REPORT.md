@@ -1,5 +1,8 @@
 # SafarAI — PAGES.md Migration Report
 
+> **Historical record.** Findings and proposed work refer to the revision reviewed below. For the current checkout use [the documentation index](README.md) and [current handoff](PHASES.md#current-handoff).
+
+
 **Date:** 2026-10-07
 **Status:** `DOCS/PAGES.md` was intentionally NOT generated. It remains empty (0 bytes).
 **Reason:** The three page-related sources conflict on routes, navigation and product behaviour. Resolving those conflicts is a product/design decision, not a documentation-formatting task.

@@ -1,5 +1,8 @@
 # SafarAI feature refinement and validation
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [the release checklist](07-mvp-and-release.md) and [test evidence](06-testing-evidence.md).
+
+
 ## Checkpoint 3. EV and petrol planner, 10 December 2026 IST
 
 **Ready for code review.** Worktree `E:/SafarAI-planner-journey`, branch `fix/traveler-planner`. GitHub main and the local base both point to `f0d84ce8bd5dd486d19eba5e837600f763bae71f`. PR #7 merged at that SHA and its main CI succeeded. This checkpoint is local and unstaged. The original Gmail overlay and both unpublished planner fixtures remain in the release-candidate worktree. [PR #7](https://github.com/satyapradip/SafarAI/pull/7) · [Base CI](https://github.com/satyapradip/SafarAI/actions/runs/48392826688)

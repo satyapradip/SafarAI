@@ -1,5 +1,8 @@
 # Phase 8 (Live Trip) — real-infrastructure verification handoff
 
+> **Historical record.** Findings and proposed work refer to the revision reviewed below. For the current checkout use [the documentation index](README.md) and [current handoff](PHASES.md#current-handoff).
+
+
 > Historical handoff. Use the [current infrastructure runbook](../AUDIT/OTHER-DEVICE-INFRASTRUCTURE-VALIDATION.md) for new verification. The commands and results below apply to this earlier phase.
 
 Written 2026-11-02 on branch `feat/ui-foundation`, HEAD `7a7a855` (Phase 8 work is **uncommitted** in the working

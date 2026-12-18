@@ -1,5 +1,8 @@
 # SafarAI final map, authentication, AI and database audit
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [the release checklist](07-mvp-and-release.md) and [test evidence](06-testing-evidence.md).
+
+
 See the [garage privacy and basemap remediation checkpoint](RELEASE-BLOCKER-REMEDIATION.md) for follow-up evidence on PR #12.
 
 10 December 2026. Pre-publication audit snapshot of branch `fix/planner-journey-validation` in `E:\SafarAI-planner-validation`.

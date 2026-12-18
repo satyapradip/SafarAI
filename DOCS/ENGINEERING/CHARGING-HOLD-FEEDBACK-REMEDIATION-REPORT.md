@@ -1,5 +1,8 @@
 # Charging hold feedback reconciliation
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [hold management](CHARGING-HOLD-MANAGEMENT.md) and [test evidence](06-testing-evidence.md).
+
+
 **Verdict — READY FOR INDEPENDENT REVIEW**
 
 Verified on 9 December 2026 against `70bf9b6d1b52ec56ac44db35d368b0d9ffed74ab` on `chore/staging-infrastructure`. This verdict covers cancellation feedback in the frontend. Production release requires the checks below.

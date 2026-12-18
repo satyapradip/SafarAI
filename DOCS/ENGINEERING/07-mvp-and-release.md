@@ -1,76 +1,40 @@
-# MVP scope and release
+# Release and deployment checks
 
-This document preserves earlier readiness analysis. See the [final readiness report](../../AUDIT/FINAL-SAFARAI-MAIN-READY-REPORT.md) for current release gates.
+The current application supports guest planning, EV estimates, multi-source charger discovery, account and garage management, local holds, live tracking, trip records, expenses, CoPilot and private SOS records. See [feature boundaries](04-feature-dossiers.md) and [latest local checks](06-testing-evidence.md). A release decision needs deployment-specific evidence.
 
-## Proposed MVP (owner to confirm)
+## Before deployment
 
-| In scope | Documented limitation | Recommended to defer |
-|---|---|---|
-| Sign-in, guest planning, trip planner, trip results | Plans name no towns or venues until a places or geocoding source exists | Expenses, post-trip summary |
-| Routing, energy, charging assessment | SOS records are not persisted, unless fixed first | Local station bookings |
-| Day-by-day plan | Vehicles entered per trip, unless creation is added | Fleet and admin |
-| Station search and details, **once sourced** | Battery health mostly Unknown | Legacy `/routes/planner` (retire) |
-| Live Trip, **once verified** | Copilot without places data | |
-| SOS calling | | |
+1. Record the reviewed commit and lockfile. Build the API and frontend from the same commit. Use the pinned Node 24 release and pnpm version in the root manifest. Follow the [test procedure](06-testing-evidence.md).
+2. Select an isolated staging database, Redis instance and separate signing keys. Compare the actual branch and database with the intended target. A pooled hostname only identifies the connection mode.
+3. Review migrations [0001 through 0007](../../backend/prisma/migrations), migration history and recovery options. Keep migration credentials separate from the running service. Verify PostGIS and the application role. Use the [staging runbook](STAGING-RUNBOOK.md) for the isolated stack.
+4. Configure [provider settings](../DATA-SOURCES.md) on the API. Verify provider permissions independently. Enable additional sources only when the data and quota terms are understood.
 
-## Release blockers
+## Deploy the API first
 
-1. **No real charging station source.** EV trips that need charging can never receive a stop. Needs a provider decision and an adapter.
-2. **Charging decision depends on an unreliable elevation service** (503 on all 3 real runs).
-3. **Live Trip never verified:** migration 0003 unapplied; no database, concurrency or live-socket run.
-4. **No real-backend browser verification** of the corrected planner or of Phases 7 to 10 surfaces.
-5. **Ola Maps credential exposure:** revoke or rotate; separate restricted browser key.
-6. **Process-memory state and per-process rate limits** in production (`DOCS/DATA-SOURCES.md` §5).
+Use the repository root as the working directory. A hosted Node service can build the shared package, generate Prisma and compile the API with this build command.
 
-## Backlog
+```sh
+corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @safarai/types build && pnpm --filter @safarai/backend db:generate && pnpm --filter @safarai/backend build
+```
 
-### P0
-- Choose and integrate a real station source. *Needs approval: provider change.*
-- Run the verification procedure in [06-testing-evidence.md](06-testing-evidence.md).
-- Run the Phase 8 Live Trip handoff.
-- Rotate the Ola credential. *Owner action.*
+Use `node backend/dist/index.js` as the **start command**. The compiled entry point only exists after a successful build. Respect the host’s port setting. Set the health path to `/api/v1/health/ready`. A live process can still fail readiness when PostgreSQL or Redis is unavailable.
 
-### P1
-- Make the charging decision resilient to elevation outages. *Needs approval: provider or policy.*
-- Persist SOS incidents. *Needs approval: data mapping, migration plan.*
-- Decide vehicle creation: add it or document manual entry. *Needs scope approval.*
-- Retire `/routes/planner`.
-- Shared rate-limit store. *Needs approval: new dependency.*
-- Reverse geocoding for end-of-day points. *Needs approval: new provider call; endpoint not verified.*
-- Remove the assumed energy run from itineraries without conditions. *Needs approval: contract change.*
-- Decide the map-provider policy (D4, D5).
+## Connect the web app
 
-### P2
-- Pagination for `GET /trips`.
-- Enforce the AI note place rule in code, or restrict notes further.
-- Store driving conditions with the intent, so plans reopen on another device.
-- Model overnight charging and multi-day SOC.
-- Daylight check on arrival times.
-- Tune day-planning rules with real traveler feedback.
-- Decide whether `co2SavedKg`'s fixed factor (0.12 kg/km) stays. It is computed but not shown on the results page.
-- Battery in navigation when no logs can exist.
-- Shared query keys for `/vehicles` and `/trips`.
+For a same-origin deployment set `NEXT_PUBLIC_API_URL=/api/v1`. Rewrite `/api/v1/:path*` to the matching API origin with `/api/v1/:path*` preserved. Verify the resulting path has no literal trailing asterisk. Set `NEXT_PUBLIC_WS_URL` to the endpoint used for Socket.IO. Check the server’s `CORS_ORIGIN` against the actual web origin. Rebuild after changing public build-time values.
 
-### P3
-- Drop marketing titles ("Electric Odyssey") from generated itinerary titles.
-- `next/image` warning in `CorridorPlacesCard`.
-- Remove unused legacy battery components and the unused `planner` nav key.
-- Line-ending normalisation.
+## Verify in staging
 
-## Release checklist
+| Request or action | Expected observation |
+| --- | --- |
+| GET `/api/v1/health/live` and `/api/v1/health/ready` | Process responds and dependency checks pass. |
+| POST `/api/v1/stations/discover` with JSON `{}` directly and via the web domain | Both return 400 with `VALIDATION_ERROR` before provider calls. A 404 suggests a missing route or a proxy mismatch. |
+| GET `/api/v1/stations/bookings/my` without a token | API returns 401. Repeat through an authenticated account to check access. |
+| Submit a [valid corridor request](02-api-contracts.md#discovery-and-cost-examples) | Review sources, failures, limits and connector evidence. A successful empty result alone does not prove coverage. |
+| Sign in, refresh, reconnect during a live test and log out | Cookie scope, socket permissions and revocation work through the deployed origins. |
 
-A feature is complete only when every box is true. **None of the core features meets all of these yet.**
+Record the revision, origin, migration level, status and sanitised request IDs. If a feed fails, disable its flag or remove its paired configuration and retest. If builds diverge, restore the last compatible application pair after checking schema compatibility. Treat database recovery as a separate reviewed operation.
 
-- [ ] User workflow works end to end in a browser against a real backend
-- [ ] Business logic correct
-- [ ] API contracts correct
-- [ ] Persistence verified where applicable
-- [ ] Error and recovery paths tested
-- [ ] Access controls verified
-- [ ] Regression tests exist
-- [ ] Test suites, typecheck and lint pass
-- [ ] No known P0 or P1 defect remains in the feature
-- [ ] Evidence recorded in [06-testing-evidence.md](06-testing-evidence.md)
+## Remaining engineering work
 
-Deployment: web and API on the same registrable domain; correct `NEXT_PUBLIC_WS_URL`; Redis required; `DEMO_MODE` off;
-restricted browser map key; migrations applied through the approved plan.
+Evaluate source coverage against known stations, obtain operator confirmation where available, coordinate process-local quotas across replicas and test sustained sync on hosts that sleep. Keep emergency dispatch, verified bay guarantees and turn-by-turn navigation outside current release claims.

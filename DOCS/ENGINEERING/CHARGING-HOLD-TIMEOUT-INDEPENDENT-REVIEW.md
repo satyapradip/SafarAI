@@ -1,5 +1,8 @@
 # SafarAI independent charging hold timeout review
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [hold management](CHARGING-HOLD-MANAGEMENT.md) and [test evidence](06-testing-evidence.md).
+
+
 **Verdict — CHANGES REQUIRED.** The original timeout-plus-`BOOKED` race is fixed in the current document and session. A different, reproducible response ordering leaves the UI reporting that cancellation could not be confirmed after history shows the hold as cancelled and the real acknowledgement has arrived. Resolve that feedback before the disposable database gate.
 
 Reviewed 6 December 2026 (IST).

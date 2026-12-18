@@ -1,5 +1,17 @@
 # SafarAI — Product Requirements Document
 
+## Product scope in the current build
+
+At `87aaab8` the public journey starts at `/trips/plan`. A guest can compare a rough preview with a road plan and examine EV estimates, station leads, route gaps and a day plan. A traveler who signs in can manage a garage, track a trip, request local holds and maintain a private journal and recorded expenses.
+
+**Acceptance criteria for the current experience**
+
+- Compute the route, consumption, reserve, preview and cost on the server. Explain assumptions and show terrain uncertainty.
+- Let the driver search even when terrain is missing. Separate unavailable search, an empty result, unverified plugs and a validated charging sequence.
+- Use a local hold label. External booking, universal station coverage and emergency dispatch require independent evidence.
+- Preserve public access to planning and protect saved records. [Feature inventory](ENGINEERING/04-feature-dossiers.md) describes actual routes. Remaining product requirements describe the target experience.
+
+
 **Document Version:** 3.0.0  
 **Status:** Master Product Requirements Baseline  
 **Product:** SafarAI — Intelligent Journey & Road-Trip Platform  
@@ -1116,4 +1128,3 @@ It is:
 > **It combines deterministic journey intelligence, EV energy reasoning, real charging data, tourism context, and AI into one journey workflow.**
 
 AI is the interface layer over trustworthy systems.
-

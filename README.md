@@ -4,14 +4,14 @@
 
 SafarAI helps travelers plan electric road trips in India. Start with two places, add vehicle and battery details, then review the route, estimated energy use, and compatible charging candidates.
 
-[Latest CI for `main`](https://github.com/satyapradip/SafarAI/actions/workflows/ci.yml?query=branch%3Amain) · [Engineering docs](DOCS/ENGINEERING/README.md) · [Release status](DOCS/ENGINEERING/FINAL-MAP-AUTH-AI-DATABASE-AUDIT.md)
+[Latest CI for `main`](https://github.com/satyapradip/SafarAI/actions/workflows/ci.yml?query=branch%3Amain) · [Engineering docs](DOCS/ENGINEERING/README.md) · [Documentation map](DOCS/README.md) · [Release checks](DOCS/ENGINEERING/07-mvp-and-release.md)
 
 ## What you can do
 
 | Area | Current behavior |
 | --- | --- |
 | Trip planning | Plan as a guest. Search for route endpoints and review deterministic energy estimates with input assumptions and unknowns labeled. |
-| Charging | Search stations by location and connector. A local hold records a slot inside SafarAI. Charger availability and operator confirmation require a source that supplies those observations. |
+| Charging | Search near a location or along a route. Inspect reported plugs, unverified listings, failed sources and gaps. A local hold records a slot inside SafarAI. Charger availability and operator confirmation require a source that supplies those observations. |
 | Live Trip | Start, pause, resume, and finish a planned trip after signing in. Device location requires permission. The server confirms lifecycle changes and recorded measurements. |
 | Account and trip records | Manage a vehicle garage, view recorded trips, add a private journal note and expenses, and submit an account deletion request for review. |
 | CoPilot and SOS | CoPilot explains supported journey information. SOS offers emergency calling and can save a confirmed private incident. Emergency dispatch is outside the service. |
@@ -19,7 +19,7 @@ SafarAI helps travelers plan electric road trips in India. Start with two places
 
 ## Architecture
 
-`frontend/` runs the web app on Next.js 16.4.6 and React 19 with Tailwind CSS. `backend/` serves the Express REST API and Socket.IO events. PostgreSQL with PostGIS stores accounts, trips, and spatial station data through Prisma. Redis supports session revocation, rate limiting, and cache. `packages/types/` holds shared TypeScript and Zod contracts.
+`frontend/` runs the web app on Next.js 16.4.6 and React 19 with Tailwind CSS. `backend/` serves the Express REST API and Socket.IO events. PostgreSQL with PostGIS stores accounts, trips, and spatial station data through Prisma. Redis supports session revocation, temporary plans, route caching and the directory sync lease. Request limits are process-local. `packages/types/` holds shared TypeScript and Zod contracts.
 
 [Architecture](DOCS/ARCHITECTURE.md) · [Routes and screens](DOCS/PAGES.md) · [API inventory](AUDIT/FINAL-BACKEND-VERIFICATION.md) · [Design system](DOCS/DESIGN.md)
 
@@ -66,9 +66,11 @@ pnpm test
 
 GitHub Actions also checks the frozen lockfile. Database integration tests are opt-in. Use the [disposable infrastructure runbook](AUDIT/OTHER-DEVICE-INFRASTRUCTURE-VALIDATION.md) to prepare an isolated target and run those cases.
 
-## Next phase
+## Deployment and verification
 
-Phase 12 production hardening covers hosted HTTPS sessions, recovery email delivery, live routing and charger data. CI exercises database upgrades through migration 0007 and hold concurrency on disposable PostGIS. The release audit includes a Docker-free local test guide and the outstanding garage cache-header and map tile-failure findings. [Release audit](DOCS/ENGINEERING/FINAL-MAP-AUTH-AI-DATABASE-AUDIT.md) · [Main CI](https://github.com/satyapradip/SafarAI/actions/workflows/ci.yml?query=branch%3Amain)
+[Architecture and storage](DOCS/ENGINEERING/01-system-architecture.md) · [65 HTTP endpoints](DOCS/ENGINEERING/02-api-contracts.md) · [26 web pages](DOCS/ENGINEERING/04-feature-dossiers.md) · [Test evidence](DOCS/ENGINEERING/06-testing-evidence.md)
+
+Build the API and frontend at matching revisions. Verify migrations through `0007_password_recovery` and test both the direct API and same-origin proxy. Readiness checks storage connectivity. Use a separate discovery request to check provider coverage. See the [release checklist](DOCS/ENGINEERING/07-mvp-and-release.md) for expected results.
 
 ### AI configuration
 

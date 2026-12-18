@@ -1,11 +1,45 @@
 # SafarAI — Data Sources and Provenance
 
-Status: **partial**. This file records what each real-world fact in the product is actually based on today.
-It starts with the R1-E audit (2026-10-28) of seeded and unsourced data. It does not describe provider
-capabilities that are not integrated; none may be assumed (CLAUDE.md, non-negotiable 1).
+## Active source matrix · `87aaab8`
 
-Legend: **Provenance** = a recorded source, `observedAt`, `fetchedAt` (ARCHITECTURE / RULES non-negotiable 3).
-"None" means the data has no recorded origin and must not be presented as verified, live or current.
+Start with the [configuration schema](../backend/src/config/index.ts), [routing service](../backend/src/services/routing.service.ts) and [discovery service](../backend/src/services/discovery.service.ts). These tables describe what the code can request. Confirm the enabled subset for each deployment through a controlled test. A configured provider can still fail because of authentication, coverage, quota, network or malformed data.
+
+| Fact | Origin and setting | Limit to communicate |
+| --- | --- | --- |
+| Place input | Backend Ola Maps via `OLA_MAPS_API_KEY`, secondary Photon lookup | The traveler selects the intended result. A name alone is ambiguous. |
+| Road geometry, distance and duration | Validated route cache or server-side Ola Maps | No active OSRM fallback. A rough preview uses a separate estimate. |
+| Basemap | Leaflet and OpenStreetMap tiles | Tiles render geography independently of routing and charger evidence. |
+| Elevation | Open-Elevation and optional approved OpenTopoData dataset via `ELEVATION_FALLBACK_URL` | Incomplete profiles cannot establish terrain-adjusted charging need. |
+| Energy, reserve, costs and schedule | [Server calculations](ENGINEERING/03-trip-planning.md) using user inputs, vehicle facts, assumptions and route steps | A cost at a user-supplied rate is an estimate. An unnamed break is a route position. |
+| Forecast | OpenWeather via `OPENWEATHER_API_KEY` | A forecast outside its date window is unavailable. |
+| Narrative | Optional Mistral, then Gemini. `COPILOT_PROVIDER=local` selects local assistant wording. | Model wording cannot add a verified venue, price, charging guarantee or measured value. |
+| Live position | Opt-in browser location, owner-scoped live API | Latest fix only. The service clears it at trip end. |
+| Battery and trip history | Authorised vehicle records, observations and recorded metrics | Keep missing observations unknown. Predictions remain separate. |
+
+## Charging and places
+
+| Source | Activation | Interpretation |
+| --- | --- | --- |
+| PostgreSQL and PostGIS | Directory rows within the spatial query | Stored details and timestamped availability have different freshness. Only a local station can support SafarAI holds. |
+| Open Charge Map | `OPEN_CHARGE_MAP_API_KEY` | Bounded direct discovery. The optional importer separately needs `CHARGING_SYNC_ENABLED=true`. |
+| Ola Places and road ranking | `OLA_DISCOVERY_ENABLED=true` and Ola key | Optional charger and place searches, details and driving matrices. Routing alone does not enable discovery. |
+| OpenStreetMap | Approved `OSM_OVERPASS_URL` | Geographic tags can be incomplete. Credit contributors. |
+| OCPI partner | Configure both `OCPI_LOCATIONS_URL` and `OCPI_TOKEN` | Bounded partner Locations snapshot, up to 500 entries. This does not enable partner booking. |
+| India directory | `INDIA_DIRECTORY_ENABLED=true` after rights review | Historical independent mirror dated 26 October 2025. Treat the snapshot as a lead only. |
+| Community submission | Authenticated `POST /stations/reports` | Quarantined for review. A report cannot establish a verified station. |
+
+The three enable flags above default to false. Keep provider credentials server-side. Follow [charging setup and attribution](ENGINEERING/CHARGING-DISCOVERY.md) for source-specific limits. The [scheduler](../backend/src/jobs/charging-schedule.ts) uses a five-minute shared Redis lease and a 90-second deadline. A compiled backend can run `pnpm --filter @safarai/backend sync:charging-directory` against the intended isolated target. This writes directory data.
+
+### How to read results
+
+1. Look at `sources`, `failedSources` and `limited` before interpreting a count. A search can succeed with partial coverage.
+2. Compare `fetchedAt` with `observedAt` and any `snapshotDate`. A fresh fetch can contain an old observation.
+3. Keep `unverifiedPlugs` separate from connector matches. Preserve null road distance and duration when the matrix has no answer.
+4. A gap is measured along the route between displayed results including endpoints. No source promises exhaustive coverage. Confirm operator access and availability independently.
+
+## Historical provenance audit
+
+The original numbered sections below record October and November observations, fixtures and decisions. Their release blockers, configuration and claims about current availability refer to those checkouts. Use the tables above for current integrations and [test evidence](ENGINEERING/06-testing-evidence.md) for the scope of verification.
 
 ## 1. Seeded records consumed by Copilot
 

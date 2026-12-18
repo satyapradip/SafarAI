@@ -1,6 +1,9 @@
 # SafarAI — System Architecture Reference
 
-> **Authoritative Specification:** Please refer to the complete system architecture document at [DOCS/ARCHITECTURE.md](file:///e:/SafarAI/DOCS/ARCHITECTURE.md).
+Start with the [implemented system and diagrams](DOCS/ENGINEERING/01-system-architecture.md) and [current API](DOCS/ENGINEERING/02-api-contracts.md). The following overview preserves the earlier design.
+
+
+> **Authoritative Specification:** Please refer to the complete system architecture document at [DOCS/ARCHITECTURE.md](DOCS/ARCHITECTURE.md).
 
 > **Legacy overview (2026-10-07):** This file predates the Master Architecture migration. `DOCS/ARCHITECTURE.md` v3.0.0 is the authority and supersedes this overview wherever they differ. The flowcharts below (for example OBD-II/CAN-bus SOC, client-side kinematic filtering and dead reckoning, and the Topographic Synthesizer fallback) describe earlier intent, are not verified as implemented, and must not be treated as current architecture.
 

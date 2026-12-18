@@ -34,9 +34,9 @@ Deploy the API before the UI. Send an empty JSON object to `POST /api/v1/station
 - The backend checks road distance for up to ten nearby candidates or four candidates spread along a trip. Route access requires both outbound and return legs to the projected point. Round-trip access excludes charging time and does not prove a legal turn or a reachable entrance. Other results retain straight-line distances. Availability is unknown unless a qualifying operator observation was at most two minutes old when checked. Read the observation time and refresh before relying on a site.
 - Signed-in suggestions enter the existing review queue. Review public access, location, duplicate identity, operator permission and plugs before any separate directory publication. No automatic promotion or hold is performed.
 
-## Render and Vercel before merge
+## Render and Vercel integration checks
 
-1. Leave the production service on `main`. Create a separate Render web service from the PR branch `feat/charging-discovery`. Set the root to the repository root. [Render PR previews copy the base service's settings](https://render.com/docs/service-previews), so avoid cloning a service that holds production credentials.
+1. Leave the production service on `main`. Create a separate Render web service from the reviewed candidate revision. Set the root to the repository root. [Render PR previews copy the base service's settings](https://render.com/docs/service-previews), so avoid cloning a service that holds production credentials.
 2. Use a separate staging PostGIS database with migrations 0001–0007, separate Redis and unique staging JWT secrets. Verify the database host and branch in Neon. A pooled hostname alone does not identify the branch. If the database is empty, run the reviewed migrations against that isolated database with its direct migration URL and migration role. Keep the migration password out of the running API. See the [staging runbook](STAGING-RUNBOOK.md) for isolation and privileges.
 3. Configure the API with `NODE_ENV=production`, staging `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `COPILOT_PROVIDER=local`, and `CORS_ORIGIN` set to the staging web origin. Use the staging provider keys. Set `OLA_DISCOVERY_ENABLED=true` after confirming Ola plan access. Initially leave `CHARGING_SYNC_ENABLED=false` and `INDIA_DIRECTORY_ENABLED=false`. Omit unused URL and token fields.
 4. Use the build command below, start with `node backend/dist/index.js`, and set the health check to `/api/v1/health/ready`. Allow Render to supply the port. Check the log entry `Configured discovery sources` for configuration flags. A true flag indicates configuration only.
@@ -45,8 +45,8 @@ Deploy the API before the UI. Send an empty JSON object to `POST /api/v1/station
 corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @safarai/types build && pnpm --filter @safarai/backend db:generate && pnpm --filter @safarai/backend build
 ```
 
-5. Use a separate Vercel staging project with the PR branch, the same frontend settings and a stable staging domain. Set `NEXT_PUBLIC_API_URL=/api/v1` and `NEXT_PUBLIC_WS_URL` to the staging API HTTPS origin. Route `/api/v1/:path*` to the staging API origin plus `/api/v1/:path*`. Verify the destination before testing. Keep the production project's routing unchanged. Never copy backend credentials to Vercel.
-6. From the PR checkout with Node 24 and dependencies installed, run the following commands, replacing the sample origin with the staging API. These checks make public location lookups that can consume provider quota. They require no tokens, create no accounts or bookings and do not test the sync worker.
+5. Use a separate Vercel staging project at the same revision as the staged API. Use the same frontend build settings and a stable staging domain. Set `NEXT_PUBLIC_API_URL=/api/v1` and `NEXT_PUBLIC_WS_URL` to the staging API HTTPS origin. Route `/api/v1/:path*` to the staging API origin plus `/api/v1/:path*`. Verify the destination before testing. Keep the production project's routing unchanged. Never copy backend credentials to Vercel.
+6. From the candidate checkout with Node 24 and dependencies installed, run the following commands, replacing the sample origin with the staging API. These checks make public location lookups that can consume provider quota. They require no tokens, create no accounts or bookings and do not test the sync worker.
 
 ```sh
 pnpm --filter @safarai/types build
@@ -54,7 +54,7 @@ node backend/test-support/check-charging-staging.mjs https://YOUR-STAGING-API.on
 ```
 
 7. Review the counts and longest gap. A passing check means the required services responded. Verify actual plugs, access and backup stops with operators. Repeat against the staging web origin if it permits anonymous traffic. For a protected frontend use a signed-in browser and check the Network tab for requests to the staging API through the rewrite. Compare with the direct API and check staging logs.
-8. For production, remove `NEXT_PUBLIC_OLA_MAPS_API_KEY` after migrating the frontend to backend lookup. Replace exposed credentials at the provider, update every consumer and verify the previous credentials are revoked. Use [Render's environment settings](https://render.com/docs/configure-environment-variables) to save values. Saving alone applies them on the next deploy. Roll back an optional feed by turning off its flag or removing its URL and token together, then redeploying.
+8. For production, remove `NEXT_PUBLIC_OLA_MAPS_API_KEY` from every web environment. The frontend uses backend lookup. Replace exposed credentials at the provider, update every consumer and verify the previous credentials are revoked. Use [Render's environment settings](https://render.com/docs/configure-environment-variables) to save values. Saving alone applies them on the next deploy. Roll back an optional feed by turning off its flag or removing its URL and token together, then redeploying.
 
 ## Optional India snapshot
 

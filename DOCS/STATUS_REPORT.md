@@ -2,7 +2,9 @@
 >
 > This report was written before the SafarAI Master Architecture migration. Its status claims (for example "Phase 0 through Phase 6 completed", "100% operational", "85/85 backend tests passing", "zero runtime errors", "zero TypeScript errors", "guaranteed" charging reservations) are **historical and unverified**. They were not re-run or confirmed by the Master Architecture Migration Audit and must not be treated as the current implementation status.
 >
-> **Current baseline:** the Master Architecture Migration Audit (2026-10-07, read-only; full text in [`DOCS/MIGRATION-AUDIT.md`](MIGRATION-AUDIT.md)) measured the repository against `DOCS/ARCHITECTURE.md` v3.0.0. Its findings supersede this report. Authoritative documents: `DOCS/ARCHITECTURE.md`, `DOCS/PRD.md`, `DOCS/PHASES.md`, `DOCS/DESIGN.md`, `DOCS/RULES.md`. Pre-migration versions are preserved in `DOCS/legacy/`.
+> See [current test evidence](ENGINEERING/06-testing-evidence.md) and [release checks](ENGINEERING/07-mvp-and-release.md).
+>
+> **Earlier baseline.** the Master Architecture Migration Audit (2026-10-07, read-only; full text in [`DOCS/MIGRATION-AUDIT.md`](MIGRATION-AUDIT.md)) measured the repository against `DOCS/ARCHITECTURE.md` v3.0.0. Its findings supersede this report. Authoritative documents: `DOCS/ARCHITECTURE.md`, `DOCS/PRD.md`, `DOCS/PHASES.md`, `DOCS/DESIGN.md`, `DOCS/RULES.md`. Pre-migration versions are preserved in `DOCS/legacy/`.
 >
 > **Audit-verified findings relevant to this report (file references; no new status is claimed):**
 > - 🔴 **HIGH PRIORITY SECURITY BLOCKER:** `frontend/src/lib/olamaps.ts` contains a hardcoded fallback provider API credential in client code. It must be removed and the credential rotated; provider calls from the browser must move behind the SafarAI backend. (The credential value is intentionally not reproduced in documentation.)

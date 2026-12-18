@@ -1,5 +1,8 @@
 # Garage privacy and route-map recovery
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [the release checklist](07-mvp-and-release.md) and [test evidence](06-testing-evidence.md).
+
+
 ## Integrated release audit at 74bb9de
 
 **10 December 2026.** The verified origin/main commit is 74bb9de4938483281a473a896a371022c6b55406. The original checkout was on chore/staging-infrastructure at 70bf9b6 with three modified and three untracked files. All local checks below used a fresh worktree. The sections following this audit record earlier candidates.

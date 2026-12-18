@@ -1,5 +1,8 @@
 # SafarAI release decisions and validation baseline
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [the release checklist](07-mvp-and-release.md) and [test evidence](06-testing-evidence.md).
+
+
 **9 December 2026 (IST) · Release decision: HOLD.** GitHub main is `c9e3e0e43efad0a01dcbd678965de830c7b6ab07`. The source verified here is the published staging branch at `70bf9b6d1b52ec56ac44db35d368b0d9ffed74ab`. The master prompt is ready for execution. This report records what the branch audit and provider-free tests establish today. [Implementation brief](RELEASE-MASTER-PROMPT.md)
 
 ## Branch and PR decisions

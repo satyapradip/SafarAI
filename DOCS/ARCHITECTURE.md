@@ -1,9 +1,22 @@
 # SafarAI — Master System Architecture
 
+## Implementation at `87aaab8` · 18 December 2026
+
+The numbered sections define the architecture and its design goals. The [runtime diagram and data model](ENGINEERING/01-system-architecture.md) describe the code at this revision. Consult the [endpoint inventory](ENGINEERING/02-api-contracts.md) before integrating. Proposed capabilities and policy targets below require implementation evidence.
+
+| Decision | Current implementation | Design work still open |
+| --- | --- | --- |
+| Service boundaries | Next.js client, Express and Socket.IO in one API process, shared types and Zod | Coordinate rate limits and process-local state before adding replicas |
+| Trip lifecycle | Redis intents and generated plans, PostgreSQL live and saved trips, owner checks and optimistic transitions | Device and hosted recovery tests per release |
+| Stations | PostGIS directory, optional feeds, independent discovery, reviewed reports and local capacity holds | Verified operator access, live occupancy coverage and external reservations |
+| Automation | Timed incident cleanup and optional leased directory sync | Dedicated workers, dispatch and distributed scheduling |
+| Persistence | [Seven ordered migrations](../backend/prisma/migrations) through password recovery | Verify each environment separately |
+
+
 **Version:** 3.0.0  
 **Status:** Production-oriented master baseline  
 **Audience:** Human developers, AI coding agents, QA, DevOps, reviewers  
-**Stack:** Next.js + React + TypeScript, Express + TypeScript, PostgreSQL + PostGIS, Prisma, Redis, Socket.IO, BullMQ  
+**Stack:** Next.js + React + TypeScript, Express + TypeScript, PostgreSQL + PostGIS, Prisma, Redis, Socket.IO
 **Modes:** EV Roadtrip + Scenic/Petrol Roadtrip
 
 > SafarAI may estimate, recommend, rank and explain. It must never fabricate a real-world fact.
@@ -31,6 +44,8 @@ SafarAI combines two journey engines:
 10. Never claim guarantees that an external system has not confirmed.
 
 ## 3. System Context
+
+The diagram below is the target system. The [running components](ENGINEERING/01-system-architecture.md#runtime-boundaries) omit a standalone job worker and emergency dispatch.
 
 ```mermaid
 flowchart TB
@@ -189,19 +204,13 @@ interface RoutingProvider {
 }
 ```
 
-Preferred order:
-
-1. Fresh cached route.
-2. Primary routing provider.
-3. Planning fallback provider.
-4. Previously persisted route.
-5. Explicit failure.
+The [routing service](../backend/src/services/routing.service.ts) checks a validated Redis cache entry first and then requests Ola Maps. Missing or invalid data without a usable route produces an explicit failure. The OSRM adapter is unregistered. A persisted-route fallback and route alternatives remain extensions.
 
 Do not use fabricated/topographic geometry as real navigation.
 
 Route result contains provider, provider route ID, geometry, distance, duration, bounds, legs, steps, source timestamp and confidence.
 
-Alternatives may be `FASTEST`, `CHARGER_SAFE`, `SCENIC`, `BALANCED`.
+Proposed alternatives include `FASTEST`, `CHARGER_SAFE`, `SCENIC`, `BALANCED`.
 
 ## 8. EV Energy Engine
 
@@ -348,22 +357,13 @@ A local Redis lock only prevents conflicts between SafarAI requests. It is not a
 
 ## 11. Charging Provider Strategy
 
-```mermaid
-flowchart LR
-    BEE[BEE]-->N[Normalize]
-    OCM[Open Charge Map]-->N
-    OCPI[OCPI]-->N
-    CPO[CPO APIs]-->N
-    N-->V[Validate + Quality]
-    V-->P[(PostgreSQL)]
-    V-->R[(Redis)]
-    P-->API[Station API]
-    R-->API
-```
+`POST /stations/discover` can combine local directory matches and external search results without importing every hit. It keeps plug uncertainty, source failures and route gaps visible. The optional Open Charge Map importer reconciles records separately. An OCPI Locations feed provides only the supported snapshot. The opt-in India mirror is historical. A station report awaits review.
 
-BEE's 2024 guidelines describe a national public charging database, standardized information and open APIs for third-party developers, and encourage open protocols such as OCPI. OCPI supports standardized charging interoperability, including locations, tariffs, availability and an optional Booking module. These sources justify the provider-adapter design but do not imply that every Indian CPO exposes live data or booking to SafarAI. 
+See [source configuration](DATA-SOURCES.md), [search limits](ENGINEERING/CHARGING-DISCOVERY.md) and [hold ownership](ENGINEERING/CHARGING-HOLD-MANAGEMENT.md). Operator-backed booking requires a separate integration.
 
 ## 12. Charging Planner
+
+The [implemented assessment](ENGINEERING/03-trip-planning.md#energy-and-uncertainty) checks reserve along the route. Missing terrain leaves formal need unknown even when the estimate warns of depletion. A suggested station must independently pass the planner's checks.
 
 Candidate ranking considers:
 
@@ -394,7 +394,9 @@ Example output:
 
 ## 13. Places
 
-`Place` stores provider, providerPlaceId, name, category, coordinates, address, rating, price tier, opening hours, amenities, tags, source timestamp and confidence.
+Input lookup uses server-side Ola and Photon. Optional discovery covers attractions, restaurants, lodging and hospitals. A route kilometre marker alone supplies no venue identity.
+
+The target `Place` record includes provider, providerPlaceId, name, category, coordinates, address, rating, price tier, opening hours, amenities, tags, source timestamp and confidence.
 
 Categories include attraction, restaurant, dhaba, cafe, viewpoint, hotel, rest stop, fuel, hospital, police and toilet.
 
@@ -432,6 +434,8 @@ Every advisory carries source, observedAt, severity, confidence and expiry.
 Do not label a road, location or person simply as “safe” without a defined evidence basis.
 
 ## 16. AI Architecture
+
+Mistral and Gemini provide optional wording, in that order when configured. CoPilot also has a local mode. The deterministic planner owns the schedule, energy, pricing inputs and charging facts. Unsupported output is discarded. The diagram illustrates the intended information boundary.
 
 ```mermaid
 flowchart TB
@@ -498,7 +502,7 @@ Core result must be usable even if AI fails.
 
 ## 18. Live Trip
 
-Initial scope is **Live Trip Guidance**, not a full replacement for mature navigation products.
+The shipped feature is authenticated location tracking and trip lifecycle management. The following guidance diagram describes a target. See [live synchronization](ENGINEERING/02-api-contracts.md#live-synchronization) for the current inputs and events.
 
 ```mermaid
 flowchart TB
@@ -544,34 +548,11 @@ integrated, so SOC is not live.
 
 ## 19. Realtime
 
-Rooms:
-
-```text
-trip:{tripId}
-user:{userId}
-sos:{sosId}
-```
-
-Events:
-
-```text
-trip.position.updated
-trip.route.updated
-trip.soc.updated
-trip.warning.created
-trip.eta.updated
-trip.sos.created
-trip.sos.updated
-station.availability.updated
-```
-
-Realtime is an optimization. Clients recover state through REST after reconnect.
-
-Implementation status (DEC-068): Socket.IO room `trip:<tripId>` (owner only, re-authorized at every delivery) carries
-`trip:state` (lifecycle) and `trip:location` (the role of `trip.position.updated`). The other events above are not
-implemented. Handshakes are authenticated with the access token in the Socket.IO `auth` payload.
+Connect Socket.IO to the API. Pass the access token in the handshake auth payload. Subscribe through `trip:join` and `trip:leave`. Owner-scoped rooms deliver `trip:state` and `trip:location`. After a disconnect, read the REST snapshot before making another transition. The `station:occupancy_changed` notification can prompt a refetch. It cannot establish a physical bay guarantee. See the [live contract](../packages/types/src/trip/live.ts).
 
 ## 20. SOS
+
+**Proposed dispatch integration.** The following sequence and states require an external emergency partner. The application currently records a private incident only.
 
 ```mermaid
 sequenceDiagram
@@ -604,7 +585,19 @@ Profile can submit and check a deletion request. The first request timestamp is 
 
 ## 21. Database
 
-Core entities:
+The [Prisma schema](../backend/prisma/schema.prisma) at `87aaab8` declares 18 models. Check [migration SQL](../backend/prisma/migrations) for spatial columns, indexes and constraints.
+
+| Area | Declared models |
+| --- | --- |
+| Identity and vehicles | `Fleet`, `User`, `Session`, `Vehicle`, `BatteryHealthLog` |
+| Planning and records | `Route`, `Place`, `Trip`, `TripExpense` |
+| Directory and local holds | `ChargingStation`, `StationConnector`, `StationAvailability`, `ChargingSession`, `StationReview` |
+| Incidents | `SosRequest`, `SosIncident` |
+| Import and review | `ProviderSyncScan`, `StationQuarantineRecord` |
+
+The active private incident API uses `SosIncident`. The journal is stored on the trip. A model declaration alone does not expose a public API.
+
+**Target entities for design discussions.** Some of the concepts below are fields or transient calculations today.
 
 ```text
 User
@@ -657,56 +650,9 @@ Do not promise a universal fixed query latency such as `<50ms`; benchmark the re
 
 ## 22. API Contract
 
-Base: `/api/v1`
+The [mounted contract](ENGINEERING/02-api-contracts.md) lists all 65 method and path pairs relative to `/api/v1`. Both trip and expense routers mount under `/trips`. New planning uses `POST /trips/intent` followed by route and discovery calls. Live state changes use `POST /trips/:tripId/transition`. The completion endpoint records measurements.
 
-```text
-POST /auth/register
-POST /auth/login
-POST /auth/refresh
-POST /auth/logout
-GET  /auth/me
-
-GET/POST /vehicles
-GET/PATCH/DELETE /vehicles/:id
-
-POST /trips
-POST /trips/plan
-GET /trips
-GET /trips/:id
-PATCH /trips/:id
-POST /trips/:id/start
-POST /trips/:id/complete
-
-POST /routes/calculate
-GET /trips/:id/routes
-POST /trips/:id/reroute
-
-GET /stations
-GET /stations/:id
-GET /stations/:id/availability
-POST /stations/:id/booking
-DELETE /bookings/:id
-
-GET /places/search
-GET /places/nearby
-GET /places/:id
-
-GET /weather
-GET /trips/:id/weather
-GET /safety/nearby
-GET /safety/advisories
-
-POST /trips/:id/positions
-GET /trips/:id/live
-POST /trips/:id/events
-
-POST /sos
-GET /sos/:id
-POST /sos/:id/cancel
-GET /sos/helplines
-```
-
-Standard envelope:
+The common response shape below illustrates application endpoints. Health and certain direct responses use their own shapes.
 
 ```ts
 interface ApiResponse<T> {
@@ -733,7 +679,7 @@ HTTP → Zod → Application Rules → Domain Invariants → DB Constraints
 
 ## 24. Cache
 
-Suggested policy:
+The current route TTL is capped at 1,800 seconds. Intent and itinerary keys expire after 24 hours. Other values below are design targets.
 
 | Data | TTL target |
 |---|---:|
@@ -761,20 +707,9 @@ trip:v1:{tripId}
 
 ## 25. Background Jobs
 
-```text
-weather.refresh
-station.sync
-station.availability.refresh
-route.precompute
-trip.weather.recheck
-sos.dispatch
-battery.recalculate
-provider.healthcheck
-data-quality.audit
-ai.itinerary.generate
-```
+The [API entry point](../backend/src/index.ts) starts incident cleanup and can start the [directory scheduler](../backend/src/jobs/charging-schedule.ts). With `CHARGING_SYNC_ENABLED=true`, a bounded Open Charge Map import runs on startup and at 15-minute intervals. The CLI uses the same shared Redis lease. Sleeping API hosts can miss timer ticks.
 
-Jobs must be idempotent, retryable, observable and dead-lettered after repeated failure.
+BullMQ is declared as a dependency. The current sync runs on a timer. Queue workers, retries with dead letters, forecast refresh and emergency delivery are future design work.
 
 ## 26. Provider Adapter Rules
 
@@ -839,6 +774,8 @@ The exact ranking is configurable by field and provider.
 
 ## 29. Authentication
 
+The [24-hour idle cap](../backend/src/services/session-idle.ts) applies to access and refresh. The refresh cookie is scoped to `/api/v1/auth`. Migration `0007_password_recovery` adds password recovery storage. Check [failure and security handling](ENGINEERING/05-failure-and-security.md).
+
 Use short-lived access tokens and rotated httpOnly Secure SameSite refresh tokens. Keep token state server-side where necessary. Never store refresh tokens in localStorage.
 
 The frontend API client must implement one single-flight refresh queue so concurrent 401 responses do not trigger multiple refresh requests.
@@ -875,7 +812,7 @@ Never log passwords, access tokens, refresh tokens or authorization headers.
 
 ## 32. Rate Limits
 
-Separate quotas for:
+Current quotas use process-local counters. Multiple replicas need a coordinated budget. Separate quotas apply to the following areas.
 
 ```text
 auth
@@ -890,6 +827,8 @@ telemetry
 Protect provider quotas with server-side request budgets and caching.
 
 ## 33. Failure Strategy
+
+The following is a design pattern. Each adapter has its own recovery behaviour. Use the [implemented failure matrix](ENGINEERING/05-failure-and-security.md) for incident response.
 
 ```text
 Provider timeout
@@ -982,6 +921,8 @@ Core routes:
 
 ## 37. Trip State Machine
 
+The diagram shows the domain lifecycle. Public transition requests accept only `ACTIVE`, `PAUSED`, `COMPLETED` or `CANCELLED` subject to the current state and version. A plan intent is temporary.
+
 ```mermaid
 stateDiagram-v2
     [*] --> DRAFT
@@ -999,6 +940,8 @@ stateDiagram-v2
 
 ## 38. Reservation State Machine
 
+The diagram describes future operator-backed booking. The [current hold](ENGINEERING/CHARGING-HOLD-MANAGEMENT.md) is a local `ChargingSession` with capacity and ownership checks.
+
 ```mermaid
 stateDiagram-v2
     [*] --> REQUESTED
@@ -1013,6 +956,8 @@ stateDiagram-v2
 `CONFIRMED` means provider confirmation. A local Redis lock is only a temporary internal hold.
 
 ## 39. Station Availability State Machine
+
+This is the target availability model. Discovery exposes `UNKNOWN`, `AVAILABLE`, `OCCUPIED` or `OUT_OF_SERVICE` alongside observation timestamps when supplied.
 
 ```mermaid
 stateDiagram-v2
@@ -1049,7 +994,7 @@ Journal is produced from persisted route, visited places, charging sessions, exp
 
 ## 42. Deployment
 
-Cost-conscious baseline:
+The hosted configuration pairs Vercel and Render with PostgreSQL/PostGIS and Redis. The [release guide](ENGINEERING/07-mvp-and-release.md) covers same-origin API paths and socket settings. The following target adds a dedicated worker.
 
 ```mermaid
 flowchart TB
@@ -1073,20 +1018,7 @@ staging
 production
 ```
 
-Potential secrets/config:
-
-```text
-DATABASE_URL
-REDIS_URL
-JWT_ACCESS_SECRET
-JWT_REFRESH_SECRET
-OLA_MAPS_API_KEY
-WEATHER credentials
-CHARGING provider credentials
-LLM_API_KEY
-```
-
-Only create variables for providers actually enabled.
+The [server schema](../backend/src/config/index.ts) validates runtime configuration. Use `DATABASE_URL`, `REDIS_URL`, distinct `JWT_SECRET` and `JWT_REFRESH_SECRET`, and `CORS_ORIGIN`. Reserve direct migration access for migration tooling. Use [the source matrix](DATA-SOURCES.md) to configure optional services. The browser reads public API and Socket.IO locations. Never supply provider credentials to the browser.
 
 ## 44. Testing
 
@@ -1276,6 +1208,8 @@ Never display:
 - AI knowledge of current provider state without current source data.
 
 ## 53. Master Architecture
+
+This diagram combines current and proposed capabilities. Compare it with the [runtime diagram](ENGINEERING/01-system-architecture.md#runtime-boundaries) before planning infrastructure.
 
 ```mermaid
 flowchart TB

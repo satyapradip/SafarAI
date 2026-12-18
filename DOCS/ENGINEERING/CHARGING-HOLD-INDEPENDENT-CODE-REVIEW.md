@@ -1,5 +1,8 @@
 # SafarAI independent charging hold code review
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [hold management](CHARGING-HOLD-MANAGEMENT.md) and [test evidence](06-testing-evidence.md).
+
+
 **Verdict — CHANGES REQUIRED.** The database cancellation predicate is sound on inspection, and the original offline mutation queue has been removed. A stalled session refresh can still defeat the history deadline, and navigating away and back bypasses the UI's in-flight cancellation guard. Private hold identifiers also reach the existing HTTP path logs. Real PostgreSQL validation is outstanding.
 
 Reviewed 6 December 2026 (IST). This is a read-only review of the implementation. The only repository write was this report.

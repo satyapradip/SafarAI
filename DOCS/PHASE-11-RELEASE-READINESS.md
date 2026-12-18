@@ -1,5 +1,8 @@
 # Phase 11 — Stabilization and release readiness (2026-11-02)
 
+> **Historical record.** Findings and proposed work refer to the revision reviewed below. For the current checkout use [the documentation index](README.md) and [current handoff](PHASES.md#current-handoff).
+
+
 > Historical engineering record. Findings, paths and test results reflect the snapshot below. See the [final release report](../AUDIT/FINAL-SAFARAI-MAIN-READY-REPORT.md) for the later release candidate.
 
 Scope: verify what Phases 1–10 delivered on `feat/ui-foundation`; no new features, no redesign, no backend, schema,

@@ -1,5 +1,8 @@
 # SafarAI main branch feature completeness audit
 
+> **Historical record.** The steps and findings below apply to the original review. For the current implementation see [the release checklist](07-mvp-and-release.md) and [test evidence](06-testing-evidence.md).
+
+
 **Verdict.** GitHub `main` at `c9e3e0e43efad0a01dcbd678965de830c7b6ab07` is the consolidated **application release branch** for the five development branches reviewed. All four PRs are merged, and the audit found no missing application patch from those branches. The integrated application is a release candidate. Public production still depends on infrastructure and provider acceptance, deployment security, and a decision on the incomplete hold-management UI.
 
 **Audit date** 6 December 2026 (IST). **Method** Verified remote refs with `git ls-remote` and PR metadata with authenticated GitHub CLI. Pulled no new refs because the relevant live SHAs matched the local objects. Compared branch ancestry, merge parents, and full tracked trees. Traced routes, client calls, authorization checks, services, persistence and tests in the exact `origin/main` tree without checking it out. Verified recorded CI and staging results and ran no runtime tests in this audit.
